@@ -25,35 +25,48 @@ that assistant tooling lands here on its own.)
    kept in sync by hand, because nothing needs to be.
 
 3. **Green is the handshake.** A feature is done when its scenarios pass,
-   and it stays done because they keep passing — with the project's standing
-   check green beside them. Trust lives in the suite, not in re-reading old
+   and it stays done because they keep passing while the project's standing
+   check remains green. Trust lives in the suite, not in re-reading old
    code. And the steps that bind scenarios to code are code: reviewed like
-   code, because a wrong step makes green meaningless.
+   code, because a wrong step makes passing meaningless.
 
 ## The shape of the code
 
-Four floors, each testable alone. The tools named here are the reference
-stack — a project may swap them; the boundaries and the promises stay.
+The code follows the diagonal architecture: layers ordered by dependency,
+each independently testable, where a lower layer depends on higher layers
+only. Nothing in `src/domain` touches an external library — tilia, the
+state manager, is the one exception. The tools named here are the
+reference stack — a project may swap them; the boundaries and the
+promises stay.
 
-- **features/** — the business logic. One self-contained object per feature,
-  built with tilia's `carve`: its state, its derived values, and its actions
-  live together and speak the domain's words. Beside each feature live its
-  scenarios and their steps file. The logic itself is ordinary
-  pure functions — readable, testable alone, handed over whole.
-- **repo/** — persistence. One self-contained object per data type that is
-  saved.
-- **services/** — connectors to the outside world (storage, network, clock,
-  audio, translations). Features and repos never reach for the world; the
-  world arrives **injected**, so every feature runs in a test unchanged.
-- **views/** — the face. Views read features and render; they contain no
-  business logic. The scenario suite never needs to know views exist.
+- **design/** — the executable scenarios, their steps, and the test
+  assembly. The steps that bind scenarios to code are code: reviewed like
+  code, because a wrong step makes passing meaningless.
+- **domain/api/** — the interfaces. `entity/` holds the types of the
+  business objects — the vocabulary. `feature/` holds the contract each
+  feature offers. `service/` holds every contract with the outside world —
+  network, storage, audio, a socket, an rpc call. Whatever the app needs
+  from the world is defined here and injected, so a test hands a feature
+  fakes instead of the world.
+- **domain/feature/** — the business behavior. One self-contained object
+  per feature, built with tilia's `carve`: its state, its derived values,
+  and its actions live together and speak the domain's words. The logic
+  itself consists of ordinary pure functions — readable, testable in
+  isolation, and handed over as a whole.
+- **service/** — the connectors to the outside world (storage, network,
+  clock, audio, translations). A service abstracts the technical details
+  behind its interface; it holds no cache and no business logic.
+- **view/** — the face. Views read features and render; they contain no
+  business logic. The scenario suite never needs to know views exist. A
+  server has **surfaces/** instead: one directory per surface, assembling
+  the layers below it for the people or agents that reach it.
 
 ## The loop
 
 want → scenario, agreed in the domain's words → build (pure functions,
 carved features) → green → next want.
 
-A bug is a missing scenario: write the scenario that fails, then fix.
+A bug is a missing scenario: write the scenario that fails, then fix the code.
 
 ## If you are an AI assistant
 
@@ -65,6 +78,6 @@ API to guess.
 ## What this file does not decide
 
 Framework, bundler, storage, transport, styling, test runner adapters: those
-are the project's choices, made when a scenario needs them. This file only
+are the project's choices, made when a scenario requires them. This file only
 holds the method — the design stays executable, the domain stays in its own
 words, the world stays injected.
