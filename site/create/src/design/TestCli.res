@@ -22,6 +22,7 @@ module System = {
   @module("node:path") external joined: (string, string) => string = "join"
   @module("node:path") external resolved: (string, string) => string = "resolve"
   @module("node:path") external parent: string => string = "dirname"
+  @module("node:path") external named: string => string = "basename"
 
   let scratch = () => tempDir(joined(tempRoot(), "epure-test-"))
   let forget = path => removeDir(path, {"recursive": true, "force": true})
@@ -45,11 +46,13 @@ let sylva = switch environment->Dict.get("SYLVA") {
 // scenarios that run their own must link the same things.
 let links = [
   "--with",
-  `lapa=link:${System.joined(sylva, "lapa")}`,
+  `@lapa/db=link:${System.joined(sylva, "lapa")}`,
   "--with",
   `@lapa/server=link:${System.joined(sylva, "server")}`,
   "--with",
-  `@epure/create=link:${package}`,
+  `@lapa/board=link:${System.joined(sylva, "board")}`,
+  "--with",
+  `@epure/dev=link:${System.resolved(package, "../dev")}`,
 ]
 
 type golden = {project: string, lapa: string}

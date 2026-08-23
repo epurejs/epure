@@ -19,8 +19,12 @@ type stream
 @module("node:fs") external writeFile: (string, string) => unit = "writeFileSync"
 @module("node:fs") external stat: string => {"isDirectory": unit => bool} = "statSync"
 @module("node:path") external joined: (string, string) => string = "join"
+@module("node:path") external named: string => string = "basename"
 @module("node:path") external resolved: (string, string) => string = "resolve"
 @module("node:url") external pathOf: 'a => string = "fileURLToPath"
+
+@val external answers: string => promise<'a> = "fetch"
+@val external later: (unit => unit, int) => unit = "setTimeout"
 
 @val external process: 'a = "process"
 @val @scope("process") external cwd: unit => string = "cwd"
