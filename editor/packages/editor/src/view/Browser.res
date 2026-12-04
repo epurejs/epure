@@ -25,6 +25,13 @@ let activeIn = (root: node) => root->rootOf->activeOf
 @val @scope("document") external listen: (string, event => unit) => unit = "addEventListener"
 @val @scope("document") external unlisten: (string, event => unit) => unit = "removeEventListener"
 
+@val @scope("window")
+external listenWindow: (string, event => unit) => unit = "addEventListener"
+@val @scope("window")
+external unlistenWindow: (string, event => unit) => unit = "removeEventListener"
+@val @scope("window") external requestFrame: (unit => unit) => int = "requestAnimationFrame"
+@val @scope("window") external cancelFrame: int => unit = "cancelAnimationFrame"
+
 @get external anchorNode: selection => Nullable.t<node> = "anchorNode"
 @get external anchorOffset: selection => int = "anchorOffset"
 @get external focusNode: selection => Nullable.t<node> = "focusNode"

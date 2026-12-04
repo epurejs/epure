@@ -392,6 +392,10 @@ One more rule keeps the two in step. A key can arrive before the
 brings the model's selection level with the DOM's, and only then decides
 whether a backspace is a join or a deletion.
 
+While a pointer is down in the editor, the view reads the selection at most
+once in a frame and once more at the lift, and it writes back only a
+selection that the model changed.
+
 Every edit is a pure function on the model: input, delete backward and
 forward, split, join, toggle a mark, set a link, move a block, paste, place
 the caret, step it. No function touches the DOM, and every one of them is

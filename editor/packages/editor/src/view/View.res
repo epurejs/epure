@@ -590,6 +590,17 @@ let blockElement = (root: Browser.node, id: Doc.id, ~prefix) => {
   ->Array.find(block => owns(root, block))
 }
 
+// Whether an end of the DOM selection sits inside the drawing of an atom,
+// where the model has no point.
+let endInAtom = (root: Browser.node) =>
+  switch Browser.selectionIn(root)->Nullable.toOption {
+  | Some(selection) =>
+    [selection->Browser.anchorNode, selection->Browser.focusNode]->Array.some(node =>
+      node->Nullable.toOption->Option.flatMap(Browser.atomAround)->Option.isSome
+    )
+  | None => false
+  }
+
 // Whether the DOM of each block a selection reads still holds the model's
 // text. Inside a shadow root, Chrome fires `selectionchange` after an input
 // is read back and before the redraw, so its offsets count text the model
@@ -1448,6 +1459,8 @@ type native = {
   copy: Browser.event => unit,
   cut: Browser.event => unit,
   selection: Browser.event => unit,
+  press: Browser.event => unit,
+  lift: Browser.event => unit,
 }
 
 // The two halves Enter cuts in a block editor, each written back as
@@ -1562,6 +1575,16 @@ let make = (
   let menuElement = React.useRef(Nullable.null)
   let lastMove = React.useRef(None)
   let ending = React.useRef(() => ())
+  // While a pointer is down in the editor, the browser moves the selection.
+  // The view reads it at most once in a frame and writes none back until
+  // the lift, except in its own drag of a whole block.
+  let pointing = React.useRef(false)
+  let following = React.useRef(false)
+  let moved = React.useRef(false)
+  let asked = React.useRef(None)
+  // The selection the DOM last showed, as the view read or wrote it, or
+  // None when an end sat inside an atom.
+  let lastRead = React.useRef(None)
   let enters = entersOf(state.live.rules)
   let apply = (~shows=?, edit) => {
     act(state, storage, edit, ~shows?)
@@ -1716,6 +1739,7 @@ let make = (
   // press that never leaves is a click.
   let follow = (~holds: Doc.point => bool, ~onClick) => {
     let left = ref(false)
+    following.current = true
     let rec move = (event: Browser.event) =>
       if Browser.pressed(event) {
         pointUnder(event)->Option.forEach(point => {
@@ -1729,6 +1753,7 @@ let make = (
         up(event)
       }
     and up = (_: Browser.event) => {
+      following.current = false
       Browser.unlisten("mousemove", move)
       Browser.unlisten("mouseup", up)
       if !left.contents {
@@ -1874,16 +1899,15 @@ let make = (
     ->Nullable.toOption
     ->Option.flatMap(selected)
     ->Option.forEach(((anchor, focus)) =>
-      if (
-        !same(Some((anchor, focus)), doc(state).selection) &&
-        !(
-          root.current
-          ->Nullable.toOption
-          ->Option.mapOr(false, root => insideHeld(root, doc(state), ~prefix))
-        )
-      ) {
-        apply(doc => Edit.select(doc, ~anchor, ~focus))
-      }
+      root.current
+      ->Nullable.toOption
+      ->Option.filter(root => !insideHeld(root, doc(state), ~prefix))
+      ->Option.forEach(root => {
+        lastRead.current = endInAtom(root) ? None : Some((anchor, focus))
+        if !same(Some((anchor, focus)), doc(state).selection) {
+          apply(doc => Edit.select(doc, ~anchor, ~focus))
+        }
+      })
     )
 
   // A paste that holds a file the host takes: the atom it answers goes in
@@ -2773,19 +2797,86 @@ let make = (
     None
   })
 
-  let onSelection = _ =>
+  // Reads the DOM selection into the model. Answers whether it changed
+  // the model's.
+  let read = () =>
     switch root.current->Nullable.toOption {
     | Some(root) if !state.composing =>
       let now = selected(root)
       switch now {
       | Some((anchor, focus))
-        if !same(now, doc(state).selection) &&
-        !insideHeld(root, doc(state), ~prefix) &&
+        if !insideHeld(root, doc(state), ~prefix) &&
         shows(root, doc(state), [anchor, focus], ~prefix) =>
-        apply(doc => Edit.select(doc, ~anchor, ~focus))
-      | _ => ()
+        lastRead.current = endInAtom(root) ? None : now
+        let changed = !same(now, doc(state).selection)
+        if changed {
+          apply(doc => Edit.select(doc, ~anchor, ~focus))
+        }
+        changed
+      | _ => false
       }
+    | _ => false
+    }
+
+  let onSelection = _ =>
+    if pointing.current {
+      moved.current = true
+      if asked.current == None {
+        asked.current = Some(
+          Browser.requestFrame(() => {
+            asked.current = None
+            ignore(read())
+          }),
+        )
+      }
+    } else {
+      ignore(read())
+    }
+
+  // The DOM selection follows the model's, while the editor holds the
+  // focus and no pointer is down. It is written only when the model's
+  // differs from the one the DOM last showed: writing back a selection the
+  // view read would undo what the browser did since.
+  let reveal = () => {
+    let current = root.current->Nullable.toOption
+    switch (
+      current,
+      drawnOf(doc(state)),
+      current->Option.flatMap(root => Browser.selectionIn(root)->Nullable.toOption),
+    ) {
+    | (Some(root), Some(model), Some(selection))
+      if (!pointing.current || following.current) &&
+      Browser.activeIn(root)
+      ->Nullable.toOption
+      ->Option.map(active => active === root)
+      ->Option.getOr(false) &&
+      !insideHeld(root, doc(state), ~prefix) =>
+      let drawn = Some((model.anchor, model.focus))
+      let shown = same(selected(root), Some(model)) && !endInAtom(root)
+      if (lastRead.current != drawn && !shown) || loose(root, ~prefix) {
+        place(root, model, selection)
+      }
+      lastRead.current = drawn
     | _ => ()
+    }
+  }
+
+  let press = _ => {
+    pointing.current = true
+    moved.current = false
+  }
+
+  // At the lift the view reads the selection the press left, once, and
+  // shows the model's.
+  let lift = _ =>
+    if pointing.current {
+      pointing.current = false
+      asked.current->Option.forEach(Browser.cancelFrame)
+      asked.current = None
+      let changed = moved.current && read()
+      if !changed {
+        reveal()
+      }
     }
 
   // The native listeners: `beforeinput` has no faithful React event. They
@@ -2798,6 +2889,8 @@ let make = (
     copy: event => outsideAtoms(onCopy(_, ~cut=false), event),
     cut: event => outsideAtoms(onCopy(_, ~cut=true), event),
     selection: onSelection,
+    press,
+    lift,
   }
   let latest = React.useRef(native)
   React.useLayoutEffectOnEveryRender(() => {
@@ -2814,46 +2907,32 @@ let make = (
         ("paste", event => latest.current.paste(event)),
         ("copy", event => latest.current.copy(event)),
         ("cut", event => latest.current.cut(event)),
+        ("pointerdown", event => latest.current.press(event)),
       ]
       let onSelection = event => latest.current.selection(event)
+      let lifts = ["pointerup", "pointercancel"]
+      let onLift = event => latest.current.lift(event)
       listeners->Array.forEach(((name, listener)) => node->Browser.on(name, listener))
       Browser.listen("selectionchange", onSelection)
+      lifts->Array.forEach(name => Browser.listenWindow(name, onLift))
       Some(
         () => {
           listeners->Array.forEach(((name, listener)) => node->Browser.off(name, listener))
           Browser.unlisten("selectionchange", onSelection)
+          lifts->Array.forEach(name => Browser.unlistenWindow(name, onLift))
         },
       )
     }
   })
 
-  // After every render the DOM selection follows the model, while the
-  // editor holds the focus.
+  // After every render the DOM selection follows the model.
   let focusing = state.focusing
   React.useLayoutEffectOnEveryRender(() => {
     if focusing {
       state.focusing = false
       focusRoot()
     }
-    let current = root.current->Nullable.toOption
-    switch (
-      current,
-      drawnOf(doc(state)),
-      current->Option.flatMap(root => Browser.selectionIn(root)->Nullable.toOption),
-    ) {
-    | (Some(root), Some(model), Some(selection))
-      if Browser.activeIn(root)
-      ->Nullable.toOption
-      ->Option.map(active => active === root)
-      ->Option.getOr(false) =>
-      if (
-        !insideHeld(root, doc(state), ~prefix) &&
-        (!same(selected(root), Some(model)) || loose(root, ~prefix))
-      ) {
-        place(root, model, selection)
-      }
-    | _ => ()
-    }
+    reveal()
     None
   })
 

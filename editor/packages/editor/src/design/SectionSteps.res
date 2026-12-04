@@ -99,17 +99,9 @@ let section = (on: given, table, ~prefix=?) => {
       )
     )
   )
-  on.step("the DOM caret is at the end of block {string}", (id: string) => {
-    let root = editor()
-    let block = root->Browser.query(`#block-${id}`)->Nullable.getUnsafe
-    let selection = Browser.selectionIn(root)->Nullable.getUnsafe
-    let (node, offset) = (
-      selection->Browser.anchorNode->Nullable.getUnsafe,
-      selection->Browser.anchorOffset,
-    )
-    expect(block->Browser.contains(node)).toBe(true)
-    expect(Browser.offsetOf(block, node, offset)).toBe(Browser.plainText(block)->String.length)
-  })
+  on.step("the DOM caret is at the end of block {string}", (id: string) =>
+    caretAtEnd(editor(), id)
+  )
   on.step("the DOM caret is after the box of block {string}", (id: string) => {
     let root = editor()
     let box = root->Browser.query(`#block-${id} .task__box`)->Nullable.getUnsafe

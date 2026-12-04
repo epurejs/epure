@@ -323,8 +323,9 @@ let rules = (~records: dict<record>, ~paned: ref<option<paned>>) => {
 // Types into an editor as the browser does. `beforeinput` comes with the
 // caret where the change starts, then the text node there takes the
 // change, the caret lands after it, and `input` follows. A written text
-// without a caret leaves it after what was inserted.
-let typeInto = (root: Dom.element, written: string) => {
+// without a caret leaves it after what was inserted. `place` puts the
+// browser's selection, for a scenario that counts the editor's own.
+let typeInto = (root: Dom.element, written: string, ~place as move=Browser.place) => {
   let next = written->String.replace(caret, "")
   let old = Browser.plainText(root)
   let size = Math.Int.min(old->String.length, next->String.length)
@@ -339,7 +340,7 @@ let typeInto = (root: Dom.element, written: string) => {
   let (node, offset) = Browser.pointAt(root, prefix)
   let place = at => {
     let chosen = Browser.selectionIn(root)->Nullable.getUnsafe
-    chosen->Browser.place(node, at, node, at)
+    chosen->move(node, at, node, at)
     dispatchOnDocument(event("selectionchange", {"bubbles": false}))
   }
   act(() => {
@@ -378,6 +379,18 @@ let serialized: string => string = %raw(`html => {
   template.innerHTML = html
   return template.innerHTML
 }`)
+
+// Whether the DOM caret sits at the end of a block of an editor.
+let caretAtEnd = (root: Dom.element, id: string) => {
+  let block = root->Browser.query(`#block-${id}`)->Nullable.getUnsafe
+  let selection = Browser.selectionIn(root)->Nullable.getUnsafe
+  let (node, offset) = (
+    selection->Browser.anchorNode->Nullable.getUnsafe,
+    selection->Browser.anchorOffset,
+  )
+  expect(block->Browser.contains(node)).toBe(true)
+  expect(Browser.offsetOf(block, node, offset)).toBe(Browser.plainText(block)->String.length)
+}
 
 // The text of an editor's root with the DOM caret in it, when the caret
 // sits there.

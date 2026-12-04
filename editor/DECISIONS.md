@@ -1840,3 +1840,27 @@ the hosts, and a placement measured from the window needs no offset
 parents.
 Cost: one more control in the margin, which the 2026-11-12 entry refused
 on every block; it shows only on the selected display.
+
+## 2026-12-04 — A selection a pointer drags is not written back
+
+A selection that the pen dragged was slow and jumped. The view read each
+`selectionchange`, redrew, and wrote an older selection back to the
+browser. Now, while a pointer is down in the editor, the view writes no
+selection. It reads the selection at most once in each frame, and once
+more at the lift. After the lift, it writes the model's selection only
+when it differs from the last one the view read or wrote. So a key or an
+edit still writes, and a read never undoes the browser. The pen, a finger
+and the mouse behave the same. Anna confirmed the fix with the pen on the
+iPad.
+
+The view's own drag of a whole block, a display, a rule or cells still
+writes while the pointer is down. The browser makes no selection there,
+so the text must highlight during that drag. A read with an end inside an
+atom keeps no last selection, so the lift writes the moved end back.
+
+jsdom redraws in the same tick as the read, so it cannot show the old
+jump. Four of the six scenarios only guard against a regression.
+
+Cost: when the model's selection did not change, a redraw that moves a
+range in the DOM is no longer corrected. A lost caret still is, by the
+`loose` check.
