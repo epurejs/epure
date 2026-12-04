@@ -29,6 +29,10 @@ Feature: Tray
   reached. The strength is a share of the strongest one that fits the
   lightness and the hue: a new hue or a new lightness keeps that share, so
   a full color stays full.
+  Each end of the ring of lightness holds a band, a tenth of the turn wide.
+  The band at the dark end gives pure black, and the band at the light end
+  gives pure white, whatever the hue and the strength. The ring shows the
+  band in its color.
 
   The tray has a place in the window. A finger drags it, and the pen drags it
   by its grip. A hold of the pen on the page opens nothing. A new pad starts
@@ -36,7 +40,8 @@ Feature: Tray
   next one hides it. The tray shows three rows above the finger, with the
   marked well over it: the pen is then right above the tray. With no marked well, the
   middle of the wells is over the finger. A reload keeps it hidden or shown. A tap that clears a
-  selection keeps the tray.
+  selection keeps the tray. The tray stays inside the safe area of the window:
+  on the iPad, below the status bar.
 
   While lines are selected, a change of color or width goes to the selected
   lines only, and they show it while the pen moves. The pen and the wells
@@ -301,7 +306,7 @@ Feature: Tray
   Scenario: A crossing keeps the lightness that the pen reached
     Given the pen holds the "red" well
     When the pen moves out of the band, away from the circle
-    And the pen moves a quarter turn along the ring of lightness
+    And the pen moves 0.1 of a turn along the ring of lightness
     And the pen moves back through the inner edge of the ring
     And the pen lifts
     Then the "red" well holds another lightness
@@ -315,8 +320,42 @@ Feature: Tray
   Scenario: A new lightness keeps its share of the strongest strength
     Given the pen holds the "blue" well
     When the pen moves out of the band, away from the circle
-    And the pen moves a quarter turn along the ring of lightness
+    And the pen moves 0.1 of a turn along the ring of lightness
     Then the selected color has the share of the strongest strength of the "blue" well
+
+  Scenario: The light end of the ring of lightness gives pure white
+    Given the pen holds the "red" well
+    When the pen moves out of the band, away from the circle
+    And the pen moves to the light end of the ring of lightness
+    And the pen lifts
+    Then the "red" well holds "#ffffffff"
+
+  Scenario: The dark end of the ring of lightness gives pure black
+    Given the pen holds the "blue" well
+    When the pen moves out of the band, away from the circle
+    And the pen moves to the dark end of the ring of lightness
+    And the pen lifts
+    Then the "blue" well holds "#000000ff"
+
+  Scenario: The band of white is a tenth of the turn wide
+    Given the pen holds the "red" well
+    When the pen moves out of the band, away from the circle
+    And the pen moves to the light end of the ring of lightness
+    And the pen moves 0.04 of a turn along the ring of lightness
+    And the pen lifts
+    Then the "red" well holds "#ffffffff"
+
+  Scenario: Past the band of white, the lightness is below white
+    Given the pen holds the "red" well
+    When the pen moves out of the band, away from the circle
+    And the pen moves to the light end of the ring of lightness
+    And the pen moves 0.06 of a turn along the ring of lightness
+    Then the selected color is lighter than 0.9 and not white
+
+  Scenario: The ring of lightness shows white and black at its ends
+    Given the pen holds the "red" well
+    When the pen moves out of the band, away from the circle
+    Then the ring shows white at its light end and black at its dark end
 
   # A double tap of the pen opens the tools of the well
 
@@ -759,19 +798,24 @@ Feature: Tray
   Scenario: The row is closed at the start
     Then the row of settings is closed
 
-  Scenario: A tap on Settings opens the hand
+  Scenario: A tap on Settings opens the hand and the page
     When the pen taps the tool "settings"
-    Then the row of settings holds "hand"
+    Then the row of settings holds "hand, page"
 
   Scenario: The row holds the theme when the host gives its switch
     Given the host gives the theme switch
     When the pen taps the tool "settings"
-    Then the row of settings holds "hand, theme"
+    Then the row of settings holds "hand, theme, page"
 
   Scenario: With wet paper, the row holds the water and the drop
     Given the host allows wet paper
     When the pen taps the tool "settings"
-    Then the row of settings holds "hand, water, drop"
+    Then the row of settings holds "hand, water, drop, page"
+
+  Scenario: Over the images of a PDF, the row holds no page
+    Given the host lays the images of a PDF
+    When the pen taps the tool "settings"
+    Then the row of settings holds "hand"
 
   Scenario: A tap on the hand changes the hand
     When the pen taps the switch "hand"
@@ -785,6 +829,130 @@ Feature: Tray
     Given the host allows wet paper
     When the pen taps the switch "water"
     Then the paper is "wet"
+
+  # The page opens a row of the desk and the pages
+
+  Scenario: A tap on the page opens the page row
+    Given the pen tapped the tool "settings"
+    When the pen taps the switch "page"
+    Then the page row holds "desk, pages, page color, guides, spacing, margin, margin width"
+
+  Scenario: The page row is under the row of settings
+    Given the pen tapped the tool "settings"
+    When the pen taps the switch "page"
+    Then the tray has 5 rows
+
+  Scenario: A tap on Settings closes the page row
+    Given the pen tapped the tool "settings"
+    And the pen tapped the switch "page"
+    When the pen taps the tool "settings"
+    Then the page row is closed
+
+  Scenario: A tap on the pages turns them on
+    When the pen taps the switch "pages"
+    Then the pages are "on"
+
+  Scenario: A tap on the guides shows lines
+    When the pen taps the switch "guides"
+    Then the guides are "lines"
+
+  Scenario: A second tap on the guides shows squares
+    Given the pen tapped the switch "guides"
+    When the pen taps the switch "guides"
+    Then the guides are "squares"
+
+  Scenario: A third tap on the guides shows none
+    Given the pen tapped the switch "guides"
+    And the pen tapped the switch "guides"
+    When the pen taps the switch "guides"
+    Then the guides are "none"
+
+  Scenario: A tap on the spacing keeps it
+    When the pen taps the switch "spacing"
+    Then the spacing is 8 mm
+
+  Scenario: A move down from the spacing narrows it by one step for 36 px
+    When the pen touches the switch "spacing"
+    And the pen moves down 36 px
+    Then the spacing is 7 mm
+
+  Scenario: A move down of 72 px from the spacing makes it 5 mm
+    When the pen touches the switch "spacing"
+    And the pen moves down 72 px
+    Then the spacing is 5 mm
+
+  Scenario: A move up from the spacing widens it
+    Given the spacing is set to 5 mm
+    When the pen touches the switch "spacing"
+    And the pen moves up 36 px
+    Then the spacing is 7 mm
+
+  Scenario: The spacing stops at 8 mm
+    When the pen touches the switch "spacing"
+    And the pen moves up 72 px
+    Then the spacing is 8 mm
+
+  Scenario: The spacing cell shows the value in mm during the move
+    When the pen touches the switch "spacing"
+    And the pen moves down 72 px
+    Then the switch "spacing" shows "5"
+
+  Scenario: The lift keeps the spacing
+    When the pen touches the switch "spacing"
+    And the pen moves down 36 px
+    And the pen lifts
+    Then the spacing is 7 mm
+
+  Scenario: A tap on the margin turns it off
+    When the pen taps the switch "margin"
+    Then the margin is "off"
+
+  Scenario: A tap on the margin width makes the margin wide
+    When the pen taps the switch "margin width"
+    Then the margin width is "wide"
+
+  Scenario: The host hears a change of the page settings
+    When the pen taps the switch "guides"
+    Then the host heard the guides "lines"
+
+  Scenario: A tap on the desk gives it the pen's color
+    Given the pen tapped the "blue" well
+    When the pen taps the swatch "desk"
+    Then the "desk" swatch has the color of the "blue" well
+
+  Scenario: A tap on the page color gives it a Teacher color as it shows
+    Given the picker shows the Teacher colors
+    And the pen tapped the "red" well
+    When the pen taps the swatch "page color"
+    Then the "page color" swatch has place 2 of Teacher as it shows
+
+  Scenario: A hold on the desk opens its ring
+    When the pen holds the swatch "desk"
+    Then the ring of the "desk" swatch is open
+
+  Scenario: A move on the ring of the page color gives it the color under the pen
+    Given the pen held the swatch "page color"
+    When the pen moves a quarter turn along the band
+    And the pen lifts
+    Then the "page color" swatch has the color under the pen
+
+  Scenario: The ring of a swatch keeps the pen's color
+    Given the pen held the swatch "page color"
+    When the pen moves a quarter turn along the band
+    And the pen lifts
+    Then the pen has the color of the "text" well
+
+  Scenario: The ring of a swatch leaves the selected lines alone
+    Given the pen drew 1 lines on the page
+    And a finger circled the first line
+    And the pen held the swatch "desk"
+    When the pen moves a quarter turn along the band
+    Then the first line has the color of the "text" well
+
+  Scenario: A double tap on a swatch opens no tools
+    Given the pen tapped the swatch "desk"
+    When the pen touches the swatch "desk" again after 200 ms
+    Then no tools are open
 
   # The Picker cell opens the hexagons of the palettes
 
@@ -1053,6 +1221,24 @@ Feature: Tray
     And the pen tapped the "red" well
     When one finger taps the page at (20,50)
     Then the tray is at (0,0)
+
+  Scenario: The tray shows below the status bar
+    Given the tray is at (700,100) in a window of 1024 by 768 with 24 px of status bar
+    And the pen tapped the "red" well
+    When one finger taps the page at (20,50)
+    Then the tray is at (0,24)
+
+  Scenario: A drag stops at the status bar
+    Given the tray is at (700,100) in a window of 1024 by 768 with 24 px of status bar
+    When a finger drags from the "red" well by (0,-200)
+    Then the tray is at (700,24)
+
+  Scenario: A place kept above the status bar comes back below it
+    Given the tray is at (700,100) in a window of 1024 by 768
+    And a finger dragged from the "red" well by (0,-100)
+    When the host loads the pad again from its settings
+    And the window has 24 px of status bar
+    Then the tray is at (700,24)
 
   Scenario: A tap that hides the tray keeps its place
     Given the tray is at (700,16) in a window of 1024 by 768

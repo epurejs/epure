@@ -17,6 +17,8 @@ let names = [
   ("brush 3", 9),
   ("brush 8", 10),
   ("highlighter", 11),
+  ("desk", Tray.deskSwatch),
+  ("page color", Tray.pageSwatch),
 ]
 
 let indexOf = (name: string) =>
@@ -54,6 +56,12 @@ let extraOf = (name: string): Tray.extra =>
   | "theme" => Theme
   | "water" => Water
   | "drop" => Drop
+  | "page" => Page
+  | "pages" => Sheets
+  | "guides" => Guides
+  | "spacing" => Spacing
+  | "margin" => Margin
+  | "margin width" => MarginWidth
   | _ => JsError.throwWithMessage(`no switch named ${name}`)
   }
 
@@ -63,6 +71,20 @@ let extraName = (extra: Tray.extra) =>
   | Theme => "theme"
   | Water => "water"
   | Drop => "drop"
+  | Page => "page"
+  | Sheets => "pages"
+  | Guides => "guides"
+  | Spacing => "spacing"
+  | Margin => "margin"
+  | MarginWidth => "margin width"
+  }
+
+let cellName = (cell: Tray.cell) =>
+  switch cell {
+  | Well(index) if index == Tray.deskSwatch => "desk"
+  | Well(_) => "page color"
+  | Extra(extra) => extraName(extra)
+  | _ => ""
   }
 
 let choiceName = (choice: Tray.choice) =>
@@ -115,8 +137,11 @@ given("a blank pad with its first tray", ({step}) => {
   // The taps the host takes, and where they were.
   let takesTaps = ref(false)
   let taken: array<Gesture.spot> = []
+  // The page settings the host heard.
+  let pageHeard: array<Pages.t> = []
   let make = () =>
     Pad.make(
+      ~onPage=page => pageHeard->Array.push(page),
       ~settings=?host.saved,
       ~onSettings=json => {
         host.saved = Some(json)
@@ -144,12 +169,17 @@ given("a blank pad with its first tray", ({step}) => {
     let {x, y} = Pad.trayPlace(pad.contents)
     {x, y}
   }
+  // A swatch is in the page row, in its column.
   let middle = (index): Tray.spot => {
     let {x, y} = place()
     let left = pad.contents.settings.hand == "left" ? Tray.grip : 0.
+    let (column, row) =
+      Tray.isSwatch(index)
+        ? (Tray.paneCells->Array.findIndex(cell => cell == Well(index)), Tray.paneRow)
+        : (mod(index, Tray.cols), index / Tray.cols)
     {
-      x: x +. left +. (Int.toFloat(mod(index, Tray.cols)) +. 0.5) *. Tray.side,
-      y: y +. (Int.toFloat(index / Tray.cols) +. 0.5) *. Tray.side,
+      x: x +. left +. (Int.toFloat(column) +. 0.5) *. Tray.side,
+      y: y +. (Int.toFloat(row) +. 0.5) *. Tray.side,
     }
   }
   let now = ref(0.)
@@ -309,6 +339,21 @@ given("a blank pad with its first tray", ({step}) => {
     pad.contents.trayAt = Some({x, y})
   })
   step("the window becomes {number} by {number}", (width, height) => pad.contents.fits({width, height}))
+  step("the tray is at ({number},{number}) in a window of {number} by {number} with {number} px of status bar", (
+    x,
+    y,
+    width,
+    height,
+    top,
+  ) => {
+    pad.contents.insets = {...Tray.noInsets, top}
+    pad.contents.fits({width, height})
+    pad.contents.trayAt = Some({x, y})
+  })
+  step("the window has {number} px of status bar", top => {
+    pad.contents.insets = {...Tray.noInsets, top}
+    pad.contents.fits(pad.contents.window)
+  })
   step("the host loads the pad again from its settings", () => pad := make())
   step("the theme becomes dark", () => pad.contents.theme = "dark")
   step("the page gives the purple {string}", purple =>
@@ -380,7 +425,25 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen moves to the palette {string}", sign => glidesTo(paletteAt(sign)->Pair.second))
   step("the picker shows All colors", () => pad.contents.sets({...pad.contents.settings, picker: "P"}))
   step("the picker shows the Teacher colors", () => pad.contents.sets({...pad.contents.settings, picker: "T"}))
-  step("the pen taps the switch {string}", name => taps(Extra(extraOf(name)), place()))
+  let tapsSwitch = name => taps(Extra(extraOf(name)), place())
+  step("the pen taps the switch {string}", tapsSwitch)
+  step("the pen tapped the switch {string}", tapsSwitch)
+  step("the host lays the images of a PDF", () =>
+    pad.contents.lays(
+      Some({
+        paper: "#ffffffff",
+        tiles: [{key: "pdf-1", image: Backdrop.image(0), x: 0., y: 0., width: 800., height: 1131.}],
+        kept: [],
+      }),
+    )
+  )
+  step("the pen taps the swatch {string}", tapsWell)
+  step("the pen tapped the swatch {string}", tapsWell)
+  step("the pen holds the swatch {string}", holds)
+  step("the pen held the swatch {string}", holds)
+  step("the pen touches the swatch {string} again after {number} ms", (name, ms) =>
+    down(~after=ms, Well(indexOf(name)), middle(indexOf(name)))
+  )
   step("the pen stays {number} ms on the {string} well", (ms, name) =>
     stays(Well(indexOf(name)), middle(indexOf(name)), ms, ~lift=false)
   )
@@ -437,11 +500,19 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen moves out of the band, away from the circle", () =>
     radial(current().apex, Rings.apexBack +. Rings.depth +. 10.)
   )
-  let quarterAlong = name => {
-    expect(Rings.paramName(current().param)).toBe(name)
-    arc(current().apex, -.Math.Constants.pi /. 2.)
+  let toEnd = pick => {
+    let ring = current()
+    expect(Rings.paramName(ring.param)).toBe("lightness")
+    let f = pick(Rings.ends(ring.base))
+    let target = ring.sense *. f *. 2. *. Math.Constants.pi /. Rings.turns
+    arc(ring.apex, target -. Rings.inRing(ring, at.contents).turn)
   }
-  step("the pen moves a quarter turn along the ring of lightness", () => quarterAlong("lightness"))
+  step("the pen moves to the light end of the ring of lightness", () => toEnd(Pair.second))
+  step("the pen moves to the dark end of the ring of lightness", () => toEnd(Pair.first))
+  step("the pen moves {number} of a turn along the ring of lightness", share => {
+    expect(Rings.paramName(current().param)).toBe("lightness")
+    arc(current().apex, -.share *. 2. *. Math.Constants.pi)
+  })
   let inward = () => radial(current().apex, Rings.apexBack -. 6.)
   step("the pen moves back through the inner edge of the ring", inward)
   step("the pen moves on through the inner edge of the ring", inward)
@@ -562,6 +633,9 @@ given("a blank pad with its first tray", ({step}) => {
   step("the {string} well is empty", name => expect(well(name)).toEqual(None))
   step("the {string} well keeps what it held", name =>
     expect(well(name)).toEqual(first->Array.getUnsafe(indexOf(name)))
+  )
+  step("the {string} well holds {string}", (name, color) =>
+    expect(well(name)->Option.flatMap(well => well.color)).toEqual(Some(color))
   )
   step("the {string} well holds another hue", name => {
     let hue = color => Color.ofHex(Pad.shownColor(pad.contents, color)).h
@@ -732,6 +806,20 @@ given("a blank pad with its first tray", ({step}) => {
       Some((current().apex, Color.hex(shownOf(name)))),
     )
   )
+  step("the selected color is lighter than {number} and not white", lightness => {
+    let (_, color) = Tray.swatch(menu())->Option.getOrThrow(~message="no ring is open")
+    expect((color.l > lightness, Color.hex(color) != "#ffffffff")).toEqual((true, true))
+  })
+  step("the ring shows white at its light end and black at its dark end", () => {
+    let ring = current()
+    let (dark, light) = Rings.ends(ring.base)
+    let shown = f => Color.hex(Rings.around(ring.base, ring.param, f))
+    let across = middle => [-0.045, 0., 0.045]->Array.map(off => shown(middle +. off))
+    expect((across(light), across(dark))).toEqual((
+      ["#ffffffff", "#ffffffff", "#ffffffff"],
+      ["#000000ff", "#000000ff", "#000000ff"],
+    ))
+  })
   step("the selected color has the share of the strongest strength of the {string} well", name => {
     let (_, color) = Tray.swatch(menu())->Option.getOrThrow(~message="no ring is open")
     expect(Math.abs(Rings.share(color) -. Rings.share(shownOf(name)))).toBeLessThan(0.02)
@@ -881,12 +969,50 @@ given("a blank pad with its first tray", ({step}) => {
   step("the row of settings is closed", () => expect(pad.contents.panel).toBe(false))
   step("the row of settings holds {string}", text => {
     expect(pad.contents.panel).toBe(true)
-    expect(
-      Tray.extras(~wet=pad.contents.wet, ~themeSwitch=pad.contents.themeSwitch)
-      ->Array.map(extraName)
-      ->Array.join(", "),
-    ).toBe(text)
+    expect(Pad.extrasOf(pad.contents)->Array.map(extraName)->Array.join(", ")).toBe(text)
   })
+  step("the page row holds {string}", text => {
+    expect(pad.contents.pageRow).toBe(true)
+    expect(Tray.paneCells->Array.map(cellName)->Array.join(", ")).toBe(text)
+  })
+  step("the page row is closed", () => expect(pad.contents.pageRow).toBe(false))
+  step("the tray has {number} rows", (count: int) =>
+    expect(Tray.size(~panel=pad.contents.panel, ~pane=pad.contents.pageRow).height /. Tray.side).toBe(
+      Int.toFloat(count),
+    )
+  )
+  let onOff = on => on ? "on" : "off"
+  step("the pages are {string}", state => expect(onOff(pad.contents.page.on)).toBe(state))
+  step("the guides are {string}", guides => expect(pad.contents.page.guides).toBe(guides))
+  step("the spacing is {number} mm", spacing => expect(pad.contents.page.spacing).toBe(spacing))
+  step("the spacing is set to {number} mm", spacing => pad.contents.setsPage({...pad.contents.page, spacing}))
+  step("the pen touches the switch {string}", name => down(Extra(extraOf(name)), place()))
+  step("the switch {string} shows {string}", (name, text) =>
+    expect(Pad.extraSign(pad.contents, extraOf(name))->Pair.first).toBe(text)
+  )
+  step("the margin is {string}", state => expect(onOff(pad.contents.page.margin)).toBe(state))
+  step("the margin width is {string}", width => expect(pad.contents.page.marginWidth).toBe(width))
+  step("the host heard the guides {string}", guides =>
+    expect(pageHeard->Array.map(page => page.guides)).toEqual([guides])
+  )
+  let swatchColor = name =>
+    Pad.wellOf(pad.contents, indexOf(name))->Option.flatMap(well => well.color)
+  step("the {string} swatch has the color of the {string} well", (swatch, name) =>
+    expect(swatchColor(swatch)).toEqual(
+      Some(`${Ink.opaque(Pad.shownColor(pad.contents, well(name)->Option.flatMap(well => well.color)->Option.getOr("")))}ff`),
+    )
+  )
+  step("the {string} swatch has place {number} of Teacher as it shows", (swatch, place: int) =>
+    expect(swatchColor(swatch)).toEqual(
+      Some(`${Ink.opaque(Pad.shownColor(pad.contents, Tray.teacher(place)))}ff`),
+    )
+  )
+  step("the {string} swatch has the color under the pen", swatch =>
+    expect(swatchColor(swatch)).toEqual(lastUnder.contents->Option.map(Color.hex))
+  )
+  step("the ring of the {string} swatch is open", name =>
+    expect(Tray.menuOf(pad.contents.tray)->Option.map(menu => menu.well)).toEqual(Some(indexOf(name)))
+  )
   step("the page is blank", () => expect(pad.contents.strokes->Array.length).toBe(0))
   step("the page shows a dot under the pen", () =>
     expect(pad.contents.live->Option.map(live => live.raw->Array.map(point => (point.x, point.y)))).toEqual(

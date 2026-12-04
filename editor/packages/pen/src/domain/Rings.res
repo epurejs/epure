@@ -138,6 +138,33 @@ let share = (color: Color.t) => {
   top <= 0. ? 0. : clamp(Color.fit(color.l, color.c, color.h) /. top, 0., 1.)
 }
 
+// The ring of lightness goes once round the circle from its dark end to its
+// light end and back. Each end holds a band, `endWidth` of the turn wide,
+// that gives pure black or pure white: between the two bands, the lightness
+// goes from `darkest` to `lightest`.
+
+let endWidth = 0.1
+
+/** The place of a lightness on the way from the middle of the dark band (0)
+ * to the middle of the light band (1). Pure black and pure white sit in the
+ * middle of their bands. A lightness past `darkest` or `lightest` sits at the
+ * edge of its band. */
+let placeOf = (l: float) =>
+  if l >= 0.999 {
+    1.
+  } else if l <= 0.001 {
+    0.
+  } else {
+    endWidth +. (1. -. 2. *. endWidth) *. clamp((l -. darkest) /. (lightest -. darkest), 0., 1.)
+  }
+
+/** The f of the middle of the dark band and of the light band, from a color
+ * at f = 0. */
+let ends = (color: Color.t) => {
+  let place = placeOf(color.l)
+  (-.place /. 2., 0.5 -. place /. 2.)
+}
+
 /** A new hue or a new lightness keeps the share of the strongest strength,
  * so a full color stays full. */
 let around = (color: Color.t, param, f) =>
@@ -149,8 +176,16 @@ let around = (color: Color.t, param, f) =>
         : {...color, h, c: share(color) *. strongest(color.l, h)}
     }
   | L => {
-      let l = wave(color.l, darkest, lightest, f)
-      {...color, l, c: share(color) *. strongest(l, color.h)}
+      let turn = Float.mod(Float.mod(placeOf(color.l) /. 2. +. f, 1.) +. 1., 1.)
+      let place = turn <= 0.5 ? 2. *. turn : 2. *. (1. -. turn)
+      if place <= endWidth {
+        {...color, l: 0., c: 0.}
+      } else if place >= 1. -. endWidth {
+        {...color, l: 1., c: 0.}
+      } else {
+        let l = darkest +. (lightest -. darkest) *. (place -. endWidth) /. (1. -. 2. *. endWidth)
+        {...color, l, c: share(color) *. strongest(l, color.h)}
+      }
     }
   | C => {...color, c: wave(share(color), 0., 1., f) *. strongest(color.l, color.h)}
   }

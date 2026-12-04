@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs"
 import MarkdownIt from "markdown-it"
 import anchor from "markdown-it-anchor"
 import * as Blocks from "@minidoc/blocks"
@@ -62,3 +63,10 @@ export function docsToc(text) {
   )
   return entries.length ? `<ol class="contents__sections">${entries.join("")}</ol>` : ""
 }
+
+// A file at the root of the repository, such as DECISIONS.md, as a page. The
+// transform takes the file's name and reads the file itself: the double
+// braces in it are the editor's, not minidoc's variables.
+const rootText = name => readFileSync(new URL(`../../${name}`, import.meta.url), "utf8")
+export const rootMd = name => docsMd(rootText(name))
+export const rootToc = name => docsToc(rootText(name))

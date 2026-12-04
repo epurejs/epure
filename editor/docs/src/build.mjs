@@ -1,6 +1,6 @@
 import {fileURLToPath} from "node:url"
 import {nodeFs, run} from "@minidoc/core"
-import {docsMd, docsToc} from "./markdown.mjs"
+import {docsMd, docsToc, rootMd, rootToc} from "./markdown.mjs"
 import {operations} from "./operations.mjs"
 
 const root = new URL("../", import.meta.url)
@@ -9,7 +9,7 @@ export async function build() {
   await run({
     fs: nodeFs(fileURLToPath(root).replace(/\/$/, ""), {allow: ["../packages"]}),
     glob: "content/config.yaml",
-    transform: {docsMd, docsToc, operations},
+    transform: {docsMd, docsToc, rootMd, rootToc, operations},
   })
 }
 

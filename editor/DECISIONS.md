@@ -1785,3 +1785,29 @@ way to empty its values, and a removed column loses its title. Keeping the
 clear, because it left empty rows to remove one by one. Cost: the same
 keys clear or remove, by the shape of the selection. Anna chose this on
 2026-12-01.
+
+## 2026-12-04 — The pen lays its own pages, and the file keeps their settings
+
+A pen with no image of the host lays white A4 pages and their guides, as
+lea lays the pages of a try. The painter draws them as the pad's own
+backdrop: each rectangle is a tile of a one-pixel image of its color, cut
+to the view. The page settings ride in the pen file as tagged part 6, so an
+older pen skips them and the format stays 2. The desk and the page color
+are swatches after the sixteen wells: the tray's machine opens their ring
+and gives them a tap as it does for a well, and the pad keeps the pen's
+color.
+
+Refused: a dependency on lea, because lea is an app on the pen and not a
+library of it. The page settings in the host's JSON settings, because the
+brief keeps them with the drawing, so a file sent to another pen keeps its
+pages. A new color picker for the pane, because the ring and the Teacher
+colors already reach every color. Cost: the painter builds every stroke
+again when the pages turn on or off in a dark theme, because the ink on a
+page takes the colors of a light page, as in lea.
+
+A new pen lays no page. A host asks for pages with `Pad.make(~pages=true)`,
+and that wish holds only while the pen has no page setting of its own: a
+new pad, or a file with no part 6. A setting from the file or the Page row
+wins over the host. So proc and lea show no pages unless they ask. Anna
+chose this on 2026-12-04. Refused: pages on by default, because every host
+that lays no image would show pages it never asked for.

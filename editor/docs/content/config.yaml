@@ -5,32 +5,52 @@ var:
     32'%3E%3Ctext x='16' y='25' text-anchor='middle'
     font-family='Helvetica,Arial,sans-serif' font-weight='bold' font-size='26'
     fill='%23000'%3Ee%3C/text%3E%3C/svg%3E
-  indexCurrent: ""
-  operationsCurrent: ""
+  homeCurrent: ""
+  startCurrent: ""
+  startToc: ""
+  markdownCurrent: ""
+  markdownToc: ""
+  apiCurrent: ""
+  apiToc: ""
   demoCurrent: ""
-  indexToc: ""
-  operationsToc: ""
   demoToc: ""
+  methodCurrent: ""
+  methodToc: ""
+  operationsCurrent: ""
+  operationsToc: ""
+  indexCurrent: ""
+  indexToc: ""
   imageCurrent: ""
   imageToc: ""
-  labCurrent: ""
-  labToc: ""
   penCurrent: ""
   penToc: ""
+  labCurrent: ""
+  labToc: ""
   writtenCurrent: ""
   writtenToc: ""
+  decisionsCurrent: ""
   contents: |-
     <aside class="contents" aria-label="Contents">
-      <a class="brand" href="./index.html">editor <span class="brand__edition">/ 1926</span></a>
-      <p class="contents__label">Contents</p>
+      <a class="brand" href="./index.html"{{homeCurrent}}>editor <span class="brand__edition">/ 1926</span></a>
+      <p class="contents__label">Guide</p>
       <ol class="contents__pages">
-        <li><a href="./index.html"{{operationsCurrent}}>Operations</a>{{operationsToc}}</li>
-        <li><a href="./editor.html"{{indexCurrent}}>The editor</a>{{indexToc}}</li>
+        <li><a href="./start.html"{{startCurrent}}>Getting started</a>{{startToc}}</li>
+        <li><a href="./markdown.html"{{markdownCurrent}}>Markdown</a>{{markdownToc}}</li>
+        <li><a href="./api.html"{{apiCurrent}}>API</a>{{apiToc}}</li>
         <li><a href="./demo.html"{{demoCurrent}}>Demo</a>{{demoToc}}</li>
+        <li><a href="./try-editor.html">Try the editor</a></li>
+        <li><a href="./pen-demo/play.html">Try the pen</a></li>
+      </ol>
+      <p class="contents__label">Design</p>
+      <ol class="contents__pages">
+        <li><a href="./method.html"{{methodCurrent}}>Method</a>{{methodToc}}</li>
+        <li><a href="./operations.html"{{operationsCurrent}}>Operations</a>{{operationsToc}}</li>
+        <li><a href="./editor.html"{{indexCurrent}}>The editor</a>{{indexToc}}</li>
         <li><a href="./image.html"{{imageCurrent}}>Images</a>{{imageToc}}</li>
         <li><a href="./pen.html"{{penCurrent}}>Pen</a>{{penToc}}</li>
         <li><a href="./lab.html"{{labCurrent}}>Ink lab</a>{{labToc}}</li>
         <li><a href="./written.html"{{writtenCurrent}}>Written lab</a>{{writtenToc}}</li>
+        <li><a href="./decisions.html"{{decisionsCurrent}}>Decisions</a></li>
       </ol>
       <footer class="contents__colophon">
         <a href="https://github.com/epuremethod/editor">github.com/epuremethod/editor</a>
@@ -68,8 +88,59 @@ var:
       </main>
     </body>
     </html>
+  tryPage: { file: pages/try-editor.html, transform: none }
   port: 51990
 build:
+  - output: "{{output}}/index.html"
+    input: "{{shell}}"
+    var:
+      title: Editor
+      running: Home
+      pageBody: { file: pages/HOME.md, transform: docsMd }
+      homeCurrent: ' aria-current="page"'
+  - output: "{{output}}/start.html"
+    input: "{{shell}}"
+    var:
+      title: Getting started — Editor
+      running: Getting started
+      pageBody: { file: pages/START.md, transform: docsMd }
+      startToc: { file: pages/START.md, transform: docsToc }
+      startCurrent: ' aria-current="page"'
+  - output: "{{output}}/markdown.html"
+    input: "{{shell}}"
+    var:
+      title: Markdown — Editor
+      running: Markdown
+      pageBody: { file: pages/MARKDOWN.md, transform: docsMd }
+      markdownToc: { file: pages/MARKDOWN.md, transform: docsToc }
+      markdownCurrent: ' aria-current="page"'
+  - output: "{{output}}/api.html"
+    input: "{{shell}}"
+    var:
+      title: API — Editor
+      running: API
+      pageBody: { file: pages/API.md, transform: docsMd }
+      apiToc: { file: pages/API.md, transform: docsToc }
+      apiCurrent: ' aria-current="page"'
+  - output: "{{output}}/try-editor.html"
+    input: "{{tryPage}}"
+    var:
+      title: Try the editor
+  - output: "{{output}}/method.html"
+    input: "{{shell}}"
+    var:
+      title: Method — Editor
+      running: Method
+      pageBody: { value: CONTRIBUTING.md, transform: rootMd }
+      methodToc: { value: CONTRIBUTING.md, transform: rootToc }
+      methodCurrent: ' aria-current="page"'
+  - output: "{{output}}/decisions.html"
+    input: "{{shell}}"
+    var:
+      title: Decisions — Editor
+      running: Decisions
+      pageBody: { value: DECISIONS.md, transform: rootMd }
+      decisionsCurrent: ' aria-current="page"'
   - output: "{{output}}/editor.html"
     input: "{{shell}}"
     var:
@@ -86,7 +157,7 @@ build:
       pageBody: { file: pages/DEMO.md, transform: docsMd }
       demoToc: { file: pages/DEMO.md, transform: docsToc }
       demoCurrent: ' aria-current="page"'
-  - output: "{{output}}/index.html"
+  - output: "{{output}}/operations.html"
     input: "{{shell}}"
     var:
       title: Operations — Editor
@@ -169,3 +240,7 @@ build:
     input: { copy: ../assets/style.css }
   - output: "{{output}}/demo.js"
     input: { copy: ../../packages/editor/dist-demo/demo.js }
+  - output: "{{output}}/try.js"
+    input: { copy: ../../packages/editor/dist-demo/try.js }
+  - output: "{{output}}/screens"
+    input: { copy: ../assets/screens }

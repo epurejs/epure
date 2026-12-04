@@ -42,7 +42,7 @@
     "res:dev": "rescript watch",
     "format": "rescript format",
     "build:app": "rescript && vite build",
-    "build:demo": "rescript && vite build --config vite.demo.config.mjs",
+    "build:demo": "rescript && vite build --config vite.demo.config.mjs && vite build --config vite.demo.config.mjs --mode try",
     "preview": "vite preview",
     "pretest": "rescript",
     "test": "vitest run",

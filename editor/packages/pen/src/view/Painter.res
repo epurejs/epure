@@ -332,7 +332,10 @@ let readsTheme = (painter: t) => {
 }
 
 let looks = (pad: Pad.t): Ribbons.looks =>
-  (stroke, ~depth) => Look.make(stroke, ~theme=pad.theme, ~tokens=pad.tokens, ~settings=pad.settings, ~depth)
+  (stroke, ~depth) => {
+    let (theme, tokens) = Pad.inkTheme(pad, stroke)
+    Look.make(stroke, ~theme, ~tokens, ~settings=pad.settings, ~depth)
+  }
 
 /** A texture read texel by texel, or smoothly. */
 let textureOf = (gl: Gl.t, ~filter) => {
@@ -937,22 +940,63 @@ let sendsMeshes = (painter: t, context: context) => {
   }
 }
 
-/** The paper, or a clear ground with no backdrop, then the backdrop. */
+/** A canvas of one pixel of a color, kept for each color. */
+let plain: string => Backdrop.image = {
+  let made = Dict.make()
+  %raw(`(made) => color => {
+    let canvas = made[color]
+    if (!canvas) {
+      canvas = document.createElement("canvas")
+      canvas.width = canvas.height = 1
+      const context = canvas.getContext("2d")
+      context.fillStyle = color
+      context.fillRect(0, 0, 1, 1)
+      made[color] = canvas
+    }
+    return canvas
+  }`)(made)
+}
+
+/** The pad's own ground as a backdrop: the desk, and the pages and their
+ * guides that meet the frame. */
+let backdropOf = (ground: Pages.ground): Backdrop.t => {
+  paper: ground.desk,
+  tiles: ground.rects->Array.map((rect): Backdrop.tile => {
+    key: `pen-page:${rect.color}`,
+    image: plain(rect.color),
+    x: rect.x,
+    y: rect.y,
+    width: rect.width,
+    height: rect.height,
+  }),
+  kept: [],
+}
+
+/** The paper, then the backdrop. When the host lays no image, the pad lays
+ * its own: the desk, or a clear ground on the theme's ground, then the
+ * pages. */
 let drawsGround = (painter: t, context: context, ~frame, ~w, ~h) => {
   let gl = painter.gl
   let pad = painter.pad
-  let ground = switch pad.backdrop {
-  | Some(backdrop) =>
-    switch paperOf(context.back, backdrop.paper) {
+  let view: Ink.bounds = {
+    left: frame.x,
+    top: frame.y,
+    right: frame.x +. Int.toFloat(w) /. frame.k,
+    bottom: frame.y +. Int.toFloat(h) /. frame.k,
+  }
+  let backdrop = Pad.holdsPdf(pad) ? pad.backdrop : Pad.groundOf(pad, ~view)->Option.map(backdropOf)
+  let ground = switch backdrop {
+  | Some({paper}) if paper != "" =>
+    switch paperOf(context.back, paper) {
     | [r, g, b] => (r, g, b, 1.)
     | _ => (1., 1., 1., 1.)
     }
-  | None => (0., 0., 0., 0.)
+  | _ => (0., 0., 0., 0.)
   }
   clears(gl, ~w, ~h, ground)
-  switch pad.backdrop {
-  | Some(backdrop) => drawsBackdrop(painter, context, backdrop, ~frame, ~w, ~h)
-  | None => dropsBackdrop(painter, context)
+  switch backdrop {
+  | Some(backdrop) if backdrop.tiles->Array.length > 0 => drawsBackdrop(painter, context, backdrop, ~frame, ~w, ~h)
+  | _ => dropsBackdrop(painter, context)
   }
 }
 
@@ -1117,7 +1161,18 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
         asks(painter)
       }),
       Tilia.watch(() => (pad.effect, pad.host), _ => asks(painter)),
-      Tilia.watch(() => (pad.backdrop, pad.glaze), _ => asks(painter)),
+      {
+        // The pages turn on or off, or a PDF comes: the ink on the pages
+        // takes its look again.
+        let light = ref(Pad.lightPages(pad))
+        Tilia.watch(() => Pad.lightPages(pad), now =>
+          if now != light.contents {
+            light := now
+            syncsStrokes(painter, ~again=true)
+          }
+        )
+      },
+      Tilia.watch(() => (pad.backdrop, pad.glaze, pad.page, pad.pages), _ => asks(painter)),
       Tilia.watch(() => (pad.view, pad.hand, pad.moved, pad.selection), _ => asks(painter)),
       Canvas.resizes(host, () => resizes(painter)),
       // The app may set the page's theme after the pad heard of it.

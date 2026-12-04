@@ -11,18 +11,66 @@ This is `@epure/pen` itself. Its palette is the tray of
 on a well to open its ring. A hold on the page opens nothing, and the pen draws its dot at the
 press. The mouse counts as the pen. A finger drags the tray, and the pen drags it by its grip.
 A new pad starts with the tray hidden. A finger tap on the page shows it three rows above the finger, with the marked well over it, and the next one hides it. A reload keeps it hidden or shown.
-The Settings cell opens the hand and the theme. The Picker cell goes through R, P and T. Under
+The Settings cell opens the hand, the theme and the page. The Picker cell goes through R, P and T. Under
 P, a hold on a well opens the hexagons of All colors in place of the ring. Under T, the first
 row shows the Teacher colors. The drawing saves itself in this browser. The bar shows the size
 of its file.
+
+The pen can lay pages under the ink, as lea lays the pages of a try. A new pen lays none. A
+host asks for pages with `Pad.make(~pages=true)`, as this demo does. The host's wish holds only
+while the pen has no page setting of its own: on a new pad, or with a file from an older pen. A
+setting from the file or from the Page row always wins. The pages are white A4 pages,
+210 by 297, 800 pad units wide, one under the other, 24 units apart. They lie on the desk, the
+color under everything: the theme's ground at first. There is always one blank page after the
+last page with ink, so a new page comes when you write on the last one. A stroke is on the page
+of its middle. Thin grey guides show on the screen only: they are not ink. A host that lays the
+images of a PDF takes the place of the pages, and a host that lays only a paper color gives the
+desk its color. The host can also set the desk with `pad.setsDesk`. In a dark theme, the ink
+on a page takes the colors of a light page, as in lea: a stroke whose middle is on a page shows
+the light theme's colors, and a Teacher color its light variant. The ink on the desk keeps the
+theme.
+
+Page, in the row of Settings, opens one more row: the desk, the pages on or off, the page color,
+the guides (none, lines or squares), their spacing, the margin on or off, and its width (10 %
+of the width from each edge, or 20 % when wide). The spacing is 8 mm at first, or 7 or 5 mm.
+Touch the spacing cell with the pen and move up for a wider spacing or down for a narrower one,
+one step for each 36 px: the cell shows the value in mm, the guides follow at once, and the lift
+keeps it. A tap does not change it. The lines and the squares cover the whole page, from edge to
+edge, starting one step from the top and from the left. The margin lines lie over them. A tap on a swatch
+gives it the pen's color, so a Teacher color or a well's color reaches it. A hold on a swatch
+opens the ring of its own color. The pen keeps its own color. The file keeps these settings, so
+a reload and a reopened file keep them. A file from an older pen opens with the pages the host
+asks for, white, no guides and a normal margin, on the theme's ground.
 
 Not in the pen yet: the rest of Compass, the mixing surface and wet paper. The first ring
 with its lanes, the ring of tools, the ring of settings and Turns left the pen on 2026-11-16.
 The sections below keep them as prototypes.
 
-[**Open the demo**](./pen-demo/index.html) on a page of its own, or use it here.
+[**Open the demo**](./pen-demo/play.html) on a page of its own, or use it here.
 
-<iframe class="lab-frame" src="./pen-demo/index.html" title="pen demo" loading="lazy"></iframe>
+<iframe class="lab-frame" src="./pen-demo/play.html" title="pen demo" loading="lazy"></iframe>
+
+## Play
+
+The play page holds the pen on the whole screen, with a small bar at the top left. The first
+four discs set the desk, the background under the pages: white, cream, light grey or dark
+slate. With the pages off, a dark desk takes the dark theme, so the text ink turns light. Hold the fifth disc and move the pen
+or the mouse: the ring of colors opens under it, as on a well of the tray. The lift sets the
+color the ring reached.
+
+The page keeps the last drawing and its page settings in this browser, and opens with them.
+Open reads a `.pen` file, which replaces the drawing and its page settings and becomes the last one.
+Save downloads the drawing as a pen file, `drawing-<date>-<time>.pen`, in the format of
+[Storage](#storage), with the pressure and the page settings. With the pages on, Export
+downloads a PDF: one A4 page for each page with ink, in the page color, with the ink in vector and no guides.
+With the pages off, Export downloads a picture of the ink: svg or png. The
+picture holds the ink with a margin of 16 pad units, over the background color. The SVG draws
+each stroke as a path with its color, its width and its opacity, and one pad unit is one
+pixel. The PNG is the pen's own drawing, at two pixels for each pad unit.
+
+The × at the end of the bar asks "clear?": yes leaves a blank pad that keeps the desk and the page settings.
+
+[**Open the play page**](./pen-demo/play.html).
 
 ## Lanes
 
@@ -1377,10 +1425,12 @@ so a small negative number stays small.
 | 3 | The table of widths |
 | 4 | The band table. For each band: its number, its lowest point, its stroke count and its byte length |
 | 5 | The band boxes. For each band, in the order of the band table: the left, top, right and bottom of its ink, in quarters of a pad unit, rounded outward |
+| 6 | The page settings. Flags (pages on: 1, margin on: 2, a desk color: 4), the page color, the desk color when its flag is set, then the guides (none, lines, squares) as a place in that list, the spacing in mm (5, 7 or 8; any other value reads as 8), and the margin width (normal, wide) as a place in that list |
 
 An app skips a part with a tag that it does not know. It can read the band table and
-decompress only the bands that it shows. A file from an older pen has no band boxes, and
-its format number is the same.
+decompress only the bands that it shows. A file from an older pen has no band boxes and no
+page settings, and its format number is the same. With no page settings, a file opens with
+the defaults.
 
 | Field of a stroke | Content |
 |---|---|

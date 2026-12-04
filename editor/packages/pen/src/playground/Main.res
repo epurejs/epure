@@ -23,6 +23,7 @@ let pad = Pad.make(
     Browser.stores(themeKey, next)
     setsTheme(next)
   },
+  ~pages=true,
 )
 
 // `?effect=check` or `?effect=write` tries a shader effect.
@@ -46,45 +47,28 @@ let original: ref<option<array<Pad.stroke>>> = ref(None)
 /** Keeps the drawing in the browser's storage, as the file: never while
  * the meter shows the ink several times. */
 let saves = async () => if original.contents == None {
-  let bytes = await File.encode(pad.strokes, pad.settings)
-  Browser.stores(drawingKey, File.toBase64(bytes))
+  let bytes = await File.encode(pad.strokes, pad.settings, ~page=pad.page)
+  Keeping.stores(drawingKey, bytes)
   let kib = Int.toFloat(bytes->File.byteCount) /. 1024.
   says(`${pad.strokes->Array.length->Int.toString} strokes · ${kib->Float.toFixed(~digits=1)} KiB`)
 }
 
-switch Browser.stored(drawingKey) {
-| Some(text) if text != "" =>
-  try pad.loads(File.decode(File.ofBase64(text))) catch {
+Keeping.stored(drawingKey)->Option.forEach(bytes =>
+  try {
+    pad.loads(File.decode(bytes))
+    File.pageOf(bytes)->Option.forEach(pad.setsPage)
+  } catch {
   | _ => ()
   }
-| _ => ()
-}
+)
 
-/** A drawing saves itself 2 s after the last change of its strokes, and never
- * while a pen or a finger is down. */
-let () = {
-  let timer = ref(None)
-  let changed = ref(false)
-  let known = ref(pad.strokes)
-  let cancel: unit => unit = Tilia.watch(() => (pad.strokes, pad.gesture), ((strokes, gesture)) => {
-    if strokes !== known.contents {
-      known := strokes
-      changed := true
-    }
-    timer.contents->Option.forEach(clearTimeout)
-    timer := None
-    switch gesture {
-    | Idle if changed.contents =>
-      timer := Some(setTimeout(() => {
-        timer := None
-        changed := false
-        saves()->ignore
-      }, 2000))
-    | _ => ()
-    }
-  })
-  ignore(cancel)
-}
+/** A drawing saves itself 2 s after the last change of its strokes or its
+ * page settings, and never while a pen or a finger is down. */
+Keeping.watches(
+  pad,
+  ~changes=() => [Keeping.any(pad.strokes), Keeping.any(pad.page)],
+  ~saves=() => saves()->ignore,
+)
 
 /** `?debug` in the address shows the diagnostic line and the events log. */
 let debug: bool = %raw(`new URLSearchParams(location.search).has("debug")`)
@@ -248,7 +232,7 @@ module MeterButtons = {
 }
 
 /** Raised at each change the page serves, so a reload shows that it took. */
-let version = "v5"
+let version = "v8"
 
 /** The frame rate of the page and the painter's own time, over the last
  * second, with the buttons that show the ink several times. */

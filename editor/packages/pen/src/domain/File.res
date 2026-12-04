@@ -421,15 +421,33 @@ let writesBox = (out: writer, box: Ink.bounds) =>
     [0, 0, 0, 0]->Array.forEach(value => zigzag(out, value))
   }
 
-/** The file of these strokes, with pressure and time only if asked, and the
- * box of each band unless asked not to, as an older pen wrote it: a band is
- * stored raw if the browser cannot deflate it. */
+let index = (all: array<string>, value) => Math.Int.max(0, all->Array.indexOf(value))
+
+/** The page settings: the switches, the page color, the desk color when it
+ * is not the theme's ground, the guides as a place in their list, the
+ * spacing in mm, and the margin width as a place in its list. */
+let writesPage = (out: writer, page: Pages.t) => {
+  varint(out, (page.on ? 1 : 0) + (page.margin ? 2 : 0) + (page.desk == "" ? 0 : 4))
+  writesColor(out, page.color)
+  if page.desk != "" {
+    writesColor(out, page.desk)
+  }
+  varint(out, index(Pages.guideKinds, page.guides))
+  varint(out, Math.round(page.spacing)->Float.toInt)
+  varint(out, index(Pages.marginWidths, page.marginWidth))
+}
+
+/** The file of these strokes, with pressure and time only if asked, the
+ * box of each band unless asked not to, as an older pen wrote it, and the
+ * page settings when they are given: a band is stored raw if the browser
+ * cannot deflate it. */
 let encode = async (
   strokes: array<Pad.stroke>,
   settings: Ink.settings,
   ~withPressure=false,
   ~withTime=false,
   ~withBoxes=true,
+  ~page: option<Pages.t>=?,
 ): bytes => {
   let prepared = prepares(strokes, settings)
   let (inkTable, inks) = tableOf(prepared->Array.map(one => one.ink), inkKey)
@@ -498,6 +516,11 @@ let encode = async (
   if withBoxes {
     parts->Array.push((5, boxPart))
   }
+  page->Option.forEach(page => {
+    let pagePart: writer = []
+    writesPage(pagePart, page)
+    parts->Array.push((6, pagePart))
+  })
   varint(header, parts->Array.length)
   parts->Array.forEach(((tag, part)) => {
     varint(header, tag)
@@ -580,12 +603,29 @@ type band = {
   box: option<Ink.bounds>,
 }
 
+/** The page settings are none in a file from an older pen. */
 type table = {
   inks: array<Ink.ink>,
   brushes: array<Brush.t>,
   widths: array<float>,
   bands: array<band>,
+  page: option<Pages.t>,
   data: bytes,
+}
+
+/** Page settings: a place out of its list reads as the default. */
+let readsPage = (r: reader): Pages.t => {
+  let flags = readsVarint(r)
+  let color = readsColor(r)
+  let desk = Int.bitwiseAnd(flags, 4) == 0 ? "" : readsColor(r)
+  let pick = (all: array<string>, default) => all[readsVarint(r)]->Option.getOr(default)
+  let guides = pick(Pages.guideKinds, Pages.defaults.guides)
+  let spacing = switch Int.toFloat(readsVarint(r)) {
+  | mm if Pages.spacings->Array.includes(mm) => mm
+  | _ => Pages.defaults.spacing
+  }
+  let marginWidth = pick(Pages.marginWidths, Pages.defaults.marginWidth)
+  {desk, on: Int.bitwiseAnd(flags, 1) != 0, color, guides, spacing, margin: Int.bitwiseAnd(flags, 2) != 0, marginWidth}
 }
 
 /** Reads the header and the table of bands, without decompressing a band. */
@@ -600,6 +640,7 @@ let table = (data: bytes): table => {
   let widths = ref([])
   let entries = ref([])
   let boxes = ref([])
+  let page = ref(None)
   let parts = readsVarint(r)
   for _ in 1 to parts {
     let tag = readsVarint(r)
@@ -632,6 +673,7 @@ let table = (data: bytes): table => {
         let bottom = ofQuarter(readsZigzag(r))
         boxes.contents->Array.push(({left, top, right, bottom}: Ink.bounds))
       }
+    | 6 => page := Some(readsPage(r))
     | _ => ()
     }
     r.at = finish
@@ -643,7 +685,7 @@ let table = (data: bytes): table => {
     bands->Array.push({number, lowest, strokes, length, deflated, offset: offset.contents, box})
     offset := offset.contents + length
   })
-  {inks: inks.contents, brushes: brushes.contents, widths: widths.contents, bands, data}
+  {inks: inks.contents, brushes: brushes.contents, widths: widths.contents, bands, page: page.contents, data}
 }
 
 /** The bands that meet a view. A band with no box may meet any view. */
@@ -775,6 +817,9 @@ let decode = (data: bytes): array<Pad.stroke> => {
   ->Array.flatMap(band => readsBand(file, band))
   ->Array.toSorted((a, b) => Int.toFloat(a.order->Option.getOr(0)) -. Int.toFloat(b.order->Option.getOr(0)))
 }
+
+/** The page settings of a file: a file from an older pen has none. */
+let pageOf = (data: bytes): option<Pages.t> => table(data).page
 
 let toBase64: bytes => string = %raw(`bytes => {
   let text = ""

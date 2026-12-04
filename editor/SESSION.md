@@ -123,3 +123,61 @@ drags, timers, host calls and rule objects do not fit.
   editor's storage YAML in its own session.
 - editor `storage/Typed.feature` (30), `radif` (3 files) and `pen` (6
   files) draw no markdown page.
+
+## Intention (2026-12-04): a selection the pen drags stays under the pen
+
+Anna finds the selection with the pen slow, and it jumps. The view reads
+each `selectionchange`, makes an act, redraws, and writes an older
+selection back with `setBaseAndExtent`.
+
+**The fixture:** `packages/editor/src/design/Selection.feature` (6
+scenarios). Agreed on 2026-12-04.
+
+### Technical (2026-12-04): no write-back while a pointer is down
+
+**The view** (`packages/editor/src/view/View.res`)
+- The view keeps `pointing`: true from a `pointerdown` in the root until
+  the `pointerup` or `pointercancel` on the window. Any pointer type
+  counts.
+- While `pointing`, `onSelection` does not read. It asks for one frame,
+  if none is pending. The frame reads the selection and applies
+  `Edit.select`, as today.
+- At the lift, the view cancels a pending frame, reads the selection once
+  and applies `Edit.select`. Then `pointing` is false.
+- The view keeps `lastRead`, the last selection it read from the DOM.
+- The layout effect writes nothing while `pointing`. After it, it writes
+  only when the model's selection differs from `lastRead`: an atom, a
+  whole block, a key or an edit changed it. The `loose` check stays.
+- `Browser.res` binds `requestAnimationFrame` and
+  `cancelAnimationFrame`.
+
+**The steps** (`SelectionSteps.res`)
+- "a section" and "its atoms" reuse the givens of `AtomsSteps.res`,
+  moved into `World.res` when two files need them.
+- `setBaseAndExtent` on `Selection.prototype` is wrapped with a counter.
+  "the browser selects …" calls the original, then dispatches
+  `selectionchange` on the document, as jsdom does not.
+- "the editor read the selection n times" counts the acts of a read:
+  the host's `onEdit` calls.
+- `window.requestAnimationFrame` is a queue. "the next frame comes" runs
+  it inside React's `act`.
+- "the pen goes down" and "the mouse goes down" dispatch a `pointerdown`
+  with its `pointerType` on the block. "the pen lifts" dispatches a
+  `pointerup` on the window.
+
+**A fixture change**
+In plain text, Shift+ArrowLeft is the browser's, not the editor's. So
+scenario 6 uses an edit: "A caret that an edit moves is written to the
+browser". The person types "." at the end of the block. The editor writes
+the selection, and the browser caret is at the end of block "a".
+
+**Steps**
+1. Write `SelectionSteps.res`; the six scenarios fail for the right
+   reason.
+2. Add the frame bindings and `pointing` with its listeners.
+3. Read once in each frame and once at the lift.
+4. Keep `lastRead`; the layout effect writes only a changed selection.
+5. Run all the editor's features; the Atoms and Section scenarios that
+   drag or click still pass.
+6. Add one sentence to `docs/content/pages/EDITOR.md`, under the input
+   layer.

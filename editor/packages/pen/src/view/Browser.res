@@ -96,6 +96,20 @@ let putsPixels: (Dom.element, Uint8ClampedArray.t, int, int) => unit = %raw(`(ca
 
 type windowSize = {width: float, height: float}
 
+/** The safe area's insets of the window: CSS gives them only through
+ * `env()`, so a hidden element reads them as its padding. They are 0 until
+ * the page asks for them with `viewport-fit=cover`. */
+let insets: unit => Tray.insets = %raw(`() => {
+  const probe = document.createElement("div")
+  probe.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)"
+  document.body.appendChild(probe)
+  const style = getComputedStyle(probe)
+  const read = value => parseFloat(value) || 0
+  const insets = {top: read(style.paddingTop), right: read(style.paddingRight), bottom: read(style.paddingBottom), left: read(style.paddingLeft)}
+  probe.remove()
+  return insets
+}`)
+
 let windowSize: unit => windowSize = %raw(`() => ({width: window.innerWidth, height: window.innerHeight})`)
 
 /** Calls back when the window's size changes. Answers a stop. */

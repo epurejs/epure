@@ -12,7 +12,10 @@
 // before goes away. Under All colors, a hold opens glued hexagons in place of
 // the ring. The Picker cell opens a hexagon for each palette around the pen,
 // and they stay open until the next touch. Every choice has the one form of
-// `Around`. The view's timers send `Held` and
+// `Around`. Settings opens a row of switches, and Page in it opens the page
+// row: the desk, the pages, their color and their guides. A swatch of that
+// row takes the pen's color at a tap, and opens the ring of its own color at
+// a hold. The view's timers send `Held` and
 // `Again`, and the pointers carry their time, so the machine needs no clock.
 
 type spot = Gesture.spot
@@ -32,8 +35,10 @@ type pen = {color: string, width: float, opacity: float, pressure: bool}
 
 type tool = Undo | Redo | Eraser | Paint | Pressure | Picker | Settings
 
-/** The cells of the row that Settings opens. */
-type extra = Hand | Theme | Water | Drop
+/** The cells of the row that Settings opens, then the switches of the page
+ * row: the pages on or off, the guides, their spacing, the margin, and its
+ * width. */
+type extra = Hand | Theme | Water | Drop | Page | Sheets | Guides | Spacing | Margin | MarginWidth
 
 type cell = Well(int) | Tool(tool) | Extra(extra) | Grip | Palette(string) | Board
 
@@ -48,6 +53,12 @@ type change = Wider | Thinner | More | Less
 type choice = Change(change) | Pressure | Settings | Clear | Drop | Opt(opt)
 
 type size = {width: float, height: float}
+
+/** The edges of the window that the system covers, in CSS pixels: on the
+ * iPad, the status bar at the top. */
+type insets = {top: float, right: float, bottom: float, left: float}
+
+let noInsets = {top: 0., right: 0., bottom: 0., left: 0.}
 
 let text = "text"
 
@@ -84,14 +95,20 @@ let opacityStep = 9.
 let opacityBy = 0.05
 let widthStep = Rings.double /. 4.
 
+/** A move of the pen on the spacing changes it one step for this many
+ * pixels: up widens it. */
+let spacingStep = Rings.double
+
 let tools = [Undo, Redo, Eraser, Paint, Pressure, Picker, Settings]
 
 /** The row that Settings opens: the theme shows when the host gives its
- * switch, and the water and the drop with wet paper. */
-let extras = (~wet, ~themeSwitch) => [
+ * switch, the water and the drop with wet paper, and the page when the host
+ * lays no backdrop. */
+let extras = (~wet, ~themeSwitch, ~pages=true) => [
   Hand,
   ...(themeSwitch ? [Theme] : []),
   ...(wet ? [Water, Drop] : []),
+  ...(pages ? [Page] : []),
 ]
 
 /** The tools of a well, in their order. With wet paper, settings holds the
@@ -173,23 +190,43 @@ let boardAt = (~place: spot, ~hand): spot => {
   y: place.y -. Board.height,
 }
 
-let size = (~panel): size => {
+let size = (~panel, ~pane=false): size => {
   width: side *. Int.toFloat(cols) +. grip,
-  height: side *. Int.toFloat(rows + 1 + (panel ? 1 : 0)),
+  height: side *. Int.toFloat(rows + 1 + (panel ? 1 : 0) + (panel && pane ? 1 : 0)),
 }
 
-/** The tray inside the window, with the board above it when it shows. The
- * place is the top left corner of the wells. */
-let placed = (at: spot, ~window: size, ~panel, ~board=false): spot => {
-  let {width, height} = size(~panel)
-  let top = board ? Board.height : 0.
+/** The tray inside the window less its insets, with the board above it
+ * when it shows. The place is the top left corner of the wells. */
+let placed = (at: spot, ~window: size, ~panel, ~pane=false, ~board=false, ~insets=noInsets): spot => {
+  let {width, height} = size(~panel, ~pane)
+  let top = insets.top +. (board ? Board.height : 0.)
   {
-    x: Rings.clamp(at.x, 0., Math.max(0., window.width -. width)),
-    y: Rings.clamp(at.y, top, Math.max(top, window.height -. height)),
+    x: Rings.clamp(at.x, insets.left, Math.max(insets.left, window.width -. insets.right -. width)),
+    y: Rings.clamp(at.y, top, Math.max(top, window.height -. insets.bottom -. height)),
   }
 }
 
 let wells = rows * cols
+
+/** The swatches of the page row hold a color as a well does: the desk and
+ * the page. They come after the wells. */
+let deskSwatch = wells
+let pageSwatch = wells + 1
+
+let isSwatch = (index: int) => index >= wells
+
+/** The page row, under the row of settings. */
+let paneRow = rows + 2
+
+let paneCells: array<cell> = [
+  Well(deskSwatch),
+  Extra(Sheets),
+  Well(pageSwatch),
+  Extra(Guides),
+  Extra(Spacing),
+  Extra(Margin),
+  Extra(MarginWidth),
+]
 
 /** The first tray: the text color, the accent, red, blue and amber, then
  * three brushes and a highlighter in the second row. */
@@ -340,6 +377,8 @@ type context = {
   selected: bool,
   /** The width of the eraser. */
   eraser: float,
+  /** The distance of the page guides, in mm. */
+  spacing: float,
   color: int => Color.t,
   fixed: int => bool,
 }
@@ -568,6 +607,9 @@ type state =
   | Picking({id: option<int>, center: spot, on: option<string>})
   /** The pen paints on the board, and was last at `last`. */
   | Painting({id: int, last: spot})
+  /** The pen sets the spacing of the guides: it touched at `start`, on the
+   * spacing `base`, and the move gives `value`. */
+  | Spacing({id: int, start: spot, base: float, value: float})
 
 type action =
   /** A tap: the pen takes what the well holds, or an empty well takes the
@@ -602,6 +644,8 @@ type action =
   | Smears(spot, spot)
   /** The pen lifts from a stroke on the board. */
   | Lifts(spot)
+  /** The page guides take this distance, in mm. */
+  | Spaces(float)
 
 let spotOf = (pointer: pointer): spot => {x: pointer.x, y: pointer.y}
 
@@ -628,7 +672,7 @@ let step = (state: state, event: event, context: context): (state, array<action>
   switch (state, event) {
   // A double tap on an empty well opens its tools with the well empty again.
   | (Tapped({well, t, filled}), Down({kind: Pen, t: now} as pointer, Well(index)))
-    if index == well && now -. t <= twice && !context.fixed(index) => (
+    if index == well && now -. t <= twice && !context.fixed(index) && !isSwatch(index) => (
       Open({
         id: pointer.id,
         menu: opensTools(
@@ -648,6 +692,16 @@ let step = (state: state, event: event, context: context): (state, array<action>
       [],
     )
   | (Picking({id: None}), Down(pointer, Tool(Picker))) => (Spent({id: pointer.id}), [])
+  | (Idle | Tapped(_) | Picking({id: None}), Down({kind: Pen} as pointer, Extra(Spacing))) => (
+      Spacing({id: pointer.id, start: spotOf(pointer), base: context.spacing, value: context.spacing}),
+      [],
+    )
+  | (Spacing({id, start, base, value}), Move(pointer)) if pointer.id == id => {
+      let next = Pages.spacingBy(base, steps(start.y -. pointer.y, spacingStep))
+      (Spacing({id, start, base, value: next}), next == value ? [] : [Spaces(next)])
+    }
+  | (Spacing({id}), Up(pointer)) if pointer.id == id => (Idle, [])
+  | (Spacing({id, base, value}), Cancel(pointer)) if pointer.id == id => (Idle, value == base ? [] : [Spaces(base)])
   | (Idle | Tapped(_) | Picking({id: None}), Down(pointer, cell)) => (
       Pressing({id: pointer.id, kind: pointer.kind, cell, start: spotOf(pointer)}),
       [],

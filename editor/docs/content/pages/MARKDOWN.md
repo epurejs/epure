@@ -1,10 +1,10 @@
 # Markdown
 
-A writer edits a page of this site in the browser, while minidoc serves the
-site in dev mode. The page's markdown file becomes a document. The editor
-edits its sections. The dev server writes the file back, and the file stays
-the source. This page says how a file becomes sections and atoms, how the
-sections become a file again, and how the file is written.
+The editor reads a markdown file into a section, and writes the section
+back into the file. A block nobody edited keeps its bytes, so a diff of the
+file shows only what the writer changed. This page says how a file becomes
+sections and atoms, how the sections become a file again, and how this
+site's dev server writes a page that a writer edits in the browser.
 
 ```flow One edit, from the file to the file
 read | the file becomes a frontmatter, one section, blocks and atoms
@@ -32,6 +32,10 @@ does not apply all the CommonMark block rules.
 | a paragraph, over several lines | a paragraph, its lines joined by a space |
 | `#`, `##` or `###` and a title | a heading at that level |
 | `- ` and its text, over several lines | an item |
+| `- [ ] ` or `- [x] ` and its text | a task, open or done |
+| a number, a dot and its text | a numbered item, which keeps its number |
+| `---`, `***` or `___` alone | a rule |
+| `[^label]: ` and its text | the definition of a footnote |
 | a fence that closes | a code block |
 | `::: ` and a kind, closed, with blocks the reader holds | a callout: its start and the blocks in it |
 | a GitHub table with its outer bars | a header block, and one block for each row |
@@ -44,7 +48,7 @@ does not apply all the CommonMark block rules.
 | any other lines | an atom of type markdown, in a display |
 
 The last row keeps the editor honest. Lines of a shape that the reader does not
-know stay whole, as the source of an atom. A quote, a numbered or nested list, a
+know stay whole, as the source of an atom. A quote, a nested list, a
 `####` title, HTML, a `$$` block and a link definition are such lines. Nothing
 in a file is lost or rewritten because the editor does not know it.
 
@@ -177,7 +181,7 @@ It needs two small, general additions.
 ## Not yet
 
 - Editing the frontmatter in minidoc's page editor.
-- Quotes, numbered and nested lists as blocks the editor edits.
+- Quotes and nested lists as blocks the editor edits.
 - A merge with a file that changed on disk while the page was open, in
   minidoc's page editor. The `Markdown` engine merges a new text now. The
   page editor does not use it yet.

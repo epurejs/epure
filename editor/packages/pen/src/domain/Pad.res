@@ -88,6 +88,9 @@ type t = {
   mutable panel: bool,
   /** The window's size in CSS pixels, as the view gives it. */
   mutable window: Tray.size,
+  /** The edges of the window that the system covers, as the view gives
+   * them: the tray stays inside the rest. */
+  mutable insets: Tray.insets,
   /** The host allows wet paper: the tray then has its water and its drop. */
   wet: bool,
   mutable settings: Ink.settings,
@@ -101,6 +104,14 @@ type t = {
   mutable host: (float, float, float, float),
   /** What the host lays under the ink, if anything. Set it with `lays`. */
   mutable backdrop: option<Backdrop.t>,
+  /** The page settings: the desk under everything, and the pages that a
+   * pen with no backdrop lays. The host saves them with the pen file. */
+  mutable page: Pages.t,
+  /** The pages laid under the ink: none with the pages off, or under a
+   * backdrop of the host. */
+  pages: int,
+  /** The page row shows, under the row of settings. */
+  mutable pageRow: bool,
   /** The ink glazes the page: it multiplies a light page and screens a dark
    * one, so a color over black print keeps the print black. */
   mutable glaze: bool,
@@ -147,6 +158,11 @@ type t = {
   clears: unit => unit,
   /** Lays a backdrop under the ink, or takes it away. */
   lays: option<Backdrop.t> => unit,
+  /** The host sets the page settings, as a file holds them, or only the
+   * desk color: "#rrggbbaa", or "" for the theme's ground. The pad does not
+   * tell them back. */
+  setsPage: Pages.t => unit,
+  setsDesk: string => unit,
   /** The mounted painter draws a shot and answers its PNG as base64. */
   mutable shoots: option<shot => option<string>>,
   /** A picture of a rectangle of the pad, given in pad units: the paper, the
@@ -596,6 +612,9 @@ let selectionLookOf = (pad: t) => {
 
 let selects = (pad: t) => pad.selection->Array.length > 0
 
+/** The ring of a swatch of the page row is open: it changes no line. */
+let swatchOpen = (pad: t) => Tray.menuOf(pad.tray)->Option.mapOr(false, menu => Tray.isSwatch(menu.well))
+
 /** A color of the tray as it shows, as "#rrggbbaa". */
 let shownColor = (pad: t, color: string) =>
   switch Tray.teacherOf(color) {
@@ -631,7 +650,67 @@ let trayPen = (pad: t): Tray.pen => pad.selectionLook->Option.getOr(ownPen(pad))
  * in place of its wells. */
 let fixed = (pad: t, index: int) => pad.settings.picker == "T" && index < Tray.cols
 
-let wellOf = (pad: t, index: int) => pad.wells[index]->Option.flatMap(well => well)
+/** A swatch of the page row holds its color as a well: the desk holds none
+ * while it is the theme's ground. */
+let wellOf = (pad: t, index: int): option<Tray.well> =>
+  if index == Tray.deskSwatch {
+    pad.page.desk == "" ? None : Some({color: pad.page.desk})
+  } else if index == Tray.pageSwatch {
+    Some({color: pad.page.color})
+  } else {
+    pad.wells[index]->Option.flatMap(well => well)
+  }
+
+/** The host lays images under the ink, such as the pages of a PDF. */
+let holdsPdf = (pad: t) => pad.backdrop->Option.mapOr(false, backdrop => backdrop.tiles->Array.length > 0)
+
+/** The cells of the row that Settings opens. */
+let extrasOf = (pad: t) => Tray.extras(~wet=pad.wet, ~themeSwitch=pad.themeSwitch, ~pages=!holdsPdf(pad))
+
+/** The sign of a cell of the row of settings or of the page row, and
+ * whether it is on. The spacing shows its distance in mm, and is on while
+ * the pen moves on it. */
+let extraSign = (pad: t, extra: Tray.extra) =>
+  switch extra {
+  | Hand => (pad.settings.hand == "left" ? "L" : "R", false)
+  | Theme => ("theme", pad.theme == "dark")
+  | Water => (pad.settings.paper, pad.settings.paper == "wet")
+  | Drop => (pad.settings.drop, false)
+  | Page => ("page", pad.pageRow)
+  | Sheets => ("pages", pad.page.on)
+  | Guides => (pad.page.guides == "none" ? "no guides" : pad.page.guides, false)
+  | Spacing => (
+      pad.page.spacing->Float.toString,
+      switch pad.tray {
+      | Spacing(_) => true
+      | _ => false
+      },
+    )
+  | Margin => ("margin", pad.page.margin)
+  | MarginWidth => (`margin ${pad.page.marginWidth}`, false)
+  }
+
+/** The pages show while the host lays no image. */
+let pagesOf = (pad: t) =>
+  !holdsPdf(pad) && pad.page.on ? Pages.count(pad.strokes->Array.map(stroke => stroke.raw)) : 0
+
+/** The theme and the page's colors a stroke shows with. The ink on a page
+ * takes the colors of a light page, as lea gives them, and none of the
+ * page's own colors of a dark theme. */
+let lightPages = (pad: t) => pad.theme == "dark" && !holdsPdf(pad) && pad.page.on
+
+let inkTheme = (pad: t, stroke: stroke) =>
+  lightPages(pad) && Pages.onPage(stroke.raw) ? ("light", Ink.noTokens) : (pad.theme, pad.tokens)
+
+/** What the pad lays under the ink in this rectangle of the pad, when the
+ * host lays no image: a paper of the host is the desk. */
+let groundOf = (pad: t, ~view: Ink.bounds) =>
+  holdsPdf(pad)
+    ? None
+    : {
+        let desk = pad.backdrop->Option.mapOr(pad.page.desk, backdrop => backdrop.paper)
+        Some(Pages.groundOf({...pad.page, desk}, ~pages=pad.pages, ~view))
+      }
 
 /** The pen has all that the well holds. */
 let hasWell = (pad: t, index: int) =>
@@ -665,12 +744,14 @@ let shownAt = (pad: t, spot: Gesture.spot): Ink.place => {
   | Some(index) => Tray.middleOf(~column=mod(index, Tray.cols), ~row=0, ~place={x: 0., y: 0.}, ~hand).x
   | None => (hand == "left" ? Tray.grip : 0.) +. Tray.side *. Int.toFloat(Tray.cols) /. 2.
   }
-  let {height} = Tray.size(~panel=pad.panel)
+  let {height} = Tray.size(~panel=pad.panel, ~pane=pad.pageRow)
   let inside = Tray.placed(
     {x: finger.x -. over, y: finger.y -. height -. Tray.lifted},
     ~window=pad.window,
     ~panel=pad.panel,
+    ~pane=pad.pageRow,
     ~board=boardOn(pad),
+    ~insets=pad.insets,
   )
   {x: inside.x, y: inside.y}
 }
@@ -678,7 +759,7 @@ let shownAt = (pad: t, spot: Gesture.spot): Ink.place => {
 /** Where the tray is in the window: the top left corner of its wells. */
 let trayPlace = (pad: t): Ink.place => {
   let at = pad.trayAt->Option.getOr(pad.home)
-  let inside = Tray.placed({x: at.x, y: at.y}, ~window=pad.window, ~panel=pad.panel, ~board=boardOn(pad))
+  let inside = Tray.placed({x: at.x, y: at.y}, ~window=pad.window, ~panel=pad.panel, ~pane=pad.pageRow, ~board=boardOn(pad), ~insets=pad.insets)
   {x: inside.x, y: inside.y}
 }
 
@@ -699,10 +780,11 @@ let trayContext = (pad: t): Tray.context => {
   gaps: pad.settings.gaps,
   wet: pad.wet,
   window: pad.window,
-  wells: pad.wells,
+  wells: [...pad.wells, wellOf(pad, Tray.deskSwatch), wellOf(pad, Tray.pageSwatch)],
   pen: trayPen(pad),
   selected: selects(pad),
   eraser: pad.settings.eraser,
+  spacing: pad.page.spacing,
   color: index =>
     Color.ofHex(
       shownColor(pad, wellOf(pad, index)->Option.flatMap(well => well.color)->Option.getOr(trayPen(pad).color)),
@@ -723,6 +805,9 @@ let make = (
   ~onTheme: option<string => unit>=?,
   ~onTap: option<Gesture.spot => bool>=?,
   ~wet: bool=false,
+  ~page: option<Pages.t>=?,
+  ~pages: bool=false,
+  ~onPage: Pages.t => unit=_ => (),
 ): t => {
   let (wells, trayAt) = readTray(settings)
   let board = readBoard(settings)
@@ -799,6 +884,10 @@ let make = (
         keepsHistory(pad)
       }
     }
+  let paging = (pad: t, page: Pages.t) => {
+    pad.page = page
+    onPage(page)
+  }
   let setting = (pad: t, settings: Ink.settings) => {
     pad.settings = settings
     tells(pad)
@@ -1030,7 +1119,7 @@ let make = (
   // While the pen moves on the tray, the selected strokes show what the lift
   // would give. When nothing would, they are as before.
   let shows = (pad: t) =>
-    switch (Tray.reached(pad.tray), selects(pad)) {
+    switch (Tray.reached(pad.tray), selects(pad) && !swatchOpen(pad)) {
     | (Some(reach), true) if showing.contents != Some(reach) => {
         let before = pending.contents->Option.getOr(pad.strokes)
         let (color, brush) = partsOf(reach)
@@ -1070,14 +1159,20 @@ let make = (
   let next = (all: array<string>, now: string) =>
     all->Array.getUnsafe(mod(all->Array.indexOf(now) + 1, all->Array.length))
   let places = (pad: t, at: Ink.place) => {
-    let inside = Tray.placed({x: at.x, y: at.y}, ~window=pad.window, ~panel=pad.panel, ~board=boardOn(pad))
+    let inside = Tray.placed({x: at.x, y: at.y}, ~window=pad.window, ~panel=pad.panel, ~pane=pad.pageRow, ~board=boardOn(pad), ~insets=pad.insets)
     pad.trayAt = Some({x: inside.x, y: inside.y})
   }
   let penPaint = (pad: t) => Color.ofHex(shownColor(pad, penColor(pad)))
   let paints = (pad: t) => pad.painted = pad.painted + 1
   let erasing = (pad: t) => pad.settings.tool == "eraser"
+  let swatches = (pad: t, index, color: string) =>
+    paging(pad, index == Tray.deskSwatch ? {...pad.page, desk: color} : {...pad.page, color})
   let appliesTray = (pad: t, action: Tray.action) =>
     switch action {
+    // A swatch takes the pen's color at a tap, and the color of its ring at
+    // the lift. The pen keeps its own.
+    | Takes(index) if Tray.isSwatch(index) => swatches(pad, index, `${Ink.opaque(shownColor(pad, penColor(pad)))}ff`)
+    | Colors(index, color) if Tray.isSwatch(index) => swatches(pad, index, Color.hex(color))
     | Takes(index) if fixed(pad, index) =>
       if index < 5 {
         takesWell(pad, {color: Tray.teacher(index)})->ignore
@@ -1146,8 +1241,19 @@ let make = (
     | Picks(picker) => setting(pad, {...pad.settings, picker})
     | Acts(Settings) => {
         pad.panel = !pad.panel
+        pad.pageRow = false
         pad.trayAt->Option.forEach(at => places(pad, at))
       }
+    | Flips(Page) => {
+        pad.pageRow = !pad.pageRow
+        pad.trayAt->Option.forEach(at => places(pad, at))
+      }
+    | Flips(Sheets) => paging(pad, {...pad.page, on: !pad.page.on})
+    | Flips(Guides) => paging(pad, {...pad.page, guides: next(Pages.guideKinds, pad.page.guides)})
+    | Flips(Spacing) => ()
+    | Spaces(spacing) => paging(pad, {...pad.page, spacing})
+    | Flips(Margin) => paging(pad, {...pad.page, margin: !pad.page.margin})
+    | Flips(MarginWidth) => paging(pad, {...pad.page, marginWidth: next(Pages.marginWidths, pad.page.marginWidth)})
     | Flips(Hand) => setting(pad, {...pad.settings, hand: flipped(pad.settings.hand, "right", "left")})
     | Flips(Theme) => onTheme->Option.forEach(tell => tell(flipped(pad.theme, "light", "dark")))
     | Flips(Water) => setting(pad, {...pad.settings, paper: flipped(pad.settings.paper, "strokes", "wet")})
@@ -1228,12 +1334,16 @@ let make = (
     tray: Idle,
     panel: false,
     window: {width: 1024., height: 768.},
+    insets: Tray.noInsets,
     wet,
     settings: settings->Option.mapOr(Ink.defaults, read),
     theme: "light",
     effect: [],
     host: (0., 0., 0., 0.),
     backdrop: None,
+    page: page->Option.getOr({...Pages.defaults, on: pages}),
+    pages: derived(pagesOf),
+    pageRow: false,
     glaze: false,
     tokens: Ink.noTokens,
     undoable: false,
@@ -1341,6 +1451,8 @@ let make = (
     // A frozen backdrop keeps its images as they are, with no proxy: the GPU
     // reads no proxy.
     lays: derived(pad => backdrop => pad.backdrop = backdrop->Option.map(freeze)),
+    setsPage: derived(pad => page => pad.page = page),
+    setsDesk: derived(pad => desk => pad.page = {...pad.page, desk}),
     shoots: None,
     snapshot: derived(pad =>
       (~x, ~y, ~width, ~height, ~scale) =>

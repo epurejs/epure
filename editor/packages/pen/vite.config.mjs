@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig } from 'vite'
+import { maiaPublic } from './vite.maia.mjs'
 
 // The iPad reaches this server through tailscale:
 //   tailscale serve --bg --https 8444 http://127.0.0.1:8080
@@ -44,6 +45,7 @@ const cases = {
 
 export default defineConfig({
   plugins: [cases],
+  publicDir: maiaPublic,
   server: {
     host: '127.0.0.1',
     port: 8080,

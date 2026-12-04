@@ -1031,3 +1031,53 @@ html.lanes-full { overflow: hidden; }
 .shader__caption button { margin: 0.4rem 0.4rem 0 0; font: inherit; font-size: 0.8rem; padding: 0.2rem 0.6rem; border: 1px solid #bbb; border-radius: 4px; background: #fff; cursor: pointer; }
 .shader__source summary { font-size: 0.8rem; color: #555; cursor: pointer; margin-top: 0.3rem; }
 .shader__source pre { font-size: 0.75rem; max-height: 22rem; overflow: auto; }
+
+/* The contents hold two groups: the guide, then the design. */
+
+.contents__pages + .contents__label { margin-top: 2rem; }
+
+/* The home: two doors to the try pages, then the screenshots, each at its
+   own size. */
+
+.prose .doors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem; margin: 0 0 4rem; }
+.prose .door { display: flex; flex-direction: column; gap: 0.6rem; padding: 1.2rem 1.2rem 1.4rem; border: 2px solid var(--black); border-top-width: 0.6rem; color: var(--black); text-decoration: none; }
+.prose .door:hover { border-color: var(--bad); color: var(--black); }
+.prose .door__name { font-size: 1.6rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; text-transform: lowercase; }
+.prose .door__note { font-size: 0.95rem; color: var(--grey); }
+.prose .shots { display: flex; flex-direction: column; gap: 2.4rem; margin: 0 0 3rem; }
+.prose .shot { margin: 0; }
+.prose .shot img { display: block; max-width: 100%; height: auto; border: 1px solid var(--grey-light); }
+.prose .shot figcaption { margin-top: 0.5rem; font-size: 0.95rem; }
+@media (max-width: 40rem) { .prose .doors { grid-template-columns: minmax(0, 1fr); } }
+
+/* A callout in an editor: a frame open on the right, its kind in red
+   capitals. */
+
+.prose .editor .callout { margin: 0 0 1.1rem; padding: 0.4rem 0.8rem 0.1rem; border: 2px solid var(--black); border-right: 0; }
+.prose .editor .callout__head { display: flex; gap: 0.8rem; align-items: baseline; user-select: none; -webkit-user-select: none; }
+.prose .editor .callout__label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.3em; text-transform: uppercase; color: var(--bad); cursor: pointer; }
+.prose .editor .callout__kinds { display: flex; gap: 0.6rem; font-size: 0.72rem; }
+.prose .editor .callout__kind { cursor: pointer; color: var(--grey); }
+.prose .editor .callout__kind--on { color: var(--black); text-decoration: underline; }
+.prose .editor .callout__byline { margin: 0 0 0.6rem; font-family: var(--mono); font-size: 0.8em; }
+.prose .editor .callout__author--empty::after { content: "author"; color: var(--grey-light); }
+.prose .editor .callout__date--empty::after { content: "date"; color: var(--grey-light); }
+.prose .editor .callout__separator { color: var(--grey); }
+.prose .editor .callout__remove { margin-left: auto; padding: 0 0.2rem; border: 0; background: none; font: inherit; font-size: 1rem; line-height: 1; color: var(--grey); cursor: pointer; }
+.prose .editor .code { margin: 0 0 1.1rem; padding: 0.4rem 0.8rem; font-family: var(--mono); font-size: 0.85em; white-space: pre-wrap; background: var(--grey-faint); border-left: 2px solid var(--grey-light); }
+.prose .editor .code__language { color: var(--grey); }
+.prose .editor .code__language--empty::after { content: "language"; color: var(--grey-light); }
+
+/* The try page: the editor on the whole page, under a thin bar. */
+
+.try__bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 1rem; padding: 0.4rem 1rem; background: var(--strong); border-bottom: 1px solid var(--black); font: 0.8rem var(--mono); }
+.try__home { margin-right: auto; color: var(--black); font-weight: 600; text-decoration: none; }
+.try__home:hover { color: var(--bad); }
+.try__word { padding: 0; border: 0; background: none; font: inherit; color: var(--black); cursor: pointer; }
+.try__word:hover { color: var(--bad); }
+.try__word:disabled { opacity: 0.35; cursor: default; color: var(--black); }
+.try__clear, .try__confirm { display: inline-flex; align-items: center; gap: 0.5rem; }
+.try__confirm[hidden], .try__word[hidden] { display: none; }
+.try__page { max-width: calc(var(--measure) + 6rem); margin: 0 auto; padding: 3rem 3rem 40vh; }
+.try__page .editor { min-height: 60vh; }
+@media (max-width: 40rem) { .try__page { padding: 2rem 1.5rem 40vh; } }

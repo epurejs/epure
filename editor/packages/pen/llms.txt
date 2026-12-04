@@ -49,7 +49,8 @@ it from ReScript, as `Pen.<Module>`.
 ## Key facts
 
 - `Pen.Pad.make` returns a `Pen.Pad.t`. Its labeled arguments are all
-  optional: `~settings`, `~onSettings`, `~onTheme`, `~onTap` and `~wet`.
+  optional: `~settings`, `~onSettings`, `~onTheme`, `~onTap`, `~wet`,
+  `~page`, `~pages` and `~onPage`.
 - The pad is a tilia object. Read its fields in a `TiliaReact.leaf` or a
   `Tilia.watch`.
 - The pad keeps no storage. `onSettings` hears each change as JSON: the
@@ -58,6 +59,18 @@ it from ReScript, as `Pen.<Module>`.
 - `onTheme` shows the Theme switch, and hears `"light"` or `"dark"`.
 - `onTap` hears a tap at a pad point. It returns `true` to take the tap.
 - `wet=true` allows wet paper in the tray.
+- `pad.page` is a `Pen.Pages.t`: the desk color, the pages on or off, the
+  page color, the guides, their spacing in mm (5, 7 or 8), the margin and
+  its width. It starts as `~page`. With no `~page`, it is
+  `Pen.Pages.defaults` with the pages on only when `~pages=true`: a new pen
+  lays no page. Give a file's `Pen.File.pageOf(bytes)` as `~page`, so a
+  setting the file holds wins over `~pages`. `onPage` hears each change that
+  the tray makes. `pad.setsPage(page)` and `pad.setsDesk(color)` set it and
+  tell nothing back. A desk of `""` is the theme's ground.
+- In a dark theme, a stroke whose middle is on a page shows the light
+  theme's colors. `Pen.Pad.inkTheme(pad, stroke)` gives its theme and tokens.
+- The pad lays pages under the ink while the host lays no image. A backdrop
+  of the host with only a paper gives the desk its color.
 - `<Pen.ScribbleView pad />` draws the pad, the selection and the tray, and
   sends the pointer events to the pad. Its other props are `theme`, `mode`
   (`#cover` or `#glaze`), `effect`, `onEvent`, `onPoint`, `tools`, `meter`
@@ -76,7 +89,9 @@ it from ReScript, as `Pen.<Module>`.
   `pad.clears()` gives a blank page.
 - `Pen.File.encode(strokes, settings)` returns `promise<Pen.File.bytes>`.
   Its optional flags are `~withPressure`, `~withTime` (both `false`) and
-  `~withBoxes` (`true`).
+  `~withBoxes` (`true`). `~page` keeps the page settings in the file.
+- `Pen.File.pageOf(bytes)` returns the page settings of a file, or `None`
+  for a file from an older pen.
 - `Pen.File.decode(bytes)` returns the strokes. It throws on a file that is
   not of format 2.
 - `Pen.File.toBase64` and `Pen.File.ofBase64` convert the bytes to text and

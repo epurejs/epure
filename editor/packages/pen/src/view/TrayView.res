@@ -70,6 +70,26 @@ let sign = (name: string) => {
       <path d="M0 -7A7 7 0 0 1 0 7Z" fill="currentColor" />
     </g>
   | "strokes" => <path d="M-8 2C-4 -8 2 8 8 -2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+  | "page" => <rect x="-6" y="-8" width="12" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" />
+  | "pages" =>
+    <g fill="none" stroke="currentColor" strokeWidth="1.5">
+      <path d="M-3 -9H8V5" />
+      <rect x="-7" y="-6" width="11" height="15" />
+    </g>
+  | "no guides" | "lines" | "squares" =>
+    <g fill="none" stroke="currentColor">
+      <rect x="-6" y="-8" width="12" height="16" strokeWidth="1.5" />
+      {name == "no guides"
+        ? React.null
+        : <path strokeWidth="1" d={name == "lines" ? "M-6 -4H6M-6 0H6M-6 4H6" : "M-6 -4H6M-6 0H6M-6 4H6M-2 -8V8M2 -8V8"} />}
+    </g>
+  | "margin" | "margin normal" | "margin wide" => {
+      let inset = name == "margin wide" ? 3.6 : 4.8
+      <g fill="none" stroke="currentColor">
+        <rect x="-6" y="-8" width="12" height="16" strokeWidth="1.5" />
+        <path strokeWidth="1" d={`M${number(-.inset)} -8V8M${number(inset)} -8V8`} />
+      </g>
+    }
   | "wet" | "refill" | "drop" => <path d=drop fill="currentColor" />
   | "clean" => <path d=drop fill="none" stroke="currentColor" strokeWidth="1.5" />
   | "keep" =>
@@ -208,7 +228,15 @@ let extraName = (extra: Tray.extra) =>
   | Theme => "theme"
   | Water => "water"
   | Drop => "drop"
+  | Page => "page"
+  | Sheets => "pages"
+  | Guides => "guides"
+  | Spacing => "spacing"
+  | Margin => "margin"
+  | MarginWidth => "margin-width"
   }
+
+let extras: array<Tray.extra> = [Hand, Theme, Water, Drop, Page, Sheets, Guides, Spacing, Margin, MarginWidth]
 
 module Tool = {
   @react.component
@@ -235,16 +263,49 @@ module Tool = {
 module Extra = {
   @react.component
   let make = leaf((~pad: Pad.t, ~extra: Tray.extra) => {
-    let (name, on) = switch extra {
-    | Hand => (pad.settings.hand == "left" ? "L" : "R", false)
-    | Theme => ("theme", pad.theme == "dark")
-    | Water => (pad.settings.paper, pad.settings.paper == "wet")
-    | Drop => (pad.settings.drop, false)
-    }
+    let (name, on) = Pad.extraSign(pad, extra)
     <div className={on ? "tray__cell tray__tool on" : "tray__cell tray__tool"} dataTestId={`x:${extraName(extra)}`}>
       {sign(name)}
     </div>
   })
+}
+
+/** A swatch of the page row: the desk fills its square, and the page color
+ * fills a small page. While the pen moves on its ring, it shows the color
+ * under the pen. */
+module Swatch = {
+  @react.component
+  let make = leaf((~pad: Pad.t, ~index: int) => {
+    let color = useComputed(() =>
+      Tray.shownWell(pad.tray, index, Pad.wellOf(pad, index))->Option.flatMap(well => well.color)
+    )
+    let fill = color->Option.mapOr("var(--bg, transparent)", Ink.opaque)
+    <div className="tray__cell" dataTestId={`w${index->Int.toString}`}>
+      <i
+        className={index == Tray.deskSwatch ? "tray__square tray__desk" : "tray__sheet"}
+        style={{backgroundColor: fill}}
+      />
+    </div>
+  })
+}
+
+/** The page row: the desk, the pages, their color, the guides, their
+ * spacing, the margin and its width. */
+module Pane = {
+  @react.component
+  let make = leaf((~pad: Pad.t) =>
+    <div className="tray__row">
+      {Tray.paneCells
+      ->Array.map(cell =>
+        switch cell {
+        | Well(index) => <Swatch key={index->Int.toString} pad index />
+        | Extra(extra) => <Extra key={extraName(extra)} pad extra />
+        | _ => React.null
+        }
+      )
+      ->React.array}
+    </div>
+  )
 }
 
 /** The board of paint: one pixel of its canvas for each cell. It reads the
@@ -278,6 +339,7 @@ module Body = {
     let left = useComputed(() => pad.settings.hand == "left")
     let board = useComputed(() => Pad.boardOn(pad))
     let panel = pad.panel
+    let pane = panel && pad.pageRow
     let grip = <div className="tray__grip" dataTestId="grip"> <i /> <i /> <i /> </div>
     <>
       {left ? grip : React.null}
@@ -301,11 +363,12 @@ module Body = {
         </div>
         {panel
           ? <div className="tray__row">
-              {Tray.extras(~wet=pad.wet, ~themeSwitch=pad.themeSwitch)
+              {Pad.extrasOf(pad)
               ->Array.map(extra => <Extra key={extraName(extra)} pad extra />)
               ->React.array}
             </div>
           : React.null}
+        {pane ? <Pane pad /> : React.null}
       </div>
       {left ? React.null : grip}
     </>
@@ -325,7 +388,7 @@ let cellOf = (name: string): option<Tray.cell> =>
   } else if name->String.startsWith("t:") {
     Tray.tools->Array.find(tool => toolName(tool) == name->String.slice(~start=2))->Option.map(tool => Tray.Tool(tool))
   } else {
-    [Tray.Hand, Theme, Water, Drop]
+    extras
     ->Array.find(extra => extraName(extra) == name->String.slice(~start=2))
     ->Option.map(extra => Tray.Extra(extra))
   }
@@ -373,6 +436,10 @@ module Frame = {
       pad.home = {
         x: pad.settings.hand == "left" ? box.left +. 16. : box.left +. box.width -. width -. 16.,
         y: box.top +. 16.,
+      }
+      let insets = Browser.insets()
+      if insets != pad.insets {
+        pad.insets = insets
       }
       pad.fits({width: window.width, height: window.height})
     }

@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig } from 'vite'
+import { maiaPublic } from './vite.maia.mjs'
 
 // The ink lab and the written lab, built into the editor's docs with the
 // recorded cases:
@@ -44,6 +45,7 @@ const cases = {
 export default defineConfig({
   base: './',
   plugins: [cases],
+  publicDir: maiaPublic,
   build: {
     outDir: '../../docs/dist/lab',
     emptyOutDir: true,
