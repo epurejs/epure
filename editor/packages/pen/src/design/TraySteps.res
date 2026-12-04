@@ -507,12 +507,14 @@ given("a blank pad with its first tray", ({step}) => {
     let target = ring.sense *. f *. 2. *. Math.Constants.pi /. Rings.turns
     arc(ring.apex, target -. Rings.inRing(ring, at.contents).turn)
   }
-  step("the pen moves to the light end of the ring of lightness", () => toEnd(Pair.second))
-  step("the pen moves to the dark end of the ring of lightness", () => toEnd(Pair.first))
-  step("the pen moves {number} of a turn along the ring of lightness", share => {
+  step("the pen moves to the white point of the ring of lightness", () => toEnd(Pair.second))
+  step("the pen moves to the black point of the ring of lightness", () => toEnd(Pair.first))
+  let along = turn => {
     expect(Rings.paramName(current().param)).toBe("lightness")
-    arc(current().apex, -.share *. 2. *. Math.Constants.pi)
-  })
+    arc(current().apex, -.turn *. 2. *. Math.Constants.pi)
+  }
+  step("the pen moves {number} of a turn along the ring of lightness", along)
+  step("the pen moves {number} degrees along the ring of lightness", degrees => along(degrees /. 360.))
   let inward = () => radial(current().apex, Rings.apexBack -. 6.)
   step("the pen moves back through the inner edge of the ring", inward)
   step("the pen moves on through the inner edge of the ring", inward)
@@ -806,19 +808,22 @@ given("a blank pad with its first tray", ({step}) => {
       Some((current().apex, Color.hex(shownOf(name)))),
     )
   )
-  step("the selected color is lighter than {number} and not white", lightness => {
+  let reachedLightness = () => {
     let (_, color) = Tray.swatch(menu())->Option.getOrThrow(~message="no ring is open")
-    expect((color.l > lightness, Color.hex(color) != "#ffffffff")).toEqual((true, true))
-  })
-  step("the ring shows white at its light end and black at its dark end", () => {
+    color.l
+  }
+  step("the selected color has the lightness {number}", lightness =>
+    expect(reachedLightness()).toBeCloseTo(lightness, ~digits=3)
+  )
+  step("the selected color has a lightness above {number} and below {number}", (least, most) =>
+    expect((reachedLightness() > least, reachedLightness() < most)).toEqual((true, true))
+  )
+  step("the ring shows one lightness at {number}, {number} and {number} degrees on each side of white", (a, b, c) => {
     let ring = current()
-    let (dark, light) = Rings.ends(ring.base)
-    let shown = f => Color.hex(Rings.around(ring.base, ring.param, f))
-    let across = middle => [-0.045, 0., 0.045]->Array.map(off => shown(middle +. off))
-    expect((across(light), across(dark))).toEqual((
-      ["#ffffffff", "#ffffffff", "#ffffffff"],
-      ["#000000ff", "#000000ff", "#000000ff"],
-    ))
+    let (_, white) = Rings.ends(ring.base)
+    let shown = degrees => Rings.around(ring.base, ring.param, white +. degrees /. 360.).l
+    let sides = [a, b, c]->Array.map(degrees => (shown(degrees), shown(-.degrees)))
+    expect(sides->Array.every(((left, right)) => Math.abs(left -. right) < 1e-9)).toBe(true)
   })
   step("the selected color has the share of the strongest strength of the {string} well", name => {
     let (_, color) = Tray.swatch(menu())->Option.getOrThrow(~message="no ring is open")
@@ -975,6 +980,15 @@ given("a blank pad with its first tray", ({step}) => {
     expect(pad.contents.pageRow).toBe(true)
     expect(Tray.paneCells->Array.map(cellName)->Array.join(", ")).toBe(text)
   })
+  step("the page color is set to {string}", color => pad.contents.setsPage({...pad.contents.page, color}))
+  step("the desk color is set to {string}", desk => pad.contents.setsDesk(desk))
+  step("the tray is {string}", theme => expect(Pad.trayTheme(pad.contents)).toEqual(Some(theme)))
+  step("the tray has the colors of the theme", () => expect(Pad.trayTheme(pad.contents)).toEqual(None))
+  step("the {string} well shows the text color of the dark theme", name =>
+    expect(Pad.shownColor(pad.contents, well(name)->Option.flatMap(well => well.color)->Option.getOr(""))).toBe(
+      Pair.second(Ink.text),
+    )
+  )
   step("the page row is closed", () => expect(pad.contents.pageRow).toBe(false))
   step("the tray has {number} rows", (count: int) =>
     expect(Tray.size(~panel=pad.contents.panel, ~pane=pad.contents.pageRow).height /. Tray.side).toBe(

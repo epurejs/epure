@@ -29,10 +29,11 @@ Feature: Tray
   reached. The strength is a share of the strongest one that fits the
   lightness and the hue: a new hue or a new lightness keeps that share, so
   a full color stays full.
-  Each end of the ring of lightness holds a band, a tenth of the turn wide.
-  The band at the dark end gives pure black, and the band at the light end
-  gives pure white, whatever the hue and the strength. The ring shows the
-  band in its color.
+  On the ring of lightness, white and black lie opposite each other. The
+  5° on each side of white are pure white. From there, the lightness falls
+  evenly to black, the same on both sides, so each side holds every
+  lightness. The last 5° on each side, next to black, are pure black.
+  White and black do not depend on the hue and the strength.
 
   The tray has a place in the window. A finger drags it, and the pen drags it
   by its grip. A hold of the pen on the page opens nothing. A new pad starts
@@ -323,39 +324,54 @@ Feature: Tray
     And the pen moves 0.1 of a turn along the ring of lightness
     Then the selected color has the share of the strongest strength of the "blue" well
 
-  Scenario: The light end of the ring of lightness gives pure white
+  Scenario: The white point of the ring of lightness gives pure white
     Given the pen holds the "red" well
     When the pen moves out of the band, away from the circle
-    And the pen moves to the light end of the ring of lightness
+    And the pen moves to the white point of the ring of lightness
     And the pen lifts
     Then the "red" well holds "#ffffffff"
 
-  Scenario: The dark end of the ring of lightness gives pure black
+  Scenario: White holds 5 degrees on each side of the white point
+    Given the pen holds the "red" well
+    When the pen moves out of the band, away from the circle
+    And the pen moves to the white point of the ring of lightness
+    And the pen moves 4 degrees along the ring of lightness
+    And the pen lifts
+    Then the "red" well holds "#ffffffff"
+
+  Scenario: Halfway from white to black, the lightness is 50 %
+    Given the pen holds the "red" well
+    When the pen moves out of the band, away from the circle
+    And the pen moves to the white point of the ring of lightness
+    And the pen moves 90 degrees along the ring of lightness
+    Then the selected color has the lightness 0.5
+
+  Scenario: The two sides of the ring of lightness mirror each other
+    Given the pen holds the "red" well
+    When the pen moves out of the band, away from the circle
+    Then the ring shows one lightness at 30, 90 and 150 degrees on each side of white
+
+  Scenario: The lightness reaches black at 175 degrees from white
     Given the pen holds the "blue" well
     When the pen moves out of the band, away from the circle
-    And the pen moves to the dark end of the ring of lightness
+    And the pen moves to the white point of the ring of lightness
+    And the pen moves 176 degrees along the ring of lightness
     And the pen lifts
     Then the "blue" well holds "#000000ff"
 
-  Scenario: The band of white is a tenth of the turn wide
-    Given the pen holds the "red" well
+  Scenario: Just before 175 degrees, the lightness is not yet black
+    Given the pen holds the "blue" well
     When the pen moves out of the band, away from the circle
-    And the pen moves to the light end of the ring of lightness
-    And the pen moves 0.04 of a turn along the ring of lightness
+    And the pen moves to the white point of the ring of lightness
+    And the pen moves 172 degrees along the ring of lightness
+    Then the selected color has a lightness above 0 and below 0.05
+
+  Scenario: The black point of the ring of lightness gives pure black
+    Given the pen holds the "blue" well
+    When the pen moves out of the band, away from the circle
+    And the pen moves to the black point of the ring of lightness
     And the pen lifts
-    Then the "red" well holds "#ffffffff"
-
-  Scenario: Past the band of white, the lightness is below white
-    Given the pen holds the "red" well
-    When the pen moves out of the band, away from the circle
-    And the pen moves to the light end of the ring of lightness
-    And the pen moves 0.06 of a turn along the ring of lightness
-    Then the selected color is lighter than 0.9 and not white
-
-  Scenario: The ring of lightness shows white and black at its ends
-    Given the pen holds the "red" well
-    When the pen moves out of the band, away from the circle
-    Then the ring shows white at its light end and black at its dark end
+    Then the "blue" well holds "#000000ff"
 
   # A double tap of the pen opens the tools of the well
 
@@ -953,6 +969,41 @@ Feature: Tray
     Given the pen tapped the swatch "desk"
     When the pen touches the swatch "desk" again after 200 ms
     Then no tools are open
+
+  # The tray follows the page color
+
+  Scenario: With no page and no desk color, the tray follows the theme
+    Given the theme becomes dark
+    Then the tray has the colors of the theme
+
+  Scenario: A white page makes the tray light in a dark theme
+    Given the theme becomes dark
+    When the pen taps the switch "pages"
+    Then the tray is "light"
+
+  Scenario: A dark page color makes the tray dark
+    Given the pen tapped the switch "pages"
+    When the page color is set to "#2f353dff"
+    Then the tray is "dark"
+
+  Scenario: With the pages off, a dark desk makes the tray dark
+    When the desk color is set to "#2f353dff"
+    Then the tray is "dark"
+
+  Scenario: With the pages on, the page color wins over the desk
+    Given the desk color is set to "#2f353dff"
+    When the pen taps the switch "pages"
+    Then the tray is "light"
+
+  Scenario: The tray changes at once when the pages turn off
+    Given the desk color is set to "#2f353dff"
+    And the pen tapped the switch "pages"
+    When the pen taps the switch "pages"
+    Then the tray is "dark"
+
+  Scenario: A dark tray shows the text well in the light text color
+    When the desk color is set to "#2f353dff"
+    Then the "text" well shows the text color of the dark theme
 
   # The Picker cell opens the hexagons of the palettes
 

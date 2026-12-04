@@ -19,6 +19,44 @@ let typedAtoms = (typed: Section.t, ~shown: Section.t) => {
   (atoms, uses)
 }
 
+// jsdom lays nothing out. The window, the blocks, the atoms and the
+// floaters take the sizes the scenario gives, and a floater sits where its
+// style puts it, until the scenario ends.
+type laid = {
+  mutable window: option<(float, float)>,
+  blocks: dict<(float, float, float, float)>,
+  atoms: dict<(float, float, float, float)>,
+  mutable floater: option<(float, float)>,
+}
+let layOut: (laid, (unit => unit) => unit) => unit = %raw(`(laid, finished) => {
+  const measure = Element.prototype.getBoundingClientRect
+  const rect = (left, top, width, height) =>
+    ({left, top, width, height, right: left + width, bottom: top + height, x: left, y: top})
+  Element.prototype.getBoundingClientRect = function () {
+    const id = this.getAttribute("data-ref")
+    if (id && laid.atoms[id]) return rect(...laid.atoms[id])
+    const block = this.id?.startsWith("block-") && laid.blocks[this.id.slice(6)]
+    if (block) return rect(...block)
+    if (laid.floater && this.matches(".box, .pane")) {
+      return rect(parseFloat(this.style.left) || 0, parseFloat(this.style.top) || 0, ...laid.floater)
+    }
+    return measure.call(this)
+  }
+  const before = [window.innerWidth, window.innerHeight]
+  const size = (name, at) => Object.defineProperty(window, name, {
+    configurable: true, get: () => laid.window ? laid.window[at] : before[at],
+  })
+  size("innerWidth", 0)
+  size("innerHeight", 1)
+  finished(() => {
+    Element.prototype.getBoundingClientRect = measure
+    Object.defineProperty(window, "innerWidth", {configurable: true, writable: true, value: before[0]})
+    Object.defineProperty(window, "innerHeight", {configurable: true, writable: true, value: before[1]})
+  })
+}`)
+type rect = {left: float, top: float, width: float, height: float}
+@send external rectOf: Dom.element => rect = "getBoundingClientRect"
+
 given1("a section", (on, table: array<array<string>>) => {
   let given = ref(sectionOf(table))
   let givenAtoms: ref<array<Section.atom>> = ref([])
@@ -124,8 +162,25 @@ given1("a section", (on, table: array<array<string>>) => {
     let index = id => doc().blocks->Array.findIndex(block => block.id == id)
     index(second) > index(first) ? endOf(second) : {Doc.block: second, offset: 0}
   }
+  // The edit button of the display held alone.
+  let editButton = () => {
+    let (_, container) = settled()
+    switch container->querySelector(".editor__edit")->Nullable.toOption {
+    | Some(button) => button
+    | None => panic("No edit button is shown")
+    }
+  }
+  let pressEdit = () => {
+    let button = editButton()
+    act(() =>
+      button->dispatchEvent(
+        cancelableMouseEvent("mousedown", {"bubbles": true, "cancelable": true}),
+      )
+    )
+    act(() => button->dispatchEvent(mouseEvent("click", {"bubbles": true})))
+  }
   // The callbacks of the atom's pane, selecting the atom first when it is
-  // not. A display shows its pane on the second click.
+  // not. A display shows its pane from its edit button.
   let paneOf = (id: string) => {
     let shown = () => {
       let (state, _) = settled()
@@ -135,7 +190,7 @@ given1("a section", (on, table: array<array<string>>) => {
       click(id)
     }
     if !shown() {
-      click(id)
+      pressEdit()
     }
     switch paned.contents {
     | Some(callbacks) => callbacks
@@ -182,6 +237,87 @@ given1("a section", (on, table: array<array<string>>) => {
     }
   )
   on.step("the records", (table: array<array<string>>) => recordsOf(records, table))
+  let laid = {window: None, blocks: Dict.make(), atoms: Dict.make(), floater: None}
+  let laying = ref(false)
+  let lay = () =>
+    if !laying.contents {
+      laying := true
+      layOut(laid, cleanup => on.test.onTestFinished(_ => cleanup()))
+    }
+  on.step("the window measures {number} by {number} pixels", (width: float, height: float) => {
+    lay()
+    laid.window = Some((width, height))
+  })
+  on.step("atom {string} measures {number} by {number} pixels at left {number} and top {number}", (
+    id: string,
+    width: float,
+    height: float,
+    left: float,
+    top: float,
+  ) => {
+    lay()
+    laid.atoms->Dict.set(id, (left, top, width, height))
+  })
+  on.step("block {string} measures {number} by {number} pixels at left {number} and top {number}", (
+    id: string,
+    width: float,
+    height: float,
+    left: float,
+    top: float,
+  ) => {
+    lay()
+    laid.blocks->Dict.set(id, (left, top, width, height))
+  })
+  on.step("the floater measures {number} by {number} pixels", (width: float, height: float) => {
+    lay()
+    laid.floater = Some((width, height))
+  })
+  let floaterBy = (id: string) => {
+    let (_, container) = settled()
+    switch (
+      container->querySelector(".box, .pane")->Nullable.toOption,
+      container->querySelector(`#block-${id}`)->Nullable.toOption,
+    ) {
+    | (Some(floater), Some(block)) => (floater->rectOf, block->rectOf)
+    | (None, _) => panic("No floater is drawn")
+    | (_, None) => panic(`No block ${id} is drawn`)
+    }
+  }
+  on.step("the floater sits {number} pixels right of block {string}", (gap: float, id: string) => {
+    let (floater, block) = floaterBy(id)
+    expect((floater.left, floater.top)).toEqual((block.left +. block.width +. gap, block.top))
+  })
+  on.step("the floater sits {number} pixels below block {string}", (gap: float, id: string) => {
+    let (floater, block) = floaterBy(id)
+    expect((floater.left, floater.top)).toEqual((block.left, block.top +. block.height +. gap))
+  })
+  on.step("the floater sits {number} pixels above block {string}", (gap: float, id: string) => {
+    let (floater, block) = floaterBy(id)
+    expect((floater.left, floater.top +. floater.height)).toEqual((block.left, block.top -. gap))
+  })
+  on.step("the edit button shows as pressed", () =>
+    expect(editButton()->getAttribute("aria-pressed")->Nullable.toOption).toEqual(Some("true"))
+  )
+  on.step("the edit button shows as not pressed", () =>
+    expect(editButton()->getAttribute("aria-pressed")->Nullable.toOption).toEqual(Some("false"))
+  )
+  on.step("the person presses the edit button", () => pressEdit())
+  on.step("the edit button of atom {string} is shown", (id: string) =>
+    expect(editButton()->getAttribute("data-edit")->Nullable.toOption).toEqual(Some(id))
+  )
+  on.step("the person presses Escape in the box", () => {
+    let (_, container) = settled()
+    switch container->querySelector(".box textarea")->Nullable.toOption {
+    | Some(box) =>
+      act(
+        () =>
+          box->dispatchEvent(
+            keyboardEvent("keydown", {"key": "Escape", "bubbles": true, "cancelable": true}),
+          ),
+      )
+    | None => panic("No box is drawn")
+    }
+  })
   on.step("the person may only read the section", () => editable := false)
 
   on.step("the person clicks atom {string}", (id: string) => click(id))

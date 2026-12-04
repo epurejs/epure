@@ -1162,12 +1162,12 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
       }),
       Tilia.watch(() => (pad.effect, pad.host), _ => asks(painter)),
       {
-        // The pages turn on or off, or a PDF comes: the ink on the pages
-        // takes its look again.
-        let light = ref(Pad.lightPages(pad))
-        Tilia.watch(() => Pad.lightPages(pad), now =>
-          if now != light.contents {
-            light := now
+        // The page or the desk takes another theme, the pages turn on or
+        // off, or a PDF comes: the ink takes its look again.
+        let key = ref(Pad.inkKey(pad))
+        Tilia.watch(() => Pad.inkKey(pad), now =>
+          if now != key.contents {
+            key := now
             syncsStrokes(painter, ~again=true)
           }
         )

@@ -641,9 +641,17 @@ module Ring = {
   )
 }
 
+/** The tray, its rings and its hexagons, light or dark after the color
+ * under them, or in the theme's colors. */
 @react.component
-let make = (~pad: Pad.t) =>
-  <>
+let make = leaf((~pad: Pad.t) =>
+  <div
+    className={switch Pad.trayTheme(pad) {
+    | Some(theme) => `tray-theme tray-theme--${theme}`
+    | None => "tray-theme"
+    }}
+  >
     <Frame pad />
     <Ring pad />
-  </>
+  </div>
+)

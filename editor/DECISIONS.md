@@ -1811,3 +1811,32 @@ new pad, or a file with no part 6. A setting from the file or the Page row
 wins over the host. So proc and lea show no pages unless they ask. Anna
 chose this on 2026-12-04. Refused: pages on by default, because every host
 that lays no image would show pages it never asked for.
+
+## 2026-12-04 — A display opens from its edit button, and the floater places itself
+
+This supersedes the clicks of "A display is a whole block, selected whole"
+(2026-11-12). A click on a display selects it whole and opens nothing. The
+second, double and third clicks are the browser's: they select words and
+lines in the drawing, and the model keeps the display whole. A selected
+display draws a bar on its left and an edit button left of the block. The
+button shows the pane, or opens the box when the rule has no pane, and a
+second tap closes it; it shows as pressed while open. The floater stands by
+the display's whole block, not its drawing. The owner asked for this: the clicks that opened the box were hard to find,
+and the box landed far from its display in the hosts.
+
+The view puts the DOM caret after a held display's atom and reads no DOM
+selection that stays inside it, so the browser highlights none of the
+drawing and the person's own selection there survives. A copy of a held
+display gives the display's block as its HTML.
+
+The floater places itself in the window's coordinates, beside a display
+and under an atom in a sentence, and measures its origin first, so a
+transformed ancestor cannot move it. `@floating-ui/dom` is gone.
+
+Refused: a key that opens the box, since none opened it before and Enter
+already makes a paragraph under the display. Keeping Floating UI with a
+`right` placement, since the box landed far from its display with it in
+the hosts, and a placement measured from the window needs no offset
+parents.
+Cost: one more control in the margin, which the 2026-11-12 entry refused
+on every block; it shows only on the selected display.

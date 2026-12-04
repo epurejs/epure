@@ -38,20 +38,35 @@ Feature: Atoms
   atom's new value, and the editor stays where it is.
 
   A click on an atom in a sentence selects it, and the editor shows the
-  selected atom's pane, if its rule has one. A display is a whole block: a
-  first click selects it whole and shows no pane. A second click or a
-  double click shows its pane, or opens its box when its rule has no pane.
-  Enter on a selected display shows no pane: it puts an empty paragraph
-  under the display, with the caret in it. A third click, or a click outside the pane, hides the pane, and
-  Escape in the pane hides it too. The display stays selected. A selected
-  display draws as a selected block, with no highlight of text. A click
-  with Shift on a display extends the selection up to and including it. A
-  person who may only read the section sees a display's pane on one click.
-  In these scenarios the pane draws under its atom. A pane the person may only read changes nothing. The pane's own
-  leave, or a mouse down in the text, hides it. An atom whose value is a
-  string and whose rule has no pane enters the box on a click. An atom the
-  person adds, by a shortcut or from the host's menu, is selected too. An
-  atom the person pastes shows no pane. The host in these scenarios owns
+  selected atom's pane, if its rule has one. An atom in a sentence whose
+  value is a string and whose rule has no pane enters the box on a click.
+  The pane and the box of an atom in a sentence draw under it.
+
+  A display is a whole block. A click selects it whole and opens nothing.
+  A selected display draws as a selected block, with a bar on its left. It
+  draws no highlight of its own text, and the browser's selection inside
+  the drawing stays. A second click, a double click and a third click are
+  the browser's: they select words and lines in the drawing, and open
+  nothing. A selected display whose rule has a pane or a box shows an edit
+  button in the margin, left of the block. The edit button shows the pane,
+  or opens the box when the rule has no pane. It shows as pressed while the
+  pane or the box is open, and a second tap closes it. The pane or the box
+  floats beside the display's block, six pixels from its edge: to its right
+  when the window has room there, under the block when it does not, and
+  over the block when there is no room under it either.
+  Escape in the pane or in the box closes it. After Escape or a second tap,
+  the display stays selected. Enter on a selected display opens nothing: it puts an empty
+  paragraph under the display, with the caret in it. A click with Shift on
+  a display extends the selection up to and including it. A display whose
+  rule draws an editor in place draws it as an atom in a sentence does.
+
+  A person who may only read the section selects a display with a click
+  too, and its edit button shows the pane or the box read-only. A pane the
+  person may only read changes nothing. A click outside the pane, the
+  pane's own leave, or a mouse down in the text hides it. In these
+  scenarios the host gives the pane no slot of its own. An atom the person
+  adds, by a shortcut or from the host's menu, is selected too. An atom
+  the person pastes shows no pane. The host in these scenarios owns
   the `:::` block `figure`, whose atom is an image.
 
   The host gives the image of each row. In these scenarios it reads the
@@ -463,7 +478,7 @@ Feature: Atoms
     And the person may only read the section
     Then atom "e1" draws the exercise "Prove that [0, 1] is compact."
 
-  Scenario: A click on an image the person may only read shows its pane read-only
+  Scenario: A click on a display the person may only read selects it whole
     Given a section
       | block | text                                 |
       | a     | An open cover of the unit interval:║ |
@@ -473,6 +488,19 @@ Feature: Atoms
       | f2   | image  |       | src=r42 |
     And the person may only read the section
     When the person clicks atom "f2"
+    Then block "b" is selected whole
+
+  Scenario: The edit button shows a reader the pane of an image read-only
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    And the person may only read the section
+    When the person clicks atom "f2"
+    And the person presses the edit button
     Then the pane of atom "f2" is read-only
 
   Scenario: Pressing in a pane the person may only read changes nothing
@@ -499,6 +527,19 @@ Feature: Atoms
     When the person clicks atom "a8f1"
     Then the box holds "U \in \tau"
     And the box is read-only
+
+  Scenario: The edit button opens a reader the box of a display formula read-only
+    Given a section
+      | block | text                       |
+      | a     | Two sets are always open:║ |
+      | b     | :: {{a8f1}}                |
+    And its atoms
+      | atom | format | value                                              | uses |
+      | a8f1 | latex  | \emptyset \in \tau \quad\text{and}\quad X \in \tau |      |
+    And the person may only read the section
+    When the person clicks atom "a8f1"
+    And the person presses the edit button
+    Then the box is read-only
 
   Scenario: The box opens three rows high and 48 columns wide
     Given a section
@@ -706,7 +747,7 @@ Feature: Atoms
 
   # ── Whole blocks ───────────────────────────────────────────────────────
 
-  Scenario: A first click on a display selects it whole
+  Scenario: A click on a display selects it whole
     Given a section
       | block | text                                 |
       | a     | An open cover of the unit interval:║ |
@@ -717,7 +758,7 @@ Feature: Atoms
     When the person clicks atom "f2"
     Then block "b" is selected whole
 
-  Scenario: A first click on a display shows no pane
+  Scenario: A click on a display shows no pane
     Given a section
       | block | text                                 |
       | a     | An open cover of the unit interval:║ |
@@ -728,7 +769,40 @@ Feature: Atoms
     When the person clicks atom "f2"
     Then no pane is shown
 
-  Scenario: A second click on a display shows its pane
+  Scenario: A click on a display formula opens no box
+    Given a section
+      | block | text                       |
+      | a     | Two sets are always open:║ |
+      | b     | :: {{a8f1}}                |
+    And its atoms
+      | atom | format | value                                              | uses |
+      | a8f1 | latex  | \emptyset \in \tau \quad\text{and}\quad X \in \tau |      |
+    When the person clicks atom "a8f1"
+    Then the box is closed
+
+  Scenario: A selected display draws as a selected block
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2"
+    Then block "b" draws as selected
+
+  Scenario: A selected display shows its edit button
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2"
+    Then the edit button of atom "f2" is shown
+
+  Scenario: A second click on a display shows no pane
     Given a section
       | block | text                                 |
       | a     | An open cover of the unit interval:║ |
@@ -737,9 +811,20 @@ Feature: Atoms
       | atom | format | value | uses    |
       | f2   | image  |       | src=r42 |
     When the person clicks atom "f2" twice
-    Then the pane of atom "f2" is shown
+    Then no pane is shown
 
-  Scenario: A double click on a display shows its pane
+  Scenario: A second click on a display formula opens no box
+    Given a section
+      | block | text                       |
+      | a     | Two sets are always open:║ |
+      | b     | :: {{a8f1}}                |
+    And its atoms
+      | atom | format | value                                              | uses |
+      | a8f1 | latex  | \emptyset \in \tau \quad\text{and}\quad X \in \tau |      |
+    When the person clicks atom "a8f1" twice
+    Then the box is closed
+
+  Scenario: A double click on a display shows no pane
     Given a section
       | block | text                                 |
       | a     | An open cover of the unit interval:║ |
@@ -748,7 +833,206 @@ Feature: Atoms
       | atom | format | value | uses    |
       | f2   | image  |       | src=r42 |
     When the person double-clicks atom "f2"
+    Then no pane is shown
+
+  Scenario: A display stays selected after a third click
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2" three times
+    Then block "b" is selected whole
+
+  Scenario: The edit button shows the pane of a display
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2"
+    And the person presses the edit button
     Then the pane of atom "f2" is shown
+
+  Scenario: The edit button opens the box of a display formula
+    Given a section
+      | block | text                       |
+      | a     | Two sets are always open:║ |
+      | b     | :: {{a8f1}}                |
+    And its atoms
+      | atom | format | value                                              | uses |
+      | a8f1 | latex  | \emptyset \in \tau \quad\text{and}\quad X \in \tau |      |
+    When the person clicks atom "a8f1"
+    And the person presses the edit button
+    Then the box holds atom "a8f1"
+
+  Scenario: The edit button shows as pressed while the box is open
+    Given a section
+      | block | text                       |
+      | a     | Two sets are always open:║ |
+      | b     | :: {{a8f1}}                |
+    And its atoms
+      | atom | format | value                                              | uses |
+      | a8f1 | latex  | \emptyset \in \tau \quad\text{and}\quad X \in \tau |      |
+    When the person clicks atom "a8f1"
+    And the person presses the edit button
+    Then the edit button shows as pressed
+
+  Scenario: A second tap on the edit button closes the editor
+    Given a section
+      | block | text                       |
+      | a     | Two sets are always open:║ |
+      | b     | :: {{a8f1}}                |
+    And its atoms
+      | atom | format | value                                              | uses |
+      | a8f1 | latex  | \emptyset \in \tau \quad\text{and}\quad X \in \tau |      |
+    When the person clicks atom "a8f1"
+    And the person presses the edit button
+    And the person presses the edit button
+    Then the box is closed
+
+  Scenario: A second tap on the edit button hides the pane
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2"
+    And the person presses the edit button
+    And the person presses the edit button
+    Then no pane is shown
+
+  Scenario: A display stays selected after a second tap on the edit button
+    Given a section
+      | block | text                       |
+      | a     | Two sets are always open:║ |
+      | b     | :: {{a8f1}}                |
+    And its atoms
+      | atom | format | value                                              | uses |
+      | a8f1 | latex  | \emptyset \in \tau \quad\text{and}\quad X \in \tau |      |
+    When the person clicks atom "a8f1"
+    And the person presses the edit button
+    And the person presses the edit button
+    Then block "b" is selected whole
+
+  Scenario: The edit button shows as not pressed once the editor closes
+    Given a section
+      | block | text                       |
+      | a     | Two sets are always open:║ |
+      | b     | :: {{a8f1}}                |
+    And its atoms
+      | atom | format | value                                              | uses |
+      | a8f1 | latex  | \emptyset \in \tau \quad\text{and}\quad X \in \tau |      |
+    When the person clicks atom "a8f1"
+    And the person presses the edit button
+    And the person presses the edit button
+    Then the edit button shows as not pressed
+
+  Scenario: The box floats right of a display block when the window has room
+    Given a section
+      | block | text                       |
+      | a     | Two sets are always open:║ |
+      | b     | :: {{a8f1}}                |
+    And its atoms
+      | atom | format | value                                              | uses |
+      | a8f1 | latex  | \emptyset \in \tau \quad\text{and}\quad X \in \tau |      |
+    And the window measures 1600 by 900 pixels
+    And block "b" measures 720 by 100 pixels at left 240 and top 300
+    And atom "a8f1" measures 300 by 40 pixels at left 450 and top 320
+    And the floater measures 480 by 90 pixels
+    When the person clicks atom "a8f1"
+    And the person presses the edit button
+    Then the floater sits 6 pixels right of block "b"
+
+  Scenario: The box floats under a display block when the window has no room on its right
+    Given a section
+      | block | text                       |
+      | a     | Two sets are always open:║ |
+      | b     | :: {{a8f1}}                |
+    And its atoms
+      | atom | format | value                                              | uses |
+      | a8f1 | latex  | \emptyset \in \tau \quad\text{and}\quad X \in \tau |      |
+    And the window measures 1280 by 900 pixels
+    And block "b" measures 720 by 100 pixels at left 240 and top 300
+    And atom "a8f1" measures 300 by 40 pixels at left 450 and top 320
+    And the floater measures 480 by 90 pixels
+    When the person clicks atom "a8f1"
+    And the person presses the edit button
+    Then the floater sits 6 pixels below block "b"
+
+  Scenario: The box floats over a display block when the window has no room below
+    Given a section
+      | block | text                       |
+      | a     | Two sets are always open:║ |
+      | b     | :: {{a8f1}}                |
+    And its atoms
+      | atom | format | value                                              | uses |
+      | a8f1 | latex  | \emptyset \in \tau \quad\text{and}\quad X \in \tau |      |
+    And the window measures 1280 by 800 pixels
+    And block "b" measures 720 by 100 pixels at left 240 and top 660
+    And atom "a8f1" measures 300 by 40 pixels at left 450 and top 680
+    And the floater measures 480 by 90 pixels
+    When the person clicks atom "a8f1"
+    And the person presses the edit button
+    Then the floater sits 6 pixels above block "b"
+
+  Scenario: Escape in the box of a display closes it
+    Given a section
+      | block | text                       |
+      | a     | Two sets are always open:║ |
+      | b     | :: {{a8f1}}                |
+    And its atoms
+      | atom | format | value                                              | uses |
+      | a8f1 | latex  | \emptyset \in \tau \quad\text{and}\quad X \in \tau |      |
+    When the person clicks atom "a8f1"
+    And the person presses the edit button
+    And the person presses Escape in the box
+    Then the box is closed
+
+  Scenario: A display stays selected after Escape in its box
+    Given a section
+      | block | text                       |
+      | a     | Two sets are always open:║ |
+      | b     | :: {{a8f1}}                |
+    And its atoms
+      | atom | format | value                                              | uses |
+      | a8f1 | latex  | \emptyset \in \tau \quad\text{and}\quad X \in \tau |      |
+    When the person clicks atom "a8f1"
+    And the person presses the edit button
+    And the person presses Escape in the box
+    Then block "b" is selected whole
+
+  Scenario: Escape in the pane of a display hides it
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2"
+    And the person presses the edit button
+    And the person presses Escape in the pane of atom "f2"
+    Then no pane is shown
+
+  Scenario: A display stays selected after Escape in its pane
+    Given a section
+      | block | text                                 |
+      | a     | An open cover of the unit interval:║ |
+      | b     | :: {{f2}}                            |
+    And its atoms
+      | atom | format | value | uses    |
+      | f2   | image  |       | src=r42 |
+    When the person clicks atom "f2"
+    And the person presses the edit button
+    And the person presses Escape in the pane of atom "f2"
+    Then block "b" is selected whole
 
   Scenario: Enter on a selected display shows no pane
     Given a section
@@ -783,74 +1067,6 @@ Feature: Atoms
       | ::: figure |
       | :::        |
     Then no pane is shown
-
-  Scenario: A second click on a display formula opens its box
-    Given a section
-      | block | text                       |
-      | a     | Two sets are always open:║ |
-      | b     | :: {{a8f1}}                |
-    And its atoms
-      | atom | format | value                                              | uses |
-      | a8f1 | latex  | \emptyset \in \tau \quad\text{and}\quad X \in \tau |      |
-    When the person clicks atom "a8f1" twice
-    Then the box holds atom "a8f1"
-
-  Scenario: A third click on a display hides its pane
-    Given a section
-      | block | text                                 |
-      | a     | An open cover of the unit interval:║ |
-      | b     | :: {{f2}}                            |
-    And its atoms
-      | atom | format | value | uses    |
-      | f2   | image  |       | src=r42 |
-    When the person clicks atom "f2" three times
-    Then no pane is shown
-
-  Scenario: A display stays selected after a third click
-    Given a section
-      | block | text                                 |
-      | a     | An open cover of the unit interval:║ |
-      | b     | :: {{f2}}                            |
-    And its atoms
-      | atom | format | value | uses    |
-      | f2   | image  |       | src=r42 |
-    When the person clicks atom "f2" three times
-    Then block "b" is selected whole
-
-  Scenario: Escape in the pane of a display hides it
-    Given a section
-      | block | text                                 |
-      | a     | An open cover of the unit interval:║ |
-      | b     | :: {{f2}}                            |
-    And its atoms
-      | atom | format | value | uses    |
-      | f2   | image  |       | src=r42 |
-    When the person clicks atom "f2" twice
-    And the person presses Escape in the pane of atom "f2"
-    Then no pane is shown
-
-  Scenario: A display stays selected after Escape in its pane
-    Given a section
-      | block | text                                 |
-      | a     | An open cover of the unit interval:║ |
-      | b     | :: {{f2}}                            |
-    And its atoms
-      | atom | format | value | uses    |
-      | f2   | image  |       | src=r42 |
-    When the person clicks atom "f2" twice
-    And the person presses Escape in the pane of atom "f2"
-    Then block "b" is selected whole
-
-  Scenario: A selected display draws as a selected block
-    Given a section
-      | block | text                                 |
-      | a     | An open cover of the unit interval:║ |
-      | b     | :: {{f2}}                            |
-    And its atoms
-      | atom | format | value | uses    |
-      | f2   | image  |       | src=r42 |
-    When the person clicks atom "f2"
-    Then block "b" draws as selected
 
   Scenario: A click with Shift on a display extends the selection through it
     Given a section
@@ -902,14 +1118,14 @@ Feature: Atoms
 
   # ── The pane ───────────────────────────────────────────────────────────
 
-  Scenario: A pane draws under its atom
+  Scenario: A pane draws in a floater
     Given a section
-      | block | text       |
-      | a     | :: {{f2}}║ |
+      | block | text                                        |
+      | a     | The open cover {{f2}} has three intervals.║ |
     And its atoms
       | atom | format | value | uses    |
       | f2   | image  |       | src=r42 |
-    When the person clicks atom "f2" twice
+    When the person clicks atom "f2"
     Then the floater holds the pane of atom "f2"
 
   Scenario: Leaving the pane hides it
@@ -920,7 +1136,8 @@ Feature: Atoms
     And its atoms
       | atom | format | value | uses    |
       | f2   | image  |       | src=r42 |
-    When the person clicks atom "f2" twice
+    When the person clicks atom "f2"
+    And the person presses the edit button
     And the pane of atom "f2" leaves
     Then no pane is shown
 
@@ -932,7 +1149,8 @@ Feature: Atoms
     And its atoms
       | atom | format | value | uses    |
       | f2   | image  |       | src=r42 |
-    When the person clicks atom "f2" twice
+    When the person clicks atom "f2"
+    And the person presses the edit button
     And the pane of atom "f2" leaves
     Then the caret is after atom "f2"
 
@@ -944,7 +1162,8 @@ Feature: Atoms
     And its atoms
       | atom | format | value | uses    |
       | f2   | image  |       | src=r42 |
-    When the person clicks atom "f2" twice
+    When the person clicks atom "f2"
+    And the person presses the edit button
     And the person presses the mouse in block "a"
     Then no pane is shown
 
@@ -1033,7 +1252,8 @@ Feature: Atoms
     And its atoms
       | atom | format | value | uses    | placement                          |
       | f2   | image  |       | src=r42 | {"float": "right", "width": "75%"} |
-    When the person clicks atom "f2" twice
+    When the person clicks atom "f2"
+    And the person presses the edit button
     Then the pane of atom "f2" presses "right, 75%"
 
   Scenario: Replacing the image writes its use and keeps its placement

@@ -185,6 +185,13 @@ let clearSide: node => unit = %raw(`element => {
 }`)
 
 @get external width: node => float = "offsetWidth"
+@get external html: node => string = "innerHTML"
+
+// The size of the window the page shows in.
+@val @scope("window") external viewWidth: float = "innerWidth"
+@val @scope("window") external viewHeight: float = "innerHeight"
+
+let reveal: node => unit = %raw(`element => { element.style.opacity = "1" }`)
 
 // A drag's ghost at a point of the screen, at a width.
 let placeAt: (node, float, float, float) => unit = %raw(`(element, left, top, width) => {

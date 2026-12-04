@@ -58,7 +58,6 @@
   },
   "dependencies": {
     "@epure/text": "workspace:^",
-    "@floating-ui/dom": "^1.8.0",
     "yaml": "^2.9.0"
   },
   "devDependencies": {

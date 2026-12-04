@@ -270,7 +270,10 @@ let style = `
   .editor .veil { color: var(--grey-light, #999); }
   .editor code .veil { color: inherit; opacity: 0.5; }
   .editor [data-selected] { outline: 2px solid var(--bad); outline-offset: 2px; }
-  .editor [data-selected]::selection, .editor [data-selected] ::selection { background: transparent; }
+  .editor [data-selected]:not(.display)::selection, .editor [data-selected]:not(.display) ::selection { background: transparent; }
+  .editor .display[data-selected] { outline: none; box-shadow: inset 3px 0 0 var(--bad); caret-color: transparent; }
+  .editor__edit { right: calc(100% + 1.5rem); display: flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; margin-top: 0.4rem; padding: 0; border: 1px solid var(--bad); border-radius: 50%; background: white; color: var(--bad); cursor: pointer; }
+  .editor__edit:hover, .editor__edit[aria-pressed="true"] { background: var(--bad); color: white; }
   .editor td[data-selected], .editor th[data-selected] { outline: none; background: #fbdcd9; box-shadow: inset 0 0 0 1px var(--bad); }
   .editor .table--cells ::selection { background: transparent; }
   .atom__missing, .atom__invalid { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; color: var(--bad); }

@@ -26,8 +26,6 @@ let halfTurn = Math.Constants.pi /. turns
 let grey = 0.02
 let tint = 0.15
 let tintLight = 0.55
-let darkest = 0.25
-let lightest = 0.95
 
 type searched = {sl: float, sc: float, sh: float}
 
@@ -138,31 +136,31 @@ let share = (color: Color.t) => {
   top <= 0. ? 0. : clamp(Color.fit(color.l, color.c, color.h) /. top, 0., 1.)
 }
 
-// The ring of lightness goes once round the circle from its dark end to its
-// light end and back. Each end holds a band, `endWidth` of the turn wide,
-// that gives pure black or pure white: between the two bands, the lightness
-// goes from `darkest` to `lightest`.
+// The ring of lightness: white and black lie opposite each other. From
+// white, the lightness falls evenly to black on each side, the two sides
+// mirrors, so each side holds every lightness. The degrees next to white
+// are pure white and those next to black pure black: a single point is too
+// hard to hit.
 
-let endWidth = 0.1
+let whiteHold = 5.
+let blackHold = 5.
+let falls = 180. -. whiteHold -. blackHold
 
-/** The place of a lightness on the way from the middle of the dark band (0)
- * to the middle of the light band (1). Pure black and pure white sit in the
- * middle of their bands. A lightness past `darkest` or `lightest` sits at the
- * edge of its band. */
-let placeOf = (l: float) =>
+/** The angle from white, in degrees, where a lightness lies. */
+let angleOf = (l: float) =>
   if l >= 0.999 {
-    1.
-  } else if l <= 0.001 {
     0.
+  } else if l <= 0.001 {
+    180.
   } else {
-    endWidth +. (1. -. 2. *. endWidth) *. clamp((l -. darkest) /. (lightest -. darkest), 0., 1.)
+    whiteHold +. (1. -. l) *. falls
   }
 
-/** The f of the middle of the dark band and of the light band, from a color
- * at f = 0. */
+/** The f of the black point and of the white point, from a color at
+ * f = 0. */
 let ends = (color: Color.t) => {
-  let place = placeOf(color.l)
-  (-.place /. 2., 0.5 -. place /. 2.)
+  let angle = angleOf(color.l)
+  ((angle -. 180.) /. 360., angle /. 360.)
 }
 
 /** A new hue or a new lightness keeps the share of the strongest strength,
@@ -176,14 +174,14 @@ let around = (color: Color.t, param, f) =>
         : {...color, h, c: share(color) *. strongest(color.l, h)}
     }
   | L => {
-      let turn = Float.mod(Float.mod(placeOf(color.l) /. 2. +. f, 1.) +. 1., 1.)
-      let place = turn <= 0.5 ? 2. *. turn : 2. *. (1. -. turn)
-      if place <= endWidth {
-        {...color, l: 0., c: 0.}
-      } else if place >= 1. -. endWidth {
+      let turned = Float.mod(Float.mod(angleOf(color.l) -. f *. 360., 360.) +. 360., 360.)
+      let angle = turned > 180. ? 360. -. turned : turned
+      if angle <= whiteHold {
         {...color, l: 1., c: 0.}
+      } else if angle >= 180. -. blackHold {
+        {...color, l: 0., c: 0.}
       } else {
-        let l = darkest +. (lightest -. darkest) *. (place -. endWidth) /. (1. -. 2. *. endWidth)
+        let l = 1. -. (angle -. whiteHold) /. falls
         {...color, l, c: share(color) *. strongest(l, color.h)}
       }
     }

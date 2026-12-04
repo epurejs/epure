@@ -244,64 +244,62 @@ let entersOf = (rules: dict<Rule.t>): Edit.enters =>
     | None => false
     }
 
-// Floating UI positions the box under an atom, above it when there is no
-// room, and shifted to stay on screen.
-module Floating = {
-  type middleware
-  type placed = {x: float, y: float}
-  type options = {placement: string, strategy: string, middleware: array<middleware>}
-  @module("@floating-ui/dom") external offset: int => middleware = "offset"
-  @module("@floating-ui/dom") external flip: unit => middleware = "flip"
-  @module("@floating-ui/dom") external shift: unit => middleware = "shift"
-  @module("@floating-ui/dom")
-  external computePosition: (Dom.element, Dom.element, options) => promise<placed> =
-    "computePosition"
+// Where a floater goes by its atom, in the window's coordinates. Under the
+// atom, or above it when there is no room below and there is above.
+// Beside a display, to its right when the window has room there, else
+// below it, else above it. It stays inside the window from side to side.
+let floated = (anchor: Browser.box, ~width, ~height, ~beside) => {
+  let gap = 6.
+  let (wide, high) = (Browser.viewWidth, Browser.viewHeight)
+  let across = x => Math.max(0., Math.min(x, wide -. width))
+  let right = anchor.left +. anchor.width
+  let below = anchor.bottom +. gap
+  let above = anchor.top -. gap -. height
+  if beside && right +. gap +. width <= wide {
+    (right +. gap, Math.max(0., Math.min(anchor.top, high -. height)))
+  } else if below +. height <= high || (!beside && above < 0.) {
+    (across(anchor.left), below)
+  } else {
+    (across(anchor.left), above)
+  }
 }
 
-// A floater: whatever it holds, placed under an atom by Floating UI.
+// A floater: whatever it holds, placed by an atom. It measures itself at
+// the origin first, since a transformed ancestor moves what `fixed` means.
 module Floater = {
   @react.component
   let make = (
     ~anchor: unit => option<Dom.element>,
     ~className: string,
+    ~beside=false,
     ~onKeyDown: option<ReactEvent.Keyboard.t => unit>=?,
     ~children,
   ) => {
     let floating = React.useRef(Nullable.null)
-    let (placed, setPlaced) = React.useState(() => None)
     React.useLayoutEffectOnEveryRender(() => {
       switch (anchor(), floating.current->Nullable.toOption) {
-      | (Some(atom), Some(box)) =>
-        Floating.computePosition(
-          atom,
-          box,
-          {
-            placement: "bottom-start",
-            strategy: "fixed",
-            middleware: [Floating.offset(6), Floating.flip(), Floating.shift()],
-          },
-        )
-        ->Promise.thenResolve(at =>
-          if placed != Some((at.x, at.y)) {
-            setPlaced(_ => Some((at.x, at.y)))
-          }
-        )
-        ->ignore
+      | (Some(atom), Some(node)) =>
+        node->Browser.placeLeft(0.)
+        node->Browser.placeTop(0.)
+        let origin = node->Browser.box
+        let (x, y) = floated(atom->Browser.box, ~width=origin.width, ~height=origin.height, ~beside)
+        node->Browser.placeLeft(x -. origin.left)
+        node->Browser.placeTop(y -. origin.top)
+        node->Browser.reveal
       | _ => ()
       }
       None
     })
-    let (x, y) = placed->Option.getOr((0., 0.))
     <div
       className
       ref={ReactDOM.Ref.domRef(floating)}
       ?onKeyDown
       style={{
         position: "fixed",
-        left: Float.toString(x) ++ "px",
-        top: Float.toString(y) ++ "px",
+        left: "0px",
+        top: "0px",
         // Opacity, not visibility: a hidden element cannot take the focus.
-        opacity: placed == None ? "0" : "1",
+        opacity: "0",
       }}
       contentEditable=false
     >
@@ -655,9 +653,9 @@ let wrap = (kind: Doc.kind, inner: React.element, ~linkStart, ~codeClass=?) =>
 // counts as them. An atom whose format has no rule shows as missing, with
 // the format's name, and a reference to no atom draws as missing too. An
 // atom whose value its rule refuses shows as invalid. A mouse down opens
-// it, and with Shift extends the selection to it. The atom observes its own
-// reads, so a new value, use or placement draws it again and leaves its
-// block alone.
+// or selects it, and with Shift extends the selection to it. The atom
+// observes its own reads, so a new value, use or placement draws it again
+// and leaves its block alone.
 module Atom = {
   @react.component
   let make = (
@@ -712,9 +710,14 @@ module Atom = {
         ref=tagged
         onMouseDown={event =>
           // An atom drawn as its editor leaves its mouse down to the editor.
+          // A display leaves it to the browser too, which selects words and
+          // lines in the drawing, unless Shift extends the selection.
           if editor == None {
-            ReactEvent.Mouse.preventDefault(event)
-            onOpen(id, ~extend=ReactEvent.Mouse.shiftKey(event))
+            let extend = ReactEvent.Mouse.shiftKey(event)
+            if !display || extend {
+              ReactEvent.Mouse.preventDefault(event)
+            }
+            onOpen(id, ~extend)
           }}
       >
         {drawn}
@@ -1468,8 +1471,39 @@ let markdownOf = (doc: Doc.t, block: Doc.block) => Storage.writeBlock({...doc, b
 
 // The DOM caret goes on the model's before the focus: a root focused with
 // no caret in it takes one at its start and scrolls there.
+// The display the selection holds alone.
+let heldDisplay = (doc: Doc.t) =>
+  Edit.heldAlone(doc)
+  ->Option.flatMap(id => Doc.block(doc, id))
+  ->Option.filter(block => block.form == Display)
+
+// Whether the DOM selection stays inside the display the selection holds
+// alone: the browser's own selection in the drawing, or the caret the view
+// put after it. The model keeps the display whole.
+let insideHeld = (root: Browser.node, doc: Doc.t, ~prefix) =>
+  switch (
+    heldDisplay(doc)->Option.flatMap(block => blockElement(root, block.id, ~prefix)),
+    Browser.selectionIn(root)->Nullable.toOption,
+  ) {
+  | (Some(element), Some(selection)) =>
+    [selection->Browser.anchorNode, selection->Browser.focusNode]->Array.every(node =>
+      node->Nullable.toOption->Option.mapOr(false, node => element->Browser.contains(node))
+    )
+  | _ => false
+  }
+
+// The DOM selection that shows the model's. A display held alone shows a
+// caret after its atom, so the browser highlights none of its drawing.
+let drawnOf = (doc: Doc.t) =>
+  switch (doc.selection, heldDisplay(doc)) {
+  | (Some(selection), Some(block)) =>
+    let end = {Doc.block: block.id, offset: block.content.text->String.length}
+    Some({...selection, anchor: end, focus: end})
+  | (selection, _) => selection
+  }
+
 let focusOn = (root: Browser.node, doc: Doc.t, ~prefix) => {
-  switch (doc.selection, Browser.selectionIn(root)->Nullable.toOption) {
+  switch (drawnOf(doc), Browser.selectionIn(root)->Nullable.toOption) {
   | (Some(model), Some(selection)) => place(root, model, selection, ~prefix)
   | _ => ()
   }
@@ -1504,6 +1538,7 @@ let make = (
   let root = React.useRef(Nullable.null)
   let frame = React.useRef(Nullable.null)
   let grip = React.useRef(Nullable.null)
+  let editButton = React.useRef(Nullable.null)
   let gutter = React.useRef(Nullable.null)
   let line = React.useRef(Nullable.null)
   let ghost = React.useRef(Nullable.null)
@@ -1586,22 +1621,45 @@ let make = (
     | _ => None
     }
 
-  // The whole block an atom fills, in a section the person may edit.
+  // The whole block an atom fills.
   let wholeOf = (id: Doc.id) =>
-    editable
-      ? doc(state).blocks->Array.find(block =>
-          Behavior.whole(block.form) && atomOf(block) == Some(id)
-        )
-      : None
+    doc(state).blocks->Array.find(block => Behavior.whole(block.form) && atomOf(block) == Some(id))
 
-  // The atom of the whole block the selection holds alone.
-  let heldAtom = () =>
-    Edit.heldAlone(doc(state))
-    ->Option.flatMap(id => Doc.block(doc(state), id))
+  // Whether an atom's rule draws its editor in place of its drawing.
+  let inPlace = (atom: Doc.atom) =>
+    editable &&
+    state.live.rules
+    ->Dict.get(atom.format)
+    ->Option.mapOr(false, rule => rule.editable && rule.parses(atom.value))
+
+  // The atom of the display held alone, when its edit button shows its
+  // pane or opens its box.
+  let editsHeld = () =>
+    heldDisplay(doc(state))
     ->Option.flatMap(atomOf)
+    ->Option.filter(id =>
+      doc(state).atoms
+      ->Dict.get(id)
+      ->Option.mapOr(false, atom => enters(atom) || (paned(atom) && !inPlace(atom)))
+    )
 
   let focusRoot = () =>
     root.current->Nullable.toOption->Option.forEach(root => focusOn(root, doc(state), ~prefix))
+
+  // Whether an atom's pane or box is open.
+  let opened = (id: Doc.id) =>
+    state.selected == Some(id) || doc(state).editing->Option.map(({atom}) => atom) == Some(id)
+
+  // The edit button opens the held display's pane or box, and closes it
+  // again. The display stays selected.
+  let toggle = (id: Doc.id) =>
+    switch (opened(id), wholeOf(id)) {
+    | (true, Some(block)) =>
+      state.selected = None
+      apply(doc => Edit.selectWhole(doc, block.id))
+      focusRoot()
+    | _ => show(id)
+    }
 
   // A section with no block has no place for a caret: the focus makes an
   // empty paragraph and puts the caret in it.
@@ -1697,18 +1755,30 @@ let make = (
     follow(~holds=point => point.block == id, ~onClick=() => ())
   }
 
+  // Puts the DOM caret after a display held alone, when the browser left a
+  // caret inside its drawing: a copy there would be the drawing's.
+  let rest = () =>
+    root.current
+    ->Nullable.toOption
+    ->Option.forEach(root =>
+      switch (drawnOf(doc(state)), Browser.selectionIn(root)->Nullable.toOption) {
+      | (Some(model), Some(selection)) if Browser.collapsed(selection) =>
+        place(root, model, selection)
+      | _ => ()
+      }
+    )
+
   // A click on an atom in a sentence puts the caret after it and shows it.
-  // A first click on an atom that fills a whole block selects the block
-  // whole, the next shows the atom, and the one after hides its pane. With
-  // Shift, the click extends the selection through the block. A press on
-  // such an atom may become a drag, and a drag shows nothing.
+  // A click on an atom that fills a whole block selects the block whole and
+  // shows nothing; its edit button shows it. With Shift, the click extends
+  // the selection through the block. A press on such an atom may become a
+  // drag.
   let open_ = (id: Doc.id, ~extend) =>
     switch wholeOf(id) {
     | Some(block) =>
-      let shows = !extend && heldAtom() == Some(id) && state.selected != Some(id)
       state.selected = None
       hold(block.id, ~extend)
-      follow(~holds=point => point.block == block.id, ~onClick=() => shows ? show(id) : ())
+      follow(~holds=point => point.block == block.id, ~onClick=rest)
     | None =>
       after(id)
       show(id)
@@ -1804,7 +1874,14 @@ let make = (
     ->Nullable.toOption
     ->Option.flatMap(selected)
     ->Option.forEach(((anchor, focus)) =>
-      if !same(Some((anchor, focus)), doc(state).selection) {
+      if (
+        !same(Some((anchor, focus)), doc(state).selection) &&
+        !(
+          root.current
+          ->Nullable.toOption
+          ->Option.mapOr(false, root => insideHeld(root, doc(state), ~prefix))
+        )
+      ) {
         apply(doc => Edit.select(doc, ~anchor, ~focus))
       }
     )
@@ -1838,11 +1915,20 @@ let make = (
       transfer->Browser.setData("text/plain", markdown)
 
       // The page draws the text between the corners of selected cells, and
-      // not the cells: they go as markdown alone.
+      // not the cells: they go as markdown alone. A display held alone has
+      // the DOM caret after it, so its block gives the drawing.
       if Edit.selectedCells(doc(state)) == None {
         root.current
         ->Nullable.toOption
-        ->Option.forEach(root => transfer->Browser.setData("text/html", Browser.selectedHtml(root)))
+        ->Option.forEach(root => {
+          let drawn = switch heldDisplay(doc(state))->Option.flatMap(block =>
+            blockElement(root, block.id, ~prefix)
+          ) {
+          | Some(element) => element->Browser.html
+          | None => Browser.selectedHtml(root)
+          }
+          transfer->Browser.setData("text/html", drawn)
+        })
       }
       if cut && editable {
         apply(Edit.deleteBackward)
@@ -2127,13 +2213,6 @@ let make = (
   // no atom around it of its own.
   let atomAt = (node: Browser.node) =>
     root.current->Nullable.toOption->Option.flatMap(root => Browser.refAround(node, ~root))
-
-  // A double click on the atom of a whole block held alone shows it.
-  let onDoubleClick = (event: ReactEvent.Mouse.t) =>
-    switch (event->Browser.mouseTarget->Nullable.toOption->Option.flatMap(atomAt), heldAtom()) {
-    | (Some(id), Some(held)) if id == held => show(id)
-    | _ => ()
-    }
 
   // A key inside an atom is its rule's.
   // A key pressed during a composition is the composition's: macOS sends
@@ -2618,6 +2697,9 @@ let make = (
       })
     | None => gripped->Option.forEach(id => level(grip.current, id, ~bottom=false))
     }
+    heldDisplay(doc(state))->Option.forEach(block =>
+      level(editButton.current, block.id, ~bottom=false)
+    )
     switch landing {
     | Some(Edit.Above(id)) => level(line.current, id, ~bottom=false)
     | Some(Below(id)) => level(line.current, id, ~bottom=true)
@@ -2698,6 +2780,7 @@ let make = (
       switch now {
       | Some((anchor, focus))
         if !same(now, doc(state).selection) &&
+        !insideHeld(root, doc(state), ~prefix) &&
         shows(root, doc(state), [anchor, focus], ~prefix) =>
         apply(doc => Edit.select(doc, ~anchor, ~focus))
       | _ => ()
@@ -2755,7 +2838,7 @@ let make = (
     let current = root.current->Nullable.toOption
     switch (
       current,
-      doc(state).selection,
+      drawnOf(doc(state)),
       current->Option.flatMap(root => Browser.selectionIn(root)->Nullable.toOption),
     ) {
     | (Some(root), Some(model), Some(selection))
@@ -2763,7 +2846,10 @@ let make = (
       ->Nullable.toOption
       ->Option.map(active => active === root)
       ->Option.getOr(false) =>
-      if !same(selected(root), Some(model)) || loose(root, ~prefix) {
+      if (
+        !insideHeld(root, doc(state), ~prefix) &&
+        (!same(selected(root), Some(model)) || loose(root, ~prefix))
+      ) {
         place(root, model, selection)
       }
     | _ => ()
@@ -2771,17 +2857,23 @@ let make = (
     None
   })
 
+  // A floater stands by its atom, or by the whole block of a display.
   let anchorOf = (id: Doc.id) =>
     () =>
       root.current
       ->Nullable.toOption
-      ->Option.flatMap(root => root->Browser.query(`[data-ref="${id}"]`)->Nullable.toOption)
+      ->Option.flatMap(root =>
+        switch wholeOf(id) {
+        | Some(block) => blockElement(root, block.id, ~prefix)
+        | None => root->Browser.query(`[data-ref="${id}"]`)->Nullable.toOption
+        }
+      )
 
   let box = switch doc(state).editing {
   | Some({atom: id, offset}) =>
     switch doc(state).atoms->Dict.get(id)->Option.flatMap(Doc.textOf) {
     | Some(text) =>
-      <Floater key=id anchor={anchorOf(id)} className="box">
+      <Floater key=id anchor={anchorOf(id)} className="box" beside={wholeOf(id) != None}>
         <Box
           text
           offset
@@ -2798,8 +2890,14 @@ let make = (
             | "ArrowLeft" =>
               leaveBy(doc => Edit.left(doc, ~enters))
               true
+            // Escape in the box of a display keeps the display selected.
             | "Escape" =>
-              leaveBy(doc => Edit.leave(doc))
+              leaveBy(doc =>
+                switch wholeOf(id) {
+                | Some(block) => Edit.leave(doc)->Edit.selectWhole(block.id)
+                | None => Edit.leave(doc)
+                }
+              )
               true
             | _ => false
             }}
@@ -2834,7 +2932,13 @@ let make = (
             slot,
           )
         | None =>
-          <Floater key=id anchor={anchorOf(id)} className="pane" onKeyDown={onPaneKeyDown(id, ...)}>
+          <Floater
+            key=id
+            anchor={anchorOf(id)}
+            className="pane"
+            beside={wholeOf(id) != None}
+            onKeyDown={onPaneKeyDown(id, ...)}
+          >
             {drawn}
           </Floater>
         }
@@ -3137,7 +3241,6 @@ let make = (
           onKeyDown
           onMouseDown
           onMouseUp
-          onDoubleClick
           onFocus
           onCompositionStart
           onCompositionEnd={_ => {
@@ -3297,6 +3400,37 @@ let make = (
               "onPointerDown": onGripDown,
             }),
             [React.string("⠿")],
+          )
+        )}
+        {editsHeld()->Option.mapOr(React.null, id =>
+          ReactDOM.createElement(
+            "button",
+            ~props=Obj.magic({
+              "type": "button",
+              "className": "editor__edit",
+              "style": {"position": "absolute"},
+              "ref": ReactDOM.Ref.domRef(editButton),
+              "data-edit": id,
+              "aria-label": "Edit",
+              "aria-pressed": opened(id) ? "true" : "false",
+              "onMouseDown": ReactEvent.Mouse.preventDefault,
+              "onClick": _ => toggle(id),
+            }),
+            [
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+                ariaHidden=true
+              >
+                <path d="M11 2.5l2.5 2.5L5.5 13H3v-2.5z" />
+                <path d="M9.5 4l2.5 2.5" />
+              </svg>,
+            ],
           )
         )}
         {columned->Option.mapOr(React.null, ((_, at)) =>

@@ -524,15 +524,47 @@ let teacherPalette = () => {
   (Palette.families->Array.getUnsafe(family)).palettes->Array.getUnsafe(palette)
 }
 
-/** The colors of a palette as they show: its dark colors on a dark theme,
- * and the page's own color where the page gives one. */
+/** The host lays images under the ink, such as the pages of a PDF. */
+let holdsPdf = (pad: t) => pad.backdrop->Option.mapOr(false, backdrop => backdrop.tiles->Array.length > 0)
+
+/** The desk color: the host's paper when it lays one, or the pen's desk.
+ * "" is the theme's ground. */
+let deskOf = (pad: t) => pad.backdrop->Option.mapOr(pad.page.desk, backdrop => backdrop.paper)
+
+let themeOfColor = (color: string) => Color.isDark(color) ? "dark" : "light"
+
+/** The theme that the color under the tray gives it: the page color with
+ * the pages on, the desk color with them off. None on the theme's ground
+ * or over a PDF: the tray then follows the theme. */
+let trayTheme = (pad: t) =>
+  if holdsPdf(pad) {
+    None
+  } else if pad.page.on {
+    Some(themeOfColor(pad.page.color))
+  } else {
+    switch deskOf(pad) {
+    | "" => None
+    | desk => Some(themeOfColor(desk))
+    }
+  }
+
+/** A theme with the page's colors: the page gives its own colors only for
+ * its theme. */
+let themed = (pad: t, theme: string) => theme == pad.theme ? (theme, pad.tokens) : (theme, Ink.noTokens)
+
+/** The theme and the page's colors that the tray shows. */
+let shownTheme = (pad: t) => themed(pad, trayTheme(pad)->Option.getOr(pad.theme))
+
+/** The colors of a palette as they show on the tray: its dark colors on a
+ * dark tray, and the page's own color where the page gives one. */
 let colorsOf = (palette: Palette.palette, pad: t) => {
+  let (theme, tokens) = shownTheme(pad)
   let colors = switch palette.dark {
-  | Some(dark) if pad.theme == "dark" => dark
+  | Some(dark) if theme == "dark" => dark
   | _ => palette.colors
   }
   colors->Array.mapWithIndex((color, place) =>
-    switch Ink.tokenOf(palette.name, place, pad.tokens) {
+    switch Ink.tokenOf(palette.name, place, tokens) {
     | "" => color
     | token => Color.ofHex(token)
     }
@@ -622,7 +654,8 @@ let shownColor = (pad: t, color: string) =>
   | None =>
     if color == Tray.text {
       let (light, dark) = Ink.text
-      pad.tokens.main == "" ? pad.theme == "dark" ? dark : light : pad.tokens.main
+      let (theme, tokens) = shownTheme(pad)
+      tokens.main == "" ? theme == "dark" ? dark : light : tokens.main
     } else {
       color
     }
@@ -661,9 +694,6 @@ let wellOf = (pad: t, index: int): option<Tray.well> =>
     pad.wells[index]->Option.flatMap(well => well)
   }
 
-/** The host lays images under the ink, such as the pages of a PDF. */
-let holdsPdf = (pad: t) => pad.backdrop->Option.mapOr(false, backdrop => backdrop.tiles->Array.length > 0)
-
 /** The cells of the row that Settings opens. */
 let extrasOf = (pad: t) => Tray.extras(~wet=pad.wet, ~themeSwitch=pad.themeSwitch, ~pages=!holdsPdf(pad))
 
@@ -697,10 +727,27 @@ let pagesOf = (pad: t) =>
 /** The theme and the page's colors a stroke shows with. The ink on a page
  * takes the colors of a light page, as lea gives them, and none of the
  * page's own colors of a dark theme. */
-let lightPages = (pad: t) => pad.theme == "dark" && !holdsPdf(pad) && pad.page.on
-
 let inkTheme = (pad: t, stroke: stroke) =>
-  lightPages(pad) && Pages.onPage(stroke.raw) ? ("light", Ink.noTokens) : (pad.theme, pad.tokens)
+  if holdsPdf(pad) {
+    (pad.theme, pad.tokens)
+  } else if pad.page.on && Pages.onPage(stroke.raw) {
+    themed(pad, themeOfColor(pad.page.color))
+  } else {
+    switch deskOf(pad) {
+    | "" => (pad.theme, pad.tokens)
+    | desk => themed(pad, themeOfColor(desk))
+    }
+  }
+
+/** What the theme of every stroke depends on: a change builds the ink
+ * again. */
+let inkKey = (pad: t) =>
+  holdsPdf(pad)
+    ? `pdf|${pad.theme}`
+    : `${pad.theme}|${pad.page.on ? themeOfColor(pad.page.color) : "off"}|${switch deskOf(pad) {
+        | "" => "theme"
+        | desk => themeOfColor(desk)
+        }}`
 
 /** What the pad lays under the ink in this rectangle of the pad, when the
  * host lays no image: a paper of the host is the desk. */
@@ -708,8 +755,7 @@ let groundOf = (pad: t, ~view: Ink.bounds) =>
   holdsPdf(pad)
     ? None
     : {
-        let desk = pad.backdrop->Option.mapOr(pad.page.desk, backdrop => backdrop.paper)
-        Some(Pages.groundOf({...pad.page, desk}, ~pages=pad.pages, ~view))
+        Some(Pages.groundOf({...pad.page, desk: deskOf(pad)}, ~pages=pad.pages, ~view))
       }
 
 /** The pen has all that the well holds. */

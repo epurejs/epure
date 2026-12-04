@@ -67,8 +67,12 @@ it from ReScript, as `Pen.<Module>`.
   setting the file holds wins over `~pages`. `onPage` hears each change that
   the tray makes. `pad.setsPage(page)` and `pad.setsDesk(color)` set it and
   tell nothing back. A desk of `""` is the theme's ground.
-- In a dark theme, a stroke whose middle is on a page shows the light
-  theme's colors. `Pen.Pad.inkTheme(pad, stroke)` gives its theme and tokens.
+- A stroke takes the theme of the color under it: the page color when its
+  middle is on a page, else the desk color, else the theme.
+  `Pen.Pad.inkTheme(pad, stroke)` gives its theme and tokens. The tray
+  takes the theme of the page color with the pages on, of the desk color
+  with them off (`Pen.Pad.trayTheme`). `Pen.Color.isDark` says a color is
+  dark under a lightness of 0.5.
 - The pad lays pages under the ink while the host lays no image. A backdrop
   of the host with only a paper gives the desk its color.
 - `<Pen.ScribbleView pad />` draws the pad, the selection and the tray, and

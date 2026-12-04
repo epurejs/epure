@@ -6,9 +6,9 @@
 //
 // It serves docs/dist on a free port, and writes docs/assets/screens/*.png
 // at two pixels for each CSS pixel, each cropped to its subject. The editor's
-// shots come from the try page with the sample text. The home shows each
-// shot at half its width in pixels: a shot of a new size needs its new
-// `width` in HOME.md, and the site test checks it.
+// shots come from the try page, which opens the sample on a first visit.
+// The home shows each shot at half its width in pixels: a shot of a new
+// size needs its new `width` in HOME.md, and the site test checks it.
 
 import {mkdirSync, readFileSync} from "node:fs"
 import {createServer} from "node:http"
@@ -69,7 +69,6 @@ async function shoot(page, name, locators, margin = 16) {
 // The editor, with the sample of the course.
 {
   const page = await open("try-editor.html")
-  await page.click("#try-sample")
   await page.waitForSelector("#try-editor .editor .callout")
   const block = text => page.locator("#try-editor .editor > *", {hasText: text}).first()
 

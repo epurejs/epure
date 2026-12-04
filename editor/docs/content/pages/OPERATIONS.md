@@ -615,11 +615,16 @@ Delete and Backspace over a selected display leave an empty paragraph, a
 typed letter changes nothing, and copy writes the display as the file
 writes it.
 
-In the editor a first click on a display selects it whole. A second click
-or a double click opens its pane, and a third click, a click outside the
-pane or Escape closes it. The display stays selected. Enter on a selected
-display opens no pane: it puts an empty paragraph under the display. A
-pasted display opens no pane.
+In the editor a click on a display selects it whole and opens nothing. The
+selected display draws a bar on its left and an edit button in the margin.
+The edit button opens its pane, or its box when the rule has no pane, beside
+the display's block: to its right when the window has room, else under the
+block, else over it. The button shows as pressed while it is open, and a
+second tap closes it. Escape, a click outside or leaving closes it too.
+After Escape or a second tap the display stays selected. A second click, a double click and a third click
+are the browser's: they select words and lines in the drawing. Enter on a
+selected display opens nothing: it puts an empty paragraph under the
+display. A pasted display opens no pane.
 
 {{wholeOps}}
 

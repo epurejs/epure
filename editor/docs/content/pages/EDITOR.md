@@ -91,7 +91,8 @@ reference inside a sentence is inline. A reference alone in a display block
 is a block. The atom is the same in both, drawn by its rule for its place,
 and its value never sits in the block. The caret sits before or after an
 atom, never inside. A value that is a string, whose rule has no editor and
-no pane, is edited in a box the editor opens under the atom.
+no pane, is edited in a box the editor opens under the atom, or beside a
+display.
 
 **Expansion** is for later. A rule may answer a reference with more text to
 read, so that a template names other atoms, and a letter or a résumé is
@@ -470,14 +471,19 @@ put it. The model takes them in a table and beside a whole block.
 A display is a whole block. Its text is one reference, and a selection
 holds it whole: an end that lands in a display moves to its far edge, away
 from the other end. So a drag and a click with Shift take the display
-whole. A first click on a display selects it whole, and shows no pane. A
-second click or a double click shows its pane. Enter on a selected display
-puts an empty paragraph under it, with the caret in it. Down from the block
+whole. A click on a display selects it whole and opens nothing. A second
+click, a double click and a third click are the browser's: they select
+words and lines inside the drawing, and the model keeps the display whole.
+The edit button of a selected display shows its pane, or opens its box when
+its rule has no pane. Enter on a selected display puts an empty paragraph
+under it, with the caret in it. Down from the block
 above a display selects it, and so does Up from the block below. Up or
 Down from a selected display puts the caret in the block past it. A letter
 typed over a selected display changes nothing. Delete removes it and leaves
-an empty paragraph. The view outlines a selected display and draws no text
-highlight in it. `Behavior` says which forms are whole, and `Edit.held`
+an empty paragraph. The view draws a bar on the left of a selected
+display. It puts the DOM caret after the display's atom, so the browser
+highlights none of the drawing, and it reads no DOM selection that stays
+inside the display. `Behavior` says which forms are whole, and `Edit.held`
 names the whole blocks a selection holds.
 
 A rule is a whole block too, with no text. Its row on the port is `---`.
@@ -489,12 +495,11 @@ paragraph with its id. A form key leaves a rule as it is. The view draws a
 rule as a `div` of class `rule` that holds a line break and no text, and a
 click on it selects it.
 
-The browser starts no selection from an atom, so a drag that starts on a
-display is the view's. The view follows the pointer and moves the focus to
-the point under it, where the browser would put a caret. The selection
-holds the display whole and runs above or below it. Back over the display,
-it holds the display alone. A drag shows no pane, so a second click shows
-the pane when the button comes up.
+A drag inside a display's drawing is the browser's, and selects its text.
+A drag that leaves the display is the view's. The view follows the pointer
+and moves the focus to the point under it, where the browser would put a
+caret. The selection holds the display whole and runs above or below it.
+Back over the display, it holds the display alone. A drag shows no pane.
 
 Block-selection mode, where any selection that leaves a single block turns
 into a selection of whole blocks, is planned and not built.
@@ -989,8 +994,13 @@ focus. A section the person may only read cannot be typed in and draws
 every atom. Where the person may edit, an editor stays drawn in place of
 the drawing, and an input, a paste, a key or a mouse down inside it is the
 rule's. A click selects an atom in a sentence and shows its pane, in the
-host's slot or under the atom. A first click on a display selects it
-whole, and a second click or a double click shows its pane. A click on a
+host's slot or under the atom. A click on a display selects it whole, and
+its edit button, left of the block, shows its pane or opens its box, and
+a second tap closes it. The button shows as pressed while it is open. The
+pane or the box floats six pixels from the display's block: to its right
+when the window has room there, under the block when it does not, and over
+it when there is no room under it either. A floater places itself, measured from the window, so a
+transformed ancestor in the host cannot move it away. A click on a
 rule selects it, and the host's CSS draws its line. A pasted atom shows no
 pane. A caret in a link shows the link's card, in the host's slot or under
 the link, with the address, Open, Edit and Remove. A click on a link puts
@@ -999,7 +1009,9 @@ the address to the host's `onFollow`, or with none opens an address on the
 same site in the same tab and any other in a new tab. Escape closes the
 card. A person who may only read follows a link with a click and sees no
 card. A person
-who may only read sees the pane on one click. The image rule's pane is a placement widget: it floats the
+who may only read sees the pane of an atom in a sentence on one click, and
+selects a display with a click, whose edit button shows the pane or the
+box read-only. The image rule's pane is a placement widget: it floats the
 image left or right, sets its width from four sizes or its own, and
 replaces it with a file through the host. The host gives the image of each
 row. It acts through the core's typed text: an act that keeps the block

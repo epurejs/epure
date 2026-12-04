@@ -22,11 +22,14 @@ Feature: Page
   right of the left edge, from top to bottom. The margin lines lie over
   them.
 
-  The ink on a page takes the colors of a light page, as in lea: in a dark
-  theme, a stroke whose middle is on a page shows with the colors of the
-  light theme, and a Teacher color with its light variant. The page's own
-  colors of the theme do not reach it. A stroke on the desk keeps the
-  theme. With the pages off, the ink keeps the theme.
+  The ink takes the theme of what lies under it, as lea gives a white page
+  the ink of a light page. A color is dark under a lightness of 0.5. A
+  stroke whose middle is on a page takes the theme of the page color: on a
+  white page in a dark theme, it shows the colors of the light theme, and a
+  Teacher color its light variant; on a dark page, it shows the colors of
+  the dark theme. A stroke on the desk takes the theme of the desk color.
+  The page's own colors of a theme reach only the ink that keeps that
+  theme. On the theme's ground, the ink keeps the theme.
 
   The page settings are saved with the pen file. A file from an older pen
   has none, and opens with the defaults: the pages the host asks for, white,
@@ -189,6 +192,28 @@ Feature: Page
 
   Scenario: With the pages off, the ink keeps the dark theme
     Given the theme is dark
+    And the pages were turned off
+    When the pen writes on page 1
+    Then the line shows the text color of the dark theme
+
+  Scenario: The text ink on a dark page is light
+    Given the page color is "#2f353dff"
+    When the pen writes on page 1
+    Then the line shows the text color of the dark theme
+
+  Scenario: The text ink on a dark desk is light
+    Given the desk color is "#2f353dff"
+    When the pen draws a line from (900,300) up to (1000,250)
+    Then the line shows the text color of the dark theme
+
+  Scenario: In a dark theme, the text ink on a light desk is dark
+    Given the theme is dark
+    And the desk color is "#f6f1e3ff"
+    When the pen draws a line from (900,300) up to (1000,250)
+    Then the line shows the text color of the light theme
+
+  Scenario: With the pages off, the ink on a page follows the desk
+    Given the desk color is "#2f353dff"
     And the pages were turned off
     When the pen writes on page 1
     Then the line shows the text color of the dark theme

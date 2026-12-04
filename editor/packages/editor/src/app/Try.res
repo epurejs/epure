@@ -1,8 +1,8 @@
 // The try page: the editor on the whole page, under the bar that the page's
 // HTML holds. Open reads a markdown file, save downloads the text, sample
-// loads a page of the course, and × clears the text after a confirm. The
-// page keeps the text in the browser after each change, and a reload opens
-// it again.
+// loads a page of the course, and clear empties the page after a confirm.
+// The page keeps the text in the browser after each change, and a reload
+// opens it again. A first visit, with no text kept, opens the sample.
 
 @module("./sample.md?raw") external sample: string = "default"
 
@@ -50,7 +50,7 @@ let blocks: Blocks.t = {
 let element = id => byId(id)->Nullable.toOption
 let each = (id, does) => element(id)->Option.forEach(does)
 
-// Save and × wait for a text, and the sample waits for an empty page, so it
+// Save and clear wait for a text, and the sample waits for an empty page, so it
 // never replaces a text.
 let shows = (text: string) => {
   let empty = text->String.trim == ""
@@ -71,7 +71,16 @@ let opens = (count, text) => {
   engine: Markdown.make(~markdown=text, ~onChange=keeps, ~options={blocks: [blocks]}),
 }
 
-let (current, setsCurrent) = Tilia.signal(opens(0, stored(textKey)->Option.getOr("")))
+let sampleName = "compact-spaces.md"
+
+let first = switch stored(textKey) {
+| Some(text) => text
+| None =>
+  stores(nameKey, sampleName)
+  sample
+}
+
+let (current, setsCurrent) = Tilia.signal(opens(0, first))
 
 // The old engine hands over its waiting text before the new text is kept.
 let replaces = (text, ~name) => {
@@ -135,7 +144,7 @@ let confirms = (asking: bool) => {
 each("try-open", button => button->listens("click", _ => each("try-file", clicks)))
 each("try-file", input => input->listens("change", event => reads(event)->ignore))
 each("try-save", button => button->listens("click", _ => saves()))
-each("try-sample", button => button->listens("click", _ => replaces(sample, ~name="compact-spaces.md")))
+each("try-sample", button => button->listens("click", _ => replaces(sample, ~name=sampleName)))
 each("try-clear", button => button->listens("click", _ => confirms(true)))
 each("try-yes", button =>
   button->listens("click", _ => {

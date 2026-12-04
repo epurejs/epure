@@ -35,6 +35,30 @@
   --pen-grey-2: color-mix(in srgb, var(--pen-tray-text) 62%, var(--pen-tray-bg));
   --pen-grey-1: color-mix(in srgb, var(--pen-tray-text) 30%, var(--pen-tray-bg));
 }
+/* The tray takes the theme of the color under it: the page color, or the
+ * desk color with the pages off. The class wraps the tray and its rings,
+ * and lays out nothing. */
+.scribble .tray-theme { display: contents; }
+.scribble .tray-theme--light, .scribble .tray-theme--dark {
+  --pen-grey-2: color-mix(in srgb, var(--pen-tray-text) 62%, var(--pen-tray-bg));
+  --pen-grey-1: color-mix(in srgb, var(--pen-tray-text) 30%, var(--pen-tray-bg));
+}
+.scribble .tray-theme--light {
+  --pen-text: #121212;
+  --pen-tray-bg: #f7f7f5;
+  --pen-tray-text: #121212;
+  --pen-tray-line: #e4e4e1;
+  --pen-tray-border: #cfcfcb;
+  --pen-tray-contrast: #0e7896;
+}
+.scribble .tray-theme--dark {
+  --pen-text: #e8e8e8;
+  --pen-tray-bg: #26292e;
+  --pen-tray-text: #e8e8e8;
+  --pen-tray-line: #383c42;
+  --pen-tray-border: #4a4f57;
+  --pen-tray-contrast: #5cc3dc;
+}
 .scribble__surface { position: absolute; inset: 0; touch-action: none; }
 .scribble__paper {
   position: absolute;

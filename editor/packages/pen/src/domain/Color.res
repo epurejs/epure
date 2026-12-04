@@ -86,3 +86,7 @@ let ofBytes = (red, green, blue) => {
 
 /** A color from "#rrggbb" or "#rrggbbaa". */
 let ofHex = (text: string) => ofBytes(channel(text, 1), channel(text, 3), channel(text, 5))
+
+/** A color of "#rrggbb" or "#rrggbbaa" is dark under a lightness of 0.5:
+ * the dark theme suits it. */
+let isDark = (text: string) => ofHex(text).l < 0.5

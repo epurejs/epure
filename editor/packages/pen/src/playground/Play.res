@@ -34,9 +34,6 @@ let ground: unit => string = %raw(`() => getComputedStyle(document.documentEleme
 
 let background = () => pad.page.desk == "" ? ground() : Ink.opaque(pad.page.desk)
 
-/** A dark desk takes the dark theme while the pages are off, so the text ink
- * stays light. On a page, the ink is on white. */
-let dark = () => !pad.page.on && pad.page.desk != "" && Color.ofHex(pad.page.desk).l < 0.5
 
 /** The ring of the custom color while the pen holds it, and the color it
  * reached. */
@@ -150,9 +147,15 @@ let opens = async event =>
 
 @send external clicks: Dom.element => unit = "click"
 
-let exportsSvg = () =>
-  Export.svg(pad.strokes, ~settings=pad.settings, ~theme=pad.theme, ~tokens=pad.tokens, ~background=background())
+/** The SVG holds the ink on the desk, so it takes the theme of the desk. */
+let exportsSvg = () => {
+  let (theme, tokens) = switch pad.page.desk {
+  | "" => (pad.theme, pad.tokens)
+  | desk => Pad.themed(pad, Pad.themeOfColor(desk))
+  }
+  Export.svg(pad.strokes, ~settings=pad.settings, ~theme, ~tokens, ~background=background())
   ->Option.forEach(svg => downloadsBlob(`${stem()}.svg`, svg, "image/svg+xml"))
+}
 
 let exportsPdf = () =>
   Export.pdf(pad.strokes, ~settings=pad.settings, ~themeOf=stroke => Pad.inkTheme(pad, stroke), ~page=pad.page)
@@ -249,7 +252,7 @@ let downsElsewhere: (unit => unit) => (unit => unit) = %raw(`callback => {
   return () => document.removeEventListener("pointerdown", down, true)
 }`)
 
-/** The ×, and in its place the confirm: "clear?" with yes and no. */
+/** The word clear, and in its place the confirm: "clear?" with yes and no. */
 module Clear = {
   @react.component
   let make = leaf(() => {
@@ -269,8 +272,8 @@ module Clear = {
           <button className="word" onClick={_ => setsConfirming(false)}> {React.string("no")} </button>
         </span>
       : <button
-          className="word play__clear" title="clear" disabled={pad.strokes == []} onClick={_ => setsConfirming(true)}>
-          {React.string("×")}
+          className="word play__clear" disabled={pad.strokes == []} onClick={_ => setsConfirming(true)}>
+          {React.string("clear")}
         </button>
   })
 }
@@ -324,21 +327,15 @@ module Bar = {
 
 module Page = {
   @react.component
-  let make = leaf(() => {
-    let dark = dark()
-    React.useEffect1(() => {
-      Browser.setTheme(dark ? "midnight" : "paper")
-      None
-    }, [dark])
+  let make = leaf(() =>
     <ScribbleView
       pad
-      theme={dark ? "dark" : "light"}
       tools={<>
         <Bar />
         <Ring />
       </>}
     />
-  })
+  )
 }
 
 switch ReactDOM.querySelector("#root") {

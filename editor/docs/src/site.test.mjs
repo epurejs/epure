@@ -83,7 +83,7 @@ test("the try page holds the editor and a bar to open, save, load the sample and
   assert.match(html, /<button[^>]* id="try-open"[^>]*>open<\/button>/)
   assert.match(html, /<button[^>]* id="try-save"[^>]*>save<\/button>/)
   assert.match(html, /<button[^>]* id="try-sample"[^>]*>sample<\/button>/)
-  assert.match(html, /<button[^>]* id="try-clear"[^>]*>×<\/button>/)
+  assert.match(html, /<button[^>]* id="try-clear"[^>]*>clear<\/button>/)
   assert.match(html, /<span[^>]* id="try-confirm"[^>]*>clear\? <button[^>]*>yes<\/button> <button[^>]*>no<\/button><\/span>/)
   assert.match(html, /<script type="module" src="\.\/try\.js"><\/script>/)
   assert.ok(existsSync(new URL("try.js", dist)))

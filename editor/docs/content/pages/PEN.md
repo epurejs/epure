@@ -25,10 +25,13 @@ color under everything: the theme's ground at first. There is always one blank p
 last page with ink, so a new page comes when you write on the last one. A stroke is on the page
 of its middle. Thin grey guides show on the screen only: they are not ink. A host that lays the
 images of a PDF takes the place of the pages, and a host that lays only a paper color gives the
-desk its color. The host can also set the desk with `pad.setsDesk`. In a dark theme, the ink
-on a page takes the colors of a light page, as in lea: a stroke whose middle is on a page shows
-the light theme's colors, and a Teacher color its light variant. The ink on the desk keeps the
-theme.
+desk its color. The host can also set the desk with `pad.setsDesk`. The ink and the tray take
+the theme of the color under them, as lea gives a white page the ink of a light page. A color
+is dark under a lightness of 0.5. A stroke whose middle is on a page takes the theme of the page
+color, and a stroke on the desk the theme of the desk color: on a dark page or desk the ink is
+light, and on a white page in a dark theme it is dark, with the light variant of a Teacher color.
+The tray is light or dark after the page color with the pages on, and after the desk color with
+them off. On the theme's ground, both keep the theme.
 
 Page, in the row of Settings, opens one more row: the desk, the pages on or off, the page color,
 the guides (none, lines or squares), their spacing, the margin on or off, and its width (10 %
@@ -68,7 +71,7 @@ picture holds the ink with a margin of 16 pad units, over the background color. 
 each stroke as a path with its color, its width and its opacity, and one pad unit is one
 pixel. The PNG is the pen's own drawing, at two pixels for each pad unit.
 
-The × at the end of the bar asks "clear?": yes leaves a blank pad that keeps the desk and the page settings.
+The word clear at the end of the bar asks "clear?": yes leaves a blank pad that keeps the desk and the page settings.
 
 [**Open the play page**](./pen-demo/play.html).
 
