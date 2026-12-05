@@ -12,6 +12,11 @@ Feature: A removable callout
   callout of another kind draws no ×, and a person who may only read sees
   none.
 
+  Refused: a `fixme` kind, too narrow for a remark or a proposal. Refused:
+  comments in a layer of their own beside the text, left for later. Cost: a
+  comment is in the file, and in every copy of it, until someone resolves
+  it.
+
   Background:
     Given a section whose host removes "comment"
       | line                                                               |

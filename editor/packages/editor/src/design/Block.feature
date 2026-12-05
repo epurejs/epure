@@ -8,6 +8,11 @@ Feature: A block editor
   a block move change nothing, a paste joins its blocks with a space, and
   `# `, `- ` and `{{…}}` are text. This feature is what the editor tells
   its host.
+  Refused: a separate component with its own input layer. It would hold a
+  second copy of the input, the composition, the selection and the
+  shortcuts, and the two copies would drift. Refused: a fixture of its own
+  for a block editor's markdown, since it reads and writes as every block
+  does.
 
   The host gives the editor its markdown and receives each edit as the
   whole text written back. A text the person leaves alone is never written
@@ -25,6 +30,9 @@ Feature: A block editor
   root is the element the host names, `span`, `p`, `li` or `h3`, and a
   `span` when the host names none. It draws its text in a span inside its
   root, and its marks as bare elements.
+  Refused: the root as the block, with the browser's own delete stopped.
+  Every delete would then go through the model, a larger change than the
+  span.
 
   A block editor given with a caret, written ║, holds the focus at the
   caret.

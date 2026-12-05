@@ -1,9 +1,9 @@
 # Session
 
 Step 1 of the session fills **Intention**, step 3 fills **Technical**. When
-the session closes, any choice worth remembering is appended to
-`DECISIONS.md` and this file is cleared back to exactly what you are
-reading. See `CONTRIBUTING.md`.
+the session closes, each lasting refusal goes into the description of its
+feature, and this file is cleared back to exactly what you are reading. See
+`CONTRIBUTING.md`.
 
 ## Intention (2026-11-27): a render shape for what tilia draws, with Mark and Footnote
 

@@ -32,5 +32,5 @@ Both are written for a course on topology, and tested against it.
 
 The **Guide** is for a person who uses the packages: how to install them, the
 markdown they read and write, and their API. The **Design** is the project's
-own record: the method, the contract of every edit, the model, the
-prototypes of the pen and the decisions.
+own record: the method, the contract of every edit, the model, and the
+prototypes of the pen.

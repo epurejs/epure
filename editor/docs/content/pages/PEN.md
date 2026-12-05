@@ -1014,6 +1014,10 @@ it on the clipboard as JSON, and **download the record** saves it as a file.
 Give the JSON to the session that works on the curve. **Remove the last
 one** and **clear** act only on what the first button shows, lines or dots.
 
+The normal pressure, at which a line takes the pen's width, is a setting.
+Refused: a fixed normal pressure, with a reload for each value, since the
+person must see the width change under a slider.
+
 ## Wells (W): a tray of tools
 
 The hold on the page that opens the tools is not pleasant enough. The board
@@ -1286,6 +1290,10 @@ and 3.5:1. An app can give each Teacher color with `--pen-teach-main`,
 colors for a page that gives none. A Teacher stroke remembers its cell, so a
 drawing follows the theme of the person who reads it. Under Teacher, the first
 ring is the whole choice: a stroke past a color opens no next group.
+Refused: one lightness for the three colors, with 4.5:1 on white and on
+black, since at one lightness a red and a green look alike to a reader with
+deuteranopia. Refused: storing the page's token color in the stroke, which
+would stop the stroke following the reader's theme.
 
 <div class="teacher-picker"></div>
 

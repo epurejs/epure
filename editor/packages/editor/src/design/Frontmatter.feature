@@ -49,6 +49,11 @@ Feature: The frontmatter of a markdown text
   the list again in its form: one item on each line, or all the items
   between brackets. Any other list, and a map, show as their YAML, and the
   person cannot change them there.
+  Refused: a section editor forced into a list mode, which needs a section
+  and a storage for each list. Refused: one block editor for the whole
+  list. Refused: a flag on the engine that turns the edit on and off,
+  since one page holds many engines, and minidoc keeps one switch for the
+  page.
 
   # ── The value ──────────────────────────────────────────────────────────
 

@@ -11,6 +11,13 @@ Feature: Footnotes
   where it is written: its number, its text and a link back. In these
   scenarios `\n` is a line break of the text.
 
+  A reference stays characters of its text, under no mark. Refused: a
+  reference as an atom, which has an id, hides its label from the merge by
+  words, and draws as missing with no definition. Refused: a mark for a
+  reference, which the model, the writer and the merge would all carry for
+  a drawing alone. Cost: the view scans every text block for references
+  after each edit.
+
   Scenario: A reference draws its number as a link to its definition
     Given a markdown field "A space is compact[^cover] when every open cover has a finite subcover.\n\n[^cover]: An open cover of X is a family of open sets whose union is X.\n" that the person may only read
     Then the reference "cover" draws "<sup class='footnote-ref'><a href='#fn-cover' id='fnref-cover'>1</a></sup>"

@@ -9,11 +9,20 @@ Feature: Atoms
   atom whose format has no rule shows as missing, opens nothing, and is
   saved as it came. An atom whose value its rule refuses shows as invalid,
   opens nothing, and is saved as it came.
+  Refused: Sury schemas in the rule's type. Every app of the editor would
+  take Sury, and Sury compiles with `new Function`, which a strict CSP
+  forbids. Refused: a value left untyped and cast back in each call, since
+  a rule given for the wrong format would read it with no error.
 
   The placement is the editor's, the same for every format: a float, left
   or right, a width and a rotation. The editor reads it and hands it to the
   rule. A key it does not know, or a value it cannot read, is ignored when
   the atom draws, and kept as it came.
+  Refused: a placement for each rule, since a chart floats as an image
+  does. Refused: a placement as a dictionary of texts, since a rotation is
+  a number, and a number that another app wrote would be lost at the next
+  save. Refused: a codec of the placement on each rule, since a rule reads
+  only its value.
 
   An atom holds no row id. The rows it shows are its uses, each under the
   key of the atom's id and the rule's slot: the image of atom `f2` is the
@@ -26,6 +35,8 @@ Feature: Atoms
   it, and the placement object is merged key by key. So a change reaches
   only what reads the part that changed. "The same object" in a scenario
   compares with the object the editor held before the first act.
+  Refused: new atom objects for each document. Every act would draw every
+  atom again, and a rule could not tell a moved image from a new one.
 
   The person may edit the section, unless a scenario says they may only
   read it. A section the person may only read cannot be typed in, and
@@ -36,6 +47,10 @@ Feature: Atoms
   What happens inside the editor belongs to its rule. Escape inside it
   leaves the caret after the atom. A row that lands gives the editor the
   atom's new value, and the editor stays where it is.
+  Refused: an `onChange` on the drawing. A missing editor already says
+  that the atom is read-only, and every rule would carry editing in its
+  drawing. Refused: the view handling Escape for every editor, since an
+  editor may need Escape for itself.
 
   A click on an atom in a sentence selects it, and the editor shows the
   selected atom's pane, if its rule has one. An atom in a sentence whose
@@ -59,6 +74,10 @@ Feature: Atoms
   paragraph under the display, with the caret in it. A click with Shift on
   a display extends the selection up to and including it. A display whose
   rule draws an editor in place draws it as an atom in a sentence does.
+  Refused: a key that opens the pane or the box, since Enter already puts
+  a paragraph under the display. Refused: Floating UI with a placement to
+  the right, since the box landed far from its display in the hosts. A
+  placement measured from the window needs no offset parents.
 
   A person who may only read the section selects a display with a click
   too, and its edit button shows the pane or the box read-only. A pane the
@@ -68,6 +87,8 @@ Feature: Atoms
   adds, by a shortcut or from the host's menu, is selected too. An atom
   the person pastes shows no pane. The host in these scenarios owns
   the `:::` block `figure`, whose atom is an image.
+  Refused: a flag on the shortcut that shows the pane, since an atom added
+  from the host's menu would need the flag again.
 
   The host gives the image of each row. In these scenarios it reads the
   records of the scenario. A record with its bytes on the device draws the
@@ -81,6 +102,10 @@ Feature: Atoms
   replaces the image with a file from the computer: the host keeps the file
   as a new record, and the atom's use `src` becomes that record. The host
   in these scenarios keeps a file as the record with the file's title.
+  Refused: writing the new file into the record the atom shows. That
+  record may show elsewhere, and its upload, its size and its draft state
+  would need a second path beside the paste's. Cost: the old record stays
+  under the document, named by no atom.
 
   The `exercise` rule's value is an exercise with a box, such as
   `- [ ] Prove that [0, 1] is compact.` It draws the box and the text. Its

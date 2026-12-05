@@ -7,6 +7,17 @@ Feature: Blocks in a section
   kinds, notations and shortcuts, and draws atoms by format. When two
   blocks name the same thing, the later blocks win.
 
+  Refused: two lists, blocks for the core and rules for the view. A host
+  would wire the two again, and a package would export two things.
+  Refused: a separate type for the merged blocks. A merge gives blocks, so
+  a merged list can be merged again. Refused: the word "sets".
+
+  A host's own block starts with three colons, and a fence is always code.
+  Refused: a host's fence, such as `states` after three backticks, since a
+  reader takes it for code and a person would have two ways to start a
+  block. Refused: a `:::` key that the core guesses from any word that is
+  not a callout, since a host could not tell a typo from its block.
+
   Background:
     Given a section
       | block | text                                                 |

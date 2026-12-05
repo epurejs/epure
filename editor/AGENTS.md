@@ -27,8 +27,9 @@ voice, and concrete subjects. Put one claim in each sentence. Keep a
 scenario title to one action or assertion.
 
 Use comments only for a domain rule, an external quirk, or an invariant that
-the code and types cannot express. Do not comment fixtures. Put lasting
-rationale in `DECISIONS.md`. Delete stale comments after changing code.
+the code and types cannot express. Do not comment fixtures. Put a lasting
+refusal in the description of its feature, or of its design page when it
+has no feature. Delete stale comments after changing code.
 
 A session follows the order in `CONTRIBUTING.md` and keeps its state in
 `SESSION.md`. Stop after each stage. Show the completed stage and wait for

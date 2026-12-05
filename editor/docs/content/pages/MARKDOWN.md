@@ -25,7 +25,12 @@ A file is a frontmatter and a body. The frontmatter is the text between the two
 The section below says how it is read and edited.
 
 The reader gives each line a shape. It knows a short list of shapes, and it
-does not apply all the CommonMark block rules.
+does not apply all the CommonMark block rules. Refused: the full CommonMark
+block rules, which cost several hundred lines for cases the editor does not
+hold. Refused: markdown-it passed in by the host, since the core depends on
+nothing and could not test the cut alone. Cost: the site renders with
+markdown-it, so the editor can cut a rare block in another place than the
+site does.
 
 | Markdown | In the model |
 | --- | --- |
@@ -52,6 +57,12 @@ know stay whole, as the source of an atom. A quote, a nested list, a
 `####` title, HTML, a `$$` block and a link definition are such lines. Nothing
 in a file is lost or rewritten because the editor does not know it.
 
+A paragraph of one line that holds only an image is an atom of format
+`image`, which the host draws. An image inside a sentence stays text.
+Refused: an image in any place as an inline atom, since the writer could
+not give its bytes back. The editor also refuses a drop, so an image comes
+in by a paste only.
+
 One blank line parts two blocks and is no block. Each other blank line is an
 empty paragraph, so a writer sees the space they left. One blank line also
 parts the first block from the frontmatter, and the first block of a callout
@@ -61,6 +72,9 @@ paragraph. Blank lines before a callout's closing `:::` are no block. A line
 that holds only spaces is a blank line, and keeps its spaces. A code block, an
 opaque block and an atom keep the blank lines inside them. One blank line
 between two items keeps one list. A paste makes no block of a blank line.
+Refused: every blank line as an empty paragraph, since each two blocks of
+every file would then show one. Refused: blank lines hidden in the gap
+between two blocks, where no act can reach them.
 
 A host gives `~blocks`, the blocks of each of its packages, and the reader
 merges them. When two blocks name the same thing, the later blocks win. Their
@@ -79,6 +93,13 @@ the file, its start is text. A notation is a format, a start, an end, and whethe
 block. The longest start wins. An inline notation is tight and on one line. A
 backslash makes a delimiter text, code keeps its text, and a start with no end
 is text. With no format and no notation, a file reads as before.
+Refused: a `$` rule in the core, which would put math in a package that
+knows no format. Refused: the value of an inline atom kept beside the file,
+where a person or an agent who edits the file would not see it. Refused: a
+close at the first `}}`, since a LaTeX value often ends with a brace.
+Refused: a stop at an empty line, which cut a chart with empty lines
+between its parts. Cost: a value that holds `}}` before its end has no
+form in braces, and only a notation can write it.
 
 An atom's id is minted when the file is read. It never goes into the file. The
 host gives `~mint` for the ids. With `~base`, the section the file was written
@@ -96,7 +117,9 @@ word that would start another block does not start a line. An edited code block,
 callout start or table row writes its row. A new block follows one blank line. A
 new item directly follows an item, and a new row directly follows a row. An
 empty paragraph writes one blank line and takes none before it. A removed one
-takes its blank line with it.
+takes its blank line with it. A new line in a paragraph writes a backslash
+at the end of its line. Refused: two spaces at the end of the line, which
+are invisible, and which many editors strip.
 
 An inline atom that did not change is written as the file spelled it. A new
 or changed one is written in the first notation that can hold its value, or

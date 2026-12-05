@@ -15,6 +15,13 @@ Feature: Gestures
   A move mostly up or down scrolls, and the scroll starts from there. Any
   other move circles, and the loop takes the path from where the finger
   touched. A lift before the choice does nothing.
+  Refused: a scroll that starts at 6 px and catches up the first pixels.
+  It moved the view, then took it back. Cost: a scroll loses its first
+  20 px, and a loop that starts straight down scrolls. Refused: a drag from
+  a stroke that moves its ink group. It selected the group out of sight,
+  and a finger meant to scroll moved ink. Cost: to move one line, circle
+  it first. Refused: the browser's own scroll, with `touch-action: pan-y`,
+  which takes the pointer before the pad can choose to circle.
 
   Screen points are written (x,y).
 
@@ -24,6 +31,12 @@ Feature: Gestures
   row, with no contact of the pen between them, say that the touches are
   frozen. The next contact of the pen ends the freeze. A mouse does not
   hover as a pen.
+  The pen answers only `touchstart`, `touchend` and `dblclick`. Refused: no
+  touch listener at all. It gave no freeze, but Safari then made clicks
+  and double clicks, and the ink waited for the lift of the pencil.
+  Refused: a test event sent through the page to find a listener that
+  cancels it, since a false touch runs the host's own listeners. Cost: the
+  warning comes after the first freeze, not before.
 
   The delete cross sits on a frame 24 px outside the selection's box. It
   takes the bottom right corner of that frame for a right hand, and the

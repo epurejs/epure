@@ -23,6 +23,12 @@ Feature: Code in colours
   line, hidden, so it wraps as the code does. It is inert, and a screen
   reader does not read it. The code block carries `data-highlighted`, which
   a stylesheet uses to make the plain text transparent.
+  Refused: the spans in place in a view the person edits. Each key would
+  draw the spans under the caret again, and a host's HTML could break the
+  caret. Refused: the layer in a view the person may only read, since HTML
+  copied from it would hold the code two times. Refused: tokens as data in
+  place of HTML. Cost: an edited code block draws two times, as text and
+  as the layer, and the view trusts the host's HTML as it is.
 
   With no function, or with an answer of nothing, a code block draws as it
   does with no host.

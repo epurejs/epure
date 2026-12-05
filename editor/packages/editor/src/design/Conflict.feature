@@ -17,6 +17,16 @@ Feature: Conflicts
   and smaller. A version that does not hold the entry says "removed". The
   versions can be read and copied, not edited. A version that equals
   another says so, and the entry below says so too.
+  Refused: git markers in the text. They break the inline model, a reader
+  sees them as text, and they reach the wire as content. Refused: a merged
+  view, and any merge written into the section without a click. The
+  section would change under the person, and "mine" and "theirs" confuse.
+  Refused: the conflicts in the core's section, since only the binding and
+  the view need them. Refused: the versions in floaters outside the
+  editable root, with a margin measured to make room. The versions sit in
+  the flow, inside the root, and take no block id, so nothing that looks
+  up the section finds them. Cost: a version panel above every entry that
+  differs.
 
   A block's version draws as a block. An atom's version draws through the
   rule of its format, with the uses of that version, and never as its

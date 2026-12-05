@@ -13,9 +13,17 @@ Feature: Merging an atom
   own merge. A part that one side changed is taken only when it is the one
   part that differs. So a value changed on one side and a placement changed
   on the other conflict.
+  Refused: merging an atom part by part, since its parts belong together,
+  as a price and its currency do. Cost: a conflict when one person fixes a
+  formula and another moves it, though the two changes do not depend on
+  each other.
 
   A value that both sides changed goes to the merge of its rule's data. A
   rule with no merge conflicts, and so does a value its rule cannot read.
+  Refused: a merge that needs the view, since radif's client is made
+  before any view. Refused: a merge that always conflicts, given for every
+  format, since radif would then take a change of a part on one side that
+  the editor calls not mergeable.
   The `latex` rule merges word by word: changes to different words both
   stand, and two changes to the same word conflict.
 
@@ -33,6 +41,9 @@ Feature: Merging an atom
   The conflict view's merge button offers this merge for an atom. Radif
   runs the same rule merges and the same placement merge on a row that
   lands, so the button never merges what radif would not.
+  Refused: a button that merges an atom part by part. A merge that can be
+  made should be made by radif as the row lands, and one that radif
+  refuses should not come back as a click.
 
   # ── The value ──────────────────────────────────────────────────────────
 

@@ -20,6 +20,13 @@ Feature: Links
   In a section the person may only read, a click follows the link, as on
   any page, and no card shows.
 
+  Refused: a command click that opens the link, since it opened a new tab
+  that the host never saw. Refused: `location.assign` for the same tab,
+  which jsdom does not implement, so no scenario could see it. Refused: a
+  card held in the document, since the card is the view's, and opening it
+  should not change the document. Refused: a card for a range, since a
+  selection over a link is for marking text.
+
   # ── The card ───────────────────────────────────────────────────────────
 
   Scenario: A caret in a link shows its card

@@ -10,6 +10,17 @@ Feature: Painting
   each curve makes a round cap at each end of the stroke and a round outer
   side at each sharp turn. A ribbon covers a point when the point is within
   half the width of one of its curves.
+  Refused: the canvas painter. With tiles of 512 px it still painted again
+  at each zoom, and its large canvases took about 196 MB, made again at
+  each resize of lea's pane. Refused: a cut of the curves on the CPU at
+  each zoom, since it builds the buffer again. Refused: a distance to the
+  curve in the fragment shader, which costs at each pixel, and which a
+  width that changes makes hard. Refused: a smooth edge in the shader,
+  which leaves a light line where a translucent stroke crosses itself.
+  Refused: watercolor with multiply, which needs two passes for each
+  stroke on a transparent canvas. Refused: a grain brush, which belongs to
+  a painting app. Cost: a renderer of our own, with its geometry, its
+  edges and its blends, and a test of the pixels needs a browser.
 
   The newest stroke is nearest. A new stroke on top adds its own curves,
   and any other change of the strokes builds the buffer again. While the
@@ -20,6 +31,9 @@ Feature: Painting
   A frame draws only the ink that meets the view. An R-tree holds the box
   of each stroke and of each paint area, and finds those that meet the
   view. Strokes next to each other in the buffer are drawn in one call.
+  Refused: a packed R-tree with a loose list, since the dynamic tree
+  existed and was used. Refused: a buffer sorted by place, since
+  translucent ink would blend in the wrong order.
 
   For the shader effects, the ink keeps, at each place, where it lies on
   its stroke: how far along the stroke, in pad units, the stroke's number,
@@ -27,12 +41,32 @@ Feature: Painting
   keeps its times: a stroke from before has none. The host gives four
   numbers of its own to the pad, and every shader of an effect reads them
   as `u_host`. They are 0 until the host sets them.
+  An effect is a list of passes, whose hooks the host writes in GLSL. A
+  particle is a function of its number and the time, so its physics runs
+  in the shader. Refused: a closed set of effects in the pen, and an aura
+  on the ribbon alone, since a host may need any stage and any scope.
+  Cost: an effect draws again on each frame.
 
   On a backdrop with the glaze, the painter first draws the ink alone over
   a clear ground, with the normal blend, so an opaque stroke covers the
   strokes under it. Then it lays the whole ink once over the page: it
   multiplies a light page and screens a dark one. Without the glaze, or
   without a backdrop, the painter draws the ink straight on the canvas.
+  The host chooses the glaze for the whole layer. Refused: a blend for
+  each stroke, since the layer is isolated, so a stroke can blend only
+  with older ink, never with the PDF. Refused: a rule in the host's CSS on
+  the pen's class names, which a rename would break with no error.
+  Refused: the name `blend`, since the person chooses how the ink looks
+  over the page, not a blend function. Refused: a multisampled
+  framebuffer of the pen's own for the ink, which holds about 8 times the
+  pixels of the view. Cost: one texture the size of the canvas while a
+  backdrop is glazed, and one more copy and one more clear each frame.
+
+  The host lays its backdrop, the images of a PDF, under the ink, and the
+  pen draws them first in its own frame. Refused: a backdrop as an effect
+  pass, since a pass is GLSL, and the backdrop is images the host owns.
+  Cost: the pen holds the host's images on the GPU, and the host says
+  which ones it keeps.
 
   The host can ask a picture of a rectangle of the pad. The painter draws
   the paper, the backdrop and the ink again for that rectangle, at the

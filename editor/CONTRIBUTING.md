@@ -10,16 +10,18 @@ the method; this file says how the method lands here.
    behavior. Use the audience's vocabulary. A bug needs a scenario that
    reproduces it.
 2. **Keep one current design.** Remove temporary designs when the scenarios
-   replace them. Record lasting reasons in `DECISIONS.md`: date, decision,
-   rejected alternative, and cost. Do not use it as a work log.
+   replace them. Write a lasting refusal in the description of its feature,
+   as `Refused:`, the alternative and the reason, with `Cost:` when the
+   cost is real. A refusal with no feature goes to the design page of its
+   subject. A choice with no refused alternative is not a decision.
 3. **Passing checks complete the work.** The scenarios and standing checks
    must pass. Step definitions are production-quality code. An incorrect step
    can hide incorrect behavior.
 
 `docs/content/pages/EDITOR.md` is the design: it settles the vocabulary, the
 model, the input layer and the order of work. Read it before changing the
-editor. What the editor is lives there; what it refused lives in
-`DECISIONS.md`.
+editor. What the editor is lives there and in the features; what it
+refused lives beside it, in the same descriptions.
 
 ## Packages
 
@@ -98,9 +100,10 @@ Stop after each stage and wait for agreement. Do not present several stages
 as finished together. Do not write steps or build before the fixture is
 agreed.
 
-When the session is green, append only lasting decisions to `DECISIONS.md`,
-bring the "Where it stands" section of `EDITOR.md` level with the code, and
-clear `SESSION.md` back to its header. The scenarios remain.
+When the session is green, write its lasting refusals into the descriptions
+of their features, bring the "Where it stands" section of `EDITOR.md` level
+with the code, and clear `SESSION.md` back to its header. The scenarios
+remain.
 
 ## Writing
 
@@ -112,7 +115,8 @@ phrasing.
 
 Use comments only for a domain rule, an external quirk, or an invariant that
 the code and types cannot express. Keep them beside what they describe. Do
-not comment fixtures. Put lasting rationale in `DECISIONS.md`. Delete stale
+not comment fixtures. Put a lasting refusal in the description of its
+feature, or of its design page when it has no feature. Delete stale
 comments after changing code.
 
 ## Library references

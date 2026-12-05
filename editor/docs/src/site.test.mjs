@@ -14,7 +14,6 @@ const design = [
   "pen.html",
   "lab.html",
   "written.html",
-  "decisions.html",
 ]
 
 // The links of the list that follows a contents label, in their order.
@@ -35,7 +34,7 @@ function links(html) {
 }
 
 test("every page is built with the shell", () => {
-  for (const name of ["index.html", "operations.html", "editor.html", "start.html", "decisions.html"]) {
+  for (const name of ["index.html", "operations.html", "editor.html", "start.html", "method.html"]) {
     const html = page(name)
     assert.match(html, /<aside class="contents"/)
     assert.match(html, /<article class="prose"/)
@@ -131,11 +130,6 @@ test("the operations page draws a frontmatter beside its value", () => {
   assert.match(html, /<p class="op__label">Value<\/p><div class="op__value">/)
   assert.match(html, /<kbd class="op__act-name">encoder<\/kbd><span class="op__argument-text">lines<\/span>/)
   assert.match(html, /<p class="op__same">No value<\/p>/)
-})
-
-test("the decisions page keeps the double braces of its entries as text", () => {
-  const html = page("decisions.html")
-  assert.match(html, /<code>\{\{id\}\}<\/code>/)
 })
 
 test("the editor page draws its schemas and flows", () => {

@@ -18,6 +18,13 @@ Feature: Typed text
   The merge function in these scenarios keeps a local block or atom when it
   differs from the base. Otherwise, it takes the remote block or atom.
 
+  The typed changes are what the displayed section holds that the current
+  row does not. Refused: a dictionary of typed changes by id, with a list
+  of ids for the order. The section already holds both, and the
+  dictionary was a second copy to keep level. Refused: a save on every
+  act, since a keystroke is not a save. Refused: a list of the acts that
+  save, since a paste saves or not by its shape.
+
   # ── Typing ─────────────────────────────────────────────────────────────
 
   Scenario: The editor records typed text for the block

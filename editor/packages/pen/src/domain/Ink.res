@@ -296,8 +296,8 @@ let reach = (points: array<point>, point: point) =>
 
 // The curve of Anna's pressure trial of 2026-11-15, on the Pen page: the
 // width is the pen's at the normal pressure, and a power of the pressure on
-// both sides, from a sixteenth to four times. The normal is a setting: Anna
-// finds hers on the trial page. See DECISIONS.md, 2026-11-23.
+// both sides, from a sixteenth to four times. The normal is a setting, found
+// on the trial page.
 
 let power = 1.7
 let lightest = 1. /. 16.

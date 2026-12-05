@@ -14,6 +14,19 @@ Feature: Grip
   removes a row or a column. The rules of a drop are the cards of the Drop group on
   the Operations page.
 
+  Refused: HTML drag and drop, which needs a long press on the iPad and
+  competes with the drag of text in a `contentEditable`. Refused: a grip
+  inside each block, which the read-back would have to skip. Refused: the
+  element under the pointer as the target, which missed every drag along
+  the margin. Cost: the view measures every drawn block at each move of a
+  drag.
+
+  Refused: Alt or Cmd with an arrow to move a block, since those keys move
+  the caret by a word, a line or the document. Refused: Ctrl-Alt with an
+  arrow to add a row or a column, since it holds Alt, and on Linux it
+  switches the workspace. Refused: a plus on the edge of a table, which a
+  finger on the iPad never sees.
+
   Scenario: The block under the mouse shows a grip
     Given a section editor
       | block | text                                           |

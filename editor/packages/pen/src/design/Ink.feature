@@ -7,12 +7,19 @@ Feature: Ink
   stays near the curve: within the tolerance, which is "smoothing" times
   the stroke's diagonal, between 0.3 and 3 pad units. So a small "2" keeps
   its detail, and a large Σ loses its tremor.
+  The pen draws only the points the pencil wrote. Refused: drawing the
+  points that Safari predicts after the pencil, three or four of them or
+  more. A stable, controlled line is better than a line that reaches
+  further and overshoots in small scribbles.
 
   A file keeps the strokes in bands of 2000 pad units, by where they
   start. The table at the start of the file gives each band its place and
   the box of its ink, with the width. So a reader can decompress only the
   bands that meet the view. A reader that does not know the boxes skips
   them.
+  A stroke's flags say that its width follows the pressure. Refused:
+  reading that from the pressures of an older file, so only a stroke saved
+  with the flag follows its pressure.
 
   A list of points is written "x,y x,y …", in pad units. The settings are
   sliders and words, so I need no keyboard.

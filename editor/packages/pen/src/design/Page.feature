@@ -12,6 +12,9 @@ Feature: Page
   stroke is on the page of its middle. A host that lays the images of a PDF
   takes the place of the pages. A host that lays only a paper color gives the
   desk its color.
+  Refused: pages by default, since every host that lays no image would
+  show pages it never asked for. Refused: a dependency on lea, since lea is
+  an app on the pen and not a library of it.
 
   The guides are thin grey lines on the screen. They are not ink: the file
   holds no stroke for them. The margin is a line at 10 % of the width from
@@ -35,6 +38,11 @@ Feature: Page
   has none, and opens with the defaults: the pages the host asks for, white,
   no guides, a normal margin, on the theme's ground. An older pen skips the
   part that holds them.
+  Refused: the page settings in the host's settings, since a file sent to
+  another pen keeps its pages. Refused: a new color picker for the page
+  settings, since the ring and the Teacher colors already reach every
+  color. Cost: the painter builds every stroke again when the pages turn
+  on or off in a dark theme.
 
   The scenarios start on a pad whose host asks for pages.
 

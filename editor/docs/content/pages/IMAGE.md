@@ -84,7 +84,10 @@ The radif croquis stores the root `Document` and `Section`, and defines no
 class of its own. The founder's client makes one Document under their
 Personal node, and one Section under it whose `parents` names it. The port
 carries each atom's format, value and placement, and the section's uses,
-and the binding writes them back.
+and the binding writes them back. The croquis draws two free ports on its
+first launch, one for its page and one for `radif dev`, and keeps them in
+`packages/radif/.ports.json`. Refused: fixed ports, since another project
+on the same port took the croquis's links with no error.
 
 Four parts share the work:
 

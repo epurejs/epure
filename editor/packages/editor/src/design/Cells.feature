@@ -11,6 +11,21 @@ Feature: Cells
   them. jsdom lays nothing out, so the editor finds the cell under the
   pointer from the element the pointer is on. A column is counted from 1.
 
+  The selection stays two points, with a flag that marks them as the
+  corners of the cells. Refused: cells read from two points in two cells
+  of one table, since that is already a selection of text across cells,
+  which bold and delete use. Refused: a selection of cells as a new kind
+  beside the two points, which every edit that reads offsets would have to
+  learn. Refused: a list of the selected cells, which can hold a shape that
+  is not a rectangle.
+
+  Backspace over selected cells that fill every column of their rows
+  removes those rows. Refused: removing a whole selected column, since a
+  selected column is the usual way to empty its values, and a removed
+  column loses its title. Refused: clearing whole rows, which left empty
+  rows to remove one by one. Cost: the same keys clear or remove, by the
+  shape of the selection.
+
   A host's styles may give a cell a white space that drops spaces, such as
   `nowrap` on a first column. A cell the person may edit keeps every space
   typed in it all the same. A cell the person may only read takes the

@@ -19,6 +19,12 @@ Feature: Tray
   thins it; a move to the side does nothing. In more and less, up or right
   raises the opacity, and down or left lowers it. A left hand mirrors right
   and left.
+  The width moves through four equal steps in each octave from 0.0625.
+  Refused: one fixed step for every width, which is too coarse for thin
+  lines and too slow for wide ones.
+  The view's timer tells the tray that a press is held. Refused: a time on
+  every pointer event, which the gestures would have to read. Refused:
+  the squeeze of the Apple Pencil, which Safari does not give a web page.
   Every choice of the tray has this one form: a hexagon under the pen, and
   up to six hexagons glued around it. The band sets the hue. A crossing of an edge of the band, out of
   it or toward the center, opens a new ring for the next stage: the
@@ -50,12 +56,24 @@ Feature: Tray
   each change from it. When the selected lines differ, it starts from the
   pen. The line of a width shows at the zoom of the page: a width of 3 at
   zoom 2 is 6 px wide.
+  Refused: a change of the pen with the selection, since a width chosen
+  for one line then became the width of the next line drawn. Refused: the
+  ring opened on the look of the selection, since the text color has no
+  strength, and the band of hues would show only grey. Cost: each move
+  that changes a step restyles every selected line, and the painter sends
+  them to the GPU again.
 
   The first tray holds the text color, the accent, red, blue and amber, then
   three brushes of width 1.5, 3 and 8, and a highlighter: amber, 16 wide, at
   35%. The scenarios name these wells "text", "accent", "red", "blue",
   "amber", "brush 1.5", "brush 3", "brush 8" and "highlighter". "empty" is
   the first empty well.
+
+  The tool and the pen's color are settings, so the host saves them with
+  the rest, and a reload gives them back. The host gives the settings as
+  JSON, and a wrong field reads as its default. Refused: fields of the pad
+  beside the settings, which the host never hears. Refused: typed
+  settings across the API, which would leave the host to check the colors.
 
   Background:
     Given a blank pad with its first tray

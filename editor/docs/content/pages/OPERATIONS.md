@@ -4,7 +4,9 @@ Every edit is a pure function on the model. This page shows each one as a
 card: the document before, the act, and the document after. The cards are
 drawn from the same YAML fixtures that `@epure/vitest` runs, under
 `packages/text/src/design/operations/`, so a card and its test cannot drift
-apart.
+apart. The site reads each fixture by its name. Refused: escaping the
+double braces in the fixtures for the site, since the fixtures are the
+contract, and nothing in them is written for the site.
 
 ## The notation
 
@@ -314,6 +316,11 @@ edit, is prose again. Backspace at the start of a display joins it to the
 paragraph above and its atom lands inline. Enter at its end opens a
 paragraph under it. In the editor the form is Cmd+Alt+4.
 
+Refused: a `displaymath` format, since the source is the same, and a person
+moves a formula out of a sentence without changing what it is. Refused: a
+reference alone in its block drawn as a display, since an item or a
+one-word answer that holds only a formula would have no way out.
+
 {{displayOps}}
 
 ## Drop
@@ -344,6 +351,10 @@ pasted file, and the core places it. The atom's uses come by slot, and the
 core writes each under the atom's key: `embed(image, src=r42)` writes
 `e1.src`. `embed` knows no image, and it serves any atom that draws as a
 block.
+
+Refused: `embed` as a split, an insert and a display in a row. A split cuts
+the sentence at the caret, and an empty paragraph would take a new block
+instead of becoming one.
 
 {{embedOps}}
 
@@ -490,6 +501,12 @@ code run extends it. Its key or its closing marker ends it: `_` or `*` for
 italic, `**` or `__` for bold, a backtick for a code span. The keys are
 Cmd+B, Cmd+I and Cmd+E.
 
+Refused: a period outside the run when a space follows it. It helps a bold
+term at the end of a sentence, and harms `Proof.`, `Theorem 3.` and a bold
+text of two sentences. Refused: a code span as one identifier, where
+punctuation or a space typed at its end lands outside. It cut every note
+and phrase in code.
+
 {{marksOps}}
 
 ## Move
@@ -533,6 +550,11 @@ a markdown list: `1.` and `3.` are read, and `1)` stays opaque. A number
 other than one directly under a paragraph stays text of the paragraph, as
 CommonMark reads it.
 
+Refused: a number from the position alone, with no number in the form. A
+list could then not start at three, and a list that leaves a block could
+not keep its numbers. Refused: a moved item that keeps its own number,
+which starts a list at two when its first item moves down.
+
 {{numberedOps}}
 
 ## Place
@@ -573,6 +595,13 @@ editor it is Cmd+M, and the box takes the source. A pasted reference copies
 its atom under a new id, with its placement and its uses, so two references
 never share one atom by accident, and a reference to an atom the section
 does not hold stays as it is.
+
+The box and its caret are the document's. Refused: the box as state of the
+view alone, which no card could test. Refused: skipping every atom, with a
+click as the only way in, since a formula in a sentence is typed through,
+not clicked. Refused: the source of an atom in the text of its block,
+between an open and a close. Every new notation would change the parser,
+and the browser must not edit a source in the line.
 
 {{referenceOps}}
 
@@ -625,6 +654,10 @@ After Escape or a second tap the display stays selected. A second click, a doubl
 are the browser's: they select words and lines in the drawing. Enter on a
 selected display opens nothing: it puts an empty paragraph under the
 display. A pasted display opens no pane.
+
+Refused: a selection of blocks as a new kind of selection, since every edit
+reads offsets. Refused: the rule in the view alone, since copy and delete
+would then disagree with the screen.
 
 {{wholeOps}}
 
@@ -680,6 +713,10 @@ at the end, it opens an open task under it; in the middle, the second half
 is open; at the start, an open task opens above. Enter on an empty task
 leaves the list. A click on the box ticks the task, and a done task opens
 again.
+
+Refused: an item whose text starts with `[x] `. The box is not text, as a
+heading's hashes are not, so offsets count from the first letter, and a
+tick changes no text.
 
 {{taskOps}}
 

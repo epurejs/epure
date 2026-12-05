@@ -53,6 +53,9 @@ an atom of format `latex`, and its value is the LaTeX source. An image is
 an atom of format `image`. The value is JSON of the format's shape: a
 chart holds its options beside its text. The **atoms** of a section are a
 list keyed by id, and the editor mints those ids as it mints a block's.
+Refused: `entries` for the second field, since the store calls every
+element of a list an entry, and every sentence about the binding would
+have to say which one it meant.
 
 A **placement** is how an atom sits in its block, the same for every
 format: a float, a width and a rotation. It is a JSON object. The view
@@ -326,6 +329,13 @@ matches the edited text back to ids by diff against the previous pack:
 `Identity.read` takes the base section and the edited lines, and gives
 each line the id of the base block it was. A block keeps its id through an
 edit that leaves at least half of its words, a move, a split and a join.
+Refused: an id in each line of the file. An agent can copy, drop or
+invent an id, so the read would still be needed. Refused: an id by
+position, since a line inserted above shifts every id below it, and the
+merge then doubles words and removes the wrong block. Refused: likeness
+by characters, since prose merges by words. Refused: one best match over
+all blocks with no order, since most edits keep the order, and the order
+breaks ties.
 A fence
 with no id names a row that does not exist yet, so unpack mints the row from
 the fence's class and parameters and writes the id back on the next pack.
@@ -335,7 +345,16 @@ order for the keys of a fence, so a hand-edited file that used another style
 produces no merge noise once it has been through unpack and pack once. The
 reader follows CommonMark, so a file written elsewhere reads as another
 tool shows it. A marker that pairs with nothing is text, and the writer
-escapes only a marker the reader would take as markup.
+escapes only a marker the reader would take as markup. It writes each
+delimiter bare, reads the line back, and escapes what the reader took.
+Refused: a CommonMark library in the core, since the core depends on
+nothing, and the notation's markers carry the marks around them. Refused:
+a backslash on every delimiter, which filled maia's notes with escapes
+after each save. Refused: a fixed list of characters with their
+neighbours, since CommonMark's flanking depends on the whole line. Cost: a
+write takes about two reads. Refused: escaping a backtick inside a code
+span, since CommonMark reads no escape inside code: the fence grows
+instead.
 
 A host that edits a markdown file in place uses `Page`. `Page.read` turns the
 file into one section and keeps the lines of each block. `Page.write` turns the
@@ -363,7 +382,8 @@ rule: the element that draws an atom counts as the characters of its
 reference, whatever it shows, and the caret sits before or after it. Chrome
 holds no caret beside an atom at the edge of a block unless a text node
 stands there, so a zero-width space is written on each side of an atom, and
-the bindings count it as nothing. The browser edits text inside a paragraph
+the bindings count it as nothing. Refused: no scaffolding, since the caret
+was lost after a display and before an atom that opens a block. The browser edits text inside a paragraph
 and is allowed nothing beyond that; every change of structure is the
 model's.
 
@@ -541,6 +561,10 @@ and other lines pasted in a cell join with a space.
 The reader takes the host's blocks, as a file's does, so a paste reads
 their kinds, their `:::` blocks and their notations. Reading `text/html`
 from other apps is still to come.
+Refused: a private clipboard type with the exact blocks and atoms, so that
+a copy between two editors is the same markdown as a copy into another
+app. Cost: what markdown cannot say, such as a host's block outside its
+`:::` keys, pastes as markdown kept whole.
 
 A paste inside the same section is a change to one keyed array. A paste into
 another document must clone the rows its embeds name under the new section,
@@ -564,7 +588,8 @@ or `* ` an item, and a number and a dot a numbered item. `[] `, `[ ] ` or
 a backtick code, when the two runs flank as the reader's do: the shortcut
 and the reader share one test, so what typing makes, reading keeps. A dead
 key arrives with the key that ended it, so one character may follow the
-closing run, and it stays after the span. Enter reaches the shortcuts as
+closing run, and it stays after the span. Refused: a case for composition
+in the view, since the shortcuts see every input alike. Enter reaches the shortcuts as
 a typed newline: three backticks and a language, the whole text of a
 paragraph, then Enter, make a code block. The other shortcuts let a newline
 pass. A host's
@@ -573,11 +598,19 @@ blocks add their own shortcuts, built from `Shortcut.marker`,
 of the later blocks before the others. Then come their `:::` blocks, the
 markdown shortcuts and their callouts. A host cannot remove the
 markdown shortcuts. A block editor's shortcuts are only its blocks' own.
+Refused: rules on keys, in `beforeinput`, where a dead key, an IME and
+an autocorrect would each need their own case. Refused: a table of
+patterns, since the flanking of a marker needs the line around it, and a
+host's shortcut may embed an atom, which only a function can do.
+Refused: several shortcuts on one input, which would make the backspace
+more than one step.
 
 A backspace right after a shortcut gives back the text as typed, markers
 included. The document keeps the one typed before the shortcut, and the
 backspace takes it while nothing has changed since, so any shortcut, a
-host's too, can be undone this way.
+host's too, can be undone this way. Refused: that memory in the view,
+since the core's cards could not check it, and every host would keep it
+again.
 
 ## A block editor
 
@@ -627,7 +660,10 @@ the document's serves. Safari gives a shadow root no selection of its
 own, and is untested there. Inside a shadow root, Chrome fires
 `selectionchange` after an input is read back and before the redraw, so
 the view ignores a selection read from a block whose DOM text the model
-no longer holds.
+no longer holds. Refused: `getComposedRanges`, which reads a selection
+and cannot place one. Refused: a jsdom scenario, since jsdom holds no
+selection inside a shadow root. The browser suite runs every block editor
+example again inside a shadow root.
 
 ## Callouts
 
@@ -647,14 +683,17 @@ the model holds it: the view draws the newline as a dot that counts as one
 character, as an atom counts as its reference. `rest` keeps what follows
 the date as written: a source in angle brackets, a name after a hash, and
 `annexe`. A start holds no mark, and a form, a mark, a formula or an embed
-does nothing there.
+does nothing there. Refused: a point with a field of its own, which every
+edit and every comparison of points would have to learn.
 
 On the port a start is its line, `::: note "Anna" 2026-11-07`, and each
 block in the callout is its row behind `> `, or `>` alone when empty. A
 row behind `> ` with no start above it is an ordinary block, and an
 outside row that starts with `>` takes a backslash. In the notation the
 blocks of a callout follow its start up to a line `:::` alone, which is no
-block.
+block. Refused: a closing `:::` on the port, which would be a row with no
+block. Cost: a callout inside a callout, which minidoc allows and the
+editor never makes.
 
 `Shortcut.callout(~kinds)` makes a callout from `::: ` and one of the
 kinds of the host's blocks, then a space, with the caret in the empty
@@ -703,6 +742,10 @@ a line of the code would close it. A row with no closing fence runs to its
 end. In a callout each line of the row is behind `> `. A paragraph that
 starts with three backticks or three tildes takes a backslash.
 
+Refused: an atom with an editor in place, which a caret and a selection
+cannot cross. Refused: one block for each line of the code, which would
+group rows into one fence on the port and mint an id for every new line.
+
 Enter in the code makes a new line with the spaces of the line it leaves.
 Enter on a last line of spaces alone, after another line, removes the
 line and makes a paragraph under the block, and Cmd-Enter, `Edit.below`,
@@ -716,7 +759,10 @@ into the code. A paste into the code is its plain text. The view draws the
 block in a `<pre>`, the newline after the language as a separator that
 counts as one character, and a line break after an empty last line, which
 counts as nothing. The rules at a code block's edges are the cards of the
-Code group on the Operations page.
+Code group on the Operations page. A delete from a paragraph into a code
+block keeps the code block and what follows the range. Refused: the
+code's other lines left as paragraphs, which would need ids that a delete
+has no way to mint.
 
 The editor colours no code. A host that does gives the view a `highlight`
 function, through `View`, `MarkdownField` or `SectionEditor`. The view calls
@@ -767,6 +813,17 @@ ordinary offset, and left and right cross a cell's edge as any character.
 Every row has the header's number of newlines. A cell holds no newline, and
 `Runs.normalize` cuts a mark at each one, so no mark crosses two cells. A
 cell takes marks and references as a paragraph does.
+
+Refused: one block for the whole table, where one changed cell conflicts
+with any other change, and a row has no id. Refused: one block for each
+cell, where two rows added at one gap interleave their cells and break the
+grid. Refused: an atom with a block editor in each cell, where a cell
+holds no formula and a selection stops at each cell. Refused: a point with
+a cell of its own, which every edit and every comparison of points would
+have to learn. Refused: a table among minidoc's blocks, since a GitHub
+table is plain markdown, and the editor holds the mechanics. Cost: a new
+column rewrites every row, so it can conflict with an edit of a row on the
+other side.
 
 On the port a table is a GitHub table. The header is one row of two lines,
 its titles and its delimiter, and each body row is one line. A bar in a cell
@@ -863,6 +920,11 @@ clears what redo holds.
 goes back through the port's merge: the document after the step is the
 base, the displayed section the local, and the document before it the
 remote. So an edit that landed from another client after the step stays.
+When no row landed since the step, undo gives back the document before
+it and calls no merge. Refused: a stack of inverse edits, which would
+need an inverse for every edit and would undo a landed edit with them.
+Refused: asking each host for a merge that undo can use, since a host's
+merge is for rows from other clients, and a host may have none.
 Cmd+Z undoes and Cmd+Shift+Z redoes, and so do the browser's own undo and
 redo inputs. The rules are the cards of the Undo group on the Operations
 page.

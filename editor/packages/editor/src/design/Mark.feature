@@ -13,6 +13,10 @@ Feature: A marked code span
   written. The text keeps its bytes. In these scenarios `\n` is a line
   break of the text.
 
+  Refused: CSS `display: none` on the hidden source, since the browser
+  moves the caret over hidden text in its own way, and the offsets drift.
+  Cost: a line changes its width when the caret comes into the span.
+
   Scenario: A code span that starts with the prefix and a space draws marked without them
     Given a markdown field "A closed subset of a compact space is compact: `! proof to write`.\n" that the person may only read
     And blocks that mark a code span that starts with "!" as "mark"
