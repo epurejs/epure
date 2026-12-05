@@ -23,17 +23,6 @@ let toolOf = (name: string): Tray.tool =>
 
 let finger = 20
 
-/** The distance of two colors in Oklab. */
-let apart = (a: Color.t, b: Color.t) => {
-  let lab = (color: Color.t) => (
-    color.c *. Math.cos(color.h *. Math.Constants.pi /. 180.),
-    color.c *. Math.sin(color.h *. Math.Constants.pi /. 180.),
-  )
-  let (aa, ab) = lab(a)
-  let (ba, bb) = lab(b)
-  Math.sqrt((a.l -. b.l) ** 2. +. (aa -. ba) ** 2. +. (ab -. bb) ** 2.)
-}
-
 given("a blank pad with a board of paint", ({step}) => {
   let host = Fixture.host()
   host.saved = Some(Pad.saving({...Ink.defaults, picker: "B"}, Tray.first(), None))
@@ -170,11 +159,7 @@ given("a blank pad with a board of paint", ({step}) => {
     let mixed = paintAt(x, y)->Option.getOrThrow(~message="the board holds no paint there")
     let a = Color.ofHex(shownOf(one))
     let b = Color.ofHex(shownOf(other))
-    let far = apart(a, b)
-    expect((apart(mixed, a) > 0.02 && apart(mixed, a) < far, apart(mixed, b) > 0.02 && apart(mixed, b) < far)).toEqual((
-      true,
-      true,
-    ))
+    expect(Fixture.mixes(mixed, a, b)).toEqual((true, true))
   })
   step("the pen has the color of the {string} well", name =>
     expect(Ink.opaque(Pad.shownColor(pad.contents, Pad.penColor(pad.contents)))).toBe(shownOf(name))

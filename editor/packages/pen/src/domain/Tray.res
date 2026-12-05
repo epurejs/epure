@@ -43,7 +43,7 @@ type extra = Hand | Theme | Water | Drop | Page | Sheets | Guides | Spacing | Ma
 type cell = Well(int) | Tool(tool) | Extra(extra) | Grip | Palette(string) | Board
 
 /** An option of the drop that a well can hold. */
-type opt = Keep | Clean | Refill
+type opt = Empty | Half | Full
 
 /** The value that a move gives the well's brush, and which way. */
 type change = Wider | Thinner | More | Less
@@ -124,14 +124,14 @@ let choices = (~wet) => [
 
 let settingsChoices = [Pressure, Drop]
 
-let dropChoices = [Opt(Keep), Opt(Clean), Opt(Refill)]
+let dropChoices = [Opt(Empty), Opt(Half), Opt(Full)]
 
 /** The look of every hexagon of a choice, the palettes and the tools: the
  * grey of the theme, the sign in the text color, and a thin outline. The view
  * names its class after it. */
 let look = "sober"
 
-let drops = ["keep", "clean", "refill"]
+let drops = ["empty", "half", "full"]
 
 /** A palette of the Picker cell: the letter that the settings save, its
  * sign, and its direction around the pen for a right hand. */
@@ -171,9 +171,9 @@ let choiceSign = (choice: choice) =>
   | Change(Less) => "less"
   | Pressure => "pressure on"
   | Settings => "dots"
-  | Opt(Keep) => "keep"
-  | Opt(Clean) => "clean"
-  | Opt(Refill) => "refill"
+  | Opt(Empty) => "empty"
+  | Opt(Half) => "half"
+  | Opt(Full) => "full"
   | Clear => "clear"
   | Drop => "drop"
   }
@@ -397,9 +397,9 @@ let directionOf = (choice: choice) =>
   switch choice {
   | Change(Wider) => 0
   | Change(More) => 1
-  | Pressure | Settings | Opt(Keep) => 2
-  | Change(Thinner) | Drop | Opt(Clean) => 3
-  | Change(Less) | Opt(Refill) => 4
+  | Pressure | Settings | Opt(Empty) => 2
+  | Change(Thinner) | Drop | Opt(Half) => 3
+  | Change(Less) | Opt(Full) => 4
   | Clear => 5
   }
 

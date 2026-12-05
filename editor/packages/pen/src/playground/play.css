@@ -14,3 +14,4 @@
 
 /* The custom swatch: a band of hues around the custom color. */
 .scribble .play__custom { background: radial-gradient(circle, var(--custom) 0 40%, transparent 41%), conic-gradient(oklch(.7 .15 0), oklch(.7 .15 60), oklch(.7 .15 120), oklch(.7 .15 180), oklch(.7 .15 240), oklch(.7 .15 300), oklch(.7 .15 360)); }
+.scribble .play__version { margin-left: auto; font-size: .75rem; opacity: .5; }

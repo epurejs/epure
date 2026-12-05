@@ -134,3 +134,21 @@ let traces = (pad: Pad.t, points: array<Ink.point>, ~lifts=true) => {
     points->Array.at(-1)->Option.forEach(last => pad.takes(Up(pointer(~id, ~kind=Touch, ~x=last.x, ~y=last.y))))
   }
 }
+
+/** The distance of two colors in Oklab. */
+let apart = (a: Color.t, b: Color.t) => {
+  let lab = (color: Color.t) => (
+    color.c *. Math.cos(color.h *. Math.Constants.pi /. 180.),
+    color.c *. Math.sin(color.h *. Math.Constants.pi /. 180.),
+  )
+  let (aa, ab) = lab(a)
+  let (ba, bb) = lab(b)
+  Math.sqrt((a.l -. b.l) ** 2. +. (aa -. ba) ** 2. +. (ab -. bb) ** 2.)
+}
+
+/** Whether a color is apart from each of two colors, and nearer to each than
+ * they are to each other. */
+let mixes = (mixed: Color.t, a: Color.t, b: Color.t) => {
+  let far = apart(a, b)
+  (apart(mixed, a) > 0.02 && apart(mixed, a) < far, apart(mixed, b) > 0.02 && apart(mixed, b) < far)
+}

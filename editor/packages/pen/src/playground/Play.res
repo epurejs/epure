@@ -1,22 +1,31 @@
 // The play page: the pen on the whole page, and a bar to choose the
 // background, open and save the drawing as a pen file, and export it as a
-// picture. The page keeps its last drawing, with its page settings, in the
-// browser.
+// picture. The page allows wet paper. It keeps its last drawing, with its
+// page settings, in the browser, and the paint of the paper beside it: a pen
+// file holds no paint.
 
 open TiliaReact
 
-let pickerKey = "pen.play.picker"
+let settingsKey = "pen.play.settings"
 
-/** The picker the person chose last, or P, the hexagons of All colors, on a
- * new play page. */
-let picker = Browser.stored(pickerKey)->Option.getOr("P")
-
-let pickerOf: JSON.t => option<string> = %raw(`settings => typeof settings?.picker === "string" ? settings.picker : undefined`)
+/** The settings the page kept: the pen, the wells, the board of paint and
+ * the place of the tray. A page from before kept only its picker. A new
+ * page opens on P, the hexagons of All colors. */
+let settings = switch Browser.stored(settingsKey)->Option.flatMap(text =>
+  try Some(JSON.parseOrThrow(text)) catch {
+  | _ => None
+  }
+) {
+| Some(settings) => settings
+| None =>
+  JSON.Object(Dict.fromArray([("picker", JSON.String(Browser.stored("pen.play.picker")->Option.getOr("P")))]))
+}
 
 let pad = Pad.make(
-  ~settings=JSON.Object(Dict.fromArray([("picker", JSON.String(picker))])),
-  ~onSettings=settings => pickerOf(settings)->Option.forEach(picker => Browser.stores(pickerKey, picker)),
+  ~settings,
+  ~onSettings=settings => Browser.stores(settingsKey, JSON.stringify(settings)),
   ~pages=true,
+  ~wet=true,
 )
 
 /** White, cream, a light grey and a dark slate, as the desk keeps a color:
@@ -24,6 +33,8 @@ let pad = Pad.make(
 let swatches = ["#ffffffff", "#f6f1e3ff", "#e4e4e1ff", "#2f353dff"]
 
 let drawingKey = "pen.play.drawing"
+
+let paintKey = "pen.play.paint"
 
 /** Sets the color under the pages: the pen's desk. */
 let setBackground = (color: string) => pad.setsDesk(color)
@@ -125,6 +136,17 @@ Keeping.watches(
   ~saves=() => keeps()->ignore,
 )
 
+Browser.stored(paintKey)->Option.forEach(pad.soaks)
+
+Keeping.watches(pad, ~changes=() => [Keeping.any(pad.wetted)], ~saves=() => Browser.stores(paintKey, Pad.paint(pad)))
+
+/** The paper holds paint. The paint changes in place: the count of its
+ * changes tells a view to read it again. */
+let painted = () => {
+  pad.wetted->ignore
+  pad.paper.tiles->Dict.keysToArray->Array.length > 0
+}
+
 /** The pen file, as lea names it: ".pen". */
 let saves = async () => downloadsBlob(`${stem()}.pen`, await fileOf(), "application/octet-stream")
 
@@ -164,8 +186,15 @@ let exportsPdf = () =>
 /** The longest side of the PNG, in pixels: a GPU draws at least this size. */
 let largest = 4096.
 
+/** The box of the ink and of the paint. */
+let drawn = () =>
+  switch (Export.bounds(pad.strokes, ~settings=pad.settings), Wet.bounds(pad.paper)) {
+  | (Some(ink), Some(paint)) => Some(Export.union(ink, paint))
+  | (ink, paint) => ink->Option.orElse(paint)
+  }
+
 let exportsPng = async () =>
-  switch Export.bounds(pad.strokes, ~settings=pad.settings) {
+  switch drawn() {
   | Some(box) => {
       let width = box.right -. box.left
       let height = box.bottom -. box.top
@@ -234,7 +263,7 @@ module Ring = {
   )
 }
 
-/** A blank pad that keeps the desk, the page settings and the picker,
+/** A blank pad that keeps the desk, the page settings, the wells and the board,
  * kept as the last pen. */
 let clears = () => {
   pad.clears()
@@ -272,13 +301,20 @@ module Clear = {
           <button className="word" onClick={_ => setsConfirming(false)}> {React.string("no")} </button>
         </span>
       : <button
-          className="word play__clear" disabled={pad.strokes == []} onClick={_ => setsConfirming(true)}>
+          className="word play__clear"
+          disabled={pad.strokes == [] && !painted()}
+          onClick={_ => setsConfirming(true)}>
           {React.string("clear")}
         </button>
   })
 }
 
-/** The bar: the background swatches, Open, Save, Export and Clear. */
+/** Raised at each change that the page serves, so a reload shows that it
+ * took. */
+let version = "v6"
+
+/** The bar: the background swatches, Open, Save, Export, Clear and the
+ * version. */
 module Bar = {
   @react.component
   let make = leaf(() => {
@@ -317,10 +353,13 @@ module Bar = {
           ? <button className="word" disabled=blank onClick={_ => exportsPdf()}> {React.string("pdf")} </button>
           : <>
               <button className="word" disabled=blank onClick={_ => exportsSvg()}> {React.string("svg")} </button>
-              <button className="word" disabled=blank onClick={_ => exportsPng()->ignore}> {React.string("png")} </button>
+              <button className="word" disabled={blank && !painted()} onClick={_ => exportsPng()->ignore}>
+                {React.string("png")}
+              </button>
             </>}
       </span>
       <Clear />
+      <span className="play__version"> {React.string(version)} </span>
     </div>
   })
 }

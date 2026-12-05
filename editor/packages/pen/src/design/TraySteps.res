@@ -97,9 +97,9 @@ let choiceName = (choice: Tray.choice) =>
   | Settings => "settings"
   | Clear => "clear"
   | Drop => "drop"
-  | Opt(Keep) => "keep"
-  | Opt(Clean) => "clean"
-  | Opt(Refill) => "refill"
+  | Opt(Empty) => "empty"
+  | Opt(Half) => "half"
+  | Opt(Full) => "full"
   }
 
 let finger = 20

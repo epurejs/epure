@@ -698,7 +698,7 @@ Feature: Tray
     And the pen opened the tools of the "red" well
     And the pen moved to "settings"
     When the pen moves to "drop"
-    Then the hexagons around the pen show "keep, clean, refill"
+    Then the hexagons around the pen show "empty, half, full"
 
   # A well shows what it holds
 

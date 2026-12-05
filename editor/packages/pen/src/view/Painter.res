@@ -132,6 +132,9 @@ type context = {
   fx: effects,
   back: backs,
   layer: layer,
+  /** The textures of the tiles of paint sent, by key, with the version of
+   * the tile each holds. */
+  paint: Dict.t<(Gl.texture, int)>,
 }
 
 /** What a frame draws for a view, as the R-tree found it: the ranges of
@@ -503,6 +506,60 @@ let dropsBackdrop = (painter: t, context: context) =>
     context.back.images->Dict.delete(key)
   })
 
+/** The paint of wet paper, after the backdrop: each tile is a quad of the
+ * pad, with a texel for each cell, read texel by texel, so a zoom shows
+ * square cells. Only a tile that changed is sent again, and the texture of
+ * a tile that went goes too. */
+let drawsPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
+  let gl = painter.gl
+  let tiles = painter.pad.paper.tiles
+  let sent = context.paint
+  sent
+  ->Dict.toArray
+  ->Array.forEach(((key, (texture, _))) =>
+    if tiles->Dict.get(key)->Option.isNone {
+      Gl.deleteTexture(gl, texture)
+      sent->Dict.delete(key)
+    }
+  )
+  if tiles->Dict.keysToArray->Array.length > 0 {
+    let back = context.back
+    Gl.useProgram(gl, back.program)
+    Gl.uniform2f(gl, back.at("u_origin"), frame.x, frame.y)
+    Gl.uniform1f(gl, back.at("u_k"), frame.k)
+    Gl.uniform2f(gl, back.at("u_size"), Int.toFloat(w), Int.toFloat(h))
+    Gl.uniform1i(gl, back.at("u_image"), 0)
+    Gl.disable(gl, Gl.depthTest)
+    Gl.disable(gl, Gl.stencilTest)
+    Gl.enable(gl, Gl.blend)
+    Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
+    Gl.activeTexture(gl, Gl.textureUnit0)
+    Gl.bindVertexArray(gl, context.fx.empty)
+    tiles
+    ->Dict.toArray
+    ->Array.forEach(((key, tile)) => {
+      let (texture, version) = switch sent->Dict.get(key) {
+      | Some(known) => known
+      | None => (textureOf(gl, ~filter=Gl.nearest), 0)
+      }
+      Gl.bindTexture(gl, Gl.texture2d, texture)
+      if version != tile.version {
+        Gl.texImageBytes(gl, Wet.size, Wet.size, tile.rgba)
+        sent->Dict.set(key, (texture, tile.version))
+      }
+      Gl.uniform4f(
+        gl,
+        back.at("u_rect"),
+        Int.toFloat(tile.column) *. Wet.side,
+        Int.toFloat(tile.row) *. Wet.side,
+        Wet.side,
+        Wet.side,
+      )
+      Gl.drawArrays(gl, Gl.triangleStrip, 0, 4)
+    })
+  }
+}
+
 let tablesOf = (gl: Gl.t) => {
   curves: {texture: textureOf(gl, ~filter=Gl.nearest), rows: 0},
   inks: {texture: textureOf(gl, ~filter=Gl.nearest), rows: 0},
@@ -551,6 +608,7 @@ let setsUp = (painter: t) => {
     fx: effectsOf(gl),
     back: backsOf(gl),
     layer: layerOf(gl),
+    paint: Dict.make(),
   })
   painter.ribbons.lines.changed = 0
   painter.ribbons.lines.strokeChanged = 0
@@ -584,10 +642,16 @@ let drawsCurves = (gl: Gl.t, c: curving, parts: array<drawn>, ~k, ~grown=0., ~sc
   )
 }
 
-/** The live stroke's curves, as one range. */
-let liveDrawn = (live: Ribbons.live) => {
+/** The live stroke's curves, as one range. A stroke whose width follows
+ * the pressure shows nothing until its first pressure is settled, so the
+ * browser's placeholder does not blink as a dot. */
+let liveDrawn = (painter: t) => {
+  let live = painter.live
   let count = live.lines.count
-  [{first: 0, count, widest: Ribbons.widestIn(live.lines, (0, count))}]
+  switch painter.pad.live {
+  | Some({pressure: true, raw}) if !Ink.settled(raw) => []
+  | _ => [{first: 0, count, widest: Ribbons.widestIn(live.lines, (0, count))}]
+  }
 }
 
 let draw = (gl: Gl.t, (start, count)) =>
@@ -672,7 +736,7 @@ let drawsInk = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
     }
   | None => {
       binds(gl, context.live, ~unit=0)
-      drawsCurves(gl, context.lc, liveDrawn(painter.live), ~k=frame.k)
+      drawsCurves(gl, context.lc, liveDrawn(painter), ~k=frame.k)
     }
   }
 }
@@ -827,7 +891,7 @@ let drawsPass = (painter: t, context: context, compiled: compiled, pass: Effect.
       }
       if painter.live.area == None {
         binds(gl, context.live, ~unit=3)
-        drawsCurves(gl, c, liveDrawn(painter.live), ~k=frame.k, ~grown)
+        drawsCurves(gl, c, liveDrawn(painter), ~k=frame.k, ~grown)
       }
       Gl.disable(gl, Gl.depthTest)
     }
@@ -1012,6 +1076,7 @@ let rec draws = (painter: t) =>
       let frame = viewed(painter)
       prepares(painter, context, ~frame, ~w, ~h)
       drawsGround(painter, context, ~frame, ~w, ~h)
+      drawsPaint(painter, context, ~frame, ~w, ~h)
       let passes = pad.effect
       if Effect.animates(passes) {
         let fx = context.fx
@@ -1052,8 +1117,8 @@ and asks = (painter: t) =>
     })
   }
 
-/** A picture of a shot's rectangle: the ground and the ink drawn again
- * off screen, with no effect, as a PNG in base64. */
+/** A picture of a shot's rectangle: the ground, the paint and the ink drawn
+ * again off screen, with no effect, as a PNG in base64. */
 let shoots = (painter: t, shot: Pad.shot): option<string> =>
   switch painter.context {
   | Some(context) if !Gl.isContextLost(painter.gl) =>
@@ -1063,6 +1128,7 @@ let shoots = (painter: t, shot: Pad.shot): option<string> =>
       off.binds()
       prepares(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
       drawsGround(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
+      drawsPaint(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
       inks(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
       let picture = off.reads()
       asks(painter)
@@ -1172,7 +1238,7 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
           }
         )
       },
-      Tilia.watch(() => (pad.backdrop, pad.glaze, pad.page, pad.pages), _ => asks(painter)),
+      Tilia.watch(() => (pad.backdrop, pad.glaze, pad.page, pad.pages, pad.wetted), _ => asks(painter)),
       Tilia.watch(() => (pad.view, pad.hand, pad.moved, pad.selection), _ => asks(painter)),
       Canvas.resizes(host, () => resizes(painter)),
       // The app may set the page's theme after the pad heard of it.

@@ -45,7 +45,8 @@ opens the ring of its own color. The pen keeps its own color. The file keeps the
 a reload and a reopened file keep them. A file from an older pen opens with the pages the host
 asks for, white, no guides and a normal margin, on the theme's ground.
 
-Not in the pen yet: the rest of Compass, the mixing surface and wet paper. The first ring
+Wet paper is in the pen: the play page lays paint in cells of one pad unit, under the ink.
+Not in the pen yet: the rest of Compass and the mixing surface. The first ring
 with its lanes, the ring of tools, the ring of settings and Turns left the pen on 2026-11-16.
 The sections below keep them as prototypes.
 

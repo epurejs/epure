@@ -61,8 +61,8 @@ type settings = {
    * colors, "T" for the fixed Teacher colors, "B" for the rings with a
    * board of paint above the wells. */
   picker: string,
-  /** What the brush has after a stroke on wet paper: "keep", "clean" or
-   * "refill". */
+  /** How the brush refills on wet paper: "empty" never, "half" at each pen
+   * up, "full" never runs out. */
   drop: string,
   /** "strokes" or "wet". */
   paper: string,
@@ -87,7 +87,7 @@ let defaults = {
   tool: "ink",
   color: "text",
   picker: "R",
-  drop: "refill",
+  drop: "half",
   paper: "strokes",
 }
 
@@ -313,6 +313,20 @@ let calm = 120.
 
 /** Safari gives a pen one value for the first 12 to 30 ms of a contact. */
 let placeholder = 50.
+
+/** Whether the first pressure of the raw points is known: the pen gave
+ * another value, the placeholder's ms are over, or a point has no time.
+ * Until then the first value may be the browser's placeholder. */
+let settled = (raw: array<point>) =>
+  switch (raw[0], raw->Array.at(-1)) {
+  | (Some(first), Some(last)) =>
+    raw->Array.some(point => point.p != first.p) ||
+      switch (first.t, last.t) {
+      | (Some(start), Some(now)) => now -. start > placeholder
+      | _ => true
+      }
+  | _ => false
+  }
 
 /** The pressure that each raw point draws with. A first value that stays
  * for the first ms of the contact takes the next value. Then the pressure

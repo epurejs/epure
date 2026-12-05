@@ -90,9 +90,9 @@ let sign = (name: string) => {
         <path strokeWidth="1" d={`M${number(-.inset)} -8V8M${number(inset)} -8V8`} />
       </g>
     }
-  | "wet" | "refill" | "drop" => <path d=drop fill="currentColor" />
-  | "clean" => <path d=drop fill="none" stroke="currentColor" strokeWidth="1.5" />
-  | "keep" =>
+  | "wet" | "full" | "drop" => <path d=drop fill="currentColor" />
+  | "empty" => <path d=drop fill="none" stroke="currentColor" strokeWidth="1.5" />
+  | "half" =>
     <g>
       <path d=drop fill="none" stroke="currentColor" strokeWidth="1.5" />
       <path d="M-6 2H6V8H-6Z" fill="currentColor" />
