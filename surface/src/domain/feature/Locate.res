@@ -19,12 +19,12 @@ let inside = (item: item, x, width) => {
 let atEnd = (edge: edge) => edge.stop == "end" && edge.share == 0.
 
 /** A held stroke in this layout: centered at its edge, at its stretch. When
- its stop is gone, its edge goes to the next stop; at the end of the item,
- or at its last place, the stroke is kept inside the item, so that the ink
- never leaves its item because a stop was deleted. */
-let hold = (stroke: stroke, found: item, at: edge, stretch) => {
+ its stop is gone, its edge takes a new stop from the item `before`; at the
+ end of the item, or at its new stop, the stroke is kept inside the item,
+ so that the ink never leaves its item because a stop was deleted. */
+let hold = (stroke: stroke, found: item, at: edge, stretch, ~before=?) => {
   let width = Geometry.bounds(stroke.points).width *. stretch
-  let (at, x, moved) = Coordinate.settle(found, at)
+  let (at, x, moved) = Coordinate.settle(found, at, ~before?)
   let (at, x) = if moved && !atEnd(at) && inside(found, x, width) != x {
     let (at, x, _) = Coordinate.settle(found, Coordinate.edge(found, inside(found, x, width)))
     (at, x)
@@ -39,29 +39,43 @@ let hold = (stroke: stroke, found: item, at: edge, stretch) => {
   }
 }
 
+/** A stroke narrower than this share of its item does not stretch. */
+let narrow = 0.15
+
 /** The stroke in this layout: its location, and its edges as they are now.
- A stretching stroke starts at its left edge and stretches to its right
- one; when the two meet, it is held there, at its last width, never
- mirrored. */
-let place = (layout: layout, stroke: stroke): stroke => {
+ A stroke always moves with its item. `before` is the layout that the
+ stroke was last located in: an edge whose stops changed takes its new stop
+ there. A stroke stretches from its left edge to its right one only when it
+ is wider than the `narrow` share of its item, or from a cut. A narrower
+ stroke keeps its width, at the middle of its edges, and its anchor does
+ not change. An item at its size of the lift puts the edges at their width
+ of the lift, so there a narrow stroke and a wide one are the same. When
+ the two edges of a stretching stroke meet, it is held there, at its last
+ width, never mirrored. */
+let place = (layout: layout, stroke: stroke, ~before: option<layout>=?): stroke => {
   let find = item => layout->Array.find(found => found.id == item)
+  let old = item => before->Option.flatMap(Array.find(_, found => found.id == item))
   let orphan = {...stroke, location: {...stroke.location, orphan: true}}
   switch stroke.anchor {
   | Free => {...stroke, location: still}
   | Held({item, at, stretch}) =>
     switch find(item) {
     | None => orphan
-    | Some(found) => hold(stroke, found, at, stretch)
+    | Some(found) => hold(stroke, found, at, stretch, ~before=?old(item))
     }
   | Item({item, left, right}) =>
     switch find(item) {
     | None => orphan
     | Some(found) =>
-      let (left, a, _) = Coordinate.settle(found, left)
-      let (right, b, _) = Coordinate.settle(found, right)
+      let (left, a, _) = Coordinate.settle(found, left, ~before=?old(item))
+      let (right, b, _) = Coordinate.settle(found, right, ~before=?old(item))
       let width = Geometry.bounds(stroke.points).width
       if width == 0. {
         let location = {x: a, y: found.rect.y, stretch: 1., orphan: false}
+        {...stroke, anchor: Item({item, left, right}), location}
+      } else if !stroke.cut && width < found.rect.width *. narrow {
+        let x = inside(found, (a +. b) /. 2., width) -. width /. 2.
+        let location = {x, y: found.rect.y, stretch: 1., orphan: false}
         {...stroke, anchor: Item({item, left, right}), location}
       } else if b -. a < meeting {
         let stretch = stroke.location.stretch > 0. ? stroke.location.stretch : 1.
@@ -77,7 +91,8 @@ let place = (layout: layout, stroke: stroke): stroke => {
   }
 }
 
-let locate = (layout: layout, strokes: array<stroke>) => strokes->Array.map(place(layout, ...))
+let locate = (layout: layout, strokes: array<stroke>, ~before=?) =>
+  strokes->Array.map(stroke => place(layout, stroke, ~before?))
 
 let box = (stroke: stroke): rect => {
   let {x, y, stretch} = stroke.location

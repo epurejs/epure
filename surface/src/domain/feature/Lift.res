@@ -88,21 +88,15 @@ let far = (layout: layout, points: array<point>) => {
   gap > (layout->Array.getUnsafe(index)).rect.height
 }
 
-/** The stroke of one passage through an item. A stroke narrower than the
- `narrow` share of its item, and not from a cut, is held at its center: it
- moves with its item and does not stretch. Any other stroke stretches
- between its edges. */
-let held = (item: item, ~id, ~gesture, ~cut, ~narrow, points: array<point>): stroke => {
+/** The stroke of one passage through an item: it keeps its two edges. The
+ lift does not choose if it stretches: the location does, with its share. */
+let held = (item: item, ~id, ~gesture, ~cut, points: array<point>): stroke => {
   let shape = Geometry.bounds(points)
-  let anchor = if !cut && shape.width < item.rect.width *. narrow {
-    Held({item: item.id, at: Coordinate.edge(item, shape.x +. shape.width /. 2.), stretch: 1.})
-  } else {
-    Item({
-      item: item.id,
-      left: Coordinate.edge(item, shape.x),
-      right: Coordinate.edge(item, shape.x +. shape.width),
-    })
-  }
+  let anchor = Item({
+    item: item.id,
+    left: Coordinate.edge(item, shape.x),
+    right: Coordinate.edge(item, shape.x +. shape.width),
+  })
   {
     id,
     gesture,
@@ -113,7 +107,7 @@ let held = (item: item, ~id, ~gesture, ~cut, ~narrow, points: array<point>): str
   }
 }
 
-let lift = (layout: layout, gesture: gesture, ~narrow=0.25): array<stroke> =>
+let lift = (layout: layout, gesture: gesture): array<stroke> =>
   if gesture.points->Array.length == 0 {
     []
   } else if layout->Array.length == 0 || far(layout, gesture.points) {
@@ -132,7 +126,7 @@ let lift = (layout: layout, gesture: gesture, ~narrow=0.25): array<stroke> =>
     let cut = found->Array.length > 1
     found->Array.mapWithIndex(((index, points), n) => {
       let id = cut ? `${gesture.id}/${Int.toString(n + 1)}` : gesture.id
-      let stroke = held(layout->Array.getUnsafe(index), ~id, ~gesture=gesture.id, ~cut, ~narrow, points)
+      let stroke = held(layout->Array.getUnsafe(index), ~id, ~gesture=gesture.id, ~cut, points)
       Locate.place(layout, stroke)
     })
   }

@@ -24,16 +24,16 @@ type layout = array<item>
 type gesture = {id: string, points: array<point>}
 
 /** An edge of a stroke in its item: the key of the stop at or before it,
- and the share of the room from that stop to the next. `next` is the key of
- the stop that followed, and `last` where the edge was, from the item's left
- edge, both at the last layout: when the stop is gone, the edge goes to
- `next` at share 0, or, if that is gone too, to `last`. */
-type edge = {stop: string, share: float, next: string, last: float}
+ and the share of the room from that stop to the next. `last` is where the
+ edge was at the last layout, from the item's left edge: when the stop is
+ gone, the edge stays there, inside the item, and takes a new stop. */
+type edge = {stop: string, share: float, last: float}
 
 /** What a stroke keeps of its item. `Item`: the stroke stretches between its
  left and right edges. `Held`: the stroke is held at its center, keeps its
- width at `stretch`, and moves; a narrow stroke is held from the lift, and a
- stroke whose two edges meet is held from then on. */
+ width at `stretch`, and moves; a stroke whose two edges meet is held from
+ then on. A narrow stroke keeps `Item`: its location holds it, not its
+ anchor. */
 type anchor =
   | Free
   | Item({item: string, left: edge, right: edge})
