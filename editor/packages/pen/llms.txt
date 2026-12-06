@@ -22,6 +22,8 @@ Repository (`packages/pen`):
 - Text in ink: `src/written/Written.res`, `src/written/Font.res`,
   `src/written/Hershey.res`, `src/written/LatinModern.res`
 - Effects and backdrop: `src/domain/Effect.res`, `src/domain/Backdrop.res`
+  re-export `src/render/Effect.res` and `src/render/Backdrop.res` of
+  `@epure/surface`
 - Points and settings: `src/domain/Ink.res`
 - Styles: `src/view/pen.css`
 

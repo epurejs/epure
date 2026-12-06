@@ -63,22 +63,22 @@ let pageAt = y =>
   Math.Int.max(1, Math.floor((y -. top +. gap /. 2.) /. (height +. gap))->Float.toInt + 1)
 
 /** The page of a stroke: the page of the middle of its points. */
-let pageOf = (points: array<Ink.point>) =>
+let pageOf = (points: array<Shape.point>) =>
   switch points {
   | [] => 1
   | points => {
-      let box = Ink.bounds(points)
+      let box = Shape.bounds(points)
       pageAt((box.top +. box.bottom) /. 2.)
     }
   }
 
 /** The middle of the points is on a page, not in a gap or beside the
  * pages: the pages always reach the page of a stroke. */
-let onPage = (points: array<Ink.point>) =>
+let onPage = (points: array<Shape.point>) =>
   switch points {
   | [] => false
   | points => {
-      let box = Ink.bounds(points)
+      let box = Shape.bounds(points)
       let x = (box.left +. box.right) /. 2.
       let y = (box.top +. box.bottom) /. 2.
       let top = topOf(pageAt(y))
@@ -88,7 +88,7 @@ let onPage = (points: array<Ink.point>) =>
 
 /** The pages laid: the last page with ink, and always one blank page after
  * it. */
-let count = (strokes: array<array<Ink.point>>) =>
+let count = (strokes: array<array<Shape.point>>) =>
   strokes->Array.reduce(0, (last, points) => Math.Int.max(last, pageOf(points))) + 1
 
 // The guides, on the screen only.
@@ -169,7 +169,7 @@ let rectsOf = (page: t, number: int): array<rect> => {
  * meet the view, given in pad units. */
 type ground = {desk: string, rects: array<rect>}
 
-let groundOf = (page: t, ~pages: int, ~view: Ink.bounds): ground => {
+let groundOf = (page: t, ~pages: int, ~view: Shape.bounds): ground => {
   let first = Math.Int.max(1, pageAt(view.top) - 1)
   let last = Math.Int.min(pages, pageAt(view.bottom) + 1)
   let rects = []

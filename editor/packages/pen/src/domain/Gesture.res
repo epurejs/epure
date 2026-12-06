@@ -4,10 +4,10 @@
 // the pen opens nothing: the tray holds the tools. Two fingers pan and zoom. A touch while the pen writes is a palm, and is ignored until it
 // lifts.
 
-type kind = Pen | Touch
+type kind = EpureSurface.Pointer.kind = Pen | Touch
 
 /** A pointer on the screen, in CSS pixels from the pad's top left. */
-type pointer = {
+type pointer = EpureSurface.Pointer.pointer = {
   id: int,
   kind: kind,
   x: float,
@@ -22,11 +22,11 @@ type pointer = {
 
 /** Cancel: the browser took the pointer back, as Safari can do with the
  * pen. */
-type event = Down(pointer) | Move(pointer) | Up(pointer) | Cancel(pointer)
+type event = EpureSurface.Pointer.event = Down(pointer) | Move(pointer) | Up(pointer) | Cancel(pointer)
 
 type view = {x: float, y: float, zoom: float}
 
-type spot = {x: float, y: float}
+type spot = EpureSurface.Shape.spot = {x: float, y: float}
 
 /** Two fingers, where they started and where they are, and the view
  * when they started. */
@@ -88,8 +88,8 @@ let rest = 80.
 
 let still: spot = {x: 0., y: 0.}
 
-let smallest = 0.1
-let largest = 8.
+let smallest = EpureSurface.Shape.smallest
+let largest = EpureSurface.Shape.largest
 
 let toPad = (view: view, x, y): spot => {x: view.x +. x /. view.zoom, y: view.y +. y /. view.zoom}
 
@@ -140,7 +140,7 @@ let liftSpeed = (speed, at, t) =>
 let writes = (pen: pointer) => Writing({pen: pen.id})
 
 /** The pen touches the paper: a move of the pen with no pressure is a hover. */
-let touches = (pointer: pointer) => pointer.kind == Pen && pointer.pressure > 0.
+let touches = EpureSurface.Pointer.touches
 
 let rec moves = (state: state, event: event, view: view): (state, array<action>) =>
   switch (state, event) {

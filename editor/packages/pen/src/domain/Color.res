@@ -61,8 +61,7 @@ let hex = (color: t) => {
   `#${channels}ff`
 }
 
-let channel = (text, start) =>
-  Int.fromString(text->String.slice(~start, ~end=start + 2), ~radix=16)->Option.getOr(0)
+let channel = EpureSurface.Shape.channel
 
 let toLinear = byte => {
   let value = Int.toFloat(byte) /. 255.

@@ -11,8 +11,8 @@ type t = {
   quad: (int, int),
 }
 
-let adds = (mesh: Ribbon.mesh, outline: array<Gesture.spot>, cuts: array<Ink.cut>, look: Ribbon.look) => {
-  let point = (spot: Gesture.spot) =>
+let adds = (mesh: Ribbon.mesh, outline: array<Shape.spot>, cuts: array<Shape.cut>, look: Ribbon.look) => {
+  let point = (spot: Shape.spot) =>
     Ribbon.vertex(mesh, look, ~x=spot.x, ~y=spot.y, ~dx=0., ~dy=0., ~side=0.)
   let n = outline->Array.length
   let start = mesh.count
@@ -32,8 +32,8 @@ let adds = (mesh: Ribbon.mesh, outline: array<Gesture.spot>, cuts: array<Ink.cut
   let cutRange = (start, mesh.count - start)
   let start = mesh.count
   if n >= 3 {
-    let box = outline->Array.reduce(Ink.empty, (box, spot) =>
-      Ink.spread(box, {x: spot.x, y: spot.y, p: 1.})
+    let box = outline->Array.reduce(Shape.empty, (box, spot) =>
+      Shape.spread(box, {x: spot.x, y: spot.y, p: 1.})
     )
     Ribbon.grows(mesh, ~vertices=4, ~indices=6)
     let a = point({x: box.left, y: box.top})
@@ -48,12 +48,12 @@ let adds = (mesh: Ribbon.mesh, outline: array<Gesture.spot>, cuts: array<Ink.cut
 
 /** The area holds the point: an odd number of its fan triangles hold it, and
  * no cut covers it. */
-let covers = (mesh: Ribbon.mesh, area: t, point: Gesture.spot) => {
+let covers = (mesh: Ribbon.mesh, area: t, point: Shape.spot) => {
   let (start, count) = area.fan
   let (cutStart, cutCount) = area.cuts
   // A point on an edge that two fan triangles share would count twice. The
   // GPU counts a pixel once, so the count reads a point just off the edges.
-  let off: Gesture.spot = {x: point.x +. 1.3e-7, y: point.y +. 0.7e-7}
+  let off: Shape.spot = {x: point.x +. 1.3e-7, y: point.y +. 0.7e-7}
   mod(Ribbon.holding(mesh, ~start, ~count, off), 2) == 1 &&
     !Ribbon.covers(mesh, ~start=cutStart, ~count=cutCount, point)
 }

@@ -69,7 +69,7 @@ let roomy = (table: Float32Array.t, need) =>
  * the time at a distance along it. Returns the distance at the end. */
 let adds = (
   lines: t,
-  curves: array<Ink.cubic>,
+  curves: array<Shape.cubic>,
   ~stroke: int,
   ~from=0.,
   ~halfAt: float => float,
@@ -127,7 +127,7 @@ let float = (table, at) => TypedArray.get(table, at)->Option.getOr(0.)
 /** A value of a curve: `k` from 0 to 15. */
 let valueOf = (lines: t, curve, k) => float(lines.curves, curve * curveFloats + k)
 
-let cubicOf = (lines: t, curve): Ink.cubic => {
+let cubicOf = (lines: t, curve): Shape.cubic => {
   let point = k => Curve.point(valueOf(lines, curve, k), valueOf(lines, curve, k + 1))
   {p0: point(0), c1: point(2), c2: point(4), p3: point(6), from: 0, to: 0}
 }
@@ -163,11 +163,11 @@ let totalOf = (lines: t, stroke) => float(lines.strokes, stroke * strokeFloats +
 
 /** The curve of a range whose center line passes nearest the point, and its
  * `t` there, if its ribbon covers the point. */
-let covering = (lines: t, (first, count), point: Gesture.spot) => {
+let covering = (lines: t, (first, count), point: Shape.spot) => {
   let found = ref(None)
   for curve in first to first + count - 1 {
     let widest = Math.max(valueOf(lines, curve, 8), valueOf(lines, curve, 9))
-    let box = Ink.lineBox(Bezier([cubicOf(lines, curve)]))
+    let box = Shape.lineBox(Bezier([cubicOf(lines, curve)]))
     let outside =
       point.x < box.left -. widest ||
       point.x > box.right +. widest ||

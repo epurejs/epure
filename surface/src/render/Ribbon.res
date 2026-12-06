@@ -81,9 +81,9 @@ type color = {r: int, g: int, b: int, a: int}
 
 /** "#rrggbb" and an opacity, as four bytes. */
 let colorOf = (hex: string, opacity: float) => {
-  r: Color.channel(hex, 1),
-  g: Color.channel(hex, 3),
-  b: Color.channel(hex, 5),
+  r: Shape.channel(hex, 1),
+  g: Shape.channel(hex, 3),
+  b: Shape.channel(hex, 5),
   a: Math.round(Math.max(0., Math.min(1., opacity)) *. 255.)->Float.toInt,
 }
 
@@ -159,11 +159,11 @@ let sharp = Math.cos(pi /. 7.)
 
 /** Adds the ribbon of a line, given as points in pad units. `halfAt` gives
  * its half width at a distance along it, when it is not the look's. */
-let adds = (mesh: mesh, points: array<Gesture.spot>, look: look, ~halfAt: option<float => float>=?) => {
+let adds = (mesh: mesh, points: array<Shape.spot>, look: look, ~halfAt: option<float => float>=?) => {
   let kept = []
   points->Array.forEach(point =>
     switch kept->Array.at(-1) {
-    | Some(last: Gesture.spot) if Math.abs(last.x -. point.x) +. Math.abs(last.y -. point.y) < 1e-4 => ()
+    | Some(last: Shape.spot) if Math.abs(last.x -. point.x) +. Math.abs(last.y -. point.y) < 1e-4 => ()
     | _ => kept->Array.push(point)
     }
   )
@@ -244,18 +244,18 @@ let adds = (mesh: mesh, points: array<Gesture.spot>, look: look, ~halfAt: option
 
 /** The points of a cubic, until the control points are within `tolerance`
  * of the chord. The first point is left to the caller. */
-let rec flattens = (c: Ink.cubic, tolerance, depth, out: array<Gesture.spot>) => {
+let rec flattens = (c: Shape.cubic, tolerance, depth, out: array<Shape.spot>) => {
   let dx = c.p3.x -. c.p0.x
   let dy = c.p3.y -. c.p0.y
   let length = Math.sqrt(dx *. dx +. dy *. dy)
-  let off = (p: Ink.point) =>
+  let off = (p: Shape.point) =>
     length < 1e-9
       ? Math.hypot(p.x -. c.p0.x, p.y -. c.p0.y)
       : Math.abs((p.x -. c.p0.x) *. dy -. (p.y -. c.p0.y) *. dx) /. length
   if depth >= 12 || Math.max(off(c.c1), off(c.c2)) <= tolerance {
     out->Array.push({x: c.p3.x, y: c.p3.y})
   } else {
-    let mid = (a: Ink.point, b: Ink.point): Ink.point => {x: (a.x +. b.x) /. 2., y: (a.y +. b.y) /. 2., p: 1.}
+    let mid = (a: Shape.point, b: Shape.point): Shape.point => {x: (a.x +. b.x) /. 2., y: (a.y +. b.y) /. 2., p: 1.}
     let ab = mid(c.p0, c.c1)
     let bc = mid(c.c1, c.c2)
     let cd = mid(c.c2, c.p3)
@@ -269,15 +269,15 @@ let rec flattens = (c: Ink.cubic, tolerance, depth, out: array<Gesture.spot>) =>
 
 /** A line as points in pad units, its curves cut until each piece is
  * within `tolerance` of them. */
-let pointsOf = (line: Ink.line) =>
+let pointsOf = (line: Shape.line) =>
   switch line {
-  | Single(one) => [({x: one.x, y: one.y}: Gesture.spot)]
-  | Straight(points) => points->Array.map((p): Gesture.spot => {x: p.x, y: p.y})
+  | Single(one) => [({x: one.x, y: one.y}: Shape.spot)]
+  | Straight(points) => points->Array.map((p): Shape.spot => {x: p.x, y: p.y})
   | Bezier(curves) =>
     switch curves->Array.get(0) {
     | None => []
     | Some(first) => {
-        let out: array<Gesture.spot> = [{x: first.p0.x, y: first.p0.y}]
+        let out: array<Shape.spot> = [{x: first.p0.x, y: first.p0.y}]
         curves->Array.forEach(c => flattens(c, tolerance, 0, out))
         out
       }
@@ -286,14 +286,14 @@ let pointsOf = (line: Ink.line) =>
 
 /** Where a vertex lies on the pad: its center, plus its direction times its
  * half width. */
-let placeOf = (mesh: mesh, index): Gesture.spot => {
+let placeOf = (mesh: mesh, index): Shape.spot => {
   let get = k => TypedArray.get(mesh.f, index * floats + k)->Option.getOr(0.)
   let reach = Math.abs(get(4)) *. get(5)
   {x: get(0) +. get(2) *. reach, y: get(1) +. get(3) *. reach}
 }
 
 /** The triangles from index `start`, `count` indices, that hold the point. */
-let holding = (mesh: mesh, ~start=0, ~count=mesh.count, point: Gesture.spot) => {
+let holding = (mesh: mesh, ~start=0, ~count=mesh.count, point: Shape.spot) => {
   let found = ref(0)
   let index = ref(start)
   while index.contents + 2 < start + count {
@@ -301,7 +301,7 @@ let holding = (mesh: mesh, ~start=0, ~count=mesh.count, point: Gesture.spot) => 
     let a = at(0)
     let b = at(1)
     let c = at(2)
-    let side = (p: Gesture.spot, q: Gesture.spot) => (q.x -. p.x) *. (point.y -. p.y) -. (q.y -. p.y) *. (point.x -. p.x)
+    let side = (p: Shape.spot, q: Shape.spot) => (q.x -. p.x) *. (point.y -. p.y) -. (q.y -. p.y) *. (point.x -. p.x)
     let ab = side(a, b)
     let bc = side(b, c)
     let ca = side(c, a)

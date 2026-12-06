@@ -15,13 +15,13 @@ let sides = 32
 /** The pixels for one pad unit at the largest zoom, on a screen of pixel
  * ratio 3. A fitted curve is split until it takes `most` pieces there. */
 let finest =
-  Gesture.largest *. 3.
+  Shape.largest *. 3.
 
 /** The point at `t`. */
-let at = (c: Ink.cubic, t) => Ink.bezier(c, t)
+let at = (c: Shape.cubic, t) => Shape.bezier(c, t)
 
 /** The speed at `t`: the first derivative, as x and y. */
-let speed = (c: Ink.cubic, t) => {
+let speed = (c: Shape.cubic, t) => {
   let u = 1. -. t
   let a = 3. *. u *. u
   let b = 6. *. u *. t
@@ -34,7 +34,7 @@ let speed = (c: Ink.cubic, t) => {
 
 /** The direction at `t`, of length 1. Where the speed is zero, the chord
  * gives it, and a curve of no length goes right. */
-let direction = (c: Ink.cubic, t) => {
+let direction = (c: Shape.cubic, t) => {
   let (dx, dy) = speed(c, t)
   let (dx, dy) = Math.hypot(dx, dy) < 1e-6 ? (c.p3.x -. c.p0.x, c.p3.y -. c.p0.y) : (dx, dy)
   let length = Math.hypot(dx, dy)
@@ -42,8 +42,8 @@ let direction = (c: Ink.cubic, t) => {
 }
 
 /** Wang's count of pieces for a quarter pixel, before the limit. */
-let need = (c: Ink.cubic, ~scale) => {
-  let bend = (a: Ink.point, b: Ink.point, d: Ink.point) =>
+let need = (c: Shape.cubic, ~scale) => {
+  let bend = (a: Shape.point, b: Shape.point, d: Shape.point) =>
     Math.hypot(a.x -. 2. *. b.x +. d.x, a.y -. 2. *. b.y +. d.y)
   let reach = Math.max(bend(c.p0, c.c1, c.c2), bend(c.c1, c.c2, c.p3)) *. scale
   Math.sqrt(3. /. (4. *. tolerance) *. reach)
@@ -51,7 +51,7 @@ let need = (c: Ink.cubic, ~scale) => {
 
 /** The count of straight pieces at `scale` pixels for each pad unit: each
  * piece stays within `tolerance` of the curve, up to `most` pieces. */
-let pieces = (c: Ink.cubic, ~scale) =>
+let pieces = (c: Shape.cubic, ~scale) =>
   Math.Int.max(1, Math.Int.min(most, Math.ceil(need(c, ~scale))->Float.toInt))
 
 /** The most pieces that a split curve takes at `scale`: Wang's count grows
@@ -75,12 +75,12 @@ let sidesOf = (radius, ~limit=sides) =>
         ),
       )
 
-let point = (x, y): Ink.point => {x, y, p: 1.}
+let point = (x, y): Shape.point => {x, y, p: 1.}
 
-let mid = (a: Ink.point, b: Ink.point) => point((a.x +. b.x) /. 2., (a.y +. b.y) /. 2.)
+let mid = (a: Shape.point, b: Shape.point) => point((a.x +. b.x) /. 2., (a.y +. b.y) /. 2.)
 
 /** The two halves of a curve, at `t` = 0.5. */
-let halves = (c: Ink.cubic) => {
+let halves = (c: Shape.cubic) => {
   let ab = mid(c.p0, c.c1)
   let bc = mid(c.c1, c.c2)
   let cd = mid(c.c2, c.p3)
@@ -92,7 +92,7 @@ let halves = (c: Ink.cubic) => {
 
 /** The curve, split in halves until each takes at most `most` pieces at the
  * finest scale. */
-let rec splits = (c: Ink.cubic, ~depth=0) =>
+let rec splits = (c: Shape.cubic, ~depth=0) =>
   if depth >= 8 || need(c, ~scale=finest) <= Int.toFloat(most) {
     [c]
   } else {
@@ -101,7 +101,7 @@ let rec splits = (c: Ink.cubic, ~depth=0) =>
   }
 
 /** A straight piece as a curve, with its controls at the thirds. */
-let straight = (a: Ink.point, b: Ink.point): Ink.cubic => {
+let straight = (a: Shape.point, b: Shape.point): Shape.cubic => {
   p0: point(a.x, a.y),
   c1: point(a.x +. (b.x -. a.x) /. 3., a.y +. (b.y -. a.y) /. 3.),
   c2: point(a.x +. (b.x -. a.x) *. 2. /. 3., a.y +. (b.y -. a.y) *. 2. /. 3.),
@@ -111,14 +111,14 @@ let straight = (a: Ink.point, b: Ink.point): Ink.cubic => {
 }
 
 /** A dot as a curve of no length. */
-let dot = (a: Ink.point) => straight(a, a)
+let dot = (a: Shape.point) => straight(a, a)
 
 /** Straight pieces through the points, as curves: one point is a dot. */
-let through = (points: array<Ink.point>) => {
+let through = (points: array<Shape.point>) => {
   let kept = []
   points->Array.forEach(p =>
     switch kept->Array.at(-1) {
-    | Some(last: Ink.point) if Math.abs(last.x -. p.x) +. Math.abs(last.y -. p.y) < 1e-4 => ()
+    | Some(last: Shape.point) if Math.abs(last.x -. p.x) +. Math.abs(last.y -. p.y) < 1e-4 => ()
     | _ => kept->Array.push(p)
     }
   )
@@ -133,7 +133,7 @@ let through = (points: array<Ink.point>) => {
 }
 
 /** A line as curves the GPU draws. */
-let ofLine = (line: Ink.line) =>
+let ofLine = (line: Shape.line) =>
   switch line {
   | Single(one) => [dot(one)]
   | Straight(points) => through(points)
@@ -151,7 +151,7 @@ let weights = [
 ]
 
 /** The distance along the curve from its start to `t`. */
-let alongAt = (c: Ink.cubic, t) => {
+let alongAt = (c: Shape.cubic, t) => {
   let sum = ref(0.)
   for index in 0 to 4 {
     let (dx, dy) = speed(c, t *. (nodes->Array.getUnsafe(index) +. 1.) /. 2.)
@@ -160,10 +160,10 @@ let alongAt = (c: Ink.cubic, t) => {
   sum.contents *. t /. 2.
 }
 
-let length = (c: Ink.cubic) => alongAt(c, 1.)
+let length = (c: Shape.cubic) => alongAt(c, 1.)
 
 /** The place on the curve nearest to a point, and its distance. */
-let nearest = (c: Ink.cubic, point: Gesture.spot) => {
+let nearest = (c: Shape.cubic, point: Shape.spot) => {
   let away = t => {
     let on = at(c, t)
     Math.hypot(on.x -. point.x, on.y -. point.y)

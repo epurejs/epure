@@ -18,7 +18,7 @@ type well = {color?: string, width?: float, opacity?: float, pressure?: bool, dr
 type place = {x: float, y: float}
 
 /** Altitude and azimuth, in radians, exist only when a brush asks for tilt. */
-type point = {x: float, y: float, p: float, t?: float, altitude?: float, azimuth?: float}
+type point = EpureSurface.Shape.point = {x: float, y: float, p: float, t?: float, altitude?: float, azimuth?: float}
 
 type settings = {
   /** The tolerance of the fit, as a part of the stroke's diagonal on the
@@ -181,7 +181,7 @@ let shown = (ink: ink, ~theme: string, ~tokens=noTokens) => {
 let alphaOf = (ink: ink, ~theme: string) => alphaOfColor(shown(ink, ~theme))
 
 /** One cut of a paint area: a stretch the eraser went along, and its width. */
-type cut = {a: point, b: point, width: float}
+type cut = EpureSurface.Shape.cut = {a: point, b: point, width: float}
 
 /** The ways to draw the ink, to compare in the lab. */
 let modes = ["exact", "window", "lift", "filter"]
@@ -248,23 +248,9 @@ let at = (point: point) => `${number(point.x)} ${number(point.y)}`
 
 // The box and the size of a stroke.
 
-type bounds = {left: float, top: float, right: float, bottom: float}
+type bounds = EpureSurface.Shape.bounds = {left: float, top: float, right: float, bottom: float}
 
-let bounds = (points: array<point>) =>
-  points->Array.reduce(
-    {
-      left: Float.Constants.positiveInfinity,
-      top: Float.Constants.positiveInfinity,
-      right: Float.Constants.negativeInfinity,
-      bottom: Float.Constants.negativeInfinity,
-    },
-    (box, point) => {
-      left: Math.min(box.left, point.x),
-      top: Math.min(box.top, point.y),
-      right: Math.max(box.right, point.x),
-      bottom: Math.max(box.bottom, point.y),
-    },
-  )
+let bounds = EpureSurface.Shape.bounds
 
 let size = (points: array<point>) =>
   switch points {
@@ -520,20 +506,9 @@ let corners = (raw: array<point>, angle: float) => {
 // The fit.
 
 /** A cubic Bézier, and the resampled points it stands for. */
-type cubic = {p0: point, c1: point, c2: point, p3: point, from: int, to: int}
+type cubic = EpureSurface.Shape.cubic = {p0: point, c1: point, c2: point, p3: point, from: int, to: int}
 
-let bezier = (c: cubic, t: float) => {
-  let u = 1. -. t
-  let a = u *. u *. u
-  let b = 3. *. u *. u *. t
-  let d = 3. *. u *. t *. t
-  let e = t *. t *. t
-  {
-    x: a *. c.p0.x +. b *. c.c1.x +. d *. c.c2.x +. e *. c.p3.x,
-    y: a *. c.p0.y +. b *. c.c1.y +. d *. c.c2.y +. e *. c.p3.y,
-    p: 1.,
-  }
-}
+let bezier = EpureSurface.Shape.bezier
 
 /** The first derivative of the curve at t. */
 let tangentAt = (c: cubic, t: float) => {
@@ -998,33 +973,17 @@ let drawn = (raw: array<point>, settings: settings, ~lifted: bool, ~zoom) =>
 // What the file keeps of a stroke.
 
 /** A stroke as the file keeps it: one dot, curves, or straight pieces. */
-type line =
+type line = EpureSurface.Shape.line =
   | Single(point)
   | Bezier(array<cubic>)
   | Straight(array<point>)
 
-let spread = (box: bounds, point: point) => {
-  left: Math.min(box.left, point.x),
-  top: Math.min(box.top, point.y),
-  right: Math.max(box.right, point.x),
-  bottom: Math.max(box.bottom, point.y),
-}
+let spread = EpureSurface.Shape.spread
 
-let empty = {
-  left: Float.Constants.positiveInfinity,
-  top: Float.Constants.positiveInfinity,
-  right: Float.Constants.negativeInfinity,
-  bottom: Float.Constants.negativeInfinity,
-}
+let empty = EpureSurface.Shape.empty
 
 /** The box of a line: its control points bound its curves. */
-let lineBox = (line: line) =>
-  switch line {
-  | Single(one) => spread(empty, one)
-  | Straight(points) => points->Array.reduce(empty, spread)
-  | Bezier(curves) =>
-    curves->Array.reduce(empty, (box, c) => box->spread(c.p0)->spread(c.c1)->spread(c.c2)->spread(c.p3))
-  }
+let lineBox = EpureSurface.Shape.lineBox
 
 /** How the finger moves or resizes strokes: a point goes to `anchor + (point
  * - anchor) * k + offset`, in pad units. */

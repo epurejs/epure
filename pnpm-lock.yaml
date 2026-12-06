@@ -92,6 +92,10 @@ importers:
         version: 3.2.7(jsdom@30.1.3)(yaml@2.9.0)
 
   editor/packages/pen:
+    dependencies:
+      '@epure/surface':
+        specifier: workspace:*
+        version: link:../../../surface
     devDependencies:
       '@epure/vitest':
         specifier: 2.1.0

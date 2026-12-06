@@ -11,6 +11,6 @@
   "package-specs": { "module": "esmodule", "in-source": true },
   "suffix": ".mjs",
   "jsx": { "version": 4 },
-  "dependencies": ["tilia", "@tilia/react", "@rescript/react"],
+  "dependencies": ["tilia", "@tilia/react", "@rescript/react", "@epure/surface"],
   "dev-dependencies": ["@epure/vitest"]
 }

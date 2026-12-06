@@ -1,7 +1,7 @@
 // An R-tree of boxes: for a zone, it finds the boxes that touch it, and it
 // does not look at every box. Pure data: a node holds up to `most` entries.
 
-type box = Ink.bounds
+type box = Shape.bounds
 
 type rec node<'a> = {
   mutable bounds: box,
@@ -15,7 +15,7 @@ type t<'a> = {mutable root: node<'a>}
 
 let most = 9
 
-let none: box = Ink.empty
+let none: box = Shape.empty
 
 let union = (a: box, b: box): box => {
   left: Math.min(a.left, b.left),

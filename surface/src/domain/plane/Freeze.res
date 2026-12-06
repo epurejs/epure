@@ -25,7 +25,7 @@ let start: t = {last: None, run: 0}
 
 let frozen = (watch: t) => watch.run >= stops
 
-let isPen = (pointer: Gesture.pointer) => pointer.kind == Pen && pointer.mouse != Some(true)
+let isPen = (pointer: Pointer.pointer) => pointer.kind == Pen && pointer.mouse != Some(true)
 
 let stopped = (a: hover, b: hover) => {
   let pause = b.t -. a.t
@@ -35,10 +35,10 @@ let stopped = (a: hover, b: hover) => {
 
 /** Only the pen counts. A contact of the pen starts the count again, and
  * any other event of the pen breaks the hover. */
-let hears = (watch: t, event: Gesture.event): t =>
+let hears = (watch: t, event: Pointer.event): t =>
   switch event {
   | Down(pointer) if isPen(pointer) => start
-  | Move(pointer) if isPen(pointer) && Gesture.touches(pointer) => start
+  | Move(pointer) if isPen(pointer) && Pointer.touches(pointer) => start
   | Move({x, y, t: ?Some(t)} as pointer) if isPen(pointer) => {
       let hover = {x, y, t}
       switch watch.last {
