@@ -1,4 +1,4 @@
-/* epure: calm paper, one accent, tasks as cards.
+/* epure: calm paper, one accent.
    minidoc loads this file after its own style. */
 
 :root {
@@ -46,58 +46,6 @@
 
 h1 {
   letter-spacing: -.02em;
-}
-
-/* A task is a card: its title, its status, then its text. */
-.task {
-  margin: 1rem 0;
-  padding: .8rem 1.1rem .4rem;
-  background: #fff;
-  border: 1px solid var(--rule);
-  border-left: 4px solid var(--next);
-  border-radius: 10px;
-}
-.task:has(.task__status[data-status="started"]) {
-  border-left-color: var(--started);
-}
-.task:has(.task__status[data-status="done"]) {
-  border-left-color: var(--done);
-  background: var(--wash);
-}
-.task__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.task__title {
-  margin: 0;
-  font-size: 1.05rem;
-}
-.task__title a {
-  color: var(--ink);
-  text-decoration: none;
-}
-.task__status {
-  flex: none;
-  padding: .05rem .6rem;
-  border-radius: 999px;
-  font-size: .8rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: .04em;
-  color: #fff;
-  background: var(--next);
-}
-.task__status[data-status="started"] {
-  background: var(--started);
-}
-.task__status[data-status="done"] {
-  background: var(--done);
-}
-.task p,
-.task ul {
-  margin: .5rem 0;
 }
 
 /* The grid: a quiet frame. */
