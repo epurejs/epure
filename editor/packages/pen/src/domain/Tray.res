@@ -1,5 +1,5 @@
-// The tray: the pen's palette, as a pure state machine. Sixteen wells in two
-// rows and one row of tools float over the page. The row of tools starts with
+// The tray: the pen's palette, as a pure state machine. Fifteen wells in two
+// rows and one row of tools float over the page. The second row starts with
 // the pen cell, which shows what the pen holds. Under the Board, a board of
 // paint sits above the wells. A well holds a color, a brush, or the two, and
 // it can hold options. A tap gives the pen what the well holds. A hold opens
@@ -148,12 +148,16 @@ let palettes = [
 
 let pickers = palettes->Array.map(palette => palette.picker)
 
-/** The pen cell is the first cell of the row of tools. */
+/** The pen cell is the first cell of the second row, before its wells. */
 let penColumn = 0
+let penRow = 1
 
-/** The tools follow the pen cell, and Settings is in the last column, under
- * the last well. */
-let columnOf = (tool: tool) => tool == Settings ? cols - 1 : penColumn + 1 + tools->Array.indexOf(tool)
+/** The row of tools is under the wells. */
+let toolsRow = rows
+
+/** Undo is the first cell of the row of tools, and the tools follow it.
+ * Settings is in the last column, under the last well. */
+let columnOf = (tool: tool) => tool == Settings ? cols - 1 : tools->Array.indexOf(tool)
 
 /** The dots of the circle that Settings shows. */
 let dots = 6
@@ -211,7 +215,13 @@ let placed = (at: spot, ~window: size, ~panel, ~pane=false, ~board=false, ~inset
   }
 }
 
-let wells = rows * cols
+/** The pen cell takes the place of a well. */
+let wells = rows * cols - 1
+
+/** The first row holds the first wells, and the second row the rest, after
+ * the pen cell. */
+let wellColumn = (index: int) => index < cols ? index : index - cols + penColumn + 1
+let wellRow = (index: int) => index < cols ? 0 : penRow
 
 /** The swatches of the page row hold a color as a well does: the desk and
  * the page. They come after the wells. */
@@ -488,6 +498,8 @@ type context = {
   place: spot,
   gaps: bool,
   wet: bool,
+  /** The board of paint is above the wells: the picker is the Board. */
+  board: bool,
   window: size,
   /** The wells, the swatches, then the pen as a well. */
   wells: array<option<well>>,
@@ -731,6 +743,9 @@ type state =
   /** The pen of the eyedropper touches the page, and is at `at`: the lift
    * takes what the page shows there. */
   | Sampling({id: int, target: int, at: spot})
+  /** The pen of the eyedropper touches the board, and is at `at`: the lift
+   * takes the paint there. */
+  | Dipping({id: int, target: int, at: spot})
 
 type action =
   /** A tap: the pen takes what the well holds, or an empty well takes the
@@ -772,6 +787,9 @@ type action =
   /** The eyedropper gives a well, a swatch or the pen what the page shows at
    * this point of the window. */
   | Samples(int, spot)
+  /** The eyedropper gives a well, a swatch or the pen the paint of the board
+   * at this point of the window. */
+  | Dips(int, spot)
 
 let spotOf = (pointer: pointer): spot => {x: pointer.x, y: pointer.y}
 
@@ -810,13 +828,28 @@ let colorAt = (context: context, index) =>
     ? index < 5 ? Some(teacher(index)) : None
     : wellAt(context, index)->Option.flatMap(well => well.color)
 
+/** The point of the window is on the board of paint, under the Board. */
+let onBoard = (context: context, at: spot) => {
+  let corner = boardAt(~place=context.place, ~hand=context.hand)
+  context.board &&
+  at.x >= corner.x &&
+  at.x < corner.x +. Board.width &&
+  at.y >= corner.y &&
+  at.y < corner.y +. Board.height
+}
+
 let rec step = (state: state, event: event, context: context): (state, array<action>) =>
   switch (state, event) {
-  // The eyedropper. A touch of the pen on a well or on the page picks, and a
-  // second tap on the pen cell ends it with no change. Any other touch on the
-  // tray ends it, and acts as usual. A finger on the pen cell does nothing.
+  // The eyedropper. A touch of the pen on a well, on the board or on the page
+  // picks, and a second tap on the pen cell ends it with no change. Any other
+  // touch on the tray ends it, and acts as usual. A finger on the pen cell
+  // does nothing.
   | (Dropping({target}), Down({kind: Pen} as pointer, Page)) => (
       Sampling({id: pointer.id, target, at: spotOf(pointer)}),
+      [],
+    )
+  | (Dropping({target}), Down({kind: Pen} as pointer, Board)) => (
+      Dipping({id: pointer.id, target, at: spotOf(pointer)}),
       [],
     )
   | (Dropping({target}), Down({kind: Pen} as pointer, Well(from))) => (Copying({id: pointer.id, target, from}), [])
@@ -824,15 +857,21 @@ let rec step = (state: state, event: event, context: context): (state, array<act
   | (Dropping(_), Down({kind: Touch}, PenCell)) => (state, [])
   | (Dropping(_), Down(_, cell)) if cell != Page => step(Idle, event, context)
   | (Dropping(dropping), Hovers(at)) => (Dropping({...dropping, disc: Some(at)}), [])
-  // A move that the tray hears is a hover over the tray: the disc hides.
-  | (Dropping(dropping), Move(_)) => (Dropping({...dropping, disc: None}), [])
+  // A move that the tray hears is a hover over the tray: the disc shows over
+  // the board, and hides over the rest of the tray.
+  | (Dropping(dropping), Move(pointer)) => (
+      Dropping({...dropping, disc: onBoard(context, spotOf(pointer)) ? Some(spotOf(pointer)) : None}),
+      [],
+    )
   | (Sampling({id, target}), Move(pointer)) if pointer.id == id => (Sampling({id, target, at: spotOf(pointer)}), [])
   | (Sampling({id, target}), Up(pointer)) if pointer.id == id => (Idle, [Samples(target, spotOf(pointer))])
+  | (Dipping({id, target}), Move(pointer)) if pointer.id == id => (Dipping({id, target, at: spotOf(pointer)}), [])
+  | (Dipping({id, target}), Up(pointer)) if pointer.id == id => (Idle, [Dips(target, spotOf(pointer))])
   | (Copying({id, target, from}), Up(pointer)) if pointer.id == id => (
       Idle,
       colorAt(context, from)->Option.mapOr([], color => [Copies(target, color)]),
     )
-  | (Sampling({id, target}) | Copying({id, target}), Cancel(pointer)) if pointer.id == id => (
+  | (Sampling({id, target}) | Copying({id, target}) | Dipping({id, target}), Cancel(pointer)) if pointer.id == id => (
       Dropping({target, disc: None}),
       [],
     )
@@ -1034,7 +1073,7 @@ let shownWell = (state: state, index, well: option<well>, ~selected=false) =>
  * while it is on. */
 let targetOf = (state: state) =>
   switch state {
-  | Dropping({target}) | Copying({target}) | Sampling({target}) => Some(target)
+  | Dropping({target}) | Copying({target}) | Sampling({target}) | Dipping({target}) => Some(target)
   | _ => None
   }
 
@@ -1042,11 +1081,11 @@ let targetOf = (state: state) =>
 let picksFor = (state: state, index) => targetOf(state) == Some(index)
 
 /** Where the disc of the eyedropper is: where the pen hovers, or touches
- * the page. */
+ * the page or the board. */
 let discOf = (state: state) =>
   switch state {
   | Dropping({disc}) => disc
-  | Sampling({at}) => Some(at)
+  | Sampling({at}) | Dipping({at}) => Some(at)
   | _ => None
   }
 
@@ -1109,11 +1148,13 @@ let readWell = (value: JSON.t): option<well> =>
   | _ => None
   }
 
-/** Saved wells, of any shape: anything but a list of sixteen reads as the
- * first tray. */
+/** Saved wells, of any shape: a tray saved with sixteen wells, before the
+ * pen cell took the place of the last, keeps its first fifteen. Anything but
+ * a list of fifteen or sixteen reads as the first tray. */
 let readWells = (value: JSON.t): array<option<well>> =>
   switch value {
-  | Array(saved) if saved->Array.length == wells => saved->Array.map(readWell)
+  | Array(saved) if saved->Array.length == wells || saved->Array.length == wells + 1 =>
+    saved->Array.slice(~start=0, ~end=wells)->Array.map(readWell)
   | _ => first()
   }
 

@@ -10,7 +10,7 @@ This is `@epure/pen` itself. Its palette is the tray of
 [Wells](#wells-w-a-tray-of-tools): tap a well to take its color or its brush, and hold the pen
 on a well to open its ring. A hold on the page opens nothing, and the pen draws its dot at the
 press. The mouse counts as the pen. A finger drags the tray, and the pen drags it by its grip.
-A new pad starts with the tray hidden. A finger tap on the page shows it two rows above the finger, with the marked well over it, and the next one hides it. A reload keeps it hidden or shown.
+A new pad starts with the tray hidden. A finger tap on the page shows it two rows above the finger, with the first well that holds the pen's look over it, and the next one hides it. A reload keeps it hidden or shown.
 The Settings cell opens the hand, the theme and the page. The Picker cell opens its palettes
 around the pen: T, R and B. Under T, the first row shows the Teacher colors. The drawing saves itself in this browser. The bar shows the size
 of its file.
@@ -1042,8 +1042,8 @@ the palette before. The button also enters Wells.
 **Two needs, one tray.**
 
 1. **Tools and brushes.** Colors to take, brushes to take, undo, switches
-   and modes. This is the tray itself. It is small: two rows of wells and
-   one row of tools.
+   and modes. This is the tray itself. It is small: two rows of wells, with
+   the pen cell at the start of the second, and one row of tools.
 2. **A painter's palette.** A place to mix paint. This is the paint of
    [Board](#board-b-paint-on-the-page). The tray shows it above its rows
    while the B cell is on.
@@ -1056,14 +1056,16 @@ the palette before. The button also enters Wells.
 ├─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┤  │
 │ ███ │ ███ │ ███ │ ███ │ ███ │  ·  │  ·  │  ·  │ g│  wells
 ├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┤ r│
-│  ╱  │  ╱  │  ╱  │ ▬▬▬ │  ·  │  ·  │  ·  │  ·  │ i│  wells
+│ pen │  ╱  │  ╱  │  ╱  │ ▬▬▬ │  ·  │  ·  │  ·  │ i│  pen, wells
 ├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┤ p│
-│ pen │undo │redo │erase│paint│  R  │     │ ··· │  │  tools
+│undo │redo │erase│paint│  R  │     │     │ ··· │  │  tools
 └─────┴─────┴─────┴─────┴─────┴─────┴─────┴─────┴──┘
 ```
 
 A cell is a square of 36 px. A row has eight cells. The tray is 306 px wide
-and 108 px high, and the mixing surface adds 180 px above it.
+and 108 px high, and the mixing surface adds 180 px above it. The pen cell
+is the first cell of the second row. It is 10% darker than the tray. Undo is the first cell of the row of
+tools.
 
 **The tray is sober.** It is under the eyes all the time. It is flat, with
 thin lines and grey symbols, in the light theme and in the dark theme. Only
@@ -1072,7 +1074,7 @@ switch is on. An empty cell shows one small dot.
 
 ### The wells
 
-The sixteen wells all work the same. A well holds a color, a brush, or the
+The fifteen wells all work the same. A well holds a color, a brush, or the
 two. One rule says what a well gives: **a well gives what it shows.**
 
 | The well holds | It shows | A tap |
@@ -1091,8 +1093,11 @@ A well with a brush writes the width at its bottom right, in few
 characters: `.0625`, `1.25`, `32`, `800`, `1.6k`. The number has no
 background. It is dark on the light tray and white on the dark tray.
 
-The eye sees the difference before the tap. A well has an outline when the
-pen has all that the well holds.
+The eye sees the difference before the tap. A well has an outline only
+while the eyedropper picks for it. The pen cell shows what the pen holds.
+
+Refused: the outline on the well whose look the pen holds. A tap on a well
+outlined it, and it was hard to see what had happened.
 
 The tray starts with the five colors of the lanes, three grey brushes and
 one highlighter: a wide amber line at 35%.
@@ -1112,7 +1117,7 @@ crossing of the outer edge opens the square of lightness and strength, as
 under [Ring](#ring-one-band-and-a-square). An empty well and a grey brush
 start from a middle green. The lift sets the well and the pen.
 
-**The ring of the pen.** The pen cell, the first cell of the tools, is a
+**The ring of the pen.** The pen cell, the first cell of the second row, is a
 well that holds the pen: it follows whatever the pen takes. A hold of the pen
 on it opens the ring of the pen, after 150 ms, as on a well. Its changes go
 to the pen, and to no well. The ring, the square and the hexagons of the
@@ -1135,19 +1140,21 @@ picks for is on while it waits. The next touch of the pen picks:
 - **Elsewhere on the page**, the color that the screen shows under the pen:
   the paint of wet paper, the PDF or the page. With no color read, the lift
   changes nothing.
+- **On the board**, the paint under the pen. The place at the lift counts.
+  An empty place gives nothing.
 
 The pen takes what was picked. A well takes it too, and a swatch takes only
 the color. With a selection, the selected lines take it, and the well keeps
 its own. The eyedropper then ends. Its touch draws nothing on the page: no
-stroke, no paint, no erase. A second tap on the pen cell ends it with no
-change. A touch of the pen on a tool, a switch or the grip ends it and acts
-as usual.
+stroke, no paint, no erase. On the board, it lays no paint and mixes none.
+A second tap on the pen cell ends it with no change. A touch of the pen on
+a tool, a switch or the grip ends it and acts as usual.
 
 While it is on, a disc at the tip of the pen shows the color under it, as a
 ring around the point so the pen does not hide it. Over a line, it shows the
-line's color. It follows the hover of the pencil over the page. With no
-hover, as with a mouse, it shows from the touch and follows the pen while it
-touches.
+line's color. Over the board, it shows the paint. It follows the hover of
+the pencil over the page and the board. With no hover, as with a mouse, it
+shows from the touch and follows the pen while it touches.
 
 The pad stays pure: it asks the view for the color under a point of the
 window. The painter draws the ground, the paint and the ink again for that
@@ -1249,8 +1256,8 @@ no drop in a well read as dry.
 
 **The well shows its options.** A well can hold the pressure and the drop,
 with or without a color and a brush. A brush that is not opaque shows a
-white dot with a thin black line at 50% at the top left. The pressure is a small
-triangle at 50% at the top right. The drop is a small sign at the bottom left,
+white dot at 50% at the top left. The pressure is a small triangle at 50%
+at the top right. The drop is a small sign at the bottom left,
 empty, half or full.
 
 Refused: the pressure tool and the pressure off, since the pressure belongs
@@ -1273,9 +1280,9 @@ keeps the last look as one step of the history. A cancel of the pen gives
 the lines back their look.
 
 The tray shows the look of the selected lines. When they share one color,
-width and opacity, the wells that hold it have the outline, and the width
-and the opacity start from it. When the selected lines differ, the change
-starts from the pen's width and opacity and goes to all of them. The ring
+width and opacity, the width and the opacity start from it. When the
+selected lines differ, the change starts from the pen's width and opacity
+and goes to all of them. The ring
 still opens on the well's color. A line keeps a width and an opacity: with a
 selection, a 0 shows in red, and its lift gives 0.0625 or 10%.
 
@@ -1315,16 +1322,22 @@ palettes around the pen:
 Refused: All colors (P), a palette of the picker. It opened hexagons, and
 the wells could not reach their width and opacity. A saved P reads as R.
 
+**The pen cell.** It opens the second row of wells. It shows what the pen
+holds, with the signs of a well: the white dot when the pen is not opaque,
+the pressure, and the drop on wet paper. A hold opens the ring of the pen, and a tap starts the eyedropper for
+the pen.
+
 **Tools.** From the left:
 
-1. **The pen cell.** It shows what the pen holds. A hold opens the ring of
-   the pen, and a tap starts the eyedropper for the pen.
-2. **Undo** and **Redo.** A hold repeats the step.
-3. **Eraser.** A second tap, or a tap on a well with a color, brings the pen
+1. **Undo** and **Redo.** A hold repeats the step.
+2. **Eraser.** A second tap, or a tap on a well with a color, brings the pen
    back. A hold sets its width.
-4. **Paint.** The filled area.
-5. **Picker.** T, R or B.
-6. **Settings**, in the last column: the hand, the theme and the page.
+3. **Paint.** The filled area.
+4. **Picker.** T, R or B.
+5. **Settings**, in the last column: the hand, the theme and the page.
+
+A tray saved with sixteen wells keeps its first fifteen. The last well went
+to make room for the pen cell.
 
 ### The mixing surface
 

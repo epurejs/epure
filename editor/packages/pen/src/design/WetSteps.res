@@ -59,8 +59,8 @@ given("a blank pad with wet paper", ({step}) => {
     taps(
       Well(index),
       Tray.middleOf(
-        ~column=mod(index, Tray.cols),
-        ~row=index / Tray.cols,
+        ~column=Tray.wellColumn(index),
+        ~row=Tray.wellRow(index),
         ~place=place(),
         ~hand=pad.contents.settings.hand,
       ),
@@ -69,7 +69,7 @@ given("a blank pad with wet paper", ({step}) => {
   let tapsTool = name =>
     taps(
       Tool(toolOf(name)),
-      Tray.middleOf(~column=Tray.columnOf(toolOf(name)), ~row=Tray.rows, ~place=place(), ~hand=pad.contents.settings.hand),
+      Tray.middleOf(~column=Tray.columnOf(toolOf(name)), ~row=Tray.toolsRow, ~place=place(), ~hand=pad.contents.settings.hand),
     )
   let draws = text => Fixture.draws(pad.contents, points(text))
   let wellPaint = name =>

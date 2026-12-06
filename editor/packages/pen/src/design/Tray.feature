@@ -1,7 +1,11 @@
 Feature: Tray
 
-  The tray is the pen's palette. It floats over the page and holds sixteen
-  wells in two rows, and one row of tools. A well holds a color, a brush, or
+  The tray is the pen's palette. It floats over the page and holds fifteen
+  wells in two rows, and one row of tools. The first row holds eight wells.
+  The pen cell opens the second row, before seven wells. It is 10% darker
+  than the tray. Undo opens the row of tools. Redo, the Eraser, Paint
+  and the Picker follow it. Settings is in the last column. A saved tray of
+  sixteen wells keeps its first fifteen. A well holds a color, a brush, or
   the two, and it can hold options: the pressure, and the drop when the host
   allows wet paper. A brush is a width and an opacity.
 
@@ -98,19 +102,25 @@ Feature: Tray
   that disc. The ring and
   the square are the only other forms.
 
-  The first cell of the row of tools is the pen cell. It shows what the
-  pen holds: its color at its opacity in the top half, and its width
-  written in the bottom half. With the eraser, it shows the ink that the
-  pen gets back. While lines are selected, it shows the pen. The pen cell
+  The pen cell shows what the pen holds: its color at its opacity in the
+  top half, and its width written in the bottom half. With the eraser, it
+  shows the ink that the pen gets back. While lines are selected, it shows the pen. The pen cell
   is a well that holds the pen, and it follows whatever the pen takes. A
   hold of the pen on it opens the ring of the pen, as a hold on a well
   does, and the ring closes at the lift. A tap of the pen on it starts the
   eyedropper for the pen. A finger does nothing on it. A well with a color
   and a brush shows the same way. A well whose brush is not opaque shows a
-  white dot with a thin black line at 50% at the top left. A well shows its
+  white dot at 50% at the top left. A well shows its
   pressure as a small triangle at 50% at the top right, and its drop at the bottom
-  left, as empty, half or full.
+  left, as empty, half or full. The pen cell shows the same signs for what
+  the pen holds.
   Refused: a diagonal line in the color, which hid a thin or pale color.
+
+  A well has the outline only while the eyedropper picks for it. The pen's
+  well is the first well whose look the pen holds.
+  Refused: the outline on the pen's well. A tap on a well outlined it, and
+  it was hard to see what had happened. The pen cell already shows what the
+  pen holds.
 
   The eyedropper picks a color for the pen, from a tap on the pen cell, or
   for a well or a swatch, from a lift on its picker. Its cell is on while
@@ -121,15 +131,18 @@ Feature: Tray
   color, its width, its opacity and its pressure, as a well with a color and
   a brush gives them. Off the lines, it reads the color that the screen
   shows there: the paint of wet paper, the PDF or the page. With no color
-  read, the lift changes nothing. The pen takes what was picked. A well
-  takes it too, and a swatch takes only the color. With a selection, the
-  selected lines take it, and the well keeps its own. The eyedropper then
-  ends. Its touch draws nothing on the page. A second tap on the pen cell
+  read, the lift changes nothing. On the board of paint, the lift reads the
+  paint under the pen. An empty place of the board gives nothing. The pen
+  takes what was picked. A well takes it too, and a swatch takes only the
+  color. With a selection, the selected lines take it, and the well keeps
+  its own. The eyedropper then ends. Its touch draws nothing on the page. It
+  lays no paint on the board and mixes none. A second tap on the pen cell
   ends it with no change. A touch of the pen on a tool, a switch or the grip
   ends it and acts as usual. While it is on, a disc at the tip of the pen
   shows the color under it: over a line, the line's color. It follows the
-  hover of the pencil over the page. With no hover, as with a mouse, it
-  shows from the touch and follows the pen while it touches. The view reads
+  hover of the pencil over the page and the board. With no hover, as with a
+  mouse, it shows from the touch and follows the pen while it touches. The
+  view reads
   the color under a point of the window from what it draws, and the
   scenarios give the pad that color.
 
@@ -142,7 +155,7 @@ Feature: Tray
   by its grip. A hold of the pen on the page opens nothing. A new pad starts
   with the tray hidden. A finger tap on the page shows the tray, and the
   next one hides it. The tray shows two rows above the finger, with the
-  marked well over it: the pen is then right above the tray. With no marked well, the
+  pen's well over it: the pen is then right above the tray. With no pen's well, the
   middle of the wells is over the finger. A reload keeps it hidden or shown. A tap that clears a
   selection keeps the tray. The tray stays inside the safe area of the window:
   on the iPad, below the status bar.
@@ -257,17 +270,15 @@ Feature: Tray
     Then the line has the color of the "highlighter" well
     And the line has the width 16 at 35%
 
-  # A well has the outline when the pen has all that it holds
+  # A tap on a well gives it no outline
 
-  Scenario: A color well has the outline after a tap on it
+  Scenario: A tap on a well gives it no outline
     When the pen taps the "red" well
-    Then the "red" well has the outline
+    Then the "red" well has no outline
 
-  Scenario: A color with a brush loses the outline when the width changes
-    Given the pen tapped the "highlighter" well
-    When the pen taps the "brush 8" well
-    Then the "highlighter" well has no outline
-    And the "brush 8" well has the outline
+  Scenario: After a tap on a well, the pen cell shows its color
+    When the pen taps the "red" well
+    Then the pen cell shows the color of the "red" well at 100%
 
   # A hold of the pen opens the ring of the well
 
@@ -975,6 +986,27 @@ Feature: Tray
     Given the "brush 3" well is given the drop "half"
     Then the "brush 3" well shows no drop
 
+  Scenario: A pen with an opacity under 100% shows a white dot in the pen cell
+    Given the pen is set to the width 8 at 35%
+    Then the pen cell shows a white dot at the top left
+
+  Scenario: An opaque pen shows no white dot in the pen cell
+    Given the pen is set to the width 8 at 100%
+    Then the pen cell shows no white dot
+
+  Scenario: A pen with the pressure shows it in the pen cell
+    Given the pen's pressure is set "on"
+    Then the pen cell shows the pressure at the top right
+
+  Scenario: A pen with no pressure shows no pressure in the pen cell
+    Given the pen's pressure is set "off"
+    Then the pen cell shows no pressure
+
+  Scenario: A pen on wet paper shows its drop in the pen cell
+    Given the host allows wet paper
+    And the pen paints on wet paper with the drop "half"
+    Then the pen cell shows the drop "half" at the bottom left
+
   Scenario: The thinnest line shows 1 px thick
     Then a width of 0.0625 shows a line 1 px thick
 
@@ -999,11 +1031,21 @@ Feature: Tray
   Scenario: A width in the thousands is written with k
     Then a width of 1600 is written "1.6k"
 
-  # The pen cell shows what the pen holds
+  # The place of the cells
 
-  Scenario: The pen cell is in the first column of the tools row
-    Then the pen cell is in the first column of the tray
-    And the tool "undo" is in the second column of the tray
+  Scenario: The pen cell opens the second row
+    Then the pen cell is in column 1 of row 2
+
+  Scenario: The second row holds its first well after the pen cell
+    Then the "brush 1.5" well is in column 2 of row 2
+
+  Scenario: The first row holds eight wells
+    Then the well 8 is in column 8 of row 1
+
+  Scenario: The tray holds fifteen wells
+    Then the tray has 15 wells
+
+  # The pen cell shows what the pen holds
 
   Scenario: The pen cell shows the color and the width of a well
     When the pen taps the "highlighter" well
@@ -1277,10 +1319,82 @@ Feature: Tray
     When the pen hovers over the first line
     Then the disc shows the color of the "highlighter" well
 
+  # The eyedropper picks the paint of the board
+
+  Scenario: A touch on the board copies its paint into the well
+    Given the picker shows the Board
+    And the pen laid the "blue" well at (60,60) on the board
+    And the pen chose the picker of the "red" well
+    When the pen taps the board at (60,60)
+    Then the "red" well holds the paint of the board at (60,60)
+
+  Scenario: The lift on the board gives the pen the paint under it
+    Given the picker shows the Board
+    And the pen laid the "blue" well at (60,60) on the board
+    And the pen tapped the "red" well
+    And the pen tapped the pen cell
+    When the pen taps the board at (60,60)
+    Then the pen has the paint of the board at (60,60)
+
+  Scenario: The eyedropper takes the paint under the pen at the lift
+    Given the picker shows the Board
+    And the pen laid the "blue" well at (60,60) on the board
+    And the pen laid the "amber" well at (200,60) on the board
+    And the pen chose the picker of the "red" well
+    When the pen strokes the board from (60,60) to (200,60)
+    Then the "red" well holds the paint of the board at (200,60)
+
+  Scenario: The lift on the board ends the eyedropper
+    Given the picker shows the Board
+    And the pen laid the "blue" well at (60,60) on the board
+    And the pen tapped the pen cell
+    When the pen taps the board at (60,60)
+    Then the eyedropper is off
+
+  Scenario: The touch of the eyedropper lays no paint on the board
+    Given the picker shows the Board
+    And the pen tapped the "blue" well
+    And the pen tapped the pen cell
+    When the pen taps the board at (60,60)
+    Then the board is empty at (60,60)
+
+  Scenario: The stroke of the eyedropper mixes no paint
+    Given the picker shows the Board
+    And the pen laid the "blue" well at (60,60) on the board
+    And the pen tapped the pen cell
+    When the pen strokes the board from (60,60) to (200,60)
+    Then the board is empty at (130,60)
+
+  Scenario: On an empty place of the board, the lift keeps the pen's color
+    Given the picker shows the Board
+    And the pen tapped the "red" well
+    And the pen tapped the pen cell
+    When the pen taps the board at (60,60)
+    Then the pen has the color of the "red" well
+
+  Scenario: On an empty place of the board, the lift ends the eyedropper
+    Given the picker shows the Board
+    And the pen tapped the pen cell
+    When the pen taps the board at (60,60)
+    Then the eyedropper is off
+
+  Scenario: Over the board, the disc shows the paint under the pen
+    Given the picker shows the Board
+    And the pen laid the "blue" well at (60,60) on the board
+    And the pen tapped the pen cell
+    When the pen hovers over the board at (60,60)
+    Then the disc shows the paint of the board at (60,60)
+
   # The tools
 
   Scenario: The tools of the tray
     Then the tools are "undo, redo, eraser, paint, picker, settings"
+
+  Scenario: Undo opens the row of tools
+    Then the tool "undo" is in column 1 of the row of tools
+
+  Scenario: The picker is the fifth cell of the row of tools
+    Then the tool "picker" is in column 5 of the row of tools
 
   Scenario: Settings is the last cell of the row
     Then the tool "settings" is in the last column of the tray
@@ -1732,22 +1846,29 @@ Feature: Tray
     Then the tray is hidden
     And the host has the tap at (300,400)
 
-  # The tray shows above the finger, with the marked well over it
+  # The tray shows above the finger, with the pen's well over it
 
-  Scenario: The tray shows above the finger with the marked well over it
+  Scenario: The tray shows above the finger with the pen's well over it
     Given the tray is at (700,16) in a window of 1024 by 768
     And the pen tapped the "red" well
     When one finger taps the page at (300,400)
     Then the tray is at (210,220)
 
-  Scenario: A left hand shows the marked well over the finger
+  Scenario: A left hand shows the pen's well over the finger
     Given the tray is at (700,16) in a window of 1024 by 768
     And a left hand
     And the pen tapped the "red" well
     When one finger taps the page at (300,400)
     Then the tray is at (192,220)
 
-  Scenario: With no marked well the middle of the wells is over the finger
+  Scenario: The pen's well in the second row is over the finger
+    Given the tray is at (700,16) in a window of 1024 by 768
+    And the picker shows the Teacher colors
+    And the pen tapped the "brush 1.5" well
+    When one finger taps the page at (300,400)
+    Then the tray is at (246,220)
+
+  Scenario: With no pen's well, the middle of the wells is over the finger
     Given the tray is at (700,16) in a window of 1024 by 768
     And the pen tapped the tool "eraser"
     When one finger taps the page at (300,400)
@@ -1821,7 +1942,7 @@ Feature: Tray
     And the "highlighter" well holds the width 16 at 35%
 
   Scenario: The other wells are empty
-    Then 7 wells are empty
+    Then 6 wells are empty
 
   Scenario: The text color follows the theme
     Given the pen tapped the "text" well
@@ -2064,20 +2185,6 @@ Feature: Tray
 
   # The tray shows the look of the selected strokes
 
-  Scenario: The well with the look of the selected line has the outline
-    Given the pen tapped the "red" well
-    And the pen drew 2 lines on the page
-    And the pen tapped the "blue" well
-    When a finger circles the first line
-    Then the "red" well has the outline
-
-  Scenario: The pen's well has no outline when the selected line differs
-    Given the pen tapped the "red" well
-    And the pen drew 2 lines on the page
-    And the pen tapped the "blue" well
-    When a finger circles the first line
-    Then the "blue" well has no outline
-
   Scenario: The width starts from the pen's width when the selected lines differ
     Given the pen tapped the "brush 3" well
     And the pen drew 1 lines on the page
@@ -2089,24 +2196,6 @@ Feature: Tray
     When the pen moves up 36 px
     And the pen lifts
     Then the second line has the width 3 at 100%
-
-  Scenario: A tap that clears the selection gives the outline back to the pen's color
-    Given the pen tapped the "blue" well
-    And the pen drew 2 lines on the page
-    And a finger circled the first line
-    And the pen tapped the "red" well
-    When one finger taps the page
-    Then the "blue" well has the outline
-
-  Scenario: A tap that clears the selection gives the outline back to the pen's brush
-    Given the pen tapped the "brush 3" well
-    And the pen drew 2 lines on the page
-    And a finger circled the first line
-    And the pen opened the width of the "brush 8" well
-    And the pen moved up 36 px
-    And the pen lifted
-    When one finger taps the page
-    Then the "brush 3" well has the outline
 
   # The line of a width shows at the zoom of the page
 
@@ -2175,6 +2264,12 @@ Feature: Tray
     Given the host saved the picker "P"
     When the host loads the pad again from its settings
     Then the picker is "R"
+
+  Scenario: A saved tray of sixteen wells keeps its first fifteen
+    Given the host saved 16 wells, each with the width 5
+    When the host loads the pad again from its settings
+    Then the tray has 15 wells
+    And every well holds the width 5 at 100%
 
   Scenario: A saved well with the pressure off reads as no pressure
     Given the host saved the "brush 8" well with the pressure off

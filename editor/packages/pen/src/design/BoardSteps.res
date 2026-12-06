@@ -43,9 +43,9 @@ given("a blank pad with a board of paint", ({step}) => {
     {x, y}
   }
   let wellMiddle = (index): Tray.spot =>
-    Tray.middleOf(~column=mod(index, Tray.cols), ~row=index / Tray.cols, ~place=place(), ~hand=pad.contents.settings.hand)
+    Tray.middleOf(~column=Tray.wellColumn(index), ~row=Tray.wellRow(index), ~place=place(), ~hand=pad.contents.settings.hand)
   let toolMiddle = name =>
-    Tray.middleOf(~column=Tray.columnOf(toolOf(name)), ~row=Tray.rows, ~place=place(), ~hand=pad.contents.settings.hand)
+    Tray.middleOf(~column=Tray.columnOf(toolOf(name)), ~row=Tray.toolsRow, ~place=place(), ~hand=pad.contents.settings.hand)
   let onBoard = (x, y): Tray.spot => {
     let corner = Tray.boardAt(~place=place(), ~hand=pad.contents.settings.hand)
     {x: corner.x +. x, y: corner.y +. y}

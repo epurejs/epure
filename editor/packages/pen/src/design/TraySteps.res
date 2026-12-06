@@ -162,7 +162,7 @@ given("a blank pad with its first tray", ({step}) => {
     let (column, row) =
       Tray.isSwatch(index)
         ? (Tray.paneCells->Array.findIndex(cell => cell == Well(index)), Tray.paneRow)
-        : (mod(index, Tray.cols), index / Tray.cols)
+        : (Tray.wellColumn(index), Tray.wellRow(index))
     {
       x: x +. left +. (Int.toFloat(column) +. 0.5) *. Tray.side,
       y: y +. (Int.toFloat(row) +. 0.5) *. Tray.side,
@@ -297,7 +297,7 @@ given("a blank pad with its first tray", ({step}) => {
     glidesTo(spot, ~stops=reached)
   }
   let penCellMiddle = () =>
-    Tray.middleOf(~column=Tray.penColumn, ~row=Tray.rows, ~place=place(), ~hand=pad.contents.settings.hand)
+    Tray.middleOf(~column=Tray.penColumn, ~row=Tray.penRow, ~place=place(), ~hand=pad.contents.settings.hand)
   let holdsPenCell = () => stays(PenCell, penCellMiddle(), Int.toFloat(Tray.holdOf(PenCell, Pen)), ~lift=false)
 
   step("the pen is set to the width {number} at {number}%", (width, percent) =>
@@ -370,6 +370,9 @@ given("a blank pad with its first tray", ({step}) => {
     saves("wells", Array(wells))
   }
   step("the host saved the {string} well as {string}", (name, _) => savesWell(name, Number(3.)))
+  step("the host saved {number} wells, each with the width {number}", (count: int, width) =>
+    saves("wells", Array(Array.make(~length=count, Pad.json(({width: width}: Tray.well)))))
+  )
   step("the host saved the {string} well with the pressure off", name =>
     savesWell(name, Pad.json({...first->Array.getUnsafe(indexOf(name))->Option.getOr({}), pressure: false}))
   )
@@ -393,7 +396,7 @@ given("a blank pad with its first tray", ({step}) => {
   let toolMiddle = name =>
     Tray.middleOf(
       ~column=Tray.columnOf(toolOf(name)),
-      ~row=Tray.rows,
+      ~row=Tray.toolsRow,
       ~place=place(),
       ~hand=pad.contents.settings.hand,
     )
@@ -695,6 +698,46 @@ given("a blank pad with its first tray", ({step}) => {
   step("the {string} well holds {string}", (name, color) =>
     expect(well(name)->Option.flatMap(well => well.color)).toEqual(Some(color))
   )
+  // A point of the board is given from its top left corner. A stroke moves
+  // in steps of 2 px.
+  let onBoard = (x, y): Tray.spot => {
+    let corner = Tray.boardAt(~place=place(), ~hand=pad.contents.settings.hand)
+    {x: corner.x +. x, y: corner.y +. y}
+  }
+  let paintAt = (x, y) =>
+    Board.at(pad.contents.board, {x, y})->Option.getOrThrow(~message="the board holds no paint there")->Color.hex
+  let tapsBoard = (x, y) => taps(Board, onBoard(x, y))
+  let strokesBoard = (x0, y0, x1, y1) => {
+    let (from, to) = (onBoard(x0, y0), onBoard(x1, y1))
+    down(Board, from)
+    let count = Math.Int.max(1, Math.ceil(Rings.dist(from, to) /. 2.)->Float.toInt)
+    for index in 1 to count {
+      moves(Rings.add(from, Rings.scale(Rings.sub(to, from), Int.toFloat(index) /. Int.toFloat(count))))
+    }
+    lifts()
+  }
+  step("the picker shows the Board", () => pad.contents.sets({...pad.contents.settings, picker: "B"}))
+  step("the pen laid the {string} well at ({number},{number}) on the board", (name, x, y) => {
+    tapsWell(name)
+    tapsBoard(x, y)
+  })
+  step("the pen taps the board at ({number},{number})", tapsBoard)
+  step("the pen strokes the board from ({number},{number}) to ({number},{number})", strokesBoard)
+  step("the pen hovers over the board at ({number},{number})", (x, y) =>
+    pad.contents.trays(Move(pointer(~id=Fixture.pen, ~kind=Pen, onBoard(x, y))))
+  )
+  step("the {string} well holds the paint of the board at ({number},{number})", (name, x, y) =>
+    expect(well(name)->Option.flatMap(well => well.color)).toEqual(Some(paintAt(x, y)))
+  )
+  step("the pen has the paint of the board at ({number},{number})", (x, y) =>
+    expect(Pad.sameColor(pad.contents, Pad.penColor(pad.contents), paintAt(x, y))).toBe(true)
+  )
+  step("the board is empty at ({number},{number})", (x, y) =>
+    expect(Board.at(pad.contents.board, {x, y})).toEqual(None)
+  )
+  step("the disc shows the paint of the board at ({number},{number})", (x, y) =>
+    expect(pad.contents.under).toEqual(Some(paintAt(x, y)))
+  )
   step("the {string} well holds another hue", name => {
     let hue = color => Color.ofHex(Pad.shownColor(pad.contents, color)).h
     let now = well(name)->Option.flatMap(well => well.color)->Option.getOr("")
@@ -728,8 +771,7 @@ given("a blank pad with its first tray", ({step}) => {
   step("the {string} well has no pressure", name =>
     expect(well(name)->Option.flatMap(well => well.pressure)).toEqual(None)
   )
-  step("the {string} well has the outline", name => expect(Pad.hasWell(pad.contents, indexOf(name))).toBe(true))
-  step("the {string} well has no outline", name => expect(Pad.hasWell(pad.contents, indexOf(name))).toBe(false))
+  step("the {string} well has no outline", name => expect(Pad.outlines(pad.contents, indexOf(name))).toBe(false))
   let hasColorOf = (stroke: Pad.stroke, name) =>
     expect(Ink.opaque(Look.colorOf(stroke, ~theme=pad.contents.theme, ~tokens=pad.contents.tokens))).toBe(
       Ink.opaque(Pad.shownColor(pad.contents, well(name)->Option.flatMap(well => well.color)->Option.getOr(""))),
@@ -982,6 +1024,14 @@ given("a blank pad with its first tray", ({step}) => {
     expect(marks(name).drop).toEqual(Some(drop))
   )
   step("the {string} well shows no drop", name => expect(marks(name).drop).toEqual(None))
+  let penMarks = () => Pad.penMarks(pad.contents)
+  step("the pen cell shows a white dot at the top left", () => expect(penMarks().clear).toBe(true))
+  step("the pen cell shows no white dot", () => expect(penMarks().clear).toBe(false))
+  step("the pen cell shows the pressure at the top right", () => expect(penMarks().pressure).toBe(true))
+  step("the pen cell shows no pressure", () => expect(penMarks().pressure).toBe(false))
+  step("the pen cell shows the drop {string} at the bottom left", drop =>
+    expect(penMarks().drop).toEqual(Some(drop))
+  )
   step("a width of {number} shows a line {number} px thick", (width, thick) =>
     expect(Tray.thickness(width)).toBeCloseTo(thick, ~digits=6)
   )
@@ -990,8 +1040,29 @@ given("a blank pad with its first tray", ({step}) => {
   step("the tool {string} is in the last column of the tray", name =>
     expect(Tray.columnOf(toolOf(name))).toBe(Tray.cols - 1)
   )
-  step("the tool {string} is in the second column of the tray", name => expect(Tray.columnOf(toolOf(name))).toBe(1))
-  step("the pen cell is in the first column of the tray", () => expect(Tray.penColumn).toBe(0))
+  step("the tool {string} is in column {number} of the row of tools", (name, column: int) =>
+    expect(Tray.columnOf(toolOf(name)) + 1).toBe(column)
+  )
+  step("the pen cell is in column {number} of row {number}", (column: int, row: int) =>
+    expect((Tray.penColumn + 1, Tray.penRow + 1)).toEqual((column, row))
+  )
+  step("the {string} well is in column {number} of row {number}", (name, column: int, row: int) =>
+    expect((Tray.wellColumn(indexOf(name)) + 1, Tray.wellRow(indexOf(name)) + 1)).toEqual((column, row))
+  )
+  step("the well {number} is in column {number} of row {number}", (number: int, column: int, row: int) =>
+    expect((Tray.wellColumn(number - 1) + 1, Tray.wellRow(number - 1) + 1)).toEqual((column, row))
+  )
+  step("the tray has {number} wells", (count: int) => expect(pad.contents.wells->Array.length).toBe(count))
+  step("every well holds the width {number} at {number}%", (width, percent) =>
+    expect(
+      pad.contents.wells->Array.every(well =>
+        switch well {
+        | Some({width: shown, ?opacity}) => shown == width && opacity->Option.getOr(1.) == percent /. 100.
+        | _ => false
+        }
+      ),
+    ).toBe(true)
+  )
   step("the pen cell shows the color of the {string} well at {number}%", (name, percent) => {
     let shown = Pad.penCell(pad.contents)
     expect(

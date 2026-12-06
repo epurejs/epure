@@ -23,11 +23,13 @@
   --pen-contrast: var(--pen-teach-contrast, #0e7896);
 }
 .scribble:has(.scribble__ink--dark) { --pen-text: var(--pen-teach-main, #e8e8e8); }
-/* The colors of the tray: the host's, or the page's. A sign has the text
+/* The colors of the tray: the host's, or the page's. The tray is a material
+ * apart from the page: 15% darker on a light theme and 15% lighter on a dark
+ * one, so a pen of the page's color shows in its well. A sign has the text
  * color, a selected sign or well the contrast color. The greys: 2 for a
  * number or a mark, 1 for a disabled sign. */
 .scribble {
-  --pen-tray-bg: var(--pen-palette-bg, var(--panel, var(--bg, #fff)));
+  --pen-tray-bg: color-mix(in srgb, var(--pen-tray-text) 15%, var(--pen-palette-bg, var(--panel, var(--bg, #fff))));
   --pen-tray-text: var(--pen-palette-text, var(--pen-text));
   --pen-tray-line: var(--pen-palette-line, var(--line));
   --pen-tray-border: var(--pen-palette-border, var(--border));
@@ -45,7 +47,7 @@
 }
 .scribble .tray-theme--light {
   --pen-text: #121212;
-  --pen-tray-bg: #f7f7f5;
+  --pen-tray-bg: color-mix(in srgb, #000 15%, #f7f7f5);
   --pen-tray-text: #121212;
   --pen-tray-line: #e4e4e1;
   --pen-tray-border: #cfcfcb;
@@ -53,7 +55,7 @@
 }
 .scribble .tray-theme--dark {
   --pen-text: #e8e8e8;
-  --pen-tray-bg: #26292e;
+  --pen-tray-bg: color-mix(in srgb, #fff 15%, #26292e);
   --pen-tray-text: #e8e8e8;
   --pen-tray-line: #383c42;
   --pen-tray-border: #4a4f57;
@@ -177,6 +179,8 @@
   border: 1.5px solid var(--pen-tray-contrast);
   border-radius: 5px;
 }
+.scribble .tray__pen { background: color-mix(in srgb, #000 10%, var(--pen-tray-bg)); }
+.scribble .tray__tool { color: color-mix(in srgb, var(--pen-tray-text) 50%, transparent); }
 .scribble .tray__tool.on { color: var(--pen-tray-contrast); }
 .scribble .tray__tool.on::after { content: none; }
 .scribble .tray__tool.idle { color: var(--pen-grey-1); }
@@ -200,7 +204,7 @@
  * when its brush is not opaque, the pressure as a small triangle at the top
  * right, and the drop as its small sign at the bottom left. */
 .scribble .tray__mark { position: absolute; display: block; }
-.scribble .tray__mark--clear { top: 3px; left: 3px; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); }
+.scribble .tray__mark--clear { top: 3px; left: 3px; width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, 0.5); }
 .scribble .tray__mark--pressure { top: 3px; right: 3px; width: 0; height: 0; border-left: 3.5px solid transparent; border-right: 3.5px solid transparent; border-bottom: 6px solid var(--pen-tray-text); opacity: 0.5; }
 .scribble .tray__drop { position: absolute; bottom: 1px; left: 1px; display: block; line-height: 0; color: var(--pen-grey-2); }
 .scribble .tray__palettes { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }

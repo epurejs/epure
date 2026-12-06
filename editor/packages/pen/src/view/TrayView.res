@@ -177,13 +177,24 @@ let split = (~color, ~width, ~opacity) =>
     <b> {React.string(Tray.short(width))} </b>
   </span>
 
+/** The signs in the corners of a well or of the pen cell. */
+let marks = (marks: Tray.marks) =>
+  <>
+    {marks.clear ? <i className="tray__mark tray__mark--clear" /> : React.null}
+    {switch marks.drop {
+    | Some(drop) => <span className="tray__drop"> {sign(~size=12, drop)} </span>
+    | None => React.null
+    }}
+    {marks.pressure ? <i className="tray__mark tray__mark--pressure" /> : React.null}
+  </>
+
 module Well = {
   @react.component
   let make = leaf((~pad: Pad.t, ~index: int) => {
     let teacher = useComputed(() =>
       Pad.fixed(pad, index) ? Some(index < 5 ? Pad.shownColor(pad, Tray.teacher(index)) : "") : None
     )
-    let on = useComputed(() => Pad.marks(pad, index) || Tray.picksFor(pad.tray, index))
+    let on = useComputed(() => Pad.outlines(pad, index))
     let well = useComputed(() =>
       Tray.shownWell(pad.tray, index, pad.wells[index]->Option.flatMap(well => well), ~selected=Pad.selects(pad))
     )
@@ -219,17 +230,7 @@ module Well = {
       }
     }
     let signs = switch teacher {
-    | None => {
-        let marks = Tray.marksOf(well, ~wet=pad.wet)
-        <>
-          {marks.clear ? <i className="tray__mark tray__mark--clear" /> : React.null}
-          {switch marks.drop {
-          | Some(drop) => <span className="tray__drop"> {sign(~size=12, drop)} </span>
-          | None => React.null
-          }}
-          {marks.pressure ? <i className="tray__mark tray__mark--pressure" /> : React.null}
-        </>
-      }
+    | None => marks(Tray.marksOf(well, ~wet=pad.wet))
     | Some(_) => React.null
     }
     <div className={on ? "tray__cell on" : "tray__cell"} dataTestId={`w${index->Int.toString}`}>
@@ -285,14 +286,16 @@ module Tool = {
 }
 
 /** The pen cell: what the pen holds, as a well with a color and a brush
- * shows it. It is on while the eyedropper picks for the pen. */
+ * shows it, with the signs of a well. It is on while the eyedropper picks for the pen. */
 module PenCell = {
   @react.component
   let make = leaf((~pad: Pad.t) => {
     let pen = Pad.penCell(pad)
     let on = useComputed(() => Tray.picksFor(pad.tray, Tray.penWell))
-    <div className={on ? "tray__cell on" : "tray__cell"} dataTestId="pen">
+    let signs = useComputed(() => Pad.penMarks(pad))
+    <div className={on ? "tray__cell tray__pen on" : "tray__cell tray__pen"} dataTestId="pen">
       {split(~color=cssOf(pad, pen.color), ~width=pen.width, ~opacity=pen.opacity)}
+      {marks(signs)}
     </div>
   })
 }
@@ -387,19 +390,16 @@ module Body = {
           {Array.fromInitializer(~length=Tray.cols, index => <Well key={index->Int.toString} pad index />)->React.array}
         </div>
         <div className="tray__row">
-          {Array.fromInitializer(~length=Tray.cols, index =>
+          <PenCell pad />
+          {Array.fromInitializer(~length=Tray.wells - Tray.cols, index =>
             <Well key={index->Int.toString} pad index={index + Tray.cols} />
           )->React.array}
         </div>
         <div className="tray__row">
           {Array.fromInitializer(~length=Tray.cols, column =>
-            if column == Tray.penColumn {
-              <PenCell key="pen" pad />
-            } else {
-              switch Tray.tools->Array.find(tool => Tray.columnOf(tool) == column) {
-              | Some(tool) => <Tool key={toolName(tool)} pad tool />
-              | None => <div key={`free${column->Int.toString}`} className="tray__cell" />
-              }
+            switch Tray.tools->Array.find(tool => Tray.columnOf(tool) == column) {
+            | Some(tool) => <Tool key={toolName(tool)} pad tool />
+            | None => <div key={`free${column->Int.toString}`} className="tray__cell" />
             }
           )->React.array}
         </div>

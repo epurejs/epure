@@ -67,7 +67,7 @@ type t = {
   /** The middle of the delete cross on the screen, while a selection shows. */
   crossAt: option<Gesture.spot>,
   mutable view: Gesture.view,
-  /** The sixteen wells of the tray. A change replaces one well, so a view
+  /** The fifteen wells of the tray. A change replaces one well, so a view
    * of a well hears only its own. */
   wells: array<option<Tray.well>>,
   /** The place of the tray in the window: none until a drag puts it, and
@@ -821,6 +821,9 @@ let wellOf = (pad: t, index: int): option<Tray.well> =>
     pad.wells[index]->Option.flatMap(well => well)
   }
 
+/** The signs of the pen cell: those of a well that holds the pen. */
+let penMarks = (pad: t) => Tray.marksOf(wellOf(pad, Tray.penWell), ~wet=pad.wet)
+
 /** The cells of the row that Settings opens. */
 let extrasOf = (pad: t) => Tray.extras(~themeSwitch=pad.themeSwitch, ~pages=!holdsPdf(pad))
 
@@ -890,29 +893,33 @@ let hasWell = (pad: t, index: int) =>
     Tray.has(well, trayPen(pad), ~same=(a, b) => sameColor(pad, a, b))
   )
 
-/** The well shows its outline. */
-let marks = (pad: t, index: int) =>
+/** The pen holds the look of the well: all that the well holds, or under
+ * the Teacher colors its color. */
+let holdsPen = (pad: t, index: int) =>
   fixed(pad, index)
     ? pad.settings.tool != "eraser" && pad.settings.color == Tray.teacher(index)
     : hasWell(pad, index)
+
+/** The well shows its outline only while the eyedropper picks for it. */
+let outlines = (pad: t, index: int) => Tray.picksFor(pad.tray, index)
 
 /** The board of paint is part of the tray while the picker is the Board. */
 let boardOn = (pad: t) => pad.settings.picker == "B"
 
 let boardShows = (pad: t) => boardOn(pad) && !pad.trayHidden
 
-/** The place of the tray that a finger tap at this pad point shows: three
- * rows above the finger, with the first marked well over it, or the middle of the
- * wells when no well is marked. */
+/** The place of the tray that a finger tap at this pad point shows: two
+ * rows above the finger, with the pen's well over it, or the middle of the
+ * wells when no well holds the pen's look. */
 let shownAt = (pad: t, spot: Gesture.spot): Ink.place => {
   let finger: Gesture.spot = {
     x: pad.paneAt.x +. (spot.x -. pad.view.x) *. pad.view.zoom,
     y: pad.paneAt.y +. (spot.y -. pad.view.y) *. pad.view.zoom,
   }
   let hand = pad.settings.hand
-  let marked = Array.fromInitializer(~length=Tray.wells, index => index)->Array.find(index => marks(pad, index))
-  let over = switch marked {
-  | Some(index) => Tray.middleOf(~column=mod(index, Tray.cols), ~row=0, ~place={x: 0., y: 0.}, ~hand).x
+  let pens = Array.fromInitializer(~length=Tray.wells, index => index)->Array.find(index => holdsPen(pad, index))
+  let over = switch pens {
+  | Some(index) => Tray.middleOf(~column=Tray.wellColumn(index), ~row=0, ~place={x: 0., y: 0.}, ~hand).x
   | None => (hand == "left" ? Tray.grip : 0.) +. Tray.side *. Int.toFloat(Tray.cols) /. 2.
   }
   let {height} = Tray.size(~panel=pad.panel, ~pane=pad.pageRow)
@@ -949,6 +956,7 @@ let trayContext = (pad: t): Tray.context => {
   },
   gaps: pad.settings.gaps,
   wet: pad.wet,
+  board: boardOn(pad),
   window: pad.window,
   wells: [...pad.wells, wellOf(pad, Tray.deskSwatch), wellOf(pad, Tray.pageSwatch), wellOf(pad, Tray.penWell)],
   pen: trayPen(pad),
@@ -1483,6 +1491,10 @@ let make = (
         ->Option.flatMap(samples => samples(at, ~exact=true))
         ->Option.forEach(color => picks(pad, target, {color: color}))
       }
+    // On the board, the eyedropper takes the paint, and an empty place gives
+    // nothing.
+    | Dips(target, at) =>
+      Board.at(pad.board, onBoard(pad, at))->Option.forEach(color => picks(pad, target, {color: Color.hex(color)}))
     // A swatch takes the pen's color at a tap, and the color of its ring at
     // the lift. The pen keeps its own.
     | Takes(index) if Tray.isSwatch(index) => swatches(pad, index, `${Ink.opaque(shownColor(pad, penColor(pad)))}ff`)
@@ -1606,12 +1618,16 @@ let make = (
         brush := None
       }
     }
-  // The color the disc of the eyedropper shows: over a line, the line's, and
-  // elsewhere the color the screen shows.
+  // The color the disc of the eyedropper shows: over the board, its paint,
+  // over a line, the line's, and elsewhere the color the screen shows.
   let underOf = (pad: t, at: Gesture.spot) =>
-    switch lineAt(pad, at) {
-    | Some(stroke) => Some(`${Ink.opaque(shownColor(pad, wellColorOf(pad, stroke)))}ff`)
-    | None => pad.samples->Option.flatMap(samples => samples(at, ~exact=false))
+    if Tray.onBoard(trayContext(pad), at) {
+      Board.at(pad.board, onBoard(pad, at))->Option.map(Color.hex)
+    } else {
+      switch lineAt(pad, at) {
+      | Some(stroke) => Some(`${Ink.opaque(shownColor(pad, wellColorOf(pad, stroke)))}ff`)
+      | None => pad.samples->Option.flatMap(samples => samples(at, ~exact=false))
+      }
     }
   let tray = (pad: t, event: Tray.event) => {
     switch event {
@@ -1666,7 +1682,7 @@ let make = (
   // zoom and select.
   let dropperHears = (pad: t, event: Gesture.event) =>
     switch (pad.tray, event) {
-    | (Dropping(_) | Sampling(_), Down({kind: Pen}) | Move({kind: Pen}) | Up({kind: Pen}) | Cancel({kind: Pen})) =>
+    | (Dropping(_) | Sampling(_) | Dipping(_), Down({kind: Pen}) | Move({kind: Pen}) | Up({kind: Pen}) | Cancel({kind: Pen})) =>
       true
     | _ => false
     }

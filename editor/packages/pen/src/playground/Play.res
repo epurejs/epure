@@ -285,7 +285,7 @@ module Clear = {
 
 /** Raised at each change that the page serves, so a reload shows that it
  * took. */
-let version = "v6"
+let version = "v15"
 
 /** The bar: the background swatches, Open, Save, Export, Clear and the
  * version. */
