@@ -114,3 +114,59 @@ h1 {
   font-family: var(--mono);
   font-size: .95em;
 }
+
+/* The side: the menu, and under it the contents of the page. It stays
+   on the screen while the article scrolls. A narrow screen has the menu
+   only. */
+.side {
+  align-self: start;
+  position: sticky;
+  top: 1.5rem;
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+}
+.side nav ul {
+  position: static;
+}
+[data-component="pager"] {
+  grid-column: 2;
+}
+[data-component="contents"] {
+  margin-top: 1.2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  font-size: .8rem;
+  line-height: 1.4;
+}
+[data-component="contents"]:empty {
+  display: none;
+}
+[data-component="contents"] ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+[data-component="contents"] ul ul {
+  padding-left: .8rem;
+}
+[data-component="contents"] a {
+  display: block;
+  padding: .2rem .7rem;
+  color: var(--faint);
+  text-decoration: none;
+}
+[data-component="contents"] a:hover {
+  color: var(--ink);
+}
+@media (max-width: 860px) {
+  .side {
+    position: static;
+    max-height: none;
+  }
+  [data-component="contents"] {
+    display: none;
+  }
+  [data-component="pager"] {
+    grid-column: 1;
+  }
+}
