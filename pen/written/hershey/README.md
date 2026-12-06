@@ -1,6 +1,6 @@
 # The sources of the Hershey font
 
-`node written/glyphs.mjs`, from `packages/pen`, reads these files and
+`node written/glyphs.mjs`, from `pen`, reads these files and
 writes `src/written/hershey.json`, a line font of Written.
 
 - `HersheySans1.svg`: the letters, with the accents. From the package

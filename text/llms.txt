@@ -10,7 +10,7 @@
 
 These files are authoritative. If prose differs, follow the contracts.
 
-Repository (`packages/text`):
+Repository (`text`):
 
 - TypeScript: `./src/index.d.ts`
 - JavaScript entry: `./src/index.js`
@@ -26,8 +26,8 @@ Installed npm package:
 
 Published contracts:
 
-- TypeScript: <https://github.com/epuremethod/editor/blob/main/packages/text/src/index.d.ts>
-- ReScript: <https://github.com/epuremethod/editor/tree/main/packages/text/src/domain>
+- TypeScript: <https://github.com/epurejs/epure/blob/main/text/src/index.d.ts>
+- ReScript: <https://github.com/epurejs/epure/tree/main/text/src/domain>
 
 ## Two surfaces
 
@@ -168,7 +168,7 @@ let file = Text.Page.write(page, state.row)
 - [CHANGELOG](CHANGELOG.md): what each version changed
 - [editor machine guide](../editor/llms.txt): `@epure/editor`, the React
   binding that draws this model
-- [Markdown](https://github.com/epuremethod/editor/blob/main/docs/content/pages/MARKDOWN.md):
+- [Markdown](https://github.com/epurejs/epure/blob/main/editor/docs/content/pages/MARKDOWN.md):
   how a file becomes sections and atoms, and back
-- [Operations](https://github.com/epuremethod/editor/blob/main/docs/content/pages/OPERATIONS.md):
+- [Operations](https://github.com/epurejs/epure/blob/main/editor/docs/content/pages/OPERATIONS.md):
   each edit as a card, before and after

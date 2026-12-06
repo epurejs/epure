@@ -10,7 +10,7 @@
 
 These files are authoritative. If prose differs, follow the contracts.
 
-Repository (`packages/editor`):
+Repository (`editor`):
 
 - TypeScript: `./src/index.d.ts`
 - JavaScript entry: `./src/index.js`
@@ -169,5 +169,5 @@ module Notes = {
 - [CHANGELOG](CHANGELOG.md): releases
 - [@epure/text machine guide](../text/llms.txt): the model, the section,
   the storage port and the merge
-- Repository: <https://github.com/epuremethod/editor>, package directory
-  `packages/editor`
+- Repository: <https://github.com/epurejs/epure>, package directory
+  `editor`

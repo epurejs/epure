@@ -1,4 +1,4 @@
-`~/git/epure` is the creative home: one pnpm workspace. `editor/` and `site/` joined with their history. Each folder keeps its own `AGENTS.md`.
+`~/git/epure` is the creative home: one pnpm workspace. The editor project and `site/` joined with their history. The packages `text/`, `editor/`, `pen/` and `surface/` stand at the root; `editor/docs/` is the site of the editor, the text and the pen. Each folder keeps its own `AGENTS.md`.
 
 `docs/` holds the working docs. Read `docs/index.md` and `docs/intention.md` first. The tasks are cards on the maia kanban, not in the docs.
 

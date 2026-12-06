@@ -8,5 +8,5 @@ await dev({
   glob: "content/config.yaml",
   build: "src/build.mjs",
   root,
-  watch: [`${workspace}docs/content/pages`, `${workspace}packages/text/src/design`],
+  watch: [`${workspace}docs/content/pages`, `${workspace}../text/src/design`],
 })

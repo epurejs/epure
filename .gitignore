@@ -2,3 +2,28 @@ node_modules/
 dist/
 lib/bs/
 .DS_Store
+
+# text, pen and editor: the in-source ReScript output, rebuilt by "pnpm test".
+# The modules written by hand beside it are kept.
+text/lib/
+pen/lib/
+editor/lib/
+text/src/**/*.mjs
+pen/src/**/*.mjs
+editor/src/**/*.mjs
+!editor/src/design/*.spec.mjs
+
+# Their bundles and the editor's site.
+text/dist/
+pen/dist/
+editor/dist/
+editor/dist-demo/
+editor/dist-app/
+editor/test-results/
+editor/docs/dist/
+
+# Claude Code local permissions, one machine only.
+.claude/settings.local.json
+
+# maia keeps its open notes here while it runs.
+editor/.maia/open-notes.json

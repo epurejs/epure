@@ -16,7 +16,7 @@ import {createRequire} from "node:module"
 import {extname} from "node:path"
 
 // Playwright is a dev dependency of the editor's browser suite.
-const require = createRequire(new URL("../../packages/editor/package.json", import.meta.url))
+const require = createRequire(new URL("../../package.json", import.meta.url))
 const {chromium} = require("@playwright/test")
 
 const dist = new URL("../dist/", import.meta.url)

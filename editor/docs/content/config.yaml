@@ -230,8 +230,8 @@ build:
   - output: "{{output}}/style.css"
     input: { copy: ../assets/style.css }
   - output: "{{output}}/demo.js"
-    input: { copy: ../../packages/editor/dist-demo/demo.js }
+    input: { copy: ../../dist-demo/demo.js }
   - output: "{{output}}/try.js"
-    input: { copy: ../../packages/editor/dist-demo/try.js }
+    input: { copy: ../../dist-demo/try.js }
   - output: "{{output}}/screens"
     input: { copy: ../assets/screens }

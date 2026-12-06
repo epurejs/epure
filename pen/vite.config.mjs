@@ -52,7 +52,7 @@ export default defineConfig({
     strictPort: true,
     allowedHosts: ['ma.tail8e99c9.ts.net'],
     // maia's themes are read from the maia repository, beside this one.
-    fs: { allow: ['.', '../../../../maia/app/src/view'] },
+    fs: { allow: ['.', '../../maia/app/src/view'] },
     // A new case must not reload the pages.
     watch: { ignored: ['**/cases/**'] },
   },

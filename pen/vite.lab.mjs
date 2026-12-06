@@ -47,7 +47,7 @@ export default defineConfig({
   plugins: [cases],
   publicDir: maiaPublic,
   build: {
-    outDir: '../../docs/dist/lab',
+    outDir: '../editor/docs/dist/lab',
     emptyOutDir: true,
     rollupOptions: { input: { lab: 'lab.html', written: 'written.html' } },
   },

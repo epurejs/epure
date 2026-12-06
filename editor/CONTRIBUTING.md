@@ -25,21 +25,18 @@ refused lives beside it, in the same descriptions.
 
 ## Packages
 
-One pnpm workspace. The root holds no code. The directory under `packages/`
-is the package's own name: `packages/text` is `@epure/text`,
-`packages/editor` is `@epure/editor`, and `packages/radif` will be
-`@radif/editor`. The dependency runs one way, from the core out.
+The packages stand at the root of the epure workspace, each in a folder
+with its own name: `text` is `@epure/text`, `editor` is `@epure/editor`,
+and `pen` is `@epure/pen`. The dependency runs one way, from the core out.
+`@radif/editor` moved to radif (`packages/editor` there) on 2026-12-06.
 
-- `packages/text/` is the core, package `@epure/text`, namespace
+- `text/` is the core, package `@epure/text`, namespace
   `Text`: the types, the pure model, the notation, markdown in and out, and
   the storage port. It depends on nothing.
-- `packages/editor/` renders, package `@epure/editor`, namespace
+- `editor/` renders, package `@epure/editor`, namespace
   `Editor`: React over contentEditable, input events into acts, the
   block views keyed by id through tilia.
-- `packages/radif/` will fill the port with rows, package `@radif/editor`.
-  It migrates to radif once it has settled. Until radif publishes the
-  packages it needs, it links to `../radif/packages/*`.
-- `docs/` builds the site with `@minidoc/core`. The Operations page draws
+- `editor/docs/` builds the site with `@minidoc/core`. The Operations page draws
   its cards from the core's fixtures, so a card and its test cannot drift
   apart.
 
@@ -132,9 +129,9 @@ Each package publishes on its own, as tilia publishes `@tilia/query`. Its
 
 | Package | Folder | Tag |
 | --- | --- | --- |
-| `@epure/text` | `packages/text` | `text-v<version>` |
-| `@epure/editor` | `packages/editor` | `editor-v<version>` |
-| `@epure/pen` | `packages/pen` | `pen-v<version>` |
+| `@epure/text` | `text` | `text-v<version>` |
+| `@epure/editor` | `editor` | `editor-v<version>` |
+| `@epure/pen` | `pen` | `pen-v<version>` |
 
 1. Set the `version` in `package.json`, and add its entry to `CHANGELOG.md`.
    Commit both.

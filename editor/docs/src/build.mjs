@@ -7,7 +7,7 @@ const root = new URL("../", import.meta.url)
 
 export async function build() {
   await run({
-    fs: nodeFs(fileURLToPath(root).replace(/\/$/, ""), {allow: ["../packages"]}),
+    fs: nodeFs(fileURLToPath(root).replace(/\/$/, ""), {allow: [".."]}),
     glob: "content/config.yaml",
     transform: {docsMd, docsToc, rootMd, rootToc, operations},
   })

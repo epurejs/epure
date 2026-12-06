@@ -8,7 +8,7 @@ export default defineConfig({
   base: './',
   publicDir: maiaPublic,
   build: {
-    outDir: '../../docs/dist/pen-demo',
+    outDir: '../editor/docs/dist/pen-demo',
     emptyOutDir: true,
     rollupOptions: { input: { index: 'index.html', play: 'play.html' } },
   },
