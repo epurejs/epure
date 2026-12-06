@@ -150,6 +150,14 @@ module Hexagons = {
 /** A color of the tray for CSS: the text color follows the page. */
 let cssOf = (pad: Pad.t, color: string) => color == Tray.text ? "var(--pen-text)" : Ink.opaque(Pad.shownColor(pad, color))
 
+/** A color over a width: the color at its opacity in the top half, and the
+ * width written in the bottom half. */
+let split = (~color, ~width, ~opacity) =>
+  <span className="tray__split">
+    <i style={{backgroundColor: color, opacity: number(opacity)}} />
+    <b> {React.string(Tray.short(width))} </b>
+  </span>
+
 module Well = {
   @react.component
   let make = leaf((~pad: Pad.t, ~index: int) => {
@@ -167,21 +175,19 @@ module Well = {
     | None =>
       switch (Tray.picture(well), well) {
       | (Square(color), _) => <i className="tray__square" style={{backgroundColor: cssOf(pad, color)}} />
-      | ((Diagonal(_) | Horizontal) as picture, Some({width} as well)) => {
+      | (Split(color), Some({width} as well)) =>
+        split(~color=cssOf(pad, color), ~width, ~opacity=Tray.opacityOf(well))
+      | (Horizontal, Some({width} as well)) => {
           let thick = Tray.thickness(width)
           let inset = 7. +. thick /. 2.
-          let (slant, color) = switch picture {
-          | Diagonal(color) => (half -. inset, cssOf(pad, color))
-          | _ => (0., "currentColor")
-          }
           <>
             <svg className="tray__line" viewBox="0 0 36 36" width="36" height="36" ariaHidden=true>
               <line
                 x1={number(inset)}
-                y1={number(half +. slant)}
+                y1={number(half)}
                 x2={number(Tray.side -. inset)}
-                y2={number(half -. slant)}
-                stroke=color
+                y2={number(half)}
+                stroke="currentColor"
                 strokeWidth={number(thick)}
                 strokeOpacity={number(Tray.opacityOf(well))}
                 strokeLinecap="round"
@@ -256,6 +262,18 @@ module Tool = {
       dataTestId={`t:${toolName(tool)}`}
     >
       {sign(Tray.signOf(tool, ~picker=pad.settings.picker))}
+    </div>
+  })
+}
+
+/** The pen cell: what the pen holds, as a well with a color and a brush
+ * shows it. */
+module PenCell = {
+  @react.component
+  let make = leaf((~pad: Pad.t) => {
+    let pen = Pad.penCell(pad)
+    <div className="tray__cell" dataTestId="pen">
+      {split(~color=cssOf(pad, pen.color), ~width=pen.width, ~opacity=pen.opacity)}
     </div>
   })
 }
@@ -355,9 +373,13 @@ module Body = {
         </div>
         <div className="tray__row">
           {Array.fromInitializer(~length=Tray.cols, column =>
-            switch Tray.tools->Array.find(tool => Tray.columnOf(tool) == column) {
-            | Some(tool) => <Tool key={toolName(tool)} pad tool />
-            | None => <div key={`free${column->Int.toString}`} className="tray__cell" />
+            if column == Tray.penColumn {
+              <PenCell key="pen" pad />
+            } else {
+              switch Tray.tools->Array.find(tool => Tray.columnOf(tool) == column) {
+              | Some(tool) => <Tool key={toolName(tool)} pad tool />
+              | None => <div key={`free${column->Int.toString}`} className="tray__cell" />
+              }
             }
           )->React.array}
         </div>
@@ -379,6 +401,8 @@ module Body = {
 let cellOf = (name: string): option<Tray.cell> =>
   if name == "grip" {
     Some(Grip)
+  } else if name == "pen" {
+    Some(PenCell)
   } else if name == "board" {
     Some(Board)
   } else if name->String.startsWith("w") {

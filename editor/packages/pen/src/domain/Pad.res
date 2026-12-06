@@ -707,6 +707,11 @@ let ownPen = (pad: t): Tray.pen => {
  * share one, or the pen's. */
 let trayPen = (pad: t): Tray.pen => pad.selectionLook->Option.getOr(ownPen(pad))
 
+/** What the pen cell shows: the pen's own ink. With the eraser, it is the
+ * ink that the pen gets back. While lines are selected, it is still the
+ * pen's, not the look of the lines. */
+let penCell = ownPen
+
 /** Under the Teacher picker, the first row shows the fixed Teacher colors
  * in place of its wells. */
 let fixed = (pad: t, index: int) => pad.settings.picker == "T" && index < Tray.cols

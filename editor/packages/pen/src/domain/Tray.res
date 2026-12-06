@@ -1,22 +1,22 @@
 // The tray: the pen's palette, as a pure state machine. Sixteen wells in two
-// rows and one row of tools float over the page. Under the Board, a board of
-// paint sits above the wells. A well holds a color, a brush, or the two, and
-// it can hold options. A tap gives the pen what the well holds. A second
-// touch of the pen on the same well, soon after the tap, opens the tools of
-// the well: hexagons glued around the pen make its line wider or thinner,
-// raise or lower its opacity, turn its pressure on or off, or clear it. A
-// hold opens only colors: the ring of
-// the well, with the pen in the band of hues on the well's color. Each
-// crossing of an edge of the band, out of it or toward its center, opens a
-// new ring for the next stage with the color the pen reached, and the ring
-// before goes away. Under All colors, a hold opens glued hexagons in place of
-// the ring. The Picker cell opens a hexagon for each palette around the pen,
-// and they stay open until the next touch. Every choice has the one form of
-// `Around`. Settings opens a row of switches, and Page in it opens the page
-// row: the desk, the pages, their color and their guides. A swatch of that
-// row takes the pen's color at a tap, and opens the ring of its own color at
-// a hold. The view's timers send `Held` and
-// `Again`, and the pointers carry their time, so the machine needs no clock.
+// rows and one row of tools float over the page. The row of tools starts with
+// the pen cell, which shows what the pen holds and takes no tap. Under the
+// Board, a board of paint sits above the wells. A well holds a color, a brush,
+// or the two, and it can hold options. A tap gives the pen what the well
+// holds. A second touch of the pen on the same well, soon after the tap, opens
+// the tools of the well: hexagons glued around the pen make its line wider or
+// thinner, raise or lower its opacity, turn its pressure on or off, or clear
+// it. A hold opens only colors: the ring of the well, with the pen in the band
+// of hues on the well's color. Each crossing of an edge of the band, out of it
+// or toward its center, opens a new ring for the next stage with the color the
+// pen reached, and the ring before goes away. Under All colors, a hold opens
+// glued hexagons in place of the ring. The Picker cell opens a hexagon for
+// each palette around the pen, and they stay open until the next touch. Every
+// choice has the one form of `Around`. Settings opens a row of switches, and
+// Page in it opens the page row: the desk, the pages, their color and their
+// guides. A swatch of that row takes the pen's color at a tap, and opens the
+// ring of its own color at a hold. The view's timers send `Held` and `Again`,
+// and the pointers carry their time, so the machine needs no clock.
 
 type spot = Gesture.spot
 
@@ -40,7 +40,7 @@ type tool = Undo | Redo | Eraser | Paint | Pressure | Picker | Settings
  * width. */
 type extra = Hand | Theme | Water | Drop | Page | Sheets | Guides | Spacing | Margin | MarginWidth
 
-type cell = Well(int) | Tool(tool) | Extra(extra) | Grip | Palette(string) | Board
+type cell = Well(int) | Tool(tool) | Extra(extra) | Grip | Palette(string) | Board | PenCell
 
 /** An option of the drop that a well can hold. */
 type opt = Empty | Half | Full
@@ -146,8 +146,12 @@ let palettes = [
 
 let pickers = palettes->Array.map(palette => palette.picker)
 
-/** Settings is in the last column, under the last well. */
-let columnOf = (tool: tool) => tool == Settings ? cols - 1 : tools->Array.indexOf(tool)
+/** The pen cell is the first cell of the row of tools. */
+let penColumn = 0
+
+/** The tools follow the pen cell, and Settings is in the last column, under
+ * the last well. */
+let columnOf = (tool: tool) => tool == Settings ? cols - 1 : penColumn + 1 + tools->Array.indexOf(tool)
 
 /** The dots of the circle that Settings shows. */
 let dots = 6
@@ -259,11 +263,14 @@ let opacityOf = (well: well) => well.opacity->Option.getOr(1.)
 
 // What a well shows.
 
-type picture = Dot | Square(string) | Diagonal(string) | Horizontal
+/** `Split` is a color over a width: the color at its opacity in the top
+ * half, and the width written in the bottom half. The pen cell shows the pen
+ * this way too. */
+type picture = Dot | Square(string) | Split(string) | Horizontal
 
 let picture = (well: option<well>) =>
   switch well {
-  | Some({color, width: _}) => Diagonal(color)
+  | Some({color, width: _}) => Split(color)
   | Some({width: _}) => Horizontal
   | Some({color}) => Square(color)
   | _ => Dot
@@ -274,7 +281,7 @@ let thick = 14.
 let finest = 0.5
 let widest = 1600.
 
-/** The thickness of the line that a well shows, in pixels. It grows with
+/** The thickness of the line that a brush shows, in pixels. It grows with
  * the logarithm of the width, so the thinnest line shows and the widest
  * still looks like a line. */
 let thickness = (width: float) =>
@@ -775,7 +782,7 @@ let step = (state: state, event: event, context: context): (state, array<action>
       | Tool(tool) => [Acts(tool)]
       | Extra(extra) => [Flips(extra)]
       | Board => [Dabs(start, kind)]
-      | Grip | Palette(_) => []
+      | Grip | Palette(_) | PenCell => []
       },
     )
   | (Carrying({id}) | Repeating({id}) | Spent({id}), Up(pointer)) if pointer.id == id => (Idle, [])

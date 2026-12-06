@@ -398,6 +398,12 @@ given("a blank pad with its first tray", ({step}) => {
       ~hand=pad.contents.settings.hand,
     )
   let tapsTool = name => taps(Tool(toolOf(name)), toolMiddle(name))
+  step("the pen taps the pen cell", () =>
+    taps(
+      PenCell,
+      Tray.middleOf(~column=Tray.penColumn, ~row=Tray.rows, ~place=place(), ~hand=pad.contents.settings.hand),
+    )
+  )
   step("the pen taps the tool {string}", tapsTool)
   step("the pen tapped the tool {string}", tapsTool)
   step("a finger tapped the tool {string}", name =>
@@ -926,7 +932,7 @@ given("a blank pad with its first tray", ({step}) => {
       switch Tray.picture(well(name)) {
       | Dot => "a dot"
       | Square(_) => "a square"
-      | Diagonal(_) => "a diagonal line"
+      | Split(_) => "a color over a width"
       | Horizontal => "a horizontal line"
       },
     ).toBe(picture)
@@ -939,6 +945,16 @@ given("a blank pad with its first tray", ({step}) => {
   step("the tool {string} is in the last column of the tray", name =>
     expect(Tray.columnOf(toolOf(name))).toBe(Tray.cols - 1)
   )
+  step("the tool {string} is in the second column of the tray", name => expect(Tray.columnOf(toolOf(name))).toBe(1))
+  step("the pen cell is in the first column of the tray", () => expect(Tray.penColumn).toBe(0))
+  step("the pen cell shows the color of the {string} well at {number}%", (name, percent) => {
+    let shown = Pad.penCell(pad.contents)
+    expect(
+      Pad.sameColor(pad.contents, shown.color, well(name)->Option.flatMap(well => well.color)->Option.getOr("")),
+    ).toBe(true)
+    expect(shown.opacity).toBe(percent /. 100.)
+  })
+  step("the pen cell shows the width {string}", text => expect(Tray.short(Pad.penCell(pad.contents).width)).toBe(text))
   step("the sign of {string} is a circle of {number} dots", (tool, count: int) => {
     expect(Tray.signOf(toolOf(tool), ~picker=pad.contents.settings.picker)).toBe("dots")
     expect(Tray.dots).toBe(count)

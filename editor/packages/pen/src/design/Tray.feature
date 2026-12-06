@@ -41,6 +41,13 @@ Feature: Tray
   lightness. The last 5° on each side, next to black, are pure black.
   White and black do not depend on the hue and the strength.
 
+  The first cell of the row of tools is the pen cell. It shows what the
+  pen holds: its color at its opacity in the top half, and its width
+  written in the bottom half. With the eraser, it shows the ink that the
+  pen gets back. While lines are selected, it shows the pen. A tap on it
+  does nothing. A well with a color and a brush shows the same way.
+  Refused: a diagonal line in the color, which hid a thin or pale color.
+
   The tray has a place in the window. A finger drags it, and the pen drags it
   by its grip. A hold of the pen on the page opens nothing. A new pad starts
   with the tray hidden. A finger tap on the page shows the tray, and the
@@ -711,8 +718,8 @@ Feature: Tray
   Scenario: A brush shows a grey horizontal line
     Then the "brush 8" well shows "a horizontal line"
 
-  Scenario: A color with a brush shows a diagonal line in the color
-    Then the "highlighter" well shows "a diagonal line"
+  Scenario: A color with a brush shows its color over its width
+    Then the "highlighter" well shows "a color over a width"
 
   Scenario: The thinnest line shows 1 px thick
     Then a width of 0.0625 shows a line 1 px thick
@@ -737,6 +744,42 @@ Feature: Tray
 
   Scenario: A width in the thousands is written with k
     Then a width of 1600 is written "1.6k"
+
+  # The pen cell shows what the pen holds
+
+  Scenario: The pen cell is in the first column of the tools row
+    Then the pen cell is in the first column of the tray
+    And the tool "undo" is in the second column of the tray
+
+  Scenario: The pen cell shows the color and the width of a well
+    When the pen taps the "highlighter" well
+    Then the pen cell shows the color of the "highlighter" well at 35%
+    And the pen cell shows the width "16"
+
+  Scenario: The pen cell shows a color and a brush from two wells
+    Given the pen tapped the "red" well
+    When the pen taps the "brush 8" well
+    Then the pen cell shows the color of the "red" well at 100%
+    And the pen cell shows the width "8"
+
+  Scenario: The pen cell follows a move in wider
+    Given the pen tapped the "brush 8" well
+    And the pen opened the tools of the "brush 8" well
+    And the pen moved to "wider"
+    When the pen moves up 36 px
+    And the pen lifts
+    Then the pen cell shows the width "16"
+
+  Scenario: With the eraser, the pen cell shows the ink
+    Given the pen tapped the "red" well
+    When the pen taps the tool "eraser"
+    Then the pen cell shows the color of the "red" well at 100%
+
+  Scenario: A tap on the pen cell keeps the pen
+    Given the pen tapped the "highlighter" well
+    When the pen taps the pen cell
+    Then the pen has the width 16 at 35%
+    And the tool is "ink"
 
   # The tools
 

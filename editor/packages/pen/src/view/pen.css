@@ -192,6 +192,10 @@
   color: var(--pen-grey-2);
   font: 400 8px/1 var(--mono, ui-monospace, monospace);
 }
+/* A color over a width: the pen cell, and a well with a color and a brush. */
+.scribble .tray__split { display: grid; grid-template-rows: 1fr 1fr; place-items: center; width: 100%; height: 100%; }
+.scribble .tray__split i { display: block; align-self: end; width: 20px; height: 12px; border-radius: 3px; }
+.scribble .tray__split b { align-self: start; margin-top: 3px; font: 400 9px/1 var(--mono, ui-monospace, monospace); }
 /* An option of a well: a small dot in a corner. */
 .scribble .tray__mark { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: var(--pen-grey-2); }
 .scribble .tray__mark--left { top: 4px; left: 4px; }
