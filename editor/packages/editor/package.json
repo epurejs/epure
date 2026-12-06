@@ -57,7 +57,7 @@
     "canary": "./bin/publish.sh --canary"
   },
   "dependencies": {
-    "@epure/text": "workspace:^",
+    "@epure/text": "workspace:*",
     "yaml": "^2.9.0"
   },
   "devDependencies": {

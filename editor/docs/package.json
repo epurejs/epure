@@ -13,9 +13,9 @@
     "test": "pnpm check"
   },
   "dependencies": {
-    "@epure/text": "workspace:^",
-    "@minidoc/blocks": "file:../../old-minidoc/packages/blocks",
-    "@minidoc/core": "file:../../old-minidoc/packages/core",
+    "@epure/text": "workspace:*",
+    "@minidoc/blocks": "file:../../../old-minidoc/packages/blocks",
+    "@minidoc/core": "file:../../../old-minidoc/packages/core",
     "katex": "0.18.9",
     "markdown-it": "14.3.0",
     "markdown-it-anchor": "9.2.0",

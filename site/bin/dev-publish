@@ -30,14 +30,14 @@
 # Each publish raises its package's beta in package.json. The bumps and the
 # synced template are left in the working tree for you to commit.
 #
-# The radif checkout is ../radif, or the one RADIF names. The editor checkout
+# The radif checkout is ../../radif, or the one RADIF names. The editor checkout
 # is ../editor, or the one EDITOR_REPO names.
 
 set -e
 
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
-RADIF=${RADIF:-$ROOT/../radif}
+RADIF=${RADIF:-$ROOT/../../radif}
 EDITOR_REPO=${EDITOR_REPO:-$ROOT/../editor}
 
 WITH_RADIF=1

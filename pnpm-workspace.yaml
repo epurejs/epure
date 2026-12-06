@@ -1,0 +1,16 @@
+packages:
+  - editor/packages/*
+  - editor/docs
+  - site/docs
+  - site/create
+  - site/dev
+
+minimumReleaseAgeExclude:
+  - "@epure/*"
+  - "@radif/*"
+  - "@tilia/*"
+  - tilia
+
+allowBuilds:
+  esbuild: true
+  fsevents: false

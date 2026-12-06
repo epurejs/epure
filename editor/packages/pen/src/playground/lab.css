@@ -1,6 +1,6 @@
 /* The ink lab: the controls on the left, one or two panes of ink. */
 
-@import "../../../../../maia/app/src/view/themes.css";
+@import "../../../../../../maia/app/src/view/themes.css";
 
 :root { --pen-teach-main: var(--strong); --pen-teach-contrast: var(--accent); }
 
