@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" data-front="description">
+<title>epure</title>
+<link rel="stylesheet" href="./__minidoc/minidoc.css">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./index.html">epure</a>
+  <span class="top__what">one creative home</span>
+</header>
+<nav></nav>
+<article>
+  <section class="task">
+    <header class="task__head">
+      <h3 class="task__title"><a href="#" data-front="title"></a></h3>
+      <span class="task__status" data-front="status">next</span>
+    </header>
+    <slot></slot>
+  </section>
+</article>
+<aside data-component="contents"></aside>
+<footer data-component="pager"></footer>
+<div data-component="editing"></div>
+<script>
+  // The status is text in the frame; a data attribute lets the style colour it.
+  const mark = () =>
+    document.querySelectorAll(".task__status").forEach((s) => {
+      s.dataset.status = s.textContent.trim().toLowerCase();
+    });
+  mark();
+  new MutationObserver(mark).observe(document.body, { subtree: true, childList: true, characterData: true });
+</script>
+</body>
+</html>

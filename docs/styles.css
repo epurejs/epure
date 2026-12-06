@@ -1,0 +1,116 @@
+/* epure: calm paper, one accent, tasks as cards.
+   minidoc loads this file after its own style. */
+
+:root {
+  --page: #faf8f4;
+  --ink: #23221f;
+  --muted: #6b6860;
+  --faint: #a29e94;
+  --rule: #e6e1d6;
+  --wash: #f1ede4;
+  --accent: #b4532a;
+  --select: #f3dccf;
+  --next: #8a867c;
+  --started: #c98a12;
+  --done: #3f8a4f;
+  --tone-done: var(--done);
+  --tone-doing: var(--started);
+  --measure: 46rem;
+  color-scheme: light;
+}
+
+/* The header spans the menu and the page. */
+.top {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  margin-bottom: 2rem;
+  padding: .6rem 1.2rem;
+  border-bottom: 2px solid var(--ink);
+}
+.brand {
+  color: var(--ink);
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: -.02em;
+  text-decoration: none;
+}
+.brand::first-letter {
+  color: var(--accent);
+}
+.top__what {
+  color: var(--muted);
+  font-style: italic;
+}
+
+h1 {
+  letter-spacing: -.02em;
+}
+
+/* A task is a card: its title, its status, then its text. */
+.task {
+  margin: 1rem 0;
+  padding: .8rem 1.1rem .4rem;
+  background: #fff;
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--next);
+  border-radius: 10px;
+}
+.task:has(.task__status[data-status="started"]) {
+  border-left-color: var(--started);
+}
+.task:has(.task__status[data-status="done"]) {
+  border-left-color: var(--done);
+  background: var(--wash);
+}
+.task__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.task__title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.task__title a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.task__status {
+  flex: none;
+  padding: .05rem .6rem;
+  border-radius: 999px;
+  font-size: .8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: #fff;
+  background: var(--next);
+}
+.task__status[data-status="started"] {
+  background: var(--started);
+}
+.task__status[data-status="done"] {
+  background: var(--done);
+}
+.task p,
+.task ul {
+  margin: .5rem 0;
+}
+
+/* The grid: a quiet frame. */
+.grid {
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: #fff;
+  overflow: clip;
+}
+.grid__record--head {
+  background: var(--wash);
+}
+.grid__name {
+  font-family: var(--mono);
+  font-size: .95em;
+}

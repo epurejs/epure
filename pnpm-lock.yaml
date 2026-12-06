@@ -6,7 +6,11 @@ settings:
 
 importers:
 
-  .: {}
+  .:
+    devDependencies:
+      '@minidoc/cli':
+        specifier: link:../minidoc/packages/core
+        version: link:../minidoc/packages/core
 
   editor/docs:
     dependencies:

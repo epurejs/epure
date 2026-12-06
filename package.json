@@ -7,6 +7,8 @@
     "node": ">=22"
   },
   "scripts": {
+    "docs:dev": "minidoc live docs",
+    "docs:build": "minidoc build -o dist docs",
     "res:build": "pnpm -r --workspace-concurrency=1 res:build",
     "format": "pnpm -r format",
     "test": "pnpm -r --workspace-concurrency=1 test",
@@ -14,5 +16,8 @@
     "editor:dev": "pnpm --filter editor-docs dev",
     "site:build": "pnpm --filter epuremethod-docs --filter create-epure --filter @epure/dev build",
     "site:dev-publish": "site/bin/dev-publish"
+  },
+  "devDependencies": {
+    "@minidoc/cli": "link:../minidoc/packages/core"
   }
 }
