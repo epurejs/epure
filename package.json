@@ -11,10 +11,11 @@
     "docs:build": "minidoc build -o dist docs",
     "res:build": "pnpm -r --workspace-concurrency=1 res:build",
     "format": "pnpm -r format",
-    "test": "pnpm -r --workspace-concurrency=1 test",
+    "test": "pnpm -r --workspace-concurrency=1 --filter '!create-epure' --filter '!@epure/dev' test",
     "editor:docs": "pnpm --filter editor-docs build",
     "editor:dev": "pnpm --filter editor-docs dev",
     "site:build": "pnpm --filter epuremethod-docs --filter create-epure --filter @epure/dev build",
+    "site:test": "curl -sf -m 2 http://localhost:4873/-/ping > /dev/null || { echo 'The local registry does not answer at localhost:4873. Run ../radif/bin/registry.sh first.'; exit 1; }; pnpm_config_registry=http://localhost:4873 npm_config_registry=http://localhost:4873 pnpm --workspace-concurrency=1 --filter create-epure --filter @epure/dev test",
     "site:dev-publish": "site/bin/dev-publish"
   },
   "devDependencies": {
