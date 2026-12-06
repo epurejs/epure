@@ -1,0 +1,4 @@
+node_modules/
+dist/
+lib/bs/
+.DS_Store
