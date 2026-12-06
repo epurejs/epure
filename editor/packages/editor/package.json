@@ -17,8 +17,8 @@
   "types": "./dist/index.d.ts",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/epuremethod/editor.git",
-    "directory": "packages/editor"
+    "url": "git+https://github.com/epurejs/epure.git",
+    "directory": "editor/packages/editor"
   },
   "keywords": [
     "editor",

@@ -17,8 +17,8 @@
   "types": "./dist/index.d.ts",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/epuremethod/editor.git",
-    "directory": "packages/text"
+    "url": "git+https://github.com/epurejs/epure.git",
+    "directory": "editor/packages/text"
   },
   "keywords": [
     "editor",
@@ -67,5 +67,5 @@
       "clean-package"
     ]
   },
-  "homepage": "https://github.com/epuremethod/editor/tree/main/packages/text#readme"
+  "homepage": "https://github.com/epurejs/epure/tree/main/editor/packages/text#readme"
 }

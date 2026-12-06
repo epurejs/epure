@@ -121,8 +121,8 @@ else
   git tag "$TAG_PREFIX$VERSION"
   if [[ -n $NPMJS ]]; then
     git push origin "$TAG_PREFIX$VERSION"
-    gh release create "$TAG_PREFIX$VERSION" --repo epuremethod/editor --verify-tag --title "$TITLE $VERSION" \
-      --notes "See the [changelog](https://github.com/epuremethod/editor/blob/$TAG_PREFIX$VERSION/$PACKAGE_PATH/CHANGELOG.md)."
+    gh release create "$TAG_PREFIX$VERSION" --repo epurejs/epure --verify-tag --title "$TITLE $VERSION" \
+      --notes "See the [changelog](https://github.com/epurejs/epure/blob/$TAG_PREFIX$VERSION/$PACKAGE_PATH/CHANGELOG.md)."
   fi
   echo "Published successfully!"
 fi

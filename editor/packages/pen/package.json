@@ -2,6 +2,12 @@
   "name": "@epure/pen",
   "version": "0.1.0-beta.1",
   "description": "An ink surface for the iPad: the ink on canvas, the gestures, the color rings, and a binary file of curves.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/epurejs/epure.git",
+    "directory": "editor/packages/pen"
+  },
   "files": [
     "src/domain",
     "src/view",
