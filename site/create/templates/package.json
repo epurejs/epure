@@ -1,0 +1,41 @@
+{
+  "name": "{{name}}",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "postinstall": "epure-dev prepare",
+    "dev": "epure-dev",
+    "res:build": "rescript",
+    "res:dev": "rescript watch",
+    "format": "rescript format",
+    "build": "rescript && vite build",
+    "pretest": "rescript",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@radif/board": "beta",
+    "@radif/db": "beta",
+    "@radif/tilia": "beta",
+    "@radif/types": "beta",
+    "@tilia/query": "^0.1.1",
+    "@tilia/react": "^6.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tilia": "^6.0.4"
+  },
+  "devDependencies": {
+    "@epure/dev": "beta",
+    "@epure/vitest": "^2.0.0",
+    "@radif/server": "beta",
+    "@rescript/react": "^0.15.0",
+    "@rescript/runtime": "^12.3.1",
+    "@tailwindcss/vite": "^4.3.3",
+    "rescript": "^12.3.1",
+    "tailwindcss": "^4.3.3",
+    "vite": "^8.3.4",
+    "vitest": "^5.0.5"
+  }
+}

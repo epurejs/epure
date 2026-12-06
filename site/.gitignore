@@ -1,0 +1,4 @@
+.DS_Store
+legacy-docs
+node_modules
+docs/dist

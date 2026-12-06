@@ -1,0 +1,29 @@
+{
+  "name": "create-epure",
+  "version": "0.1.0-beta.24",
+  "description": "The method's scaffolder: `epure init` creates a project on the method's files and the reference stack.",
+  "type": "module",
+  "bin": {
+    "epure": "bin/epure.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "agreement": "cp ../docs/content/agreement.md templates/CONTRIBUTING.md",
+    "res:build": "rescript",
+    "format": "rescript format",
+    "pretest": "pnpm agreement && pnpm res:build",
+    "test": "vitest run",
+    "sync": "node bin/sync.mjs"
+  },
+  "devDependencies": {
+    "@epure/vitest": "2.0.0",
+    "rescript": "^12.3.0",
+    "semver": "^7.6.0",
+    "vitest": "^3.2.4"
+  },
+  "dependencies": {
+    "@rescript/runtime": "^12.3.0"
+  }
+}
