@@ -34,7 +34,7 @@ Feature: Initialize an epure project
       | @epure/dev    | dev dependency |
       | rescript      | dev dependency |
       | vite          | dev dependency |
-    And "adventure/.mcp.json" contains "http://localhost:8080/_radif/mcp"
+    And "adventure/.mcp.json" contains "http://localhost:8080/_/mcp"
     And "adventure/.mcp.json" contains "Authorization"
     And "adventure/AGENTS.md" contains "pnpm dev"
     And "adventure/README.md" contains "# adventure"

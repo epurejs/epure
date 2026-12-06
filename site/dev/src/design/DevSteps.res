@@ -49,7 +49,6 @@ type served = {
   said: ref<string>,
   complained: ref<string>,
   session: ref<string>,
-  code: ref<string>,
   gone: ref<bool>,
   exit: ref<int>,
 }
@@ -117,7 +116,6 @@ given("a project created by init that nothing serves", ({step, test: context}) =
       said: ref(""),
       complained: ref(""),
       session: ref(""),
-      code: ref(""),
       gone: ref(false),
       exit: ref(-1),
     }
@@ -130,7 +128,6 @@ given("a project created by init that nothing serves", ({step, test: context}) =
       ->Option.forEach(line => {
         let words = line->String.trim->String.split(" ")
         wordAfter(words, "session")->Option.forEach(token => server.session := token)
-        wordAfter(words, "code")->Option.forEach(code => server.code := code)
       })
     }
     server.child->out->reads("utf8")
@@ -205,10 +202,6 @@ given("a project created by init that nothing serves", ({step, test: context}) =
     await asks("/")
     expect(lastStatus.contents).toBe(200)
     expect(lastBody.contents).toContain("adventure")
-  })
-
-  step("dev prints the code", () => {
-    expect(running().code.contents->String.length > 0).toBe(true)
   })
 
   // ── the link ──────────────────────────────────────────────────────────
@@ -371,7 +364,7 @@ given("a project created by init that nothing serves", ({step, test: context}) =
       ->Array.getUnsafe(1)
       ->String.split("&")
       ->Array.getUnsafe(0)
-    await asks(`/_radif/query?under=${encode(meta("workspace"))}`, ~token)
+    await asks(`/_/query?under=${encode(meta("workspace"))}`, ~token)
   })
 
   step("a client pulls through {string} with the founder's session", async (prefix: string) =>
@@ -519,7 +512,7 @@ given("a project created by init that nothing serves", ({step, test: context}) =
   })
 
   step("the client's pull answers the entity", async () => {
-    await asks(`/_radif/query?under=${encode(meta("workspace"))}`, ~token=running().session.contents)
+    await asks(`/_/query?under=${encode(meta("workspace"))}`, ~token=running().session.contents)
     expect(lastStatus.contents).toBe(200)
     expect(lastBody.contents).toContain("Raft Run")
   })

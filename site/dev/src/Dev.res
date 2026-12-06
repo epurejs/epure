@@ -50,7 +50,7 @@ let watch = (name: string, one: child) => {
 }
 
 /** The session out of `radif dev`'s first line: `dev <path> on <port>
-    session=<token> code=<code>`. */
+    session=<token>`. */
 let sessionOf = line =>
   line
   ->String.split(" ")
@@ -93,7 +93,7 @@ let connect = token => {
         JSON.Object(
           Dict.fromArray([
             ("type", JSON.String("http")),
-            ("url", JSON.String(`http://localhost:${appPort}/_radif/mcp`)),
+            ("url", JSON.String(`http://localhost:${appPort}/_/mcp`)),
             ("headers", JSON.Object(Dict.fromArray([("Authorization", JSON.String(token))]))),
           ]),
         ),

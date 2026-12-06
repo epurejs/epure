@@ -7,7 +7,7 @@ open RadifDb.Data
 // scenario builds the same app over services of its own.
 //
 // The session arrives in the address — `?radif-session=…` — put there by
-// `epure dev`. It is kept for the next visit and taken out of the address at
+// `pnpm dev`. It is kept for the next visit and taken out of the address at
 // once, so it does not survive into bookmarks, screenshots or shared links.
 
 type element
@@ -41,7 +41,7 @@ let session = () =>
 
 let outcome = (run: Reply.outcome<'a> => unit): promise<'a> =>
   Promise.make((resolve, reject) =>
-    run({ok: resolve, error: message => reject(JsError.make(message))})
+    run({ok: resolve, error: refusal => reject(JsError.make(Radif.Refusal.text(refusal.reason)))})
   )
 
 // One sentence, and no app under it: this runs where there is nothing to
@@ -66,7 +66,7 @@ let shows = element =>
 // it — the whole package drops out of the bundle.
 let opens = async token => {
   let indexed = await outcome(reply => IndexedDbKv.make(~name="app", reply))
-  let client = await Client.make({base: "/_radif", token, kv: indexed.kv})
+  let client = await Client.make({base: "/_", token, kv: indexed.kv})
   // One engine per client, shared by the app and the board. Its tick ages
   // the claim and evicts the plans nobody reads.
   let engine = RadifTilia.make(~client, ~clock=SystemClock.make())

@@ -130,9 +130,6 @@ Vitest$1.Given("a project created by init that nothing serves", param => {
     let server_session = {
       contents: ""
     };
-    let server_code = {
-      contents: ""
-    };
     let server_gone = {
       contents: false
     };
@@ -144,7 +141,6 @@ Vitest$1.Given("a project created by init that nothing serves", param => {
       said: server_said,
       complained: server_complained,
       session: server_session,
-      code: server_code,
       gone: server_gone,
       exit: server_exit
     };
@@ -154,9 +150,6 @@ Vitest$1.Given("a project created by init that nothing serves", param => {
         let words = line.trim().split(" ");
         Stdlib_Option.forEach(wordAfter(words, "session"), token => {
           server_session.contents = token;
-        });
-        Stdlib_Option.forEach(wordAfter(words, "code"), code => {
-          server_code.contents = code;
         });
       });
     };
@@ -264,7 +257,6 @@ Vitest$1.Given("a project created by init that nothing serves", param => {
     Vitest.expect(lastStatus.contents).toBe(200);
     return Vitest.expect(lastBody.contents).toContain("adventure");
   });
-  step("dev prints the code", () => Vitest.expect(running().code.contents.length > 0).toBe(true));
   let linesWithLink = () => running().said.contents.split("\n").filter(line => line.includes("?radif-session="));
   let awaitsLink = async () => {
     await until(async () => linesWithLink().length !== 0, undefined);
@@ -377,7 +369,7 @@ Vitest$1.Given("a project created by init that nothing serves", param => {
   step("a client pulling with that session answers the boot's rows", async () => {
     let address = await link();
     let token = address.split("radif-session=")[1].split("&")[0];
-    return await asks(`/_radif/query?under=` + encodeURIComponent(meta("workspace")), undefined, token, undefined);
+    return await asks(`/_/query?under=` + encodeURIComponent(meta("workspace")), undefined, token, undefined);
   });
   step("a client pulls through {string} with the founder's session", async prefix => await asks(prefix + `query?under=` + encodeURIComponent(meta("workspace")), undefined, running().session.contents, undefined));
   step("the pull answers the boot's rows", () => {
@@ -516,7 +508,7 @@ Vitest$1.Given("a project created by init that nothing serves", param => {
     return await until(async () => heard.length !== 0, undefined);
   });
   step("the client's pull answers the entity", async () => {
-    await asks(`/_radif/query?under=` + encodeURIComponent(meta("workspace")), undefined, running().session.contents, undefined);
+    await asks(`/_/query?under=` + encodeURIComponent(meta("workspace")), undefined, running().session.contents, undefined);
     Vitest.expect(lastStatus.contents).toBe(200);
     return Vitest.expect(lastBody.contents).toContain("Raft Run");
   });

@@ -11,7 +11,7 @@
 These files are authoritative. If prose differs, follow them.
 
 - The bin: `./bin/epure-dev.mjs`, its logic in `./src/Dev.res`.
-- The ports and the `/_radif/` proxy live in the project's own
+- The ports and the `/_/` proxy live in the project's own
   `vite.config.mjs`, not here. Dev only starts, watches and stops.
 
 ## Key facts
@@ -23,11 +23,11 @@ These files are authoritative. If prose differs, follow them.
   that link to the person: the app opens only on a session. The app keeps
   the token in `localStorage` and strips it from the address.
 - The app is on port 8080 only (`strictPort`), host `127.0.0.1`. radif is
-  on 8081 behind vite's `/_radif/` proxy, so no app route may take
-  `/_radif/`. Vite starts only after radif has said `dev`, so the store is
+  on 8081 behind vite's `/_/` proxy, so no app route may take
+  `/_/`. Vite starts only after radif has said `dev`, so the store is
   served before the app can answer.
 - Dev writes the `desk` entry of the project's `.mcp.json` on every
-  serve: url `http://localhost:8080/_radif/mcp`, the session in the
+  serve: url `http://localhost:8080/_/mcp`, the session in the
   `Authorization` header. Other entries in the file are kept; a file that
   does not parse is left with a warning. The file is owner-only and
   gitignored — an agent reads it to reach the desk, and the desk answers

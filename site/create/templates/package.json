@@ -20,10 +20,10 @@
     "@radif/db": "beta",
     "@radif/tilia": "beta",
     "@radif/types": "beta",
-    "@tilia/query": "^0.1.0",
+    "@tilia/query": "^0.1.1",
     "@tilia/react": "^6.0.4",
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tilia": "^6.0.4"
   },
   "devDependencies": {
@@ -35,7 +35,7 @@
     "@tailwindcss/vite": "^4.3.3",
     "rescript": "^12.3.1",
     "tailwindcss": "^4.3.3",
-    "vite": "^8.3.2",
-    "vitest": "^5.0.3"
+    "vite": "^8.3.4",
+    "vitest": "^5.0.5"
   }
 }

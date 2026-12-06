@@ -103,7 +103,7 @@ function connect(token) {
       ],
       [
         "url",
-        `http://localhost:` + appPort + `/_radif/mcp`
+        `http://localhost:` + appPort + `/_/mcp`
       ],
       [
         "headers",

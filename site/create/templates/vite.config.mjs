@@ -2,7 +2,8 @@ import { defineConfig } from "vite";
 import tailwindcss from "@tailwindcss/vite";
 
 // The app is the one exposed port. The proxy carries the wire, /listen and
-// /mcp to `radif dev` under /_radif/ and forwards Authorization untouched.
+// /mcp to `radif dev` under /_/, with the path unchanged: radif answers each
+// route under /_/ itself. Authorization goes through untouched.
 //
 // The host is named. Vite's default is `localhost`, which is not one address:
 // it binds whichever family that resolves to, and other processes resolve it
@@ -16,9 +17,8 @@ export default defineConfig({
     port: 8080,
     strictPort: true,
     proxy: {
-      "/_radif/": {
+      "/_/": {
         target: "http://127.0.0.1:8081",
-        rewrite: path => path.replace(/^\/_radif/, ""),
         ws: true,
       },
     },

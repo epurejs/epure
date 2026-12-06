@@ -5,9 +5,10 @@ Feature: epure-dev
   `epure-dev` runs two processes as one: `radif dev` on the data directory
   and vite on `src/`. Vite's port is the only one exposed, and the app
   answers on it. The proxy carries the wire, `/listen` and `/mcp` to
-  `radif dev` under `/_radif/`, a prefix no app route can take, and passes
+  `radif dev` under `/_/`, a prefix no app route can take. It leaves the
+  path unchanged: radif answers each route under `/_/` itself. It passes
   `Authorization` through untouched: the browser's session on the wire,
-  the founder's as bearer on `/_radif/mcp`. Stopping dev stops both, and
+  the founder's as bearer on `/_/mcp`. Stopping dev stops both, and
   either process dying takes the other with it.
 
   Dev names `src/domain/api/entity` to `radif dev` as the model directory.
@@ -31,21 +32,20 @@ Feature: epure-dev
   Scenario: Dev serves the app
     When Theo runs dev
     Then the app page answers on the app port
-    And dev prints the code
 
-  Scenario: The wire answers under /_radif/
+  Scenario: The wire answers under /_/
     Given a running dev
-    When a client pulls through "/_radif/" with the founder's session
+    When a client pulls through "/_/" with the founder's session
     Then the pull answers the boot's rows
 
-  Scenario: The tools answer under /_radif/mcp
+  Scenario: The tools answer under /_/mcp
     Given a running dev
-    When the agent lists the tools at "/_radif/mcp" with the founder's session
+    When the agent lists the tools at "/_/mcp" with the founder's session
     Then the desk's tools answer
 
   Scenario: The proxy adds no session of its own
     Given a running dev
-    When the agent lists the tools at "/_radif/mcp" with no session
+    When the agent lists the tools at "/_/mcp" with no session
     Then the answer is a refusal
 
   # ── The link ───────────────────────────────────────────────────────────
@@ -77,7 +77,7 @@ Feature: epure-dev
 
   Scenario: Dev writes the desk into .mcp.json
     When Theo runs dev
-    Then .mcp.json names the desk at "http://localhost:8080/_radif/mcp"
+    Then .mcp.json names the desk at "http://localhost:8080/_/mcp"
     And the desk's authorization is the session dev printed
 
   Scenario: Dev keeps the other servers .mcp.json names
@@ -97,7 +97,7 @@ Feature: epure-dev
   Scenario: Prepare writes the desk before dev ever serves
     When Theo runs prepare
     Then prepare exits with 0
-    And .mcp.json names the desk at "http://localhost:8080/_radif/mcp"
+    And .mcp.json names the desk at "http://localhost:8080/_/mcp"
     And the desk's authorization is the session the boot kept
     And the data directory is free to serve again
 
@@ -116,14 +116,14 @@ Feature: epure-dev
 
   Scenario: What the agent makes shows at once
     Given a running dev
-    And a client listening through "/_radif/"
-    When the agent makes an entity at "/_radif/mcp"
+    And a client listening through "/_/"
+    When the agent makes an entity at "/_/mcp"
     Then the client hears a stamp
     And the client's pull answers the entity
 
   Scenario: A definition the agent makes writes the model's ReScript
     Given a running dev
-    When the agent makes an entity at "/_radif/mcp"
+    When the agent makes an entity at "/_/mcp"
     Then the model under "src/domain/api/entity" names "Adventure"
 
   Scenario: An edit to the page compiles in dev
@@ -148,7 +148,7 @@ Feature: epure-dev
   Scenario: The app reaches the wire the proxy carries
     Given a running dev
     When Theo opens the link in a browser
-    Then the app opens one socket under "/_radif/"
+    Then the app opens one socket under "/_/"
     And the server answers that socket
 
   Scenario: A page opened with no session says so rather than nothing

@@ -50,7 +50,7 @@ let place = (client: Client.t) =>
                       | None => next(index + 1)
                       },
                     missing: () => next(index + 1),
-                    error: message => answers(Error(message)),
+                    error: refusal => answers(Error(Radif.Refusal.text(refusal.reason))),
                   },
                 )
               }
@@ -58,7 +58,7 @@ let place = (client: Client.t) =>
               next(0)
             }
           },
-          error: message => answers(Error(message)),
+          error: refusal => answers(Error(Radif.Refusal.text(refusal.reason))),
         },
       )
     if answered.contents {
@@ -70,7 +70,9 @@ let over = async (~client: Client.t, ~engine: RadifTilia.t): Notes.t => {
   let personal = await place(client)
   let notes = Radif.under(Record.klass)(personal)
   // The place head answers every row under the node whose class descends
-  // from `Record`, and an App is one. A note is a `Record` itself.
+  // from `Record`. With no floor, the desk's workspace is this Personal node,
+  // so the instances the agent makes at the desk land here too. A note is a
+  // `Record` itself, and the filter keeps only those.
   let rows = () =>
     switch engine.load(notes) {
     | Loaded({data}) => data->Array.filter(row => row.entity.class == Radif.Root.record)
@@ -89,7 +91,7 @@ let over = async (~client: Client.t, ~engine: RadifTilia.t): Notes.t => {
     )
   let _ = client.receives(_ => asks())
   let writes = row => {
-    client.upsert([Record.record(row)], {ok: asks, error: message => Console.error(message)})
+    client.upsert([Record.record(row)], {ok: asks, error: refusal => Console.error(refusal)})
     asks()
   }
   {

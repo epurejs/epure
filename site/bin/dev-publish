@@ -1,0 +1,185 @@
+#!/bin/bash
+#
+# Publish everything a scaffold installs, in the order each step needs, to
+# the local registry. Afterwards `pnpm create epure <name>` builds a project
+# on the newest radif, @epure/dev and create-epure, and the project can add
+# the newest editor.
+#
+#   bin/dev-publish [--no-radif] [--no-editor] [--no-test] [--no-check]
+#
+#   --no-radif  radif is unchanged: keep the betas the registry holds.
+#   --no-editor the editor is unchanged: keep the betas the registry holds.
+#   --no-test   skip the create/ and dev/ suites.
+#   --no-check  skip the scaffold built through `pnpm create epure` at the end.
+#
+# The order:
+#
+#   1. radif publishes its five packages. The template names them at `beta`,
+#      and the suites below install them from the registry, not the checkout.
+#  1b. The editor publishes @epure/editor, @tilia/editor and @radif/editor.
+#      The template does not name them; an app such as coed adds them. This
+#      step is temporary: the last two move to radif and tilia once stable.
+#   2. The create/ and dev/ suites run over a scaffold of the new radif. They
+#      link the dev/ checkout, so nothing of ours has to be published yet.
+#   3. @epure/dev publishes. Sync asks the registry for its version.
+#   4. Sync writes the registry's versions into the template.
+#   5. create-epure publishes, carrying that template.
+#   6. A scaffold is made through `pnpm create epure`, as a person makes one,
+#      and built and tested. Then @radif/editor is added to it and compiled.
+#
+# Each publish raises its package's beta in package.json. The bumps and the
+# synced template are left in the working tree for you to commit.
+#
+# The radif checkout is ../radif, or the one RADIF names. The editor checkout
+# is ../editor, or the one EDITOR_REPO names.
+
+set -e
+
+cd "$(dirname "$0")/.."
+ROOT=$(pwd)
+RADIF=${RADIF:-$ROOT/../radif}
+EDITOR_REPO=${EDITOR_REPO:-$ROOT/../editor}
+
+WITH_RADIF=1
+WITH_EDITOR=1
+WITH_TEST=1
+WITH_CHECK=1
+for arg in "$@"; do
+  case "$arg" in
+  --no-radif) WITH_RADIF=0 ;;
+  --no-editor) WITH_EDITOR=0 ;;
+  --no-test) WITH_TEST=0 ;;
+  --no-check) WITH_CHECK=0 ;;
+  *)
+    echo "unknown option: $arg"
+    echo "usage: bin/dev-publish [--no-radif] [--no-editor] [--no-test] [--no-check]"
+    exit 1
+    ;;
+  esac
+done
+
+step() {
+  echo
+  echo "── $1"
+}
+
+# Every publish script checks the registry again. This check fails before
+# any of them has started, so nothing is half published.
+REGISTRY=$(npm config get registry)
+REGISTRY=${REGISTRY%/}
+case "$REGISTRY" in
+"" | *registry.npmjs.org*)
+  echo "npm's registry is '$REGISTRY'. Point it at the local one:"
+  echo "registry=http://localhost:4873 in ~/.npmrc."
+  exit 1
+  ;;
+esac
+if ! npm ping --registry "$REGISTRY" >/dev/null 2>&1; then
+  echo "npm cannot reach $REGISTRY. Run radif's bin/registry.sh first."
+  exit 1
+fi
+
+if [ "$WITH_RADIF" = 1 ] && [ ! -x "$RADIF/bin/publish.sh" ]; then
+  echo "no radif checkout at $RADIF. Name one in RADIF, or pass --no-radif."
+  exit 1
+fi
+if [ "$WITH_EDITOR" = 1 ] && [ ! -x "$EDITOR_REPO/bin/publish.sh" ]; then
+  echo "no editor checkout at $EDITOR_REPO. Name one in EDITOR_REPO, or pass --no-editor."
+  exit 1
+fi
+
+if [ "$WITH_RADIF" = 1 ]; then
+  step "1. radif"
+  "$RADIF/bin/publish.sh"
+fi
+
+if [ "$WITH_EDITOR" = 1 ]; then
+  step "1b. editor"
+  "$EDITOR_REPO/bin/publish.sh"
+fi
+
+if [ "$WITH_TEST" = 1 ]; then
+  step "2. create/ and dev/ suites"
+  (cd create && pnpm test)
+  (cd dev && pnpm test)
+fi
+
+step "3. @epure/dev"
+dev/bin/publish.sh
+
+step "4. sync the template"
+(cd create && pnpm sync)
+
+step "5. create-epure"
+create/bin/publish.sh
+
+if [ "$WITH_CHECK" = 1 ]; then
+  step "6. a scaffold through pnpm create epure"
+  CHECK=$(mktemp -d "${TMPDIR:-/tmp}/dev-publish-XXXXXX")
+  trap 'rm -rf "$CHECK"' EXIT
+  # Two pnpm rules would hand the check the create-epure before this one.
+  # `pnpm create` runs through `pnpm dlx`, which keeps a package it fetched
+  # for a day. pnpm 11 also holds back a version for a day after it is
+  # published (`minimumReleaseAge`). Both are turned off here, so the check
+  # does not depend on this machine's pnpm config. The scaffold's own install
+  # is covered by the template's `pnpm-workspace.yaml`.
+  (cd "$CHECK" && pnpm --config.dlx-cache-max-age=0 --config.minimum-release-age=0 create epure check)
+  # The scaffold must hold what was just published: the template's own
+  # package.json, and every package of ours at the checkout's version.
+  node - "$CHECK/check" "$ROOT" "$RADIF" <<'JS'
+const [project, root, radif] = process.argv.slice(2)
+const read = path => JSON.parse(require("node:fs").readFileSync(path, "utf8"))
+const wrong = []
+const template = read(`${root}/create/templates/package.json`)
+const made = read(`${project}/package.json`)
+for (const section of ["dependencies", "devDependencies"]) {
+  const want = Object.keys(template[section]).sort().join(" ")
+  const have = Object.keys(made[section]).sort().join(" ")
+  if (want !== have) wrong.push(`${section}: the scaffold names ${have}, the template ${want}`)
+}
+const ours = [["@epure/dev", `${root}/dev`]]
+for (const name of ["types", "db", "server", "board", "tilia"])
+  ours.push([`@radif/${name}`, `${radif}/packages/${name}`])
+for (const [name, checkout] of ours) {
+  const want = read(`${checkout}/package.json`).version
+  let have
+  try { have = read(`${project}/node_modules/${name}/package.json`).version } catch { have = "missing" }
+  console.log(`${name.padEnd(16)} ${have}`)
+  if (have !== want) wrong.push(`${name} is ${have} in the scaffold, ${want} in the checkout`)
+}
+if (wrong.length) {
+  console.log("\nThe scaffold is not what was published:\n  " + wrong.join("\n  "))
+  process.exit(1)
+}
+JS
+  (cd "$CHECK/check" && pnpm build && pnpm test)
+
+  # The editor is not in the template, so the check adds it as an app does:
+  # the package, and its name in rescript.json. The build then compiles its
+  # sources against the scaffold's own radif and tilia.
+  (cd "$CHECK/check" && pnpm add @radif/editor@beta)
+  node - "$CHECK/check" "$EDITOR_REPO" <<'JS'
+const [project, editor] = process.argv.slice(2)
+const fs = require("node:fs")
+const read = path => JSON.parse(fs.readFileSync(path, "utf8"))
+const config = read(`${project}/rescript.json`)
+config.dependencies.push("@radif/editor")
+fs.writeFileSync(`${project}/rescript.json`, JSON.stringify(config, null, 2) + "\n")
+const want = read(`${editor}/packages/radif/package.json`).version
+const have = read(`${project}/node_modules/@radif/editor/package.json`).version
+console.log(`@radif/editor    ${have}`)
+if (have !== want) {
+  console.log(`@radif/editor is ${have} in the scaffold, ${want} in the checkout`)
+  process.exit(1)
+}
+JS
+  (cd "$CHECK/check" && pnpm build)
+fi
+
+echo
+echo "Done. Scaffold with both day-long waits off, so pnpm fetches this create-epure:"
+echo "  pnpm --config.dlx-cache-max-age=0 --config.minimum-release-age=0 create epure coed"
+echo "Plain \`pnpm create epure coed\` works where the global pnpm config sets"
+echo "dlxCacheMaxAge: 0 and lists create-epure in minimumReleaseAgeExclude."
+echo
+git -C "$ROOT" status --short
