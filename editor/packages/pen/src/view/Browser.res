@@ -94,6 +94,17 @@ let putsPixels: (Dom.element, Uint8ClampedArray.t, int, int) => unit = %raw(`(ca
   if (context) context.putImageData(new ImageData(rgba, width, height), 0, 0)
 }`)
 
+/** A square picture of n by n pixels as a data URL, from its RGBA bytes.
+ * Off the browser, it is empty. */
+let pictureOf: (array<int>, int) => string = %raw(`(bytes, n) => {
+  if (typeof document === "undefined") return ""
+  const canvas = document.createElement("canvas")
+  canvas.width = n
+  canvas.height = n
+  canvas.getContext("2d").putImageData(new ImageData(Uint8ClampedArray.from(bytes), n, n), 0, 0)
+  return canvas.toDataURL()
+}`)
+
 type windowSize = {width: float, height: float}
 
 /** The safe area's insets of the window: CSS gives them only through

@@ -23,8 +23,9 @@ let palette =
   hole(3.5, -5., 1.7) ++
   hole(6.5, -1., 1.5)
 
-/** The signs of the tray, 24 px wide, in the current color. */
-let sign = (name: string) => {
+/** The signs of the tray, 24 px wide unless `size` says otherwise, in the
+ * current color. */
+let sign = (~size=24, name: string) => {
   let body = switch name {
   | "undo" | "redo" =>
     <g transform={name == "redo" ? "scale(-1 1)" : ""}>
@@ -41,7 +42,7 @@ let sign = (name: string) => {
       <rect x="-9" y="-1.25" width="9" height="2.5" fill="currentColor" />
       <circle cx="4" cy="0" r="5" fill="currentColor" />
     </g>
-  | "pressure on" => <path d="M-8 0Q0 -1 8 -4L8 4Q0 1 -8 0Z" fill="currentColor" />
+  | "pressure" => <path d="M-8 0Q0 -1 8 -4L8 4Q0 1 -8 0Z" fill="currentColor" />
   | "clear" => <path d="M-5.5 -5.5L5.5 5.5M5.5 -5.5L-5.5 5.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
   | "wider" => <path d="M-6 0H6" fill="none" stroke="currentColor" strokeWidth="7" strokeLinecap="round" />
   | "thinner" => <path d="M-7 0H7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
@@ -55,6 +56,13 @@ let sign = (name: string) => {
       })->React.array}
     </g>
   | "ring" => <circle cx="0" cy="0" r="6.5" fill="none" stroke="currentColor" strokeWidth="3" />
+  | "eyedropper" =>
+    <g transform="rotate(45)">
+      <rect x="-3.5" y="-10" width="7" height="6" rx="3" fill="currentColor" />
+      <rect x="-4.5" y="-4.5" width="9" height="2" fill="currentColor" />
+      <path d="M-2 -2.5V5L0 9L2 5V-2.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    </g>
+  | "square" => <rect x="-6" y="-6" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="3" />
   | "hexagon" => <polygon points={RingsView.hexPoints({x: 0., y: 0.}, 8.)} fill="currentColor" />
   | "palette" => <path d=palette fill="currentColor" fillRule="evenodd" />
   | "teacher" =>
@@ -102,15 +110,17 @@ let sign = (name: string) => {
       {React.string(letter)}
     </text>
   }
-  <svg viewBox="-12 -12 24 24" width="24" height="24" ariaHidden=true> body </svg>
+  let size = size->Int.toString
+  <svg viewBox="-12 -12 24 24" width=size height=size ariaHidden=true> body </svg>
 }
 
 /** What a hexagon around the pen shows: a color, or a sign in the one look
  * of the choices, or nothing in that look. */
 type face = Paint(Color.t) | Sign(string) | Blank
 
-/** The one form of every choice: the hexagon under the pen, the hexagons
- * glued around it, and the outline of the hexagon at `held`. */
+/** The one form of every choice: a dark disc, the hexagon under the pen,
+ * the hexagons glued around it, and the outline of the hexagon at `held`.
+ * Hexagons of colors have no disc. */
 module Hexagons = {
   @react.component
   let make = (
@@ -119,6 +129,7 @@ module Hexagons = {
     ~faceOf: 'a => face,
     ~held: option<Rings.spot>,
     ~testIdOf: option<'a => string>=?,
+    ~disc=true,
   ) => {
     let hexagon = (key, at: Rings.spot, face, testId) => {
       let points = RingsView.hexPoints(at, Rings.cell +. 0.4)
@@ -133,6 +144,14 @@ module Hexagons = {
       }
     }
     <g>
+      {disc
+        ? <circle
+            className="tray__isolation"
+            cx={number(form.center.x)}
+            cy={number(form.center.y)}
+            r={number(Math.sqrt(3.) *. Rings.cell +. Rings.cell +. 10.)}
+          />
+        : React.null}
       {hexagon("center", form.center, center, None)}
       {Around.places(form)
       ->Array.mapWithIndex(((item, at), index) =>
@@ -164,7 +183,7 @@ module Well = {
     let teacher = useComputed(() =>
       Pad.fixed(pad, index) ? Some(index < 5 ? Pad.shownColor(pad, Tray.teacher(index)) : "") : None
     )
-    let on = useComputed(() => Pad.marks(pad, index))
+    let on = useComputed(() => Pad.marks(pad, index) || Tray.picksFor(pad.tray, index))
     let well = useComputed(() =>
       Tray.shownWell(pad.tray, index, pad.wells[index]->Option.flatMap(well => well), ~selected=Pad.selects(pad))
     )
@@ -199,16 +218,19 @@ module Well = {
       | _ => <i className="tray__dot" />
       }
     }
-    let signs = switch (teacher, well) {
-    | (None, Some(well)) =>
-      <>
-        {switch well.pressure {
-        | Some(pressure) => <i className={pressure ? "tray__mark tray__mark--right" : "tray__mark tray__mark--left"} />
-        | None => React.null
-        }}
-        {well.drop == None ? React.null : <i className="tray__mark tray__mark--drop" />}
-      </>
-    | _ => React.null
+    let signs = switch teacher {
+    | None => {
+        let marks = Tray.marksOf(well, ~wet=pad.wet)
+        <>
+          {marks.clear ? <i className="tray__mark tray__mark--clear" /> : React.null}
+          {switch marks.drop {
+          | Some(drop) => <span className="tray__drop"> {sign(~size=12, drop)} </span>
+          | None => React.null
+          }}
+          {marks.pressure ? <i className="tray__mark tray__mark--pressure" /> : React.null}
+        </>
+      }
+    | Some(_) => React.null
     }
     <div className={on ? "tray__cell on" : "tray__cell"} dataTestId={`w${index->Int.toString}`}>
       content
@@ -223,7 +245,6 @@ let toolName = (tool: Tray.tool) =>
   | Redo => "redo"
   | Eraser => "eraser"
   | Paint => "paint"
-  | Pressure => "pressure"
   | Picker => "picker"
   | Settings => "settings"
   }
@@ -232,8 +253,6 @@ let extraName = (extra: Tray.extra) =>
   switch extra {
   | Hand => "hand"
   | Theme => "theme"
-  | Water => "water"
-  | Drop => "drop"
   | Page => "page"
   | Sheets => "pages"
   | Guides => "guides"
@@ -242,7 +261,7 @@ let extraName = (extra: Tray.extra) =>
   | MarginWidth => "margin-width"
   }
 
-let extras: array<Tray.extra> = [Hand, Theme, Water, Drop, Page, Sheets, Guides, Spacing, Margin, MarginWidth]
+let extras: array<Tray.extra> = [Hand, Theme, Page, Sheets, Guides, Spacing, Margin, MarginWidth]
 
 module Tool = {
   @react.component
@@ -253,7 +272,6 @@ module Tool = {
     | Redo => (false, !pad.redoable)
     | Eraser => (pad.settings.tool == "eraser", false)
     | Paint => (pad.settings.tool == "paint", false)
-    | Pressure => (pad.settings.pressure, false)
     | Picker => (picking, false)
     | Settings => (pad.panel, false)
     }
@@ -267,12 +285,13 @@ module Tool = {
 }
 
 /** The pen cell: what the pen holds, as a well with a color and a brush
- * shows it. */
+ * shows it. It is on while the eyedropper picks for the pen. */
 module PenCell = {
   @react.component
   let make = leaf((~pad: Pad.t) => {
     let pen = Pad.penCell(pad)
-    <div className="tray__cell" dataTestId="pen">
+    let on = useComputed(() => Tray.picksFor(pad.tray, Tray.penWell))
+    <div className={on ? "tray__cell on" : "tray__cell"} dataTestId="pen">
       {split(~color=cssOf(pad, pen.color), ~width=pen.width, ~opacity=pen.opacity)}
     </div>
   })
@@ -298,7 +317,8 @@ module Swatch = {
       Tray.shownWell(pad.tray, index, Pad.wellOf(pad, index))->Option.flatMap(well => well.color)
     )
     let fill = color->Option.mapOr("var(--bg, transparent)", Ink.opaque)
-    <div className="tray__cell" dataTestId={`w${index->Int.toString}`}>
+    let on = useComputed(() => Tray.picksFor(pad.tray, index))
+    <div className={on ? "tray__cell on" : "tray__cell"} dataTestId={`w${index->Int.toString}`}>
       <i
         className={index == Tray.deskSwatch ? "tray__square tray__desk" : "tray__sheet"}
         style={{backgroundColor: fill}}
@@ -499,7 +519,6 @@ module Frame = {
           kind: event.pointerType == "touch" ? Touch : Pen,
           x: event.clientX,
           y: event.clientY,
-          t: event.timeStamp,
         }
         let down = (event: Browser.pointerEvent) =>
           switch Browser.cellOf(event)->Option.flatMap(cellOf) {
@@ -567,14 +586,16 @@ module Frame = {
 }
 
 /** The line of a width in its box, with its width and its opacity, at the
- * zoom of the page. */
+ * zoom of the page. A refused 0 shows in red: the line then shows at least
+ * 1 px wide and opaque, so the red shows. */
 let lining = (pad: Pad.t, {width, opacity} as line: Tray.line, ~stroke) => {
   let zoom = pad.view.zoom
   let {x, y: top, w, h} = Tray.lineBox(line, ~window=pad.window, ~hand=pad.settings.hand, ~zoom)
-  let shown = Tray.shownWidth(line, ~zoom)
+  let refused = Tray.refuses(line)
+  let shown = refused ? Math.max(Tray.shownWidth(line, ~zoom), 1.) : Tray.shownWidth(line, ~zoom)
   let at: Tray.spot = {x: x +. w /. 2., y: top +. h /. 2. -. 7.}
   let inset = Math.min(22. +. shown /. 2., w /. 2.)
-  <g className="tray__lining">
+  <g className={refused ? "tray__lining refused" : "tray__lining"}>
     <rect x={number(x)} y={number(top)} width={number(w)} height={number(h)} rx="8" />
     <line
       x1={number(x +. inset)}
@@ -583,7 +604,7 @@ let lining = (pad: Pad.t, {width, opacity} as line: Tray.line, ~stroke) => {
       y2={number(at.y)}
       stroke
       strokeWidth={number(shown)}
-      strokeOpacity={number(opacity)}
+      strokeOpacity={number(refused ? 1. : opacity)}
       strokeLinecap="round"
     />
     <text x={number(at.x)} y={number(top +. h -. 10.)} textAnchor="middle">
@@ -594,9 +615,9 @@ let lining = (pad: Pad.t, {width, opacity} as line: Tray.line, ~stroke) => {
   </g>
 }
 
-/** The ring of a well, over the window: the ring of color, or the hexagons
- * of All colors, or the hexagons of the tools and the line of a change. A
- * hold on the eraser shows the line of its width. */
+/** The ring of a well, over the window: the ring of hues and its center,
+ * the square, the hexagons of the palette or of a choice, and the line of a
+ * width or an opacity. A hold on the eraser shows the line of its width. */
 module Ring = {
   @react.component
   let make = leaf((~pad: Pad.t) =>
@@ -618,18 +639,22 @@ module Ring = {
         let body = switch menu.phase {
         | Coloring({ring}) =>
           <>
-            <RingsView.RingSlices
-              ring
-              gaps=pad.settings.gaps
-              peek=None
-              memoKey={`${number(ring.reach)}:${Color.hex(ring.base)}:${Rings.paramName(ring.param)}:${number(ring.apex.x)},${number(ring.apex.y)}:${number(ring.dir.x)},${number(ring.dir.y)}:${number(ring.sense)}`}
+            <circle
+              className="tray__isolation"
+              cx={number(ring.center.x)}
+              cy={number(ring.center.y)}
+              r={number(Rings.outer)}
             />
+            <RingsView.RingSlices ring gaps=pad.settings.gaps memoKey={RingsView.ringKey(ring)} />
             {switch Tray.swatch(menu) {
-            | Some((at, color)) =>
-              <circle className="tray__swatch" cx={number(at.x)} cy={number(at.y)} r="16" fill={Color.css(color)} />
+            | Some((at, before, selected)) => RingsView.center(at, ~before, ~selected)
             | None => React.null
             }}
           </>
+        | Squaring({square}) =>
+          <RingsView.Square
+            square memoKey={`${number(square.corner.x)},${number(square.corner.y)}:${number(square.h)}`}
+          />
         | Hexagons({groups, value}) => {
             let top = groups->Array.getUnsafe(groups->Array.length - 1)
             let form = Tray.colorsAround(top)
@@ -638,15 +663,16 @@ module Ring = {
                 form
                 center={Paint(top.color)}
                 faceOf={color => Paint(color)}
+                disc=false
                 held={Around.at(form, menu.at)->Option.map(Pair.second)}
               />
               {swatch(value)}
             </>
           }
-        | Tools({form}) =>
+        | Choosing({form}) =>
           <Hexagons
             form
-            center=Blank
+            center={Tray.underPen(menu)->Option.mapOr(Blank, color => Paint(color))}
             faceOf={choice => Sign(Tray.choiceSign(choice))}
             held={Around.at(form, menu.at)->Option.map(Pair.second)}
           />
@@ -665,6 +691,25 @@ module Ring = {
   )
 }
 
+/** The disc of the eyedropper at the tip of the pen: a ring in the color
+ * under the pen, so the pen does not hide it and the point stays seen. */
+module Disc = {
+  @react.component
+  let make = leaf((~pad: Pad.t) =>
+    switch Tray.discOf(pad.tray) {
+    | None => React.null
+    | Some(at) => {
+        let (cx, cy) = (number(at.x), number(at.y))
+        <svg className="tray__ring">
+          <circle className="tray__disc" cx cy r="22" stroke={pad.under->Option.mapOr("var(--pen-tray-bg)", Ink.opaque)} />
+          <circle className="tray__disc-edge" cx cy r="28" />
+          <circle className="tray__disc-edge" cx cy r="16" />
+        </svg>
+      }
+    }
+  )
+}
+
 /** The tray, its rings and its hexagons, light or dark after the color
  * under them, or in the theme's colors. */
 @react.component
@@ -677,5 +722,6 @@ let make = leaf((~pad: Pad.t) =>
   >
     <Frame pad />
     <Ring pad />
+    <Disc pad />
   </div>
 )

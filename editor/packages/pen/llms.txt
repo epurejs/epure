@@ -58,7 +58,8 @@ it from ReScript, as `Pen.<Module>`.
   back as `~settings` on the next `make`.
 - `onTheme` shows the Theme switch, and hears `"light"` or `"dark"`.
 - `onTap` hears a tap at a pad point. It returns `true` to take the tap.
-- `wet=true` allows wet paper in the tray.
+- `wet=true` allows wet paper: a well of the tray can then hold a drop, and
+  a tap on it makes the paper wet.
 - `pad.page` is a `Pen.Pages.t`: the desk color, the pages on or off, the
   page color, the guides, their spacing in mm (5, 7 or 8), the margin and
   its width. It starts as `~page`. With no `~page`, it is

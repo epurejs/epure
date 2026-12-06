@@ -3,8 +3,7 @@ open EpureVitest
 // Steps for Tray.feature. The tray takes its own pointer events, in window
 // pixels, with the cell they started on. The timers of the view are counted
 // here: a hold comes after `Tray.holdOf` ms, and undo repeats each
-// `Tray.again` ms. A clock gives each event its time, and each new touch
-// comes a second after the last event.
+// `Tray.again` ms.
 
 let names = [
   ("text", 0),
@@ -33,7 +32,6 @@ let toolOf = (name: string): Tray.tool =>
   | "redo" => Redo
   | "eraser" => Eraser
   | "paint" => Paint
-  | "pressure" => Pressure
   | "picker" => Picker
   | "settings" => Settings
   | _ => JsError.throwWithMessage(`no tool named ${name}`)
@@ -45,7 +43,6 @@ let toolName = (tool: Tray.tool) =>
   | Redo => "redo"
   | Eraser => "eraser"
   | Paint => "paint"
-  | Pressure => "pressure"
   | Picker => "picker"
   | Settings => "settings"
   }
@@ -54,8 +51,6 @@ let extraOf = (name: string): Tray.extra =>
   switch name {
   | "hand" => Hand
   | "theme" => Theme
-  | "water" => Water
-  | "drop" => Drop
   | "page" => Page
   | "pages" => Sheets
   | "guides" => Guides
@@ -69,8 +64,6 @@ let extraName = (extra: Tray.extra) =>
   switch extra {
   | Hand => "hand"
   | Theme => "theme"
-  | Water => "water"
-  | Drop => "drop"
   | Page => "page"
   | Sheets => "pages"
   | Guides => "guides"
@@ -89,13 +82,13 @@ let cellName = (cell: Tray.cell) =>
 
 let choiceName = (choice: Tray.choice) =>
   switch choice {
-  | Change(Wider) => "wider"
-  | Change(Thinner) => "thinner"
-  | Change(More) => "more"
-  | Change(Less) => "less"
+  | Fixed => "palette"
+  | Eyedropper => "picker"
+  | Shades => "square"
+  | Width => "width"
+  | Opacity => "opacity"
+  | Options => "options"
   | Pressure => "pressure"
-  | Settings => "settings"
-  | Clear => "clear"
   | Drop => "drop"
   | Opt(Empty) => "empty"
   | Opt(Half) => "half"
@@ -116,12 +109,6 @@ let starts: array<(string, Color.t)> = [
   ("blue", {l: 0.6065, c: 0.1998, h: 255.}),
   ("magenta", {l: 0.6652, c: 0.3033, h: 330.}),
 ]
-
-let startOf = (name: string) =>
-  switch starts->Array.find(((one, _)) => one == name) {
-  | Some((_, color)) => color
-  | None => JsError.throwWithMessage(`no start color named ${name}`)
-  }
 
 // A well keeps its color in eight bits a channel: a start color comes back
 // within 0.005 of lightness and of strength, and within 1° of hue.
@@ -160,9 +147,8 @@ given("a blank pad with its first tray", ({step}) => {
     )
   let pad = ref(make())
   let first = Tray.first()
-  // Where the pointer on the tray is, and where it went down.
+  // Where the pointer on the tray is.
   let at: ref<Tray.spot> = ref({Gesture.x: 0., y: 0.})
-  let press: ref<Tray.spot> = ref({Gesture.x: 0., y: 0.})
   let drew = Array.make(~length=Tray.wells, 0)
 
   let place = (): Tray.spot => {
@@ -182,36 +168,27 @@ given("a blank pad with its first tray", ({step}) => {
       y: y +. (Int.toFloat(row) +. 0.5) *. Tray.side,
     }
   }
-  let now = ref(0.)
-  let pointer = (~id, ~kind, spot: Tray.spot): Tray.pointer => {id, kind, x: spot.x, y: spot.y, t: now.contents}
-  let down = (~id=Fixture.pen, ~kind=Gesture.Pen, ~after=1000., cell: Tray.cell, spot: Tray.spot) => {
-    now := now.contents +. after
+  let pointer = (~id, ~kind, spot: Tray.spot): Tray.pointer => {id, kind, x: spot.x, y: spot.y}
+  let down = (~id=Fixture.pen, ~kind=Gesture.Pen, cell: Tray.cell, spot: Tray.spot) => {
     at := spot
-    press := spot
     pad.contents.trays(Down(pointer(~id, ~kind, spot), cell))
   }
-  let crossing: ref<option<Tray.spot>> = ref(None)
-  // The color under the pen on the ring, after its last move.
-  let lastUnder: ref<option<Color.t>> = ref(None)
-  let centerBefore: ref<option<Tray.spot>> = ref(None)
-  let center = () =>
+  // The color that the lift would give, or the color the ring opened on.
+  let selected = () =>
     switch Tray.menuOf(pad.contents.tray) {
-    | Some({phase: Coloring({ring})}) => Some(ring.apex)
+    | Some({phase: Coloring({ring, value})}) => Some(value->Option.getOr(ring.base))
+    | Some({phase: Squaring({value})}) => Some(value)
     | _ => None
     }
+  // The selected color after the last move, and before the move of a When.
+  let lastUnder: ref<option<Color.t>> = ref(None)
+  let beforeMove: ref<option<Color.t>> = ref(None)
   let moves = (~id=Fixture.pen, ~kind=Gesture.Pen, spot: Tray.spot) => {
-    let from = at.contents
-    let was = center()
     at := spot
     pad.contents.trays(Move(pointer(~id, ~kind, spot)))
-    switch Tray.menuOf(pad.contents.tray) {
-    | Some({phase: Coloring({ring})}) =>
-      lastUnder := Some(Rings.valueAt(ring.base, ring.param, Rings.inRing(ring, spot).f, pad.contents.settings.gaps))
-    | _ => ()
-    }
-    if was != None && center() != was {
-      crossing := Some(from)
-      centerBefore := was
+    switch selected() {
+    | Some(color) => lastUnder := Some(color)
+    | None => ()
     }
   }
   let lifts = (~id=Fixture.pen, ~kind=Gesture.Pen) =>
@@ -223,7 +200,6 @@ given("a blank pad with its first tray", ({step}) => {
   // The pointer stays on a cell for some ms, with the timers of the view, then lifts.
   let stays = (~id=Fixture.pen, ~kind=Gesture.Pen, cell: Tray.cell, spot, ms: float, ~lift=true) => {
     down(~id, ~kind, cell, spot)
-    now := now.contents +. ms
     let hold = Int.toFloat(Tray.holdOf(cell, kind))
     if ms >= hold {
       pad.contents.trays(Held(id))
@@ -290,24 +266,39 @@ given("a blank pad with its first tray", ({step}) => {
     let from = at.contents
     glides(t => Rings.add(from, Rings.scale(Rings.sub(to, from), t)), Rings.dist(from, to), ~stops?)
   }
-  let form = () => Tray.menuOf(pad.contents.tray)->Option.flatMap(Tray.toolsOf)
-  let tools = () => form()->Option.mapOr([], Around.places)
+  let form = () => Tray.menuOf(pad.contents.tray)->Option.flatMap(Tray.choicesOf)
+  let choices = () => form()->Option.mapOr([], Around.places)
   let names = places => places->Array.map(((choice, _)) => choiceName(choice))->Array.join(", ")
-  // The pen glides to the hexagon of a tool, and stops as soon as it is on it,
-  // or as soon as its hexagon opens a form around it.
+  // The hexagons of the center, as they opened.
+  let centerForm: ref<option<Around.t<Tray.choice>>> = ref(None)
+  let centered = () => centerForm.contents->Option.getOrThrow(~message="the pen entered no center")
+  // The pen glides to the middle of the ring, and stops as soon as it enters
+  // the center.
+  let ringCenter = ref(None)
+  let intoCenter = () => {
+    let middle = current().center
+    ringCenter := Some(middle)
+    glidesTo(middle, ~stops=() => form() != None)
+    centerForm := form()
+  }
+  // The pen glides to the hexagon of a choice, and stops as soon as it is on
+  // it, or as soon as its hexagon opens a ring, colors, a line or hexagons
+  // around it.
   let moveTo = (name: string) => {
     let (choice, spot) =
-      tools()
+      choices()
       ->Array.find(((choice, _)) => choiceName(choice) == name)
-      ->Option.getOrThrow(~message=`the tools show no ${name}`)
+      ->Option.getOrThrow(~message=`the hexagons show no ${name}`)
     let reached = () =>
       switch menu().phase {
-      | Lining(_) => true
-      | Tools({form, on}) => on == Some(choice) || Rings.dist(form.center, spot) < 1.
-      | _ => false
+      | Choosing({form, on}) => on == Some(choice) || Rings.dist(form.center, spot) < 1.
+      | _ => true
       }
     glidesTo(spot, ~stops=reached)
   }
+  let penCellMiddle = () =>
+    Tray.middleOf(~column=Tray.penColumn, ~row=Tray.rows, ~place=place(), ~hand=pad.contents.settings.hand)
+  let holdsPenCell = () => stays(PenCell, penCellMiddle(), Int.toFloat(Tray.holdOf(PenCell, Pen)), ~lift=false)
 
   step("the pen is set to the width {number} at {number}%", (width, percent) =>
     pad.contents.sets({...pad.contents.settings, width, opacity: percent /. 100.})
@@ -315,8 +306,11 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen's pressure is set {string}", (state: string) =>
     pad.contents.sets({...pad.contents.settings, pressure: state == "on"})
   )
-  step("the {string} well is given the pressure {string}", (name, state: string) =>
-    gives(name, well => {...well, pressure: state == "on"})
+  step("the {string} well is given the pressure", name => gives(name, well => {...well, pressure: true}))
+  step("the {string} well is given the drop {string}", (name, drop) => gives(name, well => {...well, drop}))
+  step("the pen paints on wet paper", () => pad.contents.sets({...pad.contents.settings, paper: "wet"}))
+  step("the pen paints on wet paper with the drop {string}", drop =>
+    pad.contents.sets({...pad.contents.settings, paper: "wet", drop})
   )
   step("the host allows wet paper", () => {
     wet := true
@@ -368,11 +362,17 @@ given("a blank pad with its first tray", ({step}) => {
     host.saved = Some(Object(fields))
   }
   step("the host saved the color {string}", color => saves("color", String(color)))
-  step("the host saved the {string} well as {string}", (name, _) => {
+  step("the host saved the picker {string}", picker => saves("picker", String(picker)))
+  step("the host saved the paper {string}", paper => saves("paper", String(paper)))
+  let savesWell = (name, value: JSON.t) => {
     let wells = Tray.first()->Array.map(well => Pad.json(well))
-    wells->Array.setUnsafe(indexOf(name), Number(3.))
+    wells->Array.setUnsafe(indexOf(name), value)
     saves("wells", Array(wells))
-  })
+  }
+  step("the host saved the {string} well as {string}", (name, _) => savesWell(name, Number(3.)))
+  step("the host saved the {string} well with the pressure off", name =>
+    savesWell(name, Pad.json({...first->Array.getUnsafe(indexOf(name))->Option.getOr({}), pressure: false}))
+  )
   step("the wells are watched", () =>
     drew->Array.forEachWithIndex((_, index) => {
       let seen = ref(false)
@@ -398,12 +398,12 @@ given("a blank pad with its first tray", ({step}) => {
       ~hand=pad.contents.settings.hand,
     )
   let tapsTool = name => taps(Tool(toolOf(name)), toolMiddle(name))
-  step("the pen taps the pen cell", () =>
-    taps(
-      PenCell,
-      Tray.middleOf(~column=Tray.penColumn, ~row=Tray.rows, ~place=place(), ~hand=pad.contents.settings.hand),
-    )
-  )
+  let tapsPenCell = () => taps(PenCell, penCellMiddle())
+  step("the pen taps the pen cell", tapsPenCell)
+  step("the pen tapped the pen cell", tapsPenCell)
+  step("a finger taps the pen cell", () => taps(~id=finger, ~kind=Touch, PenCell, penCellMiddle()))
+  step("the pen holds the pen cell", holdsPenCell)
+  step("the pen held the pen cell", holdsPenCell)
   step("the pen taps the tool {string}", tapsTool)
   step("the pen tapped the tool {string}", tapsTool)
   step("a finger tapped the tool {string}", name =>
@@ -429,7 +429,6 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen taps the palette {string}", sign => tapsPalette(sign))
   step("a finger taps the palette {string}", sign => tapsPalette(~id=finger, ~kind=Touch, sign))
   step("the pen moves to the palette {string}", sign => glidesTo(paletteAt(sign)->Pair.second))
-  step("the picker shows All colors", () => pad.contents.sets({...pad.contents.settings, picker: "P"}))
   step("the picker shows the Teacher colors", () => pad.contents.sets({...pad.contents.settings, picker: "T"}))
   let tapsSwitch = name => taps(Extra(extraOf(name)), place())
   step("the pen taps the switch {string}", tapsSwitch)
@@ -447,9 +446,6 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen tapped the swatch {string}", tapsWell)
   step("the pen holds the swatch {string}", holds)
   step("the pen held the swatch {string}", holds)
-  step("the pen touches the swatch {string} again after {number} ms", (name, ms) =>
-    down(~after=ms, Well(indexOf(name)), middle(indexOf(name)))
-  )
   step("the pen stays {number} ms on the {string} well", (ms, name) =>
     stays(Well(indexOf(name)), middle(indexOf(name)), ms, ~lift=false)
   )
@@ -461,98 +457,101 @@ given("a blank pad with its first tray", ({step}) => {
   )
   step("the pen holds the {string} well", holds)
   step("the pen held the {string} well", holds)
-  let again = (~id=Fixture.pen, ~kind=Gesture.Pen, name, ms) =>
-    down(~id, ~kind, ~after=ms, Well(indexOf(name)), middle(indexOf(name)))
-  step("the pen touches the {string} well again after {number} ms", (name, ms) => again(name, ms))
-  step("the pen touches the {string} well {number} px right of its middle after {number} ms", (name, dx, ms) => {
-    let {x, y} = middle(indexOf(name))
-    down(~after=ms, Well(indexOf(name)), {x: x +. dx, y})
-  })
-  step("a finger touches the {string} well again after {number} ms", (name, ms) =>
-    again(~id=finger, ~kind=Touch, name, ms)
-  )
   step("a finger tapped the {string} well", name => {
     down(~id=finger, ~kind=Touch, Well(indexOf(name)), middle(indexOf(name)))
     lifts(~id=finger, ~kind=Touch)
   })
-  let opensTools = name => {
-    tapsWell(name)
-    again(name, 200.)
+  let opensCenter = name => {
+    holds(name)
+    intoCenter()
   }
-  step("the pen opens the tools of the {string} well", opensTools)
-  step("the pen opened the tools of the {string} well", opensTools)
+  step("the pen opens the hexagons of the {string} well", opensCenter)
+  step("the pen opened the hexagons of the {string} well", opensCenter)
+  let opensChoice = (choice, name) => {
+    opensCenter(name)
+    moveTo(choice)
+  }
+  step("the pen opens the width of the {string} well", name => opensChoice("width", name))
+  step("the pen opened the width of the {string} well", name => opensChoice("width", name))
+  step("the pen opened the opacity of the {string} well", name => opensChoice("opacity", name))
+  step("the pen chose the picker of the {string} well", name => {
+    opensChoice("picker", name)
+    lifts()
+  })
+  let opensOfPen = choice => {
+    holdsPenCell()
+    intoCenter()
+    moveTo(choice)
+  }
+  step("the pen opened the width of the pen", () => opensOfPen("width"))
+  step("the pen opened the opacity of the pen", () => opensOfPen("opacity"))
+  step("the pen opened the options of the pen", () => opensOfPen("options"))
   step("the pen lifts", () => lifts())
   step("the browser cancels the pen", () =>
     pad.contents.trays(Cancel(pointer(~id=Fixture.pen, ~kind=Pen, at.contents)))
   )
   step("the page is zoomed to {number}", zoom => pad.contents.view = {...pad.contents.view, zoom})
   step("the pen lifted", () => lifts())
-  let radial = (center: Tray.spot, radius) => {
+  let radial = (center: Tray.spot, radius, ~stops=?) => {
     let from = at.contents
     let to = Rings.add(center, Rings.scale(Rings.unit(Rings.sub(from, center)), radius))
-    glides(t => Rings.add(from, Rings.scale(Rings.sub(to, from), t)), Rings.dist(from, to))
+    glides(t => Rings.add(from, Rings.scale(Rings.sub(to, from), t)), Rings.dist(from, to), ~stops?)
   }
   let arc = (center: Tray.spot, turn) => {
     let from = Rings.sub(at.contents, center)
     glides(t => Rings.add(center, Rings.turned(from, turn *. t)), Rings.magnitude(from) *. Math.abs(turn))
   }
-  let quarterTurn = () => arc(current().apex, Math.Constants.pi /. 2.)
+  let quarterTurn = () => arc(current().center, Math.Constants.pi /. 2.)
   step("the pen moves a quarter turn along the band", quarterTurn)
   step("the pen moved a quarter turn along the band", quarterTurn)
   step("the pen moves {number} px along the band", distance => {
-    let center = current().apex
+    let center = current().center
     arc(center, distance /. Rings.dist(at.contents, center))
   })
-  step("the pen moves out of the band, away from the circle", () =>
-    radial(current().apex, Rings.apexBack +. Rings.depth +. 10.)
-  )
-  let toEnd = pick => {
-    let ring = current()
-    expect(Rings.paramName(ring.param)).toBe("lightness")
-    let f = pick(Rings.ends(ring.base))
-    let target = ring.sense *. f *. 2. *. Math.Constants.pi /. Rings.turns
-    arc(ring.apex, target -. Rings.inRing(ring, at.contents).turn)
+  // The pen glides out of the band, and stops as soon as the square opens.
+  let movesOut = () =>
+    radial(current().center, Rings.outer +. 10., ~stops=() =>
+      switch menu().phase {
+      | Squaring(_) => true
+      | _ => false
+      }
+    )
+  step("the pen moves out of the band, away from the circle", movesOut)
+  step("the pen moved out of the band, away from the circle", movesOut)
+  let radially = distance => {
+    beforeMove := selected()
+    let center = current().center
+    radial(center, Rings.dist(at.contents, center) +. distance)
   }
-  step("the pen moves to the white point of the ring of lightness", () => toEnd(Pair.second))
-  step("the pen moves to the black point of the ring of lightness", () => toEnd(Pair.first))
-  let along = turn => {
-    expect(Rings.paramName(current().param)).toBe("lightness")
-    arc(current().apex, -.turn *. 2. *. Math.Constants.pi)
-  }
-  step("the pen moves {number} of a turn along the ring of lightness", along)
-  step("the pen moves {number} degrees along the ring of lightness", degrees => along(degrees /. 360.))
-  let inward = () => radial(current().apex, Rings.apexBack -. 6.)
-  step("the pen moves back through the inner edge of the ring", inward)
-  step("the pen moves on through the inner edge of the ring", inward)
-  step("the pen moves back to where it touched the well", () => glidesTo(press.contents))
+  step("the pen moves {number} px toward the center", distance => radially(-.distance))
+  step("the pen moves {number} px away from the center", radially)
+  step("the pen moves into the center", intoCenter)
+  step("the pen moved into the center", intoCenter)
+  // The pen goes through the middle of its hexagon, so it crosses no other.
   step("the pen moves to the hexagon at the top", () => {
     let top = group()
     reached := Some(Rings.compassColor(top, 0))
+    glidesTo(top.at)
     glidesTo(Rings.add(top.at, Rings.scale(Rings.compassDir(0), Rings.hop)))
-  })
-  let topHexagon: ref<option<Tray.spot>> = ref(None)
-  step("the pen moves just past the edge of the hexagon at the top", () => {
-    let center = group().at
-    topHexagon := Some(Rings.add(center, Rings.scale(Rings.compassDir(0), Rings.hop)))
-    glidesTo(Rings.add(center, Rings.scale(Rings.compassDir(0), Rings.hop /. 2. +. 1.)))
-  })
-  step("six hexagons are open around the hexagon at the top", () => {
-    let top = topHexagon.contents->Option.getOrThrow(~message="the pen moved to no hexagon")
-    expect(Rings.dist(group().at, top)).toBeLessThan(1.)
   })
   step("the pen moves to {string}", moveTo)
   step("the pen moved to {string}", moveTo)
-  let by = (dx, dy) => glidesTo({x: at.contents.x +. dx, y: at.contents.y +. dy})
+  let by = (dx, dy) => {
+    beforeMove := selected()
+    glidesTo({x: at.contents.x +. dx, y: at.contents.y +. dy})
+  }
   step("the pen moves up {number} px", distance => by(0., -.distance))
   step("the pen moved up {number} px", distance => by(0., -.distance))
   step("the pen moves down {number} px", distance => by(0., distance))
+  step("the pen moved down {number} px", distance => by(0., distance))
   step("the pen moves left {number} px", distance => by(-.distance, 0.))
+  step("the pen moved left {number} px", distance => by(-.distance, 0.))
   step("the pen moves right {number} px", distance => by(distance, 0.))
   step("the pen moves to the place of {string}", name =>
-    Tray.toolsAround(menu().origin, ~wet=pad.contents.wet, ~hand=pad.contents.settings.hand)
+    centered()
     ->Around.places
     ->Array.find(((choice, _)) => choiceName(choice) == name)
-    ->Option.getOrThrow(~message=`the tools have no ${name}`)
+    ->Option.getOrThrow(~message=`the center has no ${name}`)
     ->Pair.second
     ->glidesTo
   )
@@ -586,6 +585,26 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen lifts from the page", () =>
     pad.contents.takes(Up(Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x=300., ~y=400.)))
   )
+  let tapsAt = (x, y) => {
+    pad.contents.takes(Down(Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x, ~y)))
+    pad.contents.takes(Up(Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x, ~y)))
+  }
+  step("the pen taps the page", () => tapsAt(300., 400.))
+  // The first line runs from (100, 340) to (220, 340).
+  step("the pen taps the first line", () => tapsAt(160., heightOf(1)))
+  let hovers = (x, y) => pad.contents.takes(Move(Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x, ~y, ~pressure=0.)))
+  step("the pen hovers over the page at ({number},{number})", hovers)
+  step("the pen hovers over the first line", () => hovers(160., heightOf(1)))
+  step("a mouse moves over the page at ({number},{number})", (x, y) =>
+    pad.contents.takes(Move({...Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x, ~y, ~pressure=0.), mouse: true}))
+  )
+  step("the pen moves on the page to ({number},{number})", (x, y) =>
+    pad.contents.takes(Move(Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x, ~y)))
+  )
+  // The view reads the color under a point of the window from what it draws:
+  // here the page shows one color everywhere, or none.
+  step("the page shows {string} under the pen", color => pad.contents.samples = Some((_, ~exact as _) => Some(color)))
+  step("the page shows no color under the pen", () => pad.contents.samples = Some((_, ~exact as _) => None))
 
   let colorOf = name =>
     first->Array.getUnsafe(indexOf(name))->Option.flatMap(well => well.color)->Option.getOr("")
@@ -597,7 +616,28 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen has the width {number} at {number}%", (width, percent) =>
     expect((pad.contents.settings.width, pad.contents.settings.opacity)).toEqual((width, percent /. 100.))
   )
+  step("the pen has the color {string}", color => expect(pad.contents.settings.color).toBe(color))
+  step("the eyedropper is on", () => expect(Tray.targetOf(pad.contents.tray)).toEqual(Some(Tray.penWell)))
+  step("the eyedropper is off", () => expect(Tray.targetOf(pad.contents.tray)).toEqual(None))
+  step("the eyedropper is on for the {string} well", name =>
+    expect(Tray.targetOf(pad.contents.tray)).toEqual(Some(indexOf(name)))
+  )
+  step("the pen cell shows the eyedropper", () => expect(Tray.picksFor(pad.contents.tray, Tray.penWell)).toBe(true))
+  step("the {string} well shows the eyedropper", name =>
+    expect(Tray.picksFor(pad.contents.tray, indexOf(name))).toBe(true)
+  )
+  step("the disc is at ({number},{number})", (x, y) =>
+    expect(Tray.discOf(pad.contents.tray)).toEqual(Some(({x, y}: Tray.spot)))
+  )
+  step("no disc shows", () => expect(Tray.discOf(pad.contents.tray)).toEqual(None))
+  step("the disc shows {string}", color => expect(pad.contents.under).toEqual(Some(color)))
+  step("the disc shows the color of the {string} well", name =>
+    expect(pad.contents.under->Option.map(Ink.opaque)).toEqual(
+      Some(Ink.opaque(Pad.shownColor(pad.contents, colorOf(name)))),
+    )
+  )
   step("the pen's pressure is {string}", state => expect(pad.contents.settings.pressure ? "on" : "off").toBe(state))
+  step("the pen's drop is {string}", drop => expect(pad.contents.settings.drop).toBe(drop))
   step("the tool is {string}", tool => expect(pad.contents.settings.tool).toBe(tool))
   step("the eraser has the width {number}", width => expect(pad.contents.settings.eraser).toBe(width))
   step("the line above the pen is {number} px wide", width =>
@@ -608,6 +648,16 @@ given("a blank pad with its first tray", ({step}) => {
   step("the line shows the width {number}", width =>
     expect(Tray.lineOf(pad.contents.tray)->Option.map(line => line.width)).toEqual(Some(width))
   )
+  step("the line shows the opacity {number}%", percent =>
+    expect(Tray.lineOf(pad.contents.tray)->Option.map(line => line.opacity)).toEqual(Some(percent /. 100.))
+  )
+  // The view draws a refused line in --pen-refused: pen.css gives it a red.
+  let red = () => {
+    expect(penCss()).toContain(".scribble .tray__lining.refused")
+    Tray.lineOf(pad.contents.tray)->Option.mapOr(false, Tray.refuses)
+  }
+  step("the line shows in red", () => expect(red()).toBe(true))
+  step("the line shows no red", () => expect(red()).toBe(false))
   step("the host heard the tool {string}", tool =>
     expect(
       switch host.heard->Array.at(-1) {
@@ -664,9 +714,17 @@ given("a blank pad with its first tray", ({step}) => {
     let (now, was) = shades(name)
     expect(Math.abs(now.h -. was.h) < 2.).toBe(true)
   })
-  step("the {string} well has the pressure {string}", (name, state) =>
-    expect(well(name)->Option.flatMap(well => well.pressure)).toEqual(Some(state == "on"))
+  step("the {string} well has the pressure", name =>
+    expect(well(name)->Option.flatMap(well => well.pressure)).toEqual(Some(true))
   )
+  step("the {string} well has no drop", name => expect(well(name)->Option.flatMap(well => well.drop)).toEqual(None))
+  step("the {string} well has the drop {string}", (name, drop) =>
+    expect(well(name)->Option.flatMap(well => well.drop)).toEqual(Some(drop))
+  )
+  step("the pen has another hue than the {string} well", name => {
+    let hue = color => Color.ofHex(Pad.shownColor(pad.contents, color)).h
+    expect(Math.abs(hue(Pad.penColor(pad.contents)) -. hue(colorOf(name))) > 2.).toBe(true)
+  })
   step("the {string} well has no pressure", name =>
     expect(well(name)->Option.flatMap(well => well.pressure)).toEqual(None)
   )
@@ -690,6 +748,11 @@ given("a blank pad with its first tray", ({step}) => {
     )
   step("the first line has the color under the pen", () => hasColor(nth(1), lastUnder.contents))
   step("the first line has the color the pen reached", () => hasColor(nth(1), lastUnder.contents))
+  step("the first line has the color {string}", color =>
+    expect(Ink.opaque(Look.colorOf(nth(1), ~theme=pad.contents.theme, ~tokens=pad.contents.tokens))).toBe(
+      Ink.opaque(color),
+    )
+  )
   step("the line has the width {number} at {number}%", (width, percent) => hasWidth(line(), width, percent))
   step("the second line has the width {number} at {number}%", (width, percent) =>
     hasWidth(nth(2), width, percent)
@@ -738,105 +801,89 @@ given("a blank pad with its first tray", ({step}) => {
       },
     ).toBe(true)
   )
-  step("the pen is in the middle of the band of hues", () =>
-    expect(Rings.inRing(current(), at.contents).forward).toBeCloseTo(Rings.depth /. 2., ~digits=6)
+  step("the ring of the pen is open", () =>
+    expect(
+      switch Tray.menuOf(pad.contents.tray) {
+      | Some({well, phase: Coloring(_)}) => well == Tray.penWell
+      | _ => false
+      },
+    ).toBe(true)
   )
-  step("the band shows the color of the {string} well under the pen", name => {
-    let first = current()
-    let under = Rings.valueAt(first.base, first.param, Rings.inRing(first, at.contents).f, false)
-    expect(Color.hex(under)).toBe(Color.hex(Color.ofHex(Pad.shownColor(pad.contents, colorOf(name)))))
-  })
-  let under = () => {
-    let ring = current()
-    Rings.valueAt(ring.base, ring.param, Rings.inRing(ring, at.contents).f, pad.contents.settings.gaps)
-  }
+  step("the pen is halfway between the center and the outer edge", () =>
+    expect(Rings.dist(at.contents, current().center)).toBeCloseTo(Rings.outer /. 2., ~digits=6)
+  )
+  let under = () => Rings.hueAt(current(), at.contents, ~gaps=pad.contents.settings.gaps)
+  step("the band shows the color of the {string} well under the pen", name =>
+    expect(Color.hex(Rings.hueAt(current(), at.contents, ~gaps=false))).toBe(
+      Color.hex(Color.ofHex(Pad.shownColor(pad.contents, colorOf(name)))),
+    )
+  )
   step("the band shows a middle green under the pen", () => expect(Color.hex(under())).toBe(Color.hex(Tray.green)))
   step("the {string} well shows the color under the pen", name =>
     expect(
       Tray.shownWell(pad.contents.tray, indexOf(name), well(name))->Option.flatMap(well => well.color),
     ).toEqual(Some(Color.hex(under())))
   )
+  step("the {string} well shows what it held", name =>
+    expect(Tray.shownWell(pad.contents.tray, indexOf(name), well(name))).toEqual(first->Array.getUnsafe(indexOf(name)))
+  )
+  // The zones on each side of an edge, a hundredth of a pixel away.
+  let edge = (radius, ~inside: Rings.zone, ~outside: Rings.zone) => {
+    let ring = current()
+    let zone = r => Rings.zoneOf(ring, Rings.add(ring.center, {x: 0., y: r}))
+    expect((zone(radius -. 0.01), zone(radius +. 0.01))).toEqual((inside, outside))
+  }
   step("the inner edge of the band is {number} px from the center of the circle", radius =>
-    expect(Rings.inRing(current(), Rings.add(current().apex, {x: 0., y: radius})).forward).toBe(0.)
+    edge(radius, ~inside=Inside, ~outside=Band)
   )
   step("the outer edge of the band is {number} px from the center of the circle", radius =>
-    expect(Rings.inRing(current(), Rings.add(current().apex, {x: 0., y: radius})).forward).toBe(Rings.depth)
+    edge(radius, ~inside=Band, ~outside=Outside)
   )
-  step("the center of the circle is {string} the pen", side => {
-    let first = current()
-    expect(first.apex.y > at.contents.y ? "under" : "above").toBe(side)
-  })
-  let sets = name => expect(Rings.paramName(current().param)).toBe(name)
-  step("the ring of lightness is open", () => sets("lightness"))
-  step("the band sets the {string}", sets)
-  step("one ring is open", () => current()->ignore)
-  step("the selected color shows at the center of the circle", () => {
-    sets("hue")
-    expect(Tray.swatch(menu())->Option.map(Pair.first)).toEqual(Some(current().apex))
-  })
-  step("the selected color shows at the center of the ring of lightness", () => {
-    sets("lightness")
-    expect(Tray.swatch(menu())->Option.map(Pair.first)).toEqual(Some(current().apex))
-  })
-  step("the center of the ring is behind the pen, on the line of the crossing", () => {
-    let center = current().apex
-    let crossed = crossing.contents->Option.getOrThrow(~message="the pen crossed no edge")
-    let line = Rings.unit(Rings.sub(at.contents, center))
-    let off = Math.abs(Rings.cross(line, Rings.sub(crossed, center)))
-    expect(off).toBeLessThan(0.5)
-    expect(Rings.dot(line, Rings.sub(crossed, center))).toBeGreaterThan(0.)
-    expect(Rings.dist(center, crossed)).toBeLessThan(Rings.dist(center, at.contents))
-  })
-  step("the center of the ring is ahead of the pen, on the line of the crossing", () => {
-    let center = current().apex
-    let crossed = crossing.contents->Option.getOrThrow(~message="the pen crossed no edge")
-    let line = Rings.unit(Rings.sub(at.contents, center))
-    expect(Math.abs(Rings.cross(line, Rings.sub(crossed, center)))).toBeLessThan(0.5)
-    expect(Rings.dist(center, crossed)).toBeGreaterThan(Rings.dist(center, at.contents))
-  })
-  step("the center of the ring moved the width of the band", () => {
-    let before = centerBefore.contents->Option.getOrThrow(~message="the pen crossed no edge")
-    expect(Rings.dist(current().apex, before)).toBeCloseTo(Rings.depth, ~digits=6)
-  })
-  step("a step to the right of the path raises the strength", () => {
-    sets("strength")
-    let ring = current()
-    let crossed = crossing.contents->Option.getOrThrow(~message="the pen crossed no edge")
-    let heading = Rings.unit(Rings.sub(at.contents, crossed))
-    let right = Rings.add(at.contents, Rings.scale({x: -.heading.y, y: heading.x}, 5.))
-    let strength = spot => Rings.share(Rings.valueAt(ring.base, ring.param, Rings.inRing(ring, spot).f, false))
-    expect(strength(right)).toBeGreaterThan(strength(at.contents))
-  })
-  step("six hexagons are open around the pen", () => expect(Rings.dist(group().at, at.contents)).toBeLessThan(1.))
+  step("the center of the circle is {string} the pen", side =>
+    expect(current().center.y > at.contents.y ? "under" : "above").toBe(side)
+  )
+  step("the square is open", () =>
+    expect(
+      switch menu().phase {
+      | Squaring(_) => true
+      | _ => false
+      },
+    ).toBe(true)
+  )
+  let chosen = () => selected()->Option.getOrThrow(~message="no color is selected")
+  let before = () => beforeMove.contents->Option.getOrThrow(~message="the pen made no move")
+  step("the selected color is the same as before the move", () => expect(Color.hex(chosen())).toBe(Color.hex(before())))
+  step("the selected color is lighter than before the move", () => expect(chosen().l).toBeGreaterThan(before().l))
+  step("the selected color is stronger than before the move", () =>
+    expect(Rings.share(chosen())).toBeGreaterThan(Rings.share(before()))
+  )
+  // The center of the ring: the color before the hold, then the selected color.
+  let halves = () =>
+    switch Tray.swatch(menu()) {
+    | Some((at, before, selected)) => {
+        expect(at).toEqual(current().center)
+        (before, selected)
+      }
+    | None => JsError.throwWithMessage("the ring shows no center")
+    }
   let shownOf = name => Color.ofHex(Pad.shownColor(pad.contents, colorOf(name)))
-  step("the center of the circle shows the color of the {string} well", name =>
-    expect(Tray.swatch(menu())->Option.map(((spot, color)) => (spot, Color.hex(color)))).toEqual(
-      Some((current().apex, Color.hex(shownOf(name)))),
-    )
-  )
-  let reachedLightness = () => {
-    let (_, color) = Tray.swatch(menu())->Option.getOrThrow(~message="no ring is open")
-    color.l
-  }
-  step("the selected color has the lightness {number}", lightness =>
-    expect(reachedLightness()).toBeCloseTo(lightness, ~digits=3)
-  )
-  step("the selected color has a lightness above {number} and below {number}", (least, most) =>
-    expect((reachedLightness() > least, reachedLightness() < most)).toEqual((true, true))
-  )
-  step("the ring shows one lightness at {number}, {number} and {number} degrees on each side of white", (a, b, c) => {
-    let ring = current()
-    let (_, white) = Rings.ends(ring.base)
-    let shown = degrees => Rings.around(ring.base, ring.param, white +. degrees /. 360.).l
-    let sides = [a, b, c]->Array.map(degrees => (shown(degrees), shown(-.degrees)))
-    expect(sides->Array.every(((left, right)) => Math.abs(left -. right) < 1e-9)).toBe(true)
+  step("the two halves of the center show the color of the {string} well", name => {
+    let (before, selected) = halves()
+    expect((Color.hex(before), Color.hex(selected))).toEqual((Color.hex(shownOf(name)), Color.hex(shownOf(name))))
   })
-  step("the selected color has the share of the strongest strength of the {string} well", name => {
-    let (_, color) = Tray.swatch(menu())->Option.getOrThrow(~message="no ring is open")
-    expect(Math.abs(Rings.share(color) -. Rings.share(shownOf(name)))).toBeLessThan(0.02)
+  step("one half of the center shows the selected color", () => {
+    let (_, selected) = halves()
+    expect(Some(Color.hex(selected))).toEqual(lastUnder.contents->Option.map(Color.hex))
   })
-  step("the hexagon under the pen shows the color of the {string} well", name =>
-    expect(Color.hex(group().color)).toBe(Color.hex(shownOf(name)))
+  step("the other half of the center shows the color of the {string} well", name => {
+    let (before, _) = halves()
+    expect(Color.hex(before)).toBe(Color.hex(shownOf(name)))
+  })
+  step("the selected color has the lightness of the {string} well", name =>
+    expect(chosen().l).toBeCloseTo(shownOf(name).l, ~digits=2)
+  )
+  step("the selected color has the share of the strongest strength of the {string} well", name =>
+    expect(Math.abs(Rings.share(chosen()) -. Rings.share(shownOf(name)))).toBeLessThan(0.02)
   )
   step("the {string} well holds the color of that hexagon", name =>
     expect(well(name)->Option.flatMap(well => well.color)).toEqual(reached.contents->Option.map(Color.hex))
@@ -850,12 +897,7 @@ given("a blank pad with its first tray", ({step}) => {
     )
     expect(shown->Array.join(", ")).toBe(text)
   })
-  step("the ring shows no disc", () => expect(tools()).toEqual([]))
-  step("the tools of the {string} well show {string}", (name, text) => {
-    expect(menu().well).toBe(indexOf(name))
-    expect(names(tools())).toBe(text)
-  })
-  step("no tools are open", () => expect(tools()).toEqual([]))
+  step("the hexagons of the center are closed", () => expect(choices()).toEqual([]))
   // Each hexagon is one hop from the center, and no two share a direction.
   let glued = (spots: array<Tray.spot>, center: Tray.spot) => {
     expect(spots->Array.length > 0).toBe(true)
@@ -863,23 +905,14 @@ given("a blank pad with its first tray", ({step}) => {
     let directions = spots->Array.map(spot => Rings.compassSector(Rings.sub(spot, center)))
     expect(Set.fromArray(directions)->Set.size).toBe(spots->Array.length)
   }
-  step("the tools are hexagons glued around the hexagon under the pen", () => {
-    let center = menu().origin
-    expect(Rings.dist(center, at.contents)).toBeLessThan(1.)
-    glued(tools()->Array.map(Pair.second), center)
-  })
-  step("the tools are hexagons glued around the middle of the {string} well", name => {
-    let center = menu().origin
-    expect(Rings.dist(center, middle(indexOf(name)))).toBeLessThan(1.)
-    glued(tools()->Array.map(Pair.second), center)
-  })
-  step("{string} is glued to the hexagon under the pen", name => {
-    let center = menu().origin
-    expect(Rings.dist(center, at.contents)).toBeLessThan(1.)
-    glued(tools()->Array.filter(((choice, _)) => choiceName(choice) == name)->Array.map(Pair.second), center)
+  step("the hexagons of the center are glued around the center of the ring", () => {
+    let center = centered().center
+    let middle = ringCenter.contents->Option.getOrThrow(~message="the pen entered no center")
+    expect(Rings.dist(center, middle)).toBeLessThan(0.001)
+    glued(choices()->Array.map(Pair.second), center)
   })
   step("the hexagons around the pen show {string}", text => {
-    let shown = form()->Option.getOrThrow(~message="no tools are open")
+    let shown = form()->Option.getOrThrow(~message="no hexagons are open")
     expect(
       switch Around.at(shown, at.contents) {
       | Some((Center, _)) => true
@@ -889,10 +922,22 @@ given("a blank pad with its first tray", ({step}) => {
     glued(Around.places(shown)->Array.map(Pair.second), shown.center)
     expect(names(Around.places(shown))).toBe(text)
   })
-  step("the tools are the mirror of the tools of a right hand", () => {
-    let center = menu().origin
-    let left = tools()
-    let right = Tray.toolsAround(center, ~wet=pad.contents.wet, ~hand="right")->Around.places
+  // The directions of the six hexagons, clockwise from the top.
+  let isAt = (name, direction) => {
+    let center = centered().center
+    let (_, spot) =
+      choices()
+      ->Array.find(((choice, _)) => choiceName(choice) == name)
+      ->Option.getOrThrow(~message=`the center has no ${name}`)
+    expect(Rings.compassSector(Rings.sub(spot, center))).toBe(direction)
+  }
+  step("{string} is at the top right of the pen", name => isAt(name, 1))
+  step("{string} is at the bottom right of the pen", name => isAt(name, 2))
+  step("{string} is at the top left of the pen", name => isAt(name, 5))
+  step("the hexagons of the center are the mirror of those of a right hand", () => {
+    let center = centered().center
+    let left = choices()
+    let right = Tray.centerAround(center, ~swatch=false, ~hand="right")->Around.places
     expect(left->Array.length).toBe(right->Array.length)
     left->Array.forEachWithIndex(((choice, spot), index) => {
       let (other, mirror) = right->Array.getUnsafe(index)
@@ -902,14 +947,6 @@ given("a blank pad with its first tray", ({step}) => {
     })
     expect(left->Array.some(((_, spot)) => Math.abs(spot.x -. center.x) > 1.)).toBe(true)
   })
-  step("the {string} well holds the start color {string}", (name, start) =>
-    expect(
-      well(name)->Option.flatMap(well => well.color)->Option.mapOr(false, color => near(Color.ofHex(color), startOf(start))),
-    ).toBe(true)
-  )
-  step("the hexagon at the top is lighter than the start color {string}", start =>
-    expect(Rings.compassColor(group(), 0).l).toBeGreaterThan(startOf(start).l)
-  )
   let lineBox = () =>
     Tray.lineOf(pad.contents.tray)
     ->Option.getOrThrow(~message="no line shows")
@@ -937,6 +974,14 @@ given("a blank pad with its first tray", ({step}) => {
       },
     ).toBe(picture)
   )
+  let marks = name => Tray.marksOf(well(name), ~wet=pad.contents.wet)
+  step("the {string} well shows the pressure at the top right", name => expect(marks(name).pressure).toBe(true))
+  step("the {string} well shows a white dot at the top left", name => expect(marks(name).clear).toBe(true))
+  step("the {string} well shows no white dot", name => expect(marks(name).clear).toBe(false))
+  step("the {string} well shows the drop {string} at the bottom left", (name, drop) =>
+    expect(marks(name).drop).toEqual(Some(drop))
+  )
+  step("the {string} well shows no drop", name => expect(marks(name).drop).toEqual(None))
   step("a width of {number} shows a line {number} px thick", (width, thick) =>
     expect(Tray.thickness(width)).toBeCloseTo(thick, ~digits=6)
   )
@@ -983,8 +1028,13 @@ given("a blank pad with its first tray", ({step}) => {
     expect(palettes()->Array.length > 0).toBe(true)
     looks(look)
   })
-  step("the hexagons of the tools have the look {string}", look => {
-    expect(tools()->Array.length > 0).toBe(true)
+  step("the center of the hexagons shows the color of the {string} well", name =>
+    expect(Tray.menuOf(pad.contents.tray)->Option.flatMap(Tray.underPen)->Option.map(Color.hex)).toEqual(
+      Some(Color.hex(shownOf(name))),
+    )
+  )
+  step("the hexagons of the center have the look {string}", look => {
+    expect(choices()->Array.length > 0).toBe(true)
     looks(look)
   })
   step("the row of settings is closed", () => expect(pad.contents.panel).toBe(false))

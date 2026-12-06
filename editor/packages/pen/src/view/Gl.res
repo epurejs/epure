@@ -234,3 +234,56 @@ let offscreen: (t, int, int) => option<offscreen> = %raw(`(gl, w, h) => {
     },
   }
 }`)
+
+/** One pixel drawn off screen, kept for many reads. `pixel` answers what was
+ * drawn as red, green, blue and alpha from 0 to 255, its colors multiplied by
+ * its alpha, and binds the screen again. */
+type probe = {binds: unit => unit, pixel: unit => array<int>, frees: unit => unit}
+
+let probe: t => option<probe> = %raw(`gl => {
+  const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES))
+  const buffers = []
+  const store = (format, attachment, count) => {
+    const buffer = gl.createRenderbuffer()
+    gl.bindRenderbuffer(gl.RENDERBUFFER, buffer)
+    if (count > 0) gl.renderbufferStorageMultisample(gl.RENDERBUFFER, count, format, 1, 1)
+    else gl.renderbufferStorage(gl.RENDERBUFFER, format, 1, 1)
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, attachment, gl.RENDERBUFFER, buffer)
+    buffers.push(buffer)
+  }
+  const drawn = gl.createFramebuffer()
+  gl.bindFramebuffer(gl.FRAMEBUFFER, drawn)
+  store(gl.RGBA8, gl.COLOR_ATTACHMENT0, samples)
+  store(gl.DEPTH24_STENCIL8, gl.DEPTH_STENCIL_ATTACHMENT, samples)
+  const drawnOk = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
+  const flat = gl.createFramebuffer()
+  gl.bindFramebuffer(gl.FRAMEBUFFER, flat)
+  store(gl.RGBA8, gl.COLOR_ATTACHMENT0, 0)
+  const flatOk = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  const frees = () => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null)
+    buffers.forEach(buffer => gl.deleteRenderbuffer(buffer))
+    gl.deleteFramebuffer(drawn)
+    gl.deleteFramebuffer(flat)
+  }
+  if (!drawnOk || !flatOk) {
+    frees()
+    return undefined
+  }
+  const read = new Uint8Array(4)
+  return {
+    binds: () => gl.bindFramebuffer(gl.FRAMEBUFFER, drawn),
+    pixel: () => {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, drawn)
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, flat)
+      gl.blitFramebuffer(0, 0, 1, 1, 0, 0, 1, 1, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, flat)
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, read)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      return Array.from(read)
+    },
+    frees,
+  }
+}`)

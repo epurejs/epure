@@ -50,11 +50,9 @@ given("a blank pad with a board of paint", ({step}) => {
     let corner = Tray.boardAt(~place=place(), ~hand=pad.contents.settings.hand)
     {x: corner.x +. x, y: corner.y +. y}
   }
-  let now = ref(0.)
   let at: ref<Tray.spot> = ref({Gesture.x: 0., y: 0.})
-  let pointer = (~id, ~kind, spot: Tray.spot): Tray.pointer => {id, kind, x: spot.x, y: spot.y, t: now.contents}
+  let pointer = (~id, ~kind, spot: Tray.spot): Tray.pointer => {id, kind, x: spot.x, y: spot.y}
   let down = (~id=Fixture.pen, ~kind=Gesture.Pen, cell: Tray.cell, spot: Tray.spot) => {
-    now := now.contents +. 1000.
     at := spot
     pad.contents.trays(Down(pointer(~id, ~kind, spot), cell))
   }
@@ -183,7 +181,7 @@ given("a blank pad with a board of paint", ({step}) => {
   step("the ring of hues of the {string} well is open", name =>
     expect(
       switch Tray.menuOf(pad.contents.tray) {
-      | Some({well, phase: Coloring({ring: {param: H}})}) => Some(well)
+      | Some({well, phase: Coloring(_)}) => Some(well)
       | _ => None
       },
     ).toEqual(Some(indexOf(name)))

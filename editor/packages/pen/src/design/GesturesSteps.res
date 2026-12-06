@@ -236,7 +236,7 @@ given("a blank pad", ({step}) => {
     }
   )
   step("the pen taps the grip of the tray", () => {
-    let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: 0., y: 0., t: clock.contents}
+    let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: 0., y: 0.}
     pad.trays(Down(at, Grip))
     pad.trays(Up(at))
   })

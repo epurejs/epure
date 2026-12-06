@@ -132,6 +132,8 @@ type context = {
   fx: effects,
   back: backs,
   layer: layer,
+  /** The pixel the eyedropper draws off screen, made at its first read. */
+  mutable probe: option<Gl.probe>,
   /** The textures of the tiles of paint sent, by key, with the version of
    * the tile each holds. */
   paint: Dict.t<(Gl.texture, int)>,
@@ -185,6 +187,16 @@ type t = {
   mutable ratio: float,
   mutable asked: bool,
   mutable stops: array<unit => unit>,
+  /** The page's background under the canvas, red, green and blue from 0 to 1,
+   * read with the theme. */
+  mutable ground: array<float>,
+  /** The frames drawn: a pixel read before the last one may be stale. */
+  mutable drawn: int,
+  /** The last pixel the eyedropper read, at a frame, and its color. */
+  mutable sample: option<(int, int, int, option<string>)>,
+  /** A pixel was read in this frame, and another was asked since. */
+  mutable reading: bool,
+  mutable again: bool,
 }
 
 /** Where a frame looks: the pad point at its top left corner, and the
@@ -319,6 +331,24 @@ let sendsLines = (gl: Gl.t, tables: tables, lines: Lines.t) => {
 }
 
 /** The colors the page gives, read again when its theme changes. */
+/** A CSS color as red, green and blue from 0 to 1, as the browser reads it. */
+let rgbOf: string => array<float> = %raw(`css => {
+  const canvas = document.createElement("canvas")
+  canvas.width = canvas.height = 1
+  const context = canvas.getContext("2d", {willReadFrequently: true})
+  context.fillStyle = css
+  context.fillRect(0, 0, 1, 1)
+  const [r, g, b] = context.getImageData(0, 0, 1, 1).data
+  return [r / 255, g / 255, b / 255]
+}`)
+
+/** The page's background under the canvas, read once for each theme. */
+let readsGround = (painter: t) =>
+  painter.ground = switch Canvas.cssVar(painter.host, "--bg") {
+  | "" => [1., 1., 1.]
+  | css => rgbOf(css)
+  }
+
 let readsTheme = (painter: t) => {
   let pad = painter.pad
   let read = name => Ink.readToken(Canvas.cssVar(painter.host, `--pen-teach-${name}`))
@@ -332,6 +362,7 @@ let readsTheme = (painter: t) => {
   if tokens != pad.tokens {
     pad.tokens = tokens
   }
+  readsGround(painter)
 }
 
 let looks = (pad: Pad.t): Ribbons.looks =>
@@ -423,17 +454,6 @@ let freesLayer = (gl: Gl.t, layer: layer) =>
     layer.copy = None
   })
 
-/** A CSS color as red, green and blue from 0 to 1, as the browser reads it. */
-let rgbOf: string => array<float> = %raw(`css => {
-  const canvas = document.createElement("canvas")
-  canvas.width = canvas.height = 1
-  const context = canvas.getContext("2d", {willReadFrequently: true})
-  context.fillStyle = css
-  context.fillRect(0, 0, 1, 1)
-  const [r, g, b] = context.getImageData(0, 0, 1, 1).data
-  return [r / 255, g / 255, b / 255]
-}`)
-
 let paperOf = (back: backs, paper: string) => {
   let (read, rgb) = back.paper
   if read == paper {
@@ -481,7 +501,12 @@ let drawsBackdrop = (painter: t, context: context, backdrop: Backdrop.t, ~frame:
   Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
   Gl.activeTexture(gl, Gl.textureUnit0)
   Gl.bindVertexArray(gl, context.fx.empty)
-  backdrop.tiles->Array.forEach(tile => {
+  let view = viewOf(frame, ~w, ~h)
+  backdrop.tiles
+  ->Array.filter(tile =>
+    Rtree.touches(view, {left: tile.x, top: tile.y, right: tile.x +. tile.width, bottom: tile.y +. tile.height})
+  )
+  ->Array.forEach(tile => {
     Gl.bindTexture(gl, Gl.texture2d, imageOf(gl, back, tile))
     Gl.uniform4f(gl, back.at("u_rect"), tile.x, tile.y, tile.width, tile.height)
     Gl.drawArrays(gl, Gl.triangleStrip, 0, 4)
@@ -535,8 +560,14 @@ let drawsPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
     Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
     Gl.activeTexture(gl, Gl.textureUnit0)
     Gl.bindVertexArray(gl, context.fx.empty)
+    let view = viewOf(frame, ~w, ~h)
     tiles
     ->Dict.toArray
+    ->Array.filter(((_, tile)) => {
+      let left = Int.toFloat(tile.column) *. Wet.side
+      let top = Int.toFloat(tile.row) *. Wet.side
+      Rtree.touches(view, {left, top, right: left +. Wet.side, bottom: top +. Wet.side})
+    })
     ->Array.forEach(((key, tile)) => {
       let (texture, version) = switch sent->Dict.get(key) {
       | Some(known) => known
@@ -609,6 +640,7 @@ let setsUp = (painter: t) => {
     back: backsOf(gl),
     layer: layerOf(gl),
     paint: Dict.make(),
+    probe: None,
   })
   painter.ribbons.lines.changed = 0
   painter.ribbons.lines.strokeChanged = 0
@@ -1068,6 +1100,7 @@ let rec draws = (painter: t) =>
   switch painter.context {
   | Some(context) if !Gl.isContextLost(painter.gl) => {
       let start = clock()
+      painter.drawn = painter.drawn + 1
       let gl = painter.gl
       let pad = painter.pad
       sendsMeshes(painter, context)
@@ -1137,6 +1170,97 @@ let shoots = (painter: t, shot: Pad.shot): option<string> =>
   | _ => None
   }
 
+/** A color from 0 to 1 as "#rrggbbff". */
+let hexOf = (rgb: array<float>) =>
+  "#" ++
+  rgb
+  ->Array.map(value => Math.round(Math.max(0., Math.min(1., value)) *. 255.)->Float.toInt->Int.toString(~radix=16)->String.padStart(2, "0"))
+  ->Array.join("") ++ "ff"
+
+/** The color the screen shows at a point of the window, as "#rrggbbff": the
+ * ground, the paint and the ink that meet that one pixel, drawn again off
+ * screen with no effect, as `shoots` draws them. The canvas is not read
+ * itself: WebGL clears its buffer after each frame. What the canvas leaves
+ * clear shows the page's background under it, with the glaze's blend when
+ * the layer glazes the page. None off the pane. */
+let reads = (painter: t, context: context, ~px, ~py) => {
+  let pad = painter.pad
+  let probe = switch context.probe {
+  | Some(probe) => Some(probe)
+  | None => {
+      context.probe = Gl.probe(painter.gl)
+      context.probe
+    }
+  }
+  probe->Option.map(probe => {
+    sendsMeshes(painter, context)
+    let k = pad.view.zoom *. painter.ratio
+    let frame = {x: pad.view.x +. Int.toFloat(px) /. k, y: pad.view.y +. Int.toFloat(py) /. k, k}
+    probe.binds()
+    prepares(painter, context, ~frame, ~w=1, ~h=1)
+    drawsGround(painter, context, ~frame, ~w=1, ~h=1)
+    drawsPaint(painter, context, ~frame, ~w=1, ~h=1)
+    inks(painter, context, ~frame, ~w=1, ~h=1)
+    let pixel = probe.pixel()->Array.map(value => Int.toFloat(value) /. 255.)
+    // The glaze's layer was drawn one pixel wide: the next frame draws it again.
+    if Pad.glazes(pad) != None {
+      asks(painter)
+    }
+    let alpha = pixel[3]->Option.getOr(0.)
+    let glazed = pad.glaze && pad.backdrop->Option.isNone
+    hexOf(
+      [0, 1, 2]->Array.map(index => {
+        let ink = pixel[index]->Option.getOr(0.)
+        let page = painter.ground[index]->Option.getOr(1.)
+        switch (glazed, pad.theme) {
+        | (true, "dark") => page +. ink -. page *. ink
+        | (true, _) => page *. (1. -. alpha +. ink)
+        | (false, _) => ink +. page *. (1. -. alpha)
+        }
+      }),
+    )
+  })
+}
+
+/** The color under a point of the window. A pixel read once is not read
+ * again until a frame changes it. The disc reads at most one pixel a frame:
+ * a read asked later in the frame answers the last color, and the pad asks
+ * again at the next frame. The lift always reads its pixel. */
+let samples = (painter: t, at: Gesture.spot, ~exact): option<string> => {
+  let pad = painter.pad
+  let x = at.x -. pad.paneAt.x
+  let y = at.y -. pad.paneAt.y
+  switch painter.context {
+  | Some(context) if !Gl.isContextLost(painter.gl) && x >= 0. && y >= 0. && x < pad.pane.width && y < pad.pane.height => {
+      let px = Math.floor(x *. painter.ratio)->Float.toInt
+      let py = Math.floor(y *. painter.ratio)->Float.toInt
+      switch painter.sample {
+      | Some((sx, sy, drawn, color)) if sx == px && sy == py && drawn == painter.drawn => color
+      | Some((_, _, _, color)) if painter.reading && !exact => {
+          painter.again = true
+          color
+        }
+      | _ => {
+          let color = reads(painter, context, ~px, ~py)
+          painter.sample = Some((px, py, painter.drawn, color))
+          if !painter.reading {
+            painter.reading = true
+            frame(() => {
+              painter.reading = false
+              if painter.again {
+                painter.again = false
+                pad.resamples()
+              }
+            })
+          }
+          color
+        }
+      }
+    }
+  | _ => None
+  }
+}
+
 /** Follows the strokes, or builds them all again for a new look. */
 let syncsStrokes = (painter: t, ~again) => {
   let pad = painter.pad
@@ -1199,17 +1323,24 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
       ratio: 1.,
       asked: false,
       stops: [],
+      ground: [1., 1., 1.],
+      drawn: 0,
+      sample: None,
+      reading: false,
+      again: false,
     }
     readsTheme(painter)
     setsUp(painter)
     syncsStrokes(painter, ~again=true)
     pad.shoots = Some(shot => shoots(painter, shot))
+    pad.samples = Some((at, ~exact) => samples(painter, at, ~exact))
     let dark = () => Canvas.setClass(host, "scribble__ink--dark", pad.theme == "dark")
     dark()
     painter.stops = [
       Tilia.watch(() => pad.strokes, _ => syncsStrokes(painter, ~again=false)),
       Tilia.watch(() => (pad.theme, pad.tokens, pad.settings), _ => {
         dark()
+        readsGround(painter)
         syncsStrokes(painter, ~again=true)
       }),
       Tilia.watch(() => (pad.live, pad.points, pad.tail, pad.theme, pad.tokens, pad.settings), _ => {
@@ -1254,8 +1385,12 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
 
 let dispose = (painter: t) => {
   painter.pad.shoots = None
+  painter.pad.samples = None
   painter.stops->Array.forEach(stop => stop())
-  painter.context->Option.forEach(context => freesLayer(painter.gl, context.layer))
+  painter.context->Option.forEach(context => {
+    freesLayer(painter.gl, context.layer)
+    context.probe->Option.forEach(probe => probe.frees())
+  })
   Gl.releases(painter.gl)
   Canvas.setWidth(painter.canvas, 1)
   Canvas.setHeight(painter.canvas, 1)

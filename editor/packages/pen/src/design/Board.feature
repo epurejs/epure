@@ -1,6 +1,6 @@
 Feature: Board
 
-  The Board is the fourth palette of the Picker cell. Its sign is a
+  The Board is the third palette of the Picker cell. Its sign is a
   painter's palette. While the picker is the Board, a board of paint shows
   above the wells of the tray, as wide as a row of wells. It moves, hides and
   stays in the window with the tray. Under another palette the board hides,

@@ -30,7 +30,6 @@ let described = (page: Pages.t) => {
 given("a blank pad with pages", ({step}) => {
   let pad = ref(Pad.make(~pages=true))
   let file: ref<option<File.bytes>> = ref(None)
-  let now = ref(0.)
 
   let ground = () =>
     Pad.groundOf(pad.contents, ~view=everywhere)->Option.getOrThrow(
@@ -97,8 +96,7 @@ given("a blank pad with pages", ({step}) => {
     )
   )
   step("the pen undoes the last line", () => {
-    now := now.contents +. 1000.
-    let pointer: Tray.pointer = {id: Fixture.pen, kind: Pen, x: 0., y: 0., t: now.contents}
+    let pointer: Tray.pointer = {id: Fixture.pen, kind: Pen, x: 0., y: 0.}
     pad.contents.trays(Down(pointer, Tool(Undo)))
     pad.contents.trays(Up(pointer))
   })

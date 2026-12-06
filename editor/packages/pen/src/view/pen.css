@@ -196,11 +196,13 @@
 .scribble .tray__split { display: grid; grid-template-rows: 1fr 1fr; place-items: center; width: 100%; height: 100%; }
 .scribble .tray__split i { display: block; align-self: end; width: 20px; height: 12px; border-radius: 3px; }
 .scribble .tray__split b { align-self: start; margin-top: 3px; font: 400 9px/1 var(--mono, ui-monospace, monospace); }
-/* An option of a well: a small dot in a corner. */
-.scribble .tray__mark { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: var(--pen-grey-2); }
-.scribble .tray__mark--left { top: 4px; left: 4px; }
-.scribble .tray__mark--right { top: 4px; right: 4px; }
-.scribble .tray__mark--drop { bottom: 4px; left: 4px; }
+/* The signs of a well: a white dot with a thin black line at the top left
+ * when its brush is not opaque, the pressure as a small triangle at the top
+ * right, and the drop as its small sign at the bottom left. */
+.scribble .tray__mark { position: absolute; display: block; }
+.scribble .tray__mark--clear { top: 3px; left: 3px; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); }
+.scribble .tray__mark--pressure { top: 3px; right: 3px; width: 0; height: 0; border-left: 3.5px solid transparent; border-right: 3.5px solid transparent; border-bottom: 6px solid var(--pen-tray-text); opacity: 0.5; }
+.scribble .tray__drop { position: absolute; bottom: 1px; left: 1px; display: block; line-height: 0; color: var(--pen-grey-2); }
 .scribble .tray__palettes { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .scribble .tray__palettes [data-testid] { pointer-events: auto; cursor: pointer; }
 /* The board of paint, above the wells: the page under the paint, and one
@@ -222,13 +224,20 @@
 .scribble .tray__ring { position: fixed; inset: 0; z-index: 6; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; }
 .scribble .tray__swatch { stroke: var(--pen-tray-bg); stroke-width: 2; }
 .scribble .tray__under { fill: none; stroke: var(--pen-tray-contrast); stroke-width: 2; }
+.scribble .tray__disc { fill: none; stroke-width: 12; }
+.scribble .tray__disc-edge { fill: none; stroke: var(--pen-tray-border); stroke-width: 1; }
 .scribble .tray__lining rect { fill: var(--pen-tray-bg); stroke: var(--pen-tray-border); }
 .scribble .tray__lining text { fill: var(--pen-tray-text); font: 400 12px var(--mono, ui-monospace, monospace); }
+/* A 0 where the line cannot be 0: the pen, the selected lines, the eraser. */
+.scribble .tray__lining.refused line { stroke: var(--pen-refused, #e5484d); }
+.scribble .tray__lining.refused text { fill: var(--pen-refused, #e5484d); }
 
 /* The hexagons of a choice, the palettes and the tools: the background color
  * of the tray, every sign in the text color of the tray, and a thin outline.
- * The center under the pen is transparent. */
+ * The center of the ring's hexagons shows the color before the hold. */
+/* The disc behind the ring and the hexagons of a choice hides the page and
+ * the tray around them. */
+.scribble .tray__isolation { fill: #000; fill-opacity: 0.5; }
 .scribble .tray__sober { color: var(--pen-tray-text); }
 .scribble .tray__sober.on { color: var(--pen-tray-contrast); }
 .scribble .tray__sober > polygon { fill: var(--pen-tray-bg); stroke: var(--pen-tray-border); stroke-width: 1; }
-.scribble .tray__sober.center > polygon { fill: transparent; }

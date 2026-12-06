@@ -26,7 +26,7 @@ given("a blank pad", ({step}) => {
     | Some(one) => one
     | None => JsError.throwWithMessage("the pad has no stroke")
     }
-  let fitted = () => stroke().raw->Ink.fit(pad.contents.settings)
+  let fitted = () => stroke().raw->Ink.fit(pad.contents.settings, ~zoom=pad.contents.view.zoom)
   // Many points along the fitted line, to measure it.
   let dense = () =>
     switch fitted() {
@@ -43,6 +43,9 @@ given("a blank pad", ({step}) => {
     })
   let bump = ref(0.)
 
+  step("the view is at ({number},{number}) with zoom {number}", (x, y, zoom) =>
+    pad.contents.view = {x, y, zoom}
+  )
   step("the setting {string} is {number}", (name, value: float) => setting(name, value->Float.toString))
   step("the setting {string} changes to {number}", (name, value: float) =>
     setting(name, value->Float.toString)
@@ -68,13 +71,14 @@ given("a blank pad", ({step}) => {
   }
   step("the pen draws a line {number} long with a bump of {number} in its middle", drawsLine)
   step("the pen drew a line {number} long with a bump of {number} in its middle", drawsLine)
-  step("the pen draws a wave {number} long with a tremor of {number}", (long, tremor) =>
-    draws(
-      Array.fromInitializer(~length=Float.toInt(long) + 1, index => {
-        let x = Int.toFloat(index)
-        ({x, y: 50. +. 20. *. Math.sin(x /. 30.) +. tremor *. Math.sin(x *. 2.3), p: 1.}: Ink.point)
-      }),
-    )
+  let wave = (long, tremor) =>
+    Array.fromInitializer(~length=Float.toInt(long) + 1, index => {
+      let x = Int.toFloat(index)
+      ({x, y: 50. +. 20. *. Math.sin(x /. 30.) +. tremor *. Math.sin(x *. 2.3), p: 1.}: Ink.point)
+    })
+  step("the pen draws a wave {number} long with a tremor of {number}", (long, tremor) => draws(wave(long, tremor)))
+  step("the pen draws a wave {number} px long on the screen with a tremor of {number} px", (long, tremor) =>
+    draws(wave(long, tremor))
   )
   step("the pen draws a V from ({number},{number}) down to ({number},{number}) and up to ({number},{number})", (
     x0,
@@ -131,13 +135,26 @@ given("a blank pad", ({step}) => {
   )
   step("the fitted line rises less than {number} at the bump", most => expect(rise()).toBeLessThan(most))
   step("every raw point is within {number} times the tolerance of the fitted line", times => {
-    let limit = times *. Ink.tolerance(stroke().raw, pad.contents.settings)
+    let limit = times *. Ink.tolerance(stroke().raw, pad.contents.settings, ~zoom=pad.contents.view.zoom)
     let line = dense()
     let farthest =
       stroke().raw->Array.reduce(0., (most, point) =>
         Math.max(most, line->Array.reduce(Float.Constants.positiveInfinity, (near, one) => Math.min(near, Ink.distance(one, point))))
       )
     expect(farthest).toBeLessThanOrEqual(limit)
+  })
+  step("every raw point is within {number} px of the fitted line on the screen", limit => {
+    let zoom = pad.contents.view.zoom
+    let line = switch Pad.lineOf(stroke(), pad.contents.settings) {
+    | Bezier(curves) =>
+      curves->Array.flatMap(c => Array.fromInitializer(~length=33, index => Ink.bezier(c, Int.toFloat(index) /. 32.)))
+    | other => Ink.along(other)
+    }
+    let farthest =
+      stroke().raw->Array.reduce(0., (most, point) =>
+        Math.max(most, line->Array.reduce(Float.Constants.positiveInfinity, (near, one) => Math.min(near, Ink.distance(one, point))))
+      )
+    expect(farthest *. zoom).toBeLessThanOrEqual(limit)
   })
   step("the fitted line has a corner within {number} of ({number},{number})", (within, x, y) =>
     expect(

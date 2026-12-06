@@ -1,6 +1,7 @@
 Feature: Wet paper
 
-  The water switch of the settings row makes the paper wet. On wet paper,
+  A tap on a well with a drop makes the paper wet, and the pen takes the
+  drop. A tap on a brush with no drop makes the paper dry. On wet paper,
   the pen lays paint, not strokes. The paint lies under the ink, in square
   cells of one pad unit. At zoom 1 a cell is about one pixel of the
   screen, and a zoom shows the cells as larger squares. The cells come in
@@ -16,8 +17,8 @@ Feature: Wet paper
   rule for the start of a contact: the brush waits for the pen's first
   true pressure, at most 50 ms, before it lays paint.
 
-  The drop says how the brush refills. Empty: never. The choice of empty
-  empties the brush at once, and a tap on a well fills it. Half: at each pen
+  The drop says how the brush refills. Empty: never. A tap on a well with
+  the empty drop empties the brush at once, and a tap on a color fills it. Half: at each pen
   up, with the pen's color and a full load. Full: the load never runs out,
   and the pen up refills the color as with half. Half is the default.
 
@@ -46,11 +47,12 @@ Feature: Wet paper
     When the pen taps at (10.2,10.2)
     Then the paper at (10.8,10.8) holds the same paint as at (10.2,10.2)
 
-  Scenario: Ink drawn before the water stays a stroke
+  Scenario: Ink drawn on dry paper stays a stroke when the paper gets wet
     Given the paper is dry
     And the pen drew through "(10,30) (60,30)"
-    When the pen taps the switch "water"
-    Then the pad has 1 stroke
+    When the pen taps a well with the drop "half"
+    Then the paper is "wet"
+    And the pad has 1 stroke
 
   Scenario: The first pressure of a contact lays no large dot
     Given the setting "pressure" is on
@@ -88,10 +90,10 @@ Feature: Wet paper
   Scenario: The drop is half at the start
     Then the brush drops "half" after a stroke
 
-  Scenario: The choice of empty empties the brush at once
+  Scenario: A tap on a well with the empty drop empties the brush at once
     Given the drop is "full"
     And the pen tapped the "red" well
-    When the pen taps the switch "drop"
+    When the pen taps a well with the drop "empty"
     Then the brush drops "empty" after a stroke
     And the brush holds no paint
     And the brush is empty
@@ -158,7 +160,7 @@ Feature: Wet paper
   Scenario: Dry paper keeps the paint, and new ink lies above it
     Given the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
-    When the pen taps the switch "water"
+    When the pen taps the "brush 3" well
     And the pen draws through "(10,10) (60,10)"
     Then the pad has 1 stroke
     And the paper holds the color of the "red" well at (35,10)

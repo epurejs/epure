@@ -92,14 +92,14 @@ module Pane = {
     let w = box.right -. box.left +. 2. *. margin
     let h = box.bottom -. box.top +. 2. *. margin
     let path = (raw, ~lifted) =>
-      <path className="ink ink--line" d={Ink.drawn(raw, settings, ~lifted)} strokeWidth={number(width)} />
+      <path className="ink ink--line" d={Ink.drawn(raw, settings, ~lifted, ~zoom)} strokeWidth={number(width)} />
     let dot = (key, point: Ink.point, className) =>
       <circle key className cx={number(point.x)} cy={number(point.y)} r="0.4" />
     // The points the way keeps: the raw or filtered points; or the curves'
     // anchors, their control points with their arms, and the tail.
     let dots = (raw, ~lifted) =>
       points
-        ? switch Ink.kept(raw, settings, ~lifted) {
+        ? switch Ink.kept(raw, settings, ~lifted, ~zoom) {
           | Points(kept) => kept->Array.mapWithIndex((point, index) => dot(index->Int.toString, point, "lab__point"))->React.array
           | Fitted(curves, tail) =>
             <>
@@ -126,7 +126,7 @@ module Pane = {
     let count = {
       let all = live->Option.mapOr(strokes, raw => [...strokes, raw])
       all->Array.reduce((0, 0), ((kept, curves), raw) =>
-        switch Ink.kept(raw, settings, ~lifted=true) {
+        switch Ink.kept(raw, settings, ~lifted=true, ~zoom) {
         | Points(points) => (kept + points->Array.length, curves)
         | Fitted(fitted, tail) => (kept + tail->Array.length, curves + fitted->Array.length)
         }

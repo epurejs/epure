@@ -1,27 +1,29 @@
-// The rings of a color: hue, then lightness, then strength, each a circle
-// that the pen moves along, and the short strokes of Compass. Everything
-// here is pure: a pen's place in, a color out. The numbers are the Pen
-// page's.
+// The ring of hues, the square of lightness and strength, and the short
+// strokes of Compass. Everything here is pure: a pen's place in, a color
+// out. The numbers are the Pen page's.
 
 type spot = Gesture.spot
 
 let hold = 330
 let cell = 18.
 let hop = cell *. Math.sqrt(3.)
-let ahead = 12.
-let keep = 16.
 let double = 36.
 
 /** The thinnest line. */
 let thinnest = 0.0625
 let leastOpacity = 0.1
 
-let apexBack = 36.
+/** The radius of the center of the ring, the width of its band, and its
+ * outer radius. */
+let inner = 18.
 let depth = 56.
-/** The turns of a value round a whole circle: the band of hues shows each
- * hue once. */
-let turns = 1.
-let halfTurn = Math.Constants.pi /. turns
+let outer = inner +. depth
+
+/** The pen starts halfway between the center and the outer edge. */
+let start = outer /. 2.
+
+/** The side of the square of lightness and strength. */
+let side = 2. *. outer
 
 let grey = 0.02
 let tint = 0.15
@@ -96,36 +98,6 @@ let compassCell = (node: spot, p: spot) => {
   Math.hypot(sx, sy) < 1. ? None : Some(compassSector({x: sx, y: sy}))
 }
 
-// The rings of a color: one value at a time.
-
-type param = H | C | L
-
-let nextParam = param =>
-  switch param {
-  | H => L
-  | L => C
-  | C => H
-  }
-
-let paramName = param =>
-  switch param {
-  | H => "hue"
-  | C => "strength"
-  | L => "lightness"
-  }
-
-let wave = (now, lo, hi, f) => {
-  let span = hi -. lo
-  if span <= 0. {
-    lo
-  } else {
-    let u = clamp(now, lo, hi) -. lo +. f *. 2. *. span
-    let cycle = 2. *. span
-    let m = Float.mod(Float.mod(u, cycle) +. cycle, cycle)
-    lo +. (m <= span ? m : cycle -. m)
-  }
-}
-
 /** The strongest strength that fits a lightness and a hue. */
 let strongest = (l, h) => Color.fit(l, 0.37, h)
 
@@ -136,128 +108,76 @@ let share = (color: Color.t) => {
   top <= 0. ? 0. : clamp(Color.fit(color.l, color.c, color.h) /. top, 0., 1.)
 }
 
-// The ring of lightness: white and black lie opposite each other. From
-// white, the lightness falls evenly to black on each side, the two sides
-// mirrors, so each side holds every lightness. The degrees next to white
-// are pure white and those next to black pure black: a single point is too
-// hard to hit.
-
-let whiteHold = 5.
-let blackHold = 5.
-let falls = 180. -. whiteHold -. blackHold
-
-/** The angle from white, in degrees, where a lightness lies. */
-let angleOf = (l: float) =>
-  if l >= 0.999 {
-    0.
-  } else if l <= 0.001 {
-    180.
-  } else {
-    whiteHold +. (1. -. l) *. falls
-  }
-
-/** The f of the black point and of the white point, from a color at
- * f = 0. */
-let ends = (color: Color.t) => {
-  let angle = angleOf(color.l)
-  ((angle -. 180.) /. 360., angle /. 360.)
+/** The color a turn `f` of the hue away. A new hue keeps the share of the
+ * strongest strength, so a full color stays full. A grey takes a tint, so
+ * the band shows hues. */
+let around = (color: Color.t, f) => {
+  let h = Float.mod(Float.mod(color.h +. f *. 360., 360.) +. 360., 360.)
+  color.c < grey && Math.abs(f) > 0.03
+    ? {Color.h, c: tint, l: Math.max(color.l, tintLight)}
+    : {...color, h, c: share(color) *. strongest(color.l, h)}
 }
 
-/** A new hue or a new lightness keeps the share of the strongest strength,
- * so a full color stays full. */
-let around = (color: Color.t, param, f) =>
-  switch param {
-  | H => {
-      let h = Float.mod(Float.mod(color.h +. f *. 360., 360.) +. 360., 360.)
-      color.c < grey && Math.abs(f) > 0.03
-        ? {Color.h, c: tint, l: Math.max(color.l, tintLight)}
-        : {...color, h, c: share(color) *. strongest(color.l, h)}
+/** The turn closest to `f` where the hue fits. */
+let nearestFit = (color, f) => {
+  let step = 1. /. 720.
+  let ok = x => Color.inRange(around(color, x))
+  let found = ref(None)
+  let index = ref(0.)
+  while found.contents == None && index.contents *. step <= 1. {
+    if ok(f +. index.contents *. step) {
+      found := Some(f +. index.contents *. step)
+    } else if ok(f -. index.contents *. step) {
+      found := Some(f -. index.contents *. step)
     }
-  | L => {
-      let turned = Float.mod(Float.mod(angleOf(color.l) -. f *. 360., 360.) +. 360., 360.)
-      let angle = turned > 180. ? 360. -. turned : turned
-      if angle <= whiteHold {
-        {...color, l: 1., c: 0.}
-      } else if angle >= 180. -. blackHold {
-        {...color, l: 0., c: 0.}
-      } else {
-        let l = 1. -. (angle -. whiteHold) /. falls
-        {...color, l, c: share(color) *. strongest(l, color.h)}
-      }
-    }
-  | C => {...color, c: wave(share(color), 0., 1., f) *. strongest(color.l, color.h)}
+    index := index.contents +. 1.
   }
-
-/** The f closest to the given one where the value fits. */
-let nearestFit = (color, param, f) =>
-  switch param {
-  | C => f
-  | _ => {
-      let step = 1. /. 720.
-      let ok = x => Color.inRange(around(color, param, x))
-      let found = ref(None)
-      let index = ref(0.)
-      while found.contents == None && index.contents *. step <= 1. {
-        if ok(f +. index.contents *. step) {
-          found := Some(f +. index.contents *. step)
-        } else if ok(f -. index.contents *. step) {
-          found := Some(f -. index.contents *. step)
-        }
-        index := index.contents +. 1.
-      }
-      found.contents->Option.getOr(0.)
-    }
-  }
-
-let valueAt = (color, param, f, gaps) => around(color, param, gaps ? nearestFit(color, param, f) : f)
-
-/** `sense` is 1 when the pen enters the ring moving away from its center,
- * and -1 when it enters moving toward it: the values then turn the other way
- * round the circle, so the right of the pen's path still raises the value. */
-type ring = {apex: spot, dir: spot, sense: float, param: param, base: Color.t, reach: float}
-
-/** `a` is the angle of the pen in the ring's sense, and `turn` the angle on
- * the screen. */
-type inRing = {forward: float, a: float, turn: float, f: float}
-
-let inRing = (ring: ring, p: spot) => {
-  let v = sub(p, ring.apex)
-  let r = magnitude(v)
-  let turn = Math.atan2(~y=cross(ring.dir, v), ~x=dot(ring.dir, v))
-  let a = ring.sense *. turn
-  {forward: r -. apexBack, a, turn, f: a *. turns /. (2. *. pi)}
+  found.contents->Option.getOr(0.)
 }
 
-/** The ring that a crossing opens. Its center moves the width of the band
- * along the line of the crossing, the way the pen goes, so the circle stays
- * on the same side of the pen. */
-let crossed = (ring: ring, at: inRing, ~sense, ~gaps) => {
-  let out = turned(ring.dir, at.turn)
-  {
-    apex: add(ring.apex, scale(out, sense *. depth)),
-    dir: out,
-    sense,
-    param: nextParam(ring.param),
-    base: valueAt(ring.base, ring.param, at.f, gaps),
-    reach: halfTurn,
-  }
+let valueAt = (color, f, gaps) => around(color, gaps ? nearestFit(color, f) : f)
+
+/** The ring of hues: its center, the way from the center to the start, and
+ * the color at the start. */
+type ring = {center: spot, dir: spot, base: Color.t}
+
+type zone = Inside | Band | Outside
+
+/** Where the pen is: in the center, in the band, or past the outer edge. */
+let zoneOf = (ring: ring, p: spot) => {
+  let r = dist(p, ring.center)
+  r < inner ? Inside : r > outer ? Outside : Band
 }
 
-/** The ring under the pen and the value there. One ring shows at a time.
- * Each crossing of an edge of its band opens a new ring for the next stage,
- * with the value the pen reached as its base: out through the outer edge,
- * or in through the inner edge. */
-let rec rings = (ring: ring, p: spot, ~gaps): (ring, Color.t) => {
-  let at = inRing(ring, p)
-  let reach = Math.max(ring.reach, Math.min(pi, Math.abs(at.a) +. halfTurn /. 2.))
-  let ring = {...ring, reach}
-  if at.forward > depth {
-    rings(crossed(ring, at, ~sense=1., ~gaps), p, ~gaps)
-  } else if at.forward < 0. {
-    rings(crossed(ring, at, ~sense=-1., ~gaps), p, ~gaps)
-  } else {
-    (ring, valueAt(ring.base, ring.param, at.f, gaps))
-  }
+/** The share of a whole turn from the start to the pen, clockwise. */
+let turnOf = (ring: ring, p: spot) => {
+  let v = sub(p, ring.center)
+  Math.atan2(~y=cross(ring.dir, v), ~x=dot(ring.dir, v)) /. (2. *. pi)
+}
+
+/** The hue under the pen: only its angle around the center counts. */
+let hueAt = (ring: ring, p: spot, ~gaps) => valueAt(ring.base, turnOf(ring, p), gaps)
+
+/** The place of the start, where the base color lies. */
+let startOf = (ring: ring) => add(ring.center, scale(ring.dir, start))
+
+/** The square of lightness and strength for a hue: up is lighter, and
+ * right is stronger. `corner` is its top left corner. */
+type square = {corner: spot, h: float}
+
+/** The square that puts the pen on the lightness and the strength of a
+ * color. */
+let squareAt = (color: Color.t, p: spot): square => {
+  corner: {x: p.x -. share(color) *. side, y: p.y -. (1. -. color.l) *. side},
+  h: color.h,
+}
+
+/** The color under the pen in the square. The values stop at its edges. */
+let squareColor = (square: square, p: spot): Color.t => {
+  let l = clamp(1. -. (p.y -. square.corner.y) /. side, 0., 1.)
+  let s = clamp((p.x -. square.corner.x) /. side, 0., 1.)
+  // White and black hold no strength.
+  {l, c: l <= 0. || l >= 1. ? 0. : s *. strongest(l, square.h), h: square.h}
 }
 
 // Compass: short strokes across glued hexagons.
@@ -280,7 +200,7 @@ let compassNext = (group: group, i: int) => {
   ({l, c: Color.fit(l, clamp(group.color.c +. dc *. k, 0., 0.37), h), h}: Color.t)
 }
 
-/** The start colors of All colors, clockwise from the top: red, yellow,
+/** The start colors of the palette, clockwise from the top: red, yellow,
  * green, cyan, blue and magenta, each at the full strength of its hue. */
 let starts: array<Color.t> = [
   {l: 0.6491, c: 0.2367, h: 27.},
@@ -291,9 +211,10 @@ let starts: array<Color.t> = [
   {l: 0.6652, c: 0.3033, h: 330.},
 ]
 
-/** The color of the hexagon in direction i of a group. A hold opens a group
- * at level 0, whatever the well holds: it gives the start colors, so every
- * color stays in reach. The group that a stroke opens from it is at level 1. */
+/** The color of the hexagon in direction i of a group. The palette opens a
+ * group at level 0, whatever the well holds: it gives the start colors, so
+ * every color stays in reach. The group that a stroke opens from it is at
+ * level 1. */
 let compassColor = (group: group, i: int) =>
   group.level == 0 ? starts->Array.getUnsafe(mod(i, starts->Array.length)) : compassNext(group, i)
 

@@ -31,13 +31,13 @@ let asksForTilt = (brush: t) =>
 let freezes = (_brush: t, freezer: Ink.freezer, raw, settings, ~lifted) =>
   Ink.freezes(freezer, raw, settings, ~lifted)
 
-/** The whole stroke, fitted once: a single point is a dot. */
-let line = (brush: t, raw: array<Ink.point>, settings): Ink.line =>
+/** The whole stroke, fitted once at this zoom: a single point is a dot. */
+let line = (brush: t, raw: array<Ink.point>, settings, ~zoom): Ink.line =>
   switch raw {
   | [] => Bezier([])
   | [one] => Single(one)
   | _ => {
-      let freezer = Ink.freezer()
+      let freezer = Ink.freezer(~zoom)
       freezes(brush, freezer, raw, settings, ~lifted=true)
       Bezier(freezer.curves)
     }

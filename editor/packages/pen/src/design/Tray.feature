@@ -2,56 +2,146 @@ Feature: Tray
 
   The tray is the pen's palette. It floats over the page and holds sixteen
   wells in two rows, and one row of tools. A well holds a color, a brush, or
-  the two, and it can hold options: the pressure, and the drop with wet
-  paper. A brush is a width and an opacity.
+  the two, and it can hold options: the pressure, and the drop when the host
+  allows wet paper. A brush is a width and an opacity.
 
-  A tap on a well gives the pen what the well holds. A hold of the pen on a
-  well opens its ring. The pen is then in the band of hues, on the well's
-  color, and the circle goes down from the pen, or up when the window has no
-  room below. The band is 56 px wide around a center of 36 px. A well with
-  no color of its own opens its ring on a middle green. The center of the
-  circle always shows the color under the pen, and the well shows it too,
-  from the first move. A hold opens only colors. A double tap of the pen on a well
-  opens its tools as six hexagons around the pen: wider at the top, then
-  clockwise more, pressure, thinner, less and clear. The place where the pen
-  enters wider, thinner, more or less is the start, and the move from the
-  start sets the amount. In wider and thinner, up widens the line and down
-  thins it; a move to the side does nothing. In more and less, up or right
-  raises the opacity, and down or left lowers it. A left hand mirrors right
-  and left.
-  The width moves through four equal steps in each octave from 0.0625.
+  A tap on a well gives the pen what the well holds. A well's pressure is
+  on, or the well has none. A tap on a well with the pressure turns the
+  pen's pressure on. A tap on a brush with no pressure turns it off. A tap
+  on a color alone keeps the pen's pressure. A well holds a drop, empty,
+  half or full, or none. A tap on a well with a drop makes the pen paint on
+  wet paper with that drop. A tap on a brush with no drop makes the pen draw
+  ink. A tap on a color alone keeps what the pen does. Without the host's
+  wet paper, no drop shows and a drop changes nothing. Saved settings with
+  wet paper and no drop in a well read as dry. A saved well with the
+  pressure off reads as a well with no pressure.
+  Refused: the pressure tool and the pressure off, since the pressure
+  belongs to the brush of a well.
+  Refused: the water and the drop in the row of Settings, since wet paper
+  belongs to the brush of a well, as the pressure.
+
+  A hold of the pen on a well opens its ring. A hold of the pen on the pen
+  cell opens the ring of the pen: its changes go to the pen, and to no
+  well. The ring is one band of hues around a center. The angle of the pen
+  around the center gives the hue, and the distance from the center changes nothing. The pen starts
+  halfway between the center and the outer edge, on the well's hue. The
+  circle goes down from the pen, or up when the window has no room below.
+  The center is 36 px wide, and the band 56 px. A well with no color of its
+  own opens its ring on a middle green. The well shows the color under the
+  pen from the first move.
+
+  A crossing of the outer edge opens a square, and the ring goes away. Up in
+  the square is lighter, and right is stronger. The square opens with the
+  pen on the lightness and the strength that the pen reached. The values
+  stop at the edges of the square. The strength is a share of the strongest
+  one that fits the lightness and the hue: a new hue keeps that share, so a
+  full color stays full.
+  Refused: the rings of lightness and of strength, which opened at each
+  crossing of an edge of the band. The square sets the two in one move.
+
+  The center of the ring is cut on its diagonal. One half shows the color
+  before the hold, and the other half shows the selected color. When the pen
+  enters the center, the color goes back to the color before the hold, by
+  whatever way the pen came. A hexagon then opens on the center of the ring,
+  once the pen is inside it, with the palette, the picker, the width, the
+  opacity, the options and the square glued around it. A left hand mirrors
+  them. For a right hand, the options are at the top left, the place the pen
+  reaches best, and the picker is at the bottom right. The palette opens six
+  fixed colors around it, and a move into one of them opens six nearer
+  colors around it. A lift on the picker starts the eyedropper for the well.
+  The square is the lowest hexagon:
+  it opens the square with the pen on the color before the hold, so a move
+  up or down changes only the lightness. The options open the pressure
+  around them, and the drop when the host allows wet paper. The drop opens
+  empty, half and full. Pressure turns the well's pressure on, or removes
+  it, and the pen takes the same. A drop goes to the well and to the pen. A
+  lift on the drop that the well has removes it, and the pen draws ink. In
+  the ring of the pen, Pressure turns the pen's pressure on or off, and a
+  drop makes the pen paint on wet paper, or draw ink when it was that drop.
+  A swatch of the page row opens only the palette, the picker and the
+  square. A lift on the palette or the options changes nothing.
+  Refused: the color hexagon that opened the ring again: the ring is already
+  open at the hold.
+
+  In the width and in the opacity, the place where the pen enters is the
+  start. A move up or right raises the value, and a move down or left
+  lowers it. When the pen goes up and right, or down and left, the two
+  moves add up. When it goes up and left, or down and right, only the
+  height counts. A left hand mirrors it: there a move left raises the value.
+  Up and right widen the line and raise the opacity. The width moves
+  through four equal steps in each octave from 0.0625, and 36 px make an
+  octave. The opacity moves 10% for each 9 px. Every dial goes down to 0:
+  one step under the thinnest width, or under 10%. A width of 0 clears the
+  width of the well, and an opacity of 0 clears its color. The pen, the
+  selected lines and the eraser need a line, so there the 0 shows in red:
+  the number written, and the line in the box above the pen. A lift at that
+  red 0 gives the thinnest width, or 10%, and the selected lines show that
+  value while the pen is at 0. When the value reaches an end, the start
+  slides with the pen, so a move back changes the value at once. A lift
+  gives the value. The width of the eraser moves the same way.
   Refused: one fixed step for every width, which is too coarse for thin
   lines and too slow for wide ones.
+  Refused: steps of 5% for the opacity, which made the way from 0% to 100%
+  too long.
+  Refused: a pen, a selection or an eraser that stopped at the thinnest width
+  and at 10%: the dial stopped and did not say why.
+  Refused: the double tap on a well, which opened its tools. The double tap
+  was hard to do, and it hid the width and the opacity.
+
   The view's timer tells the tray that a press is held. Refused: a time on
-  every pointer event, which the gestures would have to read. Refused:
-  the squeeze of the Apple Pencil, which Safari does not give a web page.
+  every pointer event, which the gestures would have to read. Refused: the
+  squeeze of the Apple Pencil, which Safari does not give a web page.
   Every choice of the tray has this one form: a hexagon under the pen, and
-  up to six hexagons glued around it. The band sets the hue. A crossing of an edge of the band, out of
-  it or toward the center, opens a new ring for the next stage: the
-  lightness, then the strength, then the hue again. The center of the new
-  ring moves the width of the band along the line of the crossing, the way
-  the pen goes, so the circle stays on the same side of the pen. The right
-  of the pen's path always raises the value. The ring before goes away. No move goes back. Each crossing keeps the color that the pen
-  reached. The strength is a share of the strongest one that fits the
-  lightness and the hue: a new hue or a new lightness keeps that share, so
-  a full color stays full.
-  On the ring of lightness, white and black lie opposite each other. The
-  5° on each side of white are pure white. From there, the lightness falls
-  evenly to black, the same on both sides, so each side holds every
-  lightness. The last 5° on each side, next to black, are pure black.
-  White and black do not depend on the hue and the strength.
+  up to six hexagons glued around it. A black disc at 50% lies behind
+  them, except behind hexagons of colors, and under the ring up to its outer edge, so the page and the tray
+  around them do not distract. The gaps in the ring and in its center show
+  that disc. The ring and
+  the square are the only other forms.
 
   The first cell of the row of tools is the pen cell. It shows what the
   pen holds: its color at its opacity in the top half, and its width
   written in the bottom half. With the eraser, it shows the ink that the
-  pen gets back. While lines are selected, it shows the pen. A tap on it
-  does nothing. A well with a color and a brush shows the same way.
+  pen gets back. While lines are selected, it shows the pen. The pen cell
+  is a well that holds the pen, and it follows whatever the pen takes. A
+  hold of the pen on it opens the ring of the pen, as a hold on a well
+  does, and the ring closes at the lift. A tap of the pen on it starts the
+  eyedropper for the pen. A finger does nothing on it. A well with a color
+  and a brush shows the same way. A well whose brush is not opaque shows a
+  white dot with a thin black line at 50% at the top left. A well shows its
+  pressure as a small triangle at 50% at the top right, and its drop at the bottom
+  left, as empty, half or full.
   Refused: a diagonal line in the color, which hid a thin or pale color.
+
+  The eyedropper picks a color for the pen, from a tap on the pen cell, or
+  for a well or a swatch, from a lift on its picker. Its cell is on while
+  it waits. The next touch of the pen picks. On a well, it picks the color
+  that the well holds, and a well with no color gives nothing: the well
+  picked from keeps what it holds. On the page, the lift reads what is under
+  the pen. On a line, the topmost one, it reads the line's whole look: its
+  color, its width, its opacity and its pressure, as a well with a color and
+  a brush gives them. Off the lines, it reads the color that the screen
+  shows there: the paint of wet paper, the PDF or the page. With no color
+  read, the lift changes nothing. The pen takes what was picked. A well
+  takes it too, and a swatch takes only the color. With a selection, the
+  selected lines take it, and the well keeps its own. The eyedropper then
+  ends. Its touch draws nothing on the page. A second tap on the pen cell
+  ends it with no change. A touch of the pen on a tool, a switch or the grip
+  ends it and acts as usual. While it is on, a disc at the tip of the pen
+  shows the color under it: over a line, the line's color. It follows the
+  hover of the pencil over the page. With no hover, as with a mouse, it
+  shows from the touch and follows the pen while it touches. The view reads
+  the color under a point of the window from what it draws, and the
+  scenarios give the pad that color.
+
+  The Picker cell offers the palettes: the Teacher colors, the ring and the
+  Board. A saved All colors reads as the ring.
+  Refused: All colors, a palette of the Picker cell. It opened hexagons, and
+  the wells could not reach their width and opacity.
 
   The tray has a place in the window. A finger drags it, and the pen drags it
   by its grip. A hold of the pen on the page opens nothing. A new pad starts
   with the tray hidden. A finger tap on the page shows the tray, and the
-  next one hides it. The tray shows three rows above the finger, with the
+  next one hides it. The tray shows two rows above the finger, with the
   marked well over it: the pen is then right above the tray. With no marked well, the
   middle of the wells is over the finger. A reload keeps it hidden or shown. A tap that clears a
   selection keeps the tray. The tray stays inside the safe area of the window:
@@ -110,16 +200,51 @@ Feature: Tray
     Then the "empty" well holds the color of the "blue" well
     And the "empty" well holds no brush
 
-  Scenario: A tap on a well with the pressure off turns the pen's pressure off
+  Scenario: A tap on a brush with no pressure turns the pen's pressure off
     Given the pen's pressure is set "on"
-    And the "brush 8" well is given the pressure "off"
     When the pen taps the "brush 8" well
     Then the pen's pressure is "off"
 
-  Scenario: A tap on a well with no pressure keeps the pen's pressure
+  Scenario: A tap on a brush with the pressure turns the pen's pressure on
+    Given the pen's pressure is set "off"
+    And the "brush 8" well is given the pressure
+    When the pen taps the "brush 8" well
+    Then the pen's pressure is "on"
+
+  Scenario: A tap on a color alone keeps the pen's pressure
     Given the pen's pressure is set "on"
     When the pen taps the "red" well
     Then the pen's pressure is "on"
+
+  Scenario: A tap on a well with only the pressure turns the pen's pressure on
+    Given the pen's pressure is set "off"
+    And the "empty" well is given the pressure
+    When the pen taps the "empty" well
+    Then the pen's pressure is "on"
+
+  Scenario: A tap on a well with a drop makes the pen paint on wet paper
+    Given the host allows wet paper
+    And the "brush 3" well is given the drop "full"
+    When the pen taps the "brush 3" well
+    Then the paper is "wet"
+    And the pen's drop is "full"
+
+  Scenario: A tap on a brush with no drop makes the pen draw ink
+    Given the host allows wet paper
+    And the pen paints on wet paper
+    When the pen taps the "brush 8" well
+    Then the paper is "strokes"
+
+  Scenario: A tap on a color alone keeps the wet paper
+    Given the host allows wet paper
+    And the pen paints on wet paper
+    When the pen taps the "red" well
+    Then the paper is "wet"
+
+  Scenario: Without the host's wet paper, a tap on a well with a drop keeps the ink
+    Given the "brush 3" well is given the drop "full"
+    When the pen taps the "brush 3" well
+    Then the paper is "strokes"
 
   Scenario: A tap on a color takes the pen back from the eraser
     Given the pen tapped the tool "eraser"
@@ -158,10 +283,13 @@ Feature: Tray
     When a finger stays 200 ms on the "red" well
     Then no ring is open
 
-  Scenario: The pen is in the middle of the band, on the well's color
+  Scenario: The pen starts halfway between the center and the outer edge
     When the pen holds the "red" well
-    Then the pen is in the middle of the band of hues
-    And the band shows the color of the "red" well under the pen
+    Then the pen is halfway between the center and the outer edge
+
+  Scenario: The band shows the well's color under the pen
+    When the pen holds the "red" well
+    Then the band shows the color of the "red" well under the pen
 
   Scenario: The circle goes down from the pen
     Given the tray is at (700,16) in a window of 1024 by 768
@@ -204,7 +332,7 @@ Feature: Tray
     When the pen lifts from the page
     Then the page has one dot
 
-  # A move along the band changes the color
+  # The angle of the pen around the center gives the hue
 
   Scenario: A move along the band changes the hue of the well and of the pen
     Given the pen holds the "red" well
@@ -213,30 +341,32 @@ Feature: Tray
     Then the "red" well holds another hue
     And the pen has the color of the "red" well
 
-  Scenario: A move out of the band opens the ring of lightness
-    Given the pen holds the "red" well
-    When the pen moves out of the band, away from the circle
-    Then the ring of lightness is open
-
-  Scenario: A move from the band into the circle opens the ring of lightness
-    Given the pen holds the "red" well
-    When the pen moves back through the inner edge of the ring
-    Then the ring of lightness is open
-
   Scenario: A small move along the band changes the hue
     Given the pen holds the "red" well
     When the pen moves 10 px along the band
     And the pen lifts
     Then the "red" well holds another hue
 
+  Scenario: A move toward the center keeps the hue
+    Given the pen holds the "red" well
+    And the pen moved a quarter turn along the band
+    When the pen moves 10 px toward the center
+    Then the selected color is the same as before the move
+
+  Scenario: A move toward the outer edge keeps the hue
+    Given the pen holds the "red" well
+    And the pen moved a quarter turn along the band
+    When the pen moves 20 px away from the center
+    Then the selected color is the same as before the move
+
   Scenario: The well shows the new color before the lift
     Given the pen holds the "red" well
     When the pen moves a quarter turn along the band
     Then the "red" well shows the color under the pen
 
-  Scenario: A hold shows no option
+  Scenario: A hold opens no hexagon
     When the pen holds the "red" well
-    Then the ring shows no disc
+    Then the hexagons of the center are closed
 
   Scenario: The ring of an empty well starts from a middle green
     Given the pen tapped the "blue" well
@@ -247,10 +377,10 @@ Feature: Tray
     When the pen holds the "brush 8" well
     Then the band shows a middle green under the pen
 
-  Scenario: The center of the ring is small and its band wide
+  Scenario: The center is 36 px wide and the band 56 px
     When the pen holds the "red" well
-    Then the inner edge of the band is 36 px from the center of the circle
-    And the outer edge of the band is 92 px from the center of the circle
+    Then the inner edge of the band is 18 px from the center of the circle
+    And the outer edge of the band is 74 px from the center of the circle
 
   Scenario: A new color keeps the brush of the well
     Given the pen holds the "highlighter" well
@@ -259,453 +389,555 @@ Feature: Tray
     Then the "highlighter" well holds another hue
     And the "highlighter" well holds the width 16 at 35%
 
-  # The selected color shows at the center of the ring
-
-  Scenario: The center of the circle shows the well's color at the hold
-    When the pen holds the "red" well
-    Then the center of the circle shows the color of the "red" well
-
-  Scenario: The selected color shows at the center of the circle
-    Given the pen holds the "red" well
-    When the pen moves a quarter turn along the band
-    Then the selected color shows at the center of the circle
-
-  Scenario: After a crossing, the selected color shows at the center of the new ring
-    Given the pen holds the "red" well
-    When the pen moves out of the band, away from the circle
-    Then the selected color shows at the center of the ring of lightness
-
-  # Each crossing of an edge opens a new ring, and the ring before goes away
-
-  Scenario: A move out of the band shows the ring of lightness alone
-    Given the pen holds the "red" well
-    When the pen moves out of the band, away from the circle
-    Then the band sets the "lightness"
-    And one ring is open
-
-  Scenario: A move back through the inner edge shows the ring of strength alone
-    Given the pen holds the "red" well
-    When the pen moves out of the band, away from the circle
-    And the pen moves back through the inner edge of the ring
-    Then the band sets the "strength"
-    And one ring is open
-
-  Scenario: A third crossing shows the ring of hue
-    Given the pen holds the "red" well
-    When the pen moves out of the band, away from the circle
-    And the pen moves back through the inner edge of the ring
-    And the pen moves on through the inner edge of the ring
-    Then the band sets the "hue"
-    And one ring is open
-
-  Scenario: After a move out, the center of the new ring is behind the pen
-    Given the pen holds the "red" well
-    When the pen moves out of the band, away from the circle
-    Then the center of the ring is behind the pen, on the line of the crossing
-
-  Scenario: After a move toward the center, the center of the new ring is ahead of the pen
-    Given the pen holds the "red" well
-    When the pen moves out of the band, away from the circle
-    And the pen moves back through the inner edge of the ring
-    Then the center of the ring is ahead of the pen, on the line of the crossing
-
-  Scenario: A move toward the center moves the center of the ring by the width of the band
-    Given the pen holds the "red" well
-    When the pen moves out of the band, away from the circle
-    And the pen moves back through the inner edge of the ring
-    Then the center of the ring moved the width of the band
-
-  Scenario: After a move toward the center, the right of the path still raises the value
-    Given the pen holds the "red" well
-    When the pen moves out of the band, away from the circle
-    And the pen moves back through the inner edge of the ring
-    Then a step to the right of the path raises the strength
-
-  Scenario: A crossing keeps the hue that the pen reached
-    Given the pen holds the "red" well
-    When the pen moves a quarter turn along the band
-    And the pen moves out of the band, away from the circle
-    And the pen moves back through the inner edge of the ring
-    And the pen lifts
-    Then the "red" well holds another hue
-
-  Scenario: A crossing keeps the lightness that the pen reached
-    Given the pen holds the "red" well
-    When the pen moves out of the band, away from the circle
-    And the pen moves 0.1 of a turn along the ring of lightness
-    And the pen moves back through the inner edge of the ring
-    And the pen lifts
-    Then the "red" well holds another lightness
-    And the "red" well holds the same hue
-
   Scenario: A new hue keeps its share of the strongest strength
     Given the pen holds the "blue" well
     When the pen moves a quarter turn along the band
     Then the selected color has the share of the strongest strength of the "blue" well
 
-  Scenario: A new lightness keeps its share of the strongest strength
-    Given the pen holds the "blue" well
-    When the pen moves out of the band, away from the circle
-    And the pen moves 0.1 of a turn along the ring of lightness
-    Then the selected color has the share of the strongest strength of the "blue" well
+  # The center shows the color before the hold and the selected color
 
-  Scenario: The white point of the ring of lightness gives pure white
+  Scenario: At the hold, both halves of the center show the well's color
+    When the pen holds the "red" well
+    Then the two halves of the center show the color of the "red" well
+
+  Scenario: After a move, one half of the center shows the selected color
+    Given the pen holds the "red" well
+    When the pen moves a quarter turn along the band
+    Then one half of the center shows the selected color
+
+  Scenario: After a move, the other half of the center keeps the color before the hold
+    Given the pen holds the "red" well
+    When the pen moves a quarter turn along the band
+    Then the other half of the center shows the color of the "red" well
+
+  # A crossing of the outer edge opens a square
+
+  Scenario: A move out of the band opens the square
     Given the pen holds the "red" well
     When the pen moves out of the band, away from the circle
-    And the pen moves to the white point of the ring of lightness
-    And the pen lifts
-    Then the "red" well holds "#ffffffff"
+    Then the square is open
 
-  Scenario: White holds 5 degrees on each side of the white point
+  Scenario: The ring goes away when the square opens
     Given the pen holds the "red" well
     When the pen moves out of the band, away from the circle
-    And the pen moves to the white point of the ring of lightness
-    And the pen moves 4 degrees along the ring of lightness
-    And the pen lifts
-    Then the "red" well holds "#ffffffff"
-
-  Scenario: Halfway from white to black, the lightness is 50 %
-    Given the pen holds the "red" well
-    When the pen moves out of the band, away from the circle
-    And the pen moves to the white point of the ring of lightness
-    And the pen moves 90 degrees along the ring of lightness
-    Then the selected color has the lightness 0.5
-
-  Scenario: The two sides of the ring of lightness mirror each other
-    Given the pen holds the "red" well
-    When the pen moves out of the band, away from the circle
-    Then the ring shows one lightness at 30, 90 and 150 degrees on each side of white
-
-  Scenario: The lightness reaches black at 175 degrees from white
-    Given the pen holds the "blue" well
-    When the pen moves out of the band, away from the circle
-    And the pen moves to the white point of the ring of lightness
-    And the pen moves 176 degrees along the ring of lightness
-    And the pen lifts
-    Then the "blue" well holds "#000000ff"
-
-  Scenario: Just before 175 degrees, the lightness is not yet black
-    Given the pen holds the "blue" well
-    When the pen moves out of the band, away from the circle
-    And the pen moves to the white point of the ring of lightness
-    And the pen moves 172 degrees along the ring of lightness
-    Then the selected color has a lightness above 0 and below 0.05
-
-  Scenario: The black point of the ring of lightness gives pure black
-    Given the pen holds the "blue" well
-    When the pen moves out of the band, away from the circle
-    And the pen moves to the black point of the ring of lightness
-    And the pen lifts
-    Then the "blue" well holds "#000000ff"
-
-  # A double tap of the pen opens the tools of the well
-
-  Scenario: A second touch within 300 ms opens the tools
-    Given the pen tapped the "red" well
-    When the pen touches the "red" well again after 200 ms
-    Then the tools of the "red" well show "wider, more, pressure, thinner, less, clear"
-
-  Scenario: The tools open with no color
-    Given the pen tapped the "red" well
-    When the pen touches the "red" well again after 200 ms
     Then no ring is open
 
-  Scenario: A second touch after 300 ms opens no tools
-    Given the pen tapped the "red" well
-    When the pen touches the "red" well again after 400 ms
-    Then no tools are open
+  Scenario: The square opens on the lightness of the well
+    Given the pen holds the "blue" well
+    And the pen moved a quarter turn along the band
+    When the pen moves out of the band, away from the circle
+    Then the selected color has the lightness of the "blue" well
 
-  Scenario: A second touch on another well opens no tools
-    Given the pen tapped the "red" well
-    When the pen touches the "blue" well again after 200 ms
-    Then no tools are open
+  Scenario: The square opens on the strength of the well
+    Given the pen holds the "blue" well
+    And the pen moved a quarter turn along the band
+    When the pen moves out of the band, away from the circle
+    Then the selected color has the share of the strongest strength of the "blue" well
 
-  Scenario: A double tap with no move keeps what the well held
-    Given the pen tapped the "red" well
-    When the pen touches the "red" well again after 200 ms
+  Scenario: The square keeps the hue that the pen reached on the band
+    Given the pen holds the "red" well
+    And the pen moved a quarter turn along the band
+    And the pen moved out of the band, away from the circle
+    When the pen lifts
+    Then the "red" well holds another hue
+
+  Scenario: A move up in the square makes the color lighter
+    Given the pen holds the "blue" well
+    And the pen moved out of the band, away from the circle
+    When the pen moves up 20 px
+    Then the selected color is lighter than before the move
+
+  Scenario: A move right in the square makes the color stronger
+    Given the pen holds the "blue" well
+    And the pen moved out of the band, away from the circle
+    And the pen moved left 40 px
+    When the pen moves right 20 px
+    Then the selected color is stronger than before the move
+
+  Scenario: A move up in the square keeps the hue
+    Given the pen holds the "red" well
+    And the pen moved out of the band, away from the circle
+    When the pen moves up 20 px
     And the pen lifts
-    Then the "red" well keeps what it held
+    Then the "red" well holds the same hue
 
-  Scenario: The tools are hexagons around the pen
-    Given the pen tapped the "red" well
-    When the pen touches the "red" well again after 200 ms
-    Then the tools are hexagons glued around the hexagon under the pen
-
-  Scenario: The tools open around the middle of the well
-    Given the pen tapped the "red" well
-    When the pen touches the "red" well 10 px right of its middle after 200 ms
-    Then the tools are hexagons glued around the middle of the "red" well
-
-  Scenario: Clear is one of the hexagons around the pen
-    When the pen opens the tools of the "red" well
-    Then "clear" is glued to the hexagon under the pen
-
-  Scenario: A double tap on an empty well leaves it empty
-    Given the pen tapped the "empty" well
-    When the pen touches the "empty" well again after 200 ms
-    Then the "empty" well is empty
-
-  Scenario: A double tap of a finger opens no tools
-    Given a finger tapped the "red" well
-    When a finger touches the "red" well again after 200 ms
-    Then no tools are open
-
-  Scenario: A double tap on a Teacher color opens nothing
-    Given the picker shows the Teacher colors
-    And the pen tapped the "red" well
-    When the pen touches the "red" well again after 200 ms
-    Then no tools are open
-
-  # Clear empties the well
-
-  Scenario: A lift on Clear removes all that the well holds
-    Given the pen opened the tools of the "highlighter" well
-    When the pen moves to "clear"
+  Scenario: A lift in the square gives the color to the well and to the pen
+    Given the pen holds the "red" well
+    And the pen moved out of the band, away from the circle
+    When the pen moves up 20 px
     And the pen lifts
-    Then the "highlighter" well is empty
+    Then the "red" well holds another lightness
+    And the pen has the color of the "red" well
 
-  Scenario: A move away from Clear clears nothing
-    Given the pen opened the tools of the "highlighter" well
-    When the pen moves to "clear"
-    And the pen moves back to where it touched the well
+  Scenario: The top edge of the square gives white
+    Given the pen holds the "blue" well
+    And the pen moved out of the band, away from the circle
+    When the pen moves up 400 px
     And the pen lifts
-    Then the "highlighter" well holds the width 16 at 35%
+    Then the "blue" well holds "#ffffffff"
 
-  # Wider, thinner, more and less give the well a brush
-
-  Scenario: Wider on a color well starts from the pen's brush
-    Given the pen is set to the width 3 at 100%
-    And the pen opened the tools of the "red" well
-    When the pen moves to "wider"
-    And the pen lifts
-    Then the "red" well holds the width 3 at 100%
-    And the "red" well holds the color of the "red" well
-
-  Scenario: Wider on a well with a brush starts from that brush
-    Given the pen is set to the width 3 at 100%
-    And the pen opened the tools of the "brush 8" well
-    When the pen moves to "wider"
-    And the pen lifts
-    Then the pen has the width 8 at 100%
-
-  Scenario: The line shows above the pen
-    Given the tray is at (700,660) in a window of 1024 by 768
-    And the pen opened the tools of the "red" well
-    When the pen moves to "wider"
-    Then the line shows above the pen
-
-  Scenario: The line follows the pen
-    Given the tray is at (700,660) in a window of 1024 by 768
-    And the pen opened the tools of the "red" well
-    And the pen moved to "wider"
-    When the pen moves up 48 px
-    Then the line shows above the pen
-
-  Scenario: With no room above, the line shows left of the pen
-    Given the tray is at (700,16) in a window of 1024 by 768
-    And the pen opened the tools of the "red" well
-    When the pen moves to "wider"
-    Then the line shows left of the pen
-
-  Scenario: With no room above, a left hand sees the line right of the pen
-    Given a left hand
-    And the tray is at (700,16) in a window of 1024 by 768
-    And the pen opened the tools of the "red" well
-    When the pen moves to "wider"
-    Then the line shows right of the pen
-
-  Scenario: Four steps in wider double the width
-    Given the pen opened the tools of the "brush 8" well
-    And the pen moved to "wider"
-    When the pen moves up 36 px
-    And the pen lifts
-    Then the "brush 8" well holds the width 16 at 100%
-
-  Scenario: A move to the side in wider keeps the width
-    Given the pen opened the tools of the "brush 8" well
-    And the pen moved to "wider"
-    When the pen moves left 36 px
-    And the pen lifts
-    Then the "brush 8" well holds the width 8 at 100%
-
-  Scenario: A move down in wider thins the line
-    Given the pen opened the tools of the "brush 8" well
-    And the pen moved to "wider"
-    When the pen moves down 36 px
-    And the pen lifts
-    Then the "brush 8" well holds the width 4 at 100%
-
-  Scenario: A move up in thinner widens the line
-    Given the pen opened the tools of the "brush 8" well
-    And the pen moved to "thinner"
-    When the pen moves up 36 px
-    And the pen lifts
-    Then the "brush 8" well holds the width 16 at 100%
-
-  Scenario: Four steps in thinner halve the width
-    Given the pen opened the tools of the "brush 8" well
-    And the pen moved to "thinner"
-    When the pen moves down 36 px
-    And the pen lifts
-    Then the "brush 8" well holds the width 4 at 100%
-
-  Scenario: The width has no upper limit
-    Given the pen opened the tools of the "brush 8" well
-    And the pen moved to "wider"
-    When the pen moves up 324 px
-    And the pen lifts
-    Then the "brush 8" well holds the width 4096 at 100%
-
-  Scenario: The width does not go under 0.0625
-    Given the pen opened the tools of the "brush 8" well
-    And the pen moved to "thinner"
+  Scenario: The bottom edge of the square gives black
+    Given the pen holds the "blue" well
+    And the pen moved out of the band, away from the circle
     When the pen moves down 400 px
     And the pen lifts
-    Then the "brush 8" well holds the width 0.0625 at 100%
+    Then the "blue" well holds "#000000ff"
 
-  Scenario: A move in wider keeps the opacity
-    Given the pen opened the tools of the "highlighter" well
-    And the pen moved to "wider"
-    When the pen moves up 36 px
-    And the pen lifts
-    Then the "highlighter" well holds the width 32 at 35%
+  # The center gives back the color before the hold and opens the hexagons
 
-  Scenario: Two steps in less lower the opacity by 10%
-    Given the pen opened the tools of the "brush 8" well
-    And the pen moved to "less"
-    When the pen moves left 18 px
-    And the pen lifts
-    Then the "brush 8" well holds the width 8 at 90%
+  Scenario: The center gives back the color before the hold
+    Given the pen holds the "red" well
+    And the pen moved a quarter turn along the band
+    When the pen moves into the center
+    Then the "red" well shows what it held
 
-  Scenario: Two steps in more raise the opacity by 10%
-    Given the pen opened the tools of the "highlighter" well
-    And the pen moved to "more"
-    When the pen moves right 18 px
-    And the pen lifts
-    Then the "highlighter" well holds the width 16 at 45%
+  Scenario: A lift in the center keeps what the well held
+    Given the pen holds the "red" well
+    And the pen moved a quarter turn along the band
+    And the pen moved into the center
+    When the pen lifts
+    Then the "red" well keeps what it held
 
-  Scenario: The opacity does not go over 100%
-    Given the pen opened the tools of the "highlighter" well
-    And the pen moved to "more"
-    When the pen moves right 400 px
-    And the pen lifts
-    Then the "highlighter" well holds the width 16 at 100%
+  Scenario: The center opens the palette, the picker, the square, the width, the opacity and the options
+    Given the pen holds the "red" well
+    When the pen moves into the center
+    Then the hexagons around the pen show "palette, picker, square, width, opacity, options"
 
-  Scenario: The opacity does not go under 10%
-    Given the pen opened the tools of the "brush 8" well
-    And the pen moved to "less"
-    When the pen moves left 400 px
-    And the pen lifts
-    Then the "brush 8" well holds the width 8 at 10%
+  Scenario: The hexagon below the center opens the square
+    Given the pen holds the "blue" well
+    And the pen moved into the center
+    When the pen moves to "square"
+    Then the square is open
 
-  Scenario: A move up in more raises the opacity
-    Given the pen opened the tools of the "highlighter" well
-    And the pen moved to "more"
-    When the pen moves up 18 px
-    And the pen lifts
-    Then the "highlighter" well holds the width 16 at 45%
+  Scenario: The square below the center opens on the color before the hold
+    Given the pen holds the "blue" well
+    And the pen moved a quarter turn along the band
+    And the pen moved into the center
+    When the pen moves to "square"
+    Then the selected color has the lightness of the "blue" well
+    And the selected color has the share of the strongest strength of the "blue" well
 
-  Scenario: A move down in more lowers the opacity
-    Given the pen opened the tools of the "highlighter" well
-    And the pen moved to "more"
-    When the pen moves down 18 px
-    And the pen lifts
-    Then the "highlighter" well holds the width 16 at 25%
+  Scenario: A move up from the square below the center keeps the strength
+    Given the pen holds the "blue" well
+    And the pen moved into the center
+    And the pen moved to "square"
+    When the pen moves up 20 px
+    Then the selected color is lighter than before the move
+    And the selected color has the share of the strongest strength of the "blue" well
 
-  Scenario: A move right in less raises the opacity
-    Given the pen opened the tools of the "highlighter" well
-    And the pen moved to "less"
-    When the pen moves right 18 px
-    And the pen lifts
-    Then the "highlighter" well holds the width 16 at 45%
+  Scenario: The hexagons of the center are glued around the center of the ring
+    Given the pen holds the "red" well
+    When the pen moves into the center
+    Then the hexagons of the center are glued around the center of the ring
 
-  Scenario: A move up and left keeps the opacity
-    Given the pen opened the tools of the "highlighter" well
-    And the pen moved to "more"
-    When the pen moves up 18 px
-    And the pen moves left 18 px
-    And the pen lifts
-    Then the "highlighter" well holds the width 16 at 35%
-
-  Scenario: A move down and right keeps the opacity
-    Given the pen opened the tools of the "highlighter" well
-    And the pen moved to "less"
-    When the pen moves down 18 px
-    And the pen moves right 18 px
-    And the pen lifts
-    Then the "highlighter" well holds the width 16 at 35%
-
-  Scenario: A left hand raises the opacity with a move left
+  Scenario: A left hand mirrors the hexagons of the center
     Given a left hand
-    And the pen opened the tools of the "highlighter" well
-    And the pen moved to "more"
-    When the pen moves left 18 px
-    And the pen lifts
-    Then the "highlighter" well holds the width 16 at 45%
+    And the pen holds the "red" well
+    When the pen moves into the center
+    Then the hexagons of the center are the mirror of those of a right hand
 
-  Scenario: A move from more into thinner still sets the opacity
-    Given the pen opened the tools of the "brush 8" well
-    And the pen moved to "more"
-    When the pen moves to the place of "thinner"
-    And the pen lifts
-    Then the "brush 8" well holds the width 8 at less than 100%
+  Scenario: The options are at the top left of the center
+    Given the pen holds the "red" well
+    When the pen moves into the center
+    Then "options" is at the top left of the pen
 
-  # Pressure turns the pressure of the well on or off
+  Scenario: The picker is at the bottom right of the center
+    Given the pen holds the "red" well
+    When the pen moves into the center
+    Then "picker" is at the bottom right of the pen
+
+  Scenario: A left hand has the options at the top right of the center
+    Given a left hand
+    And the pen holds the "red" well
+    When the pen moves into the center
+    Then "options" is at the top right of the pen
+
+  # The palette opens the fixed colors
+
+  Scenario: The palette opens the six start colors around it
+    Given the pen opened the hexagons of the "red" well
+    When the pen moves to "palette"
+    Then the six hexagons show "red, yellow, green, cyan, blue, magenta"
+
+  Scenario: A stroke from the palette to a hexagon gives its color to the well
+    Given the pen opened the hexagons of the "red" well
+    And the pen moved to "palette"
+    When the pen moves to the hexagon at the top
+    And the pen lifts
+    Then the "red" well holds the color of that hexagon
+
+  Scenario: A lift on the palette changes nothing
+    Given the pen opened the hexagons of the "red" well
+    And the pen moved to "palette"
+    When the pen lifts
+    Then the "red" well keeps what it held
+
+  # The picker copies a color into the well
+
+  Scenario: A lift on the picker starts the eyedropper for the well
+    Given the pen opened the hexagons of the "red" well
+    And the pen moved to "picker"
+    When the pen lifts
+    Then the eyedropper is on for the "red" well
+
+  Scenario: While the eyedropper is on for a well, the well is on
+    Given the pen opened the hexagons of the "red" well
+    And the pen moved to "picker"
+    When the pen lifts
+    Then the "red" well shows the eyedropper
+
+  Scenario: A touch on another well copies its color into the well
+    Given the pen chose the picker of the "red" well
+    When the pen taps the "blue" well
+    Then the "red" well holds the color of the "blue" well
+
+  Scenario: The pen takes the color copied into the well
+    Given the pen chose the picker of the "red" well
+    When the pen taps the "blue" well
+    Then the pen has the color of the "blue" well
+
+  Scenario: The well picked from keeps its color
+    Given the pen chose the picker of the "red" well
+    When the pen taps the "blue" well
+    Then the "blue" well keeps what it held
+
+  Scenario: The copy of a color ends the eyedropper
+    Given the pen chose the picker of the "red" well
+    When the pen taps the "blue" well
+    Then the eyedropper is off
+
+  Scenario: A well with no color gives nothing
+    Given the pen chose the picker of the "red" well
+    When the pen taps the "brush 8" well
+    Then the "red" well keeps what it held
+
+  Scenario: A touch on the page copies the color under the pen into the well
+    Given the page shows "#2f6fdcff" under the pen
+    And the pen chose the picker of the "red" well
+    When the pen taps the page
+    Then the "red" well holds "#2f6fdcff"
+
+  Scenario: A tap on the pen cell ends the eyedropper of a well
+    Given the pen chose the picker of the "red" well
+    When the pen taps the pen cell
+    Then the eyedropper is off
+
+  Scenario: A tap on the pen cell leaves the well as it was
+    Given the pen chose the picker of the "red" well
+    When the pen taps the pen cell
+    Then the "red" well keeps what it held
+
+  Scenario: The picker of the desk copies a color into the desk
+    Given the pen held the swatch "desk"
+    And the pen moved into the center
+    And the pen moved to "picker"
+    And the pen lifted
+    When the pen taps the "blue" well
+    Then the "desk" swatch has the color of the "blue" well
+
+  # The options hold the pressure and the drop
+
+  Scenario: The options open the pressure around them
+    Given the pen opened the hexagons of the "red" well
+    When the pen moves to "options"
+    Then the hexagons around the pen show "pressure"
+
+  Scenario: With wet paper, the options open the pressure and the drop
+    Given the host allows wet paper
+    And the pen opened the hexagons of the "red" well
+    When the pen moves to "options"
+    Then the hexagons around the pen show "pressure, drop"
+
+  Scenario: The drop opens its choices around it
+    Given the host allows wet paper
+    And the pen opened the hexagons of the "red" well
+    And the pen moved to "options"
+    When the pen moves to "drop"
+    Then the hexagons around the pen show "empty, half, full"
+
+  Scenario: A lift on half gives the well a drop
+    Given the host allows wet paper
+    And the pen opened the hexagons of the "red" well
+    And the pen moved to "options"
+    And the pen moved to "drop"
+    When the pen moves to "half"
+    And the pen lifts
+    Then the "red" well has the drop "half"
+
+  Scenario: A lift on half makes the pen paint on wet paper with half
+    Given the host allows wet paper
+    And the pen opened the hexagons of the "red" well
+    And the pen moved to "options"
+    And the pen moved to "drop"
+    When the pen moves to "half"
+    And the pen lifts
+    Then the paper is "wet"
+    And the pen's drop is "half"
+
+  Scenario: A lift on the drop that the well has removes it
+    Given the host allows wet paper
+    And the "red" well is given the drop "half"
+    And the pen opened the hexagons of the "red" well
+    And the pen moved to "options"
+    And the pen moved to "drop"
+    When the pen moves to "half"
+    And the pen lifts
+    Then the "red" well has no drop
 
   Scenario: Pressure turns on the pressure of a well that the pen draws without it
     Given the pen's pressure is set "off"
-    And the pen opened the tools of the "red" well
+    And the pen opened the hexagons of the "red" well
+    And the pen moved to "options"
     When the pen moves to "pressure"
     And the pen lifts
-    Then the "red" well has the pressure "on"
+    Then the "red" well has the pressure
     And the pen's pressure is "on"
 
-  Scenario: Pressure turns off the pressure that the well has on
-    Given the "red" well is given the pressure "on"
-    And the pen opened the tools of the "red" well
+  Scenario: Pressure removes the pressure that the well has
+    Given the "red" well is given the pressure
+    And the pen opened the hexagons of the "red" well
+    And the pen moved to "options"
     When the pen moves to "pressure"
     And the pen lifts
-    Then the "red" well has the pressure "off"
+    Then the "red" well has no pressure
 
-  Scenario: Pressure turns on the pressure that the well has off
-    Given the "red" well is given the pressure "off"
-    And the pen opened the tools of the "red" well
+  Scenario: Pressure on the ring of the pen turns the pen's pressure off
+    Given the pen's pressure is set "on"
+    And the pen opened the options of the pen
     When the pen moves to "pressure"
     And the pen lifts
-    Then the "red" well has the pressure "on"
+    Then the pen's pressure is "off"
 
-  Scenario: A lift beside the tools changes nothing
-    Given the pen opened the tools of the "red" well
+  Scenario: Pressure on the ring of the pen turns the pen's pressure on
+    Given the pen's pressure is set "off"
+    And the pen opened the options of the pen
+    When the pen moves to "pressure"
+    And the pen lifts
+    Then the pen's pressure is "on"
+
+  Scenario: A drop on the ring of the pen makes the pen paint on wet paper
+    Given the host allows wet paper
+    And the pen opened the options of the pen
+    And the pen moved to "drop"
+    When the pen moves to "full"
+    And the pen lifts
+    Then the paper is "wet"
+    And the pen's drop is "full"
+
+  Scenario: The drop of the pen on its ring makes the pen draw ink
+    Given the host allows wet paper
+    And the pen paints on wet paper with the drop "full"
+    And the pen opened the options of the pen
+    And the pen moved to "drop"
+    When the pen moves to "full"
+    And the pen lifts
+    Then the paper is "strokes"
+
+  Scenario: A lift on the options changes nothing
+    Given the pen opened the hexagons of the "red" well
+    And the pen moved to "options"
     When the pen lifts
     Then the "red" well has no pressure
 
   Scenario: A well can hold only the pressure
     Given the pen's pressure is set "off"
-    And the pen opened the tools of the "empty" well
+    And the pen opened the hexagons of the "empty" well
+    And the pen moved to "options"
     When the pen moves to "pressure"
     And the pen lifts
-    Then the "empty" well has the pressure "on"
+    Then the "empty" well has the pressure
     And the "empty" well holds no color
 
-  # With wet paper, settings holds the pressure and the drop
+  # The width
 
-  Scenario: With wet paper, settings takes the place of pressure
-    Given the host allows wet paper
-    When the pen opens the tools of the "red" well
-    Then the tools of the "red" well show "wider, more, settings, thinner, less, clear"
+  Scenario: The width of a color well starts from the pen's brush
+    Given the pen is set to the width 3 at 100%
+    And the pen opened the width of the "red" well
+    When the pen lifts
+    Then the "red" well holds the width 3 at 100%
+    And the "red" well holds the color of the "red" well
 
-  Scenario: A move to settings opens the pressure and the drop around it
-    Given the host allows wet paper
-    And the pen opened the tools of the "red" well
-    When the pen moves to "settings"
-    Then the hexagons around the pen show "pressure, drop"
+  Scenario: The width of a well with a brush starts from that brush
+    Given the pen is set to the width 3 at 100%
+    And the pen opened the width of the "brush 8" well
+    When the pen lifts
+    Then the pen has the width 8 at 100%
 
-  Scenario: A move to the drop opens its choices around it
-    Given the host allows wet paper
-    And the pen opened the tools of the "red" well
-    And the pen moved to "settings"
-    When the pen moves to "drop"
-    Then the hexagons around the pen show "empty, half, full"
+  Scenario: The line shows above the pen
+    Given the tray is at (700,660) in a window of 1024 by 768
+    When the pen opens the width of the "red" well
+    Then the line shows above the pen
+
+  Scenario: The line follows the pen
+    Given the tray is at (700,660) in a window of 1024 by 768
+    And the pen opened the width of the "red" well
+    When the pen moves up 48 px
+    Then the line shows above the pen
+
+  Scenario: With no room above, the line shows left of the pen
+    Given the tray is at (700,16) in a window of 1024 by 768
+    When the pen opens the width of the "red" well
+    Then the line shows left of the pen
+
+  Scenario: With no room above, a left hand sees the line right of the pen
+    Given a left hand
+    And the tray is at (700,16) in a window of 1024 by 768
+    When the pen opens the width of the "red" well
+    Then the line shows right of the pen
+
+  Scenario: Four steps up double the width
+    Given the pen opened the width of the "brush 8" well
+    When the pen moves up 36 px
+    And the pen lifts
+    Then the "brush 8" well holds the width 16 at 100%
+
+  Scenario: Four steps down halve the width
+    Given the pen opened the width of the "brush 8" well
+    When the pen moves down 36 px
+    And the pen lifts
+    Then the "brush 8" well holds the width 4 at 100%
+
+  Scenario: Four steps right double the width
+    Given the pen opened the width of the "brush 8" well
+    When the pen moves right 36 px
+    And the pen lifts
+    Then the "brush 8" well holds the width 16 at 100%
+
+  Scenario: Four steps left halve the width
+    Given the pen opened the width of the "brush 8" well
+    When the pen moves left 36 px
+    And the pen lifts
+    Then the "brush 8" well holds the width 4 at 100%
+
+  Scenario: Two steps up and two steps right double the width
+    Given the pen opened the width of the "brush 8" well
+    When the pen moves up 18 px
+    And the pen moves right 18 px
+    And the pen lifts
+    Then the "brush 8" well holds the width 16 at 100%
+
+  Scenario: Up and left, only the height counts
+    Given the pen opened the width of the "brush 8" well
+    When the pen moves up 36 px
+    And the pen moves left 30 px
+    And the pen lifts
+    Then the "brush 8" well holds the width 16 at 100%
+
+  Scenario: Down and right, only the height counts
+    Given the pen opened the width of the "brush 8" well
+    When the pen moves down 36 px
+    And the pen moves right 30 px
+    And the pen lifts
+    Then the "brush 8" well holds the width 4 at 100%
+
+  Scenario: A left hand widens the line with a move left
+    Given a left hand
+    And the pen opened the width of the "brush 8" well
+    When the pen moves left 36 px
+    And the pen lifts
+    Then the "brush 8" well holds the width 16 at 100%
+
+  Scenario: The width has no upper limit
+    Given the pen opened the width of the "brush 8" well
+    When the pen moves up 324 px
+    And the pen lifts
+    Then the "brush 8" well holds the width 4096 at 100%
+
+  Scenario: The last step before 0 is 0.0625
+    Given the pen opened the width of the "brush 8" well
+    When the pen moves down 256 px
+    And the pen lifts
+    Then the "brush 8" well holds the width 0.0625 at 100%
+
+  Scenario: A width of 0 clears the width of the well
+    Given the pen opened the width of the "highlighter" well
+    When the pen moves down 400 px
+    And the pen lifts
+    Then the "highlighter" well holds no brush
+
+  Scenario: A width of 0 keeps the color of the well
+    Given the pen opened the width of the "highlighter" well
+    When the pen moves down 400 px
+    And the pen lifts
+    Then the "highlighter" well holds the color of the "highlighter" well
+
+  Scenario: After the width reaches 0, a move up widens the line at once
+    Given the pen opened the width of the "brush 8" well
+    And the pen moved down 400 px
+    When the pen moves up 1 px
+    And the pen lifts
+    Then the "brush 8" well holds the width 0.0625 at 100%
+
+  Scenario: A move in the width keeps the opacity
+    Given the pen opened the width of the "highlighter" well
+    When the pen moves up 36 px
+    And the pen lifts
+    Then the "highlighter" well holds the width 32 at 35%
+
+  # The opacity
+
+  Scenario: One step up raises the opacity by 10%
+    Given the pen opened the opacity of the "highlighter" well
+    When the pen moves up 9 px
+    And the pen lifts
+    Then the "highlighter" well holds the width 16 at 45%
+
+  Scenario: One step down lowers the opacity by 10%
+    Given the pen opened the opacity of the "brush 8" well
+    When the pen moves down 9 px
+    And the pen lifts
+    Then the "brush 8" well holds the width 8 at 90%
+
+  Scenario: One step right raises the opacity by 10%
+    Given the pen opened the opacity of the "highlighter" well
+    When the pen moves right 9 px
+    And the pen lifts
+    Then the "highlighter" well holds the width 16 at 45%
+
+  Scenario: Down and right, only the height lowers the opacity
+    Given the pen opened the opacity of the "highlighter" well
+    When the pen moves down 9 px
+    And the pen moves right 30 px
+    And the pen lifts
+    Then the "highlighter" well holds the width 16 at 25%
+
+  Scenario: The opacity does not go over 100%
+    Given the pen opened the opacity of the "highlighter" well
+    When the pen moves up 400 px
+    And the pen lifts
+    Then the "highlighter" well holds the width 16 at 100%
+
+  Scenario: After the opacity reaches 100%, a move down lowers it at once
+    Given the pen opened the opacity of the "highlighter" well
+    And the pen moved up 400 px
+    When the pen moves down 1 px
+    And the pen lifts
+    Then the "highlighter" well holds the width 16 at 90%
+
+  Scenario: An opacity of 0 clears the color of the well
+    Given the pen opened the opacity of the "highlighter" well
+    When the pen moves down 400 px
+    And the pen lifts
+    Then the "highlighter" well holds no color
+
+  Scenario: An opacity of 0 keeps the brush of the well
+    Given the pen opened the opacity of the "highlighter" well
+    When the pen moves down 400 px
+    And the pen lifts
+    Then the "highlighter" well holds the width 16 at 35%
+
+  Scenario: After the opacity reaches 0, a move up raises it at once
+    Given the pen opened the opacity of the "highlighter" well
+    And the pen moved down 400 px
+    When the pen moves up 1 px
+    And the pen lifts
+    Then the "highlighter" well holds the width 16 at 10%
+
+  Scenario: A move from the opacity onto the picker still sets the opacity
+    Given the pen opened the opacity of the "brush 8" well
+    When the pen moves to the place of "picker"
+    And the pen lifts
+    Then the "brush 8" well holds the width 8 at less than 100%
 
   # A well shows what it holds
 
@@ -720,6 +952,28 @@ Feature: Tray
 
   Scenario: A color with a brush shows its color over its width
     Then the "highlighter" well shows "a color over a width"
+
+  Scenario: A well with the pressure shows its sign at the top right
+    Given the "brush 8" well is given the pressure
+    Then the "brush 8" well shows the pressure at the top right
+
+  Scenario: A well with a drop shows it at the bottom left
+    Given the host allows wet paper
+    And the "brush 3" well is given the drop "half"
+    Then the "brush 3" well shows the drop "half" at the bottom left
+
+  Scenario: A well with an opacity under 100% shows a white dot at the top left
+    Then the "highlighter" well shows a white dot at the top left
+
+  Scenario: An opaque well shows no white dot
+    Then the "brush 8" well shows no white dot
+
+  Scenario: A color alone shows no white dot
+    Then the "red" well shows no white dot
+
+  Scenario: Without the host's wet paper, a well shows no drop
+    Given the "brush 3" well is given the drop "half"
+    Then the "brush 3" well shows no drop
 
   Scenario: The thinnest line shows 1 px thick
     Then a width of 0.0625 shows a line 1 px thick
@@ -762,10 +1016,9 @@ Feature: Tray
     Then the pen cell shows the color of the "red" well at 100%
     And the pen cell shows the width "8"
 
-  Scenario: The pen cell follows a move in wider
+  Scenario: The pen cell follows a move in the width
     Given the pen tapped the "brush 8" well
-    And the pen opened the tools of the "brush 8" well
-    And the pen moved to "wider"
+    And the pen opened the width of the "brush 8" well
     When the pen moves up 36 px
     And the pen lifts
     Then the pen cell shows the width "16"
@@ -775,16 +1028,259 @@ Feature: Tray
     When the pen taps the tool "eraser"
     Then the pen cell shows the color of the "red" well at 100%
 
-  Scenario: A tap on the pen cell keeps the pen
+  Scenario: A hold on the pen cell opens the ring of the pen
     Given the pen tapped the "highlighter" well
+    When the pen holds the pen cell
+    Then the ring of the pen is open
+
+  Scenario: The ring of the pen closes at the lift
+    Given the pen held the pen cell
+    When the pen lifts
+    Then no ring is open
+
+  Scenario: The ring of the pen starts on the pen's color
+    Given the pen tapped the "red" well
+    When the pen holds the pen cell
+    Then the band shows the color of the "red" well under the pen
+
+  Scenario: A move on the ring of the pen gives the pen the hue under it
+    Given the pen tapped the "red" well
+    And the pen held the pen cell
+    When the pen moves a quarter turn along the band
+    And the pen lifts
+    Then the pen has another hue than the "red" well
+
+  Scenario: A change on the ring of the pen goes to no well
+    Given the pen tapped the "red" well
+    And the pen held the pen cell
+    When the pen moves a quarter turn along the band
+    And the pen lifts
+    Then the "red" well keeps what it held
+
+  Scenario: A width set on the ring of the pen goes to the pen
+    Given the pen tapped the "brush 8" well
+    And the pen opened the width of the pen
+    When the pen moves up 36 px
+    And the pen lifts
+    Then the pen has the width 16 at 100%
+
+  Scenario: A width set on the ring of the pen goes to no well
+    Given the pen tapped the "brush 8" well
+    And the pen opened the width of the pen
+    When the pen moves up 36 px
+    And the pen lifts
+    Then the "brush 8" well holds the width 8 at 100%
+
+  Scenario: The width of the pen goes down to 0
+    Given the pen tapped the "brush 8" well
+    And the pen opened the width of the pen
+    When the pen moves down 400 px
+    Then the line shows the width 0
+
+  Scenario: The width 0 of the pen shows in red
+    Given the pen tapped the "brush 8" well
+    And the pen opened the width of the pen
+    When the pen moves down 400 px
+    Then the line shows in red
+
+  Scenario: A lift at the width 0 gives the pen the width 0.0625
+    Given the pen tapped the "brush 8" well
+    And the pen opened the width of the pen
+    When the pen moves down 400 px
+    And the pen lifts
+    Then the pen has the width 0.0625 at 100%
+
+  Scenario: One step down from 0.0625 gives the pen the width 0
+    Given the pen is set to the width 0.0625 at 100%
+    And the pen opened the width of the pen
+    When the pen moves down 9 px
+    Then the line shows the width 0
+
+  Scenario: After the width of the pen reaches 0, a move up gives 0.0625 at once
+    Given the pen tapped the "brush 8" well
+    And the pen opened the width of the pen
+    And the pen moved down 400 px
+    When the pen moves up 1 px
+    Then the line shows the width 0.0625
+
+  Scenario: The opacity of the pen goes down to 0%
+    Given the pen tapped the "brush 8" well
+    And the pen opened the opacity of the pen
+    When the pen moves down 400 px
+    Then the line shows the opacity 0%
+
+  Scenario: The opacity 0% of the pen shows in red
+    Given the pen tapped the "brush 8" well
+    And the pen opened the opacity of the pen
+    When the pen moves down 400 px
+    Then the line shows in red
+
+  Scenario: A lift at the opacity 0% gives the pen 10%
+    Given the pen tapped the "brush 8" well
+    And the pen opened the opacity of the pen
+    When the pen moves down 400 px
+    And the pen lifts
+    Then the pen has the width 8 at 10%
+
+  Scenario: The width 0 of a well shows no red
+    Given the pen opened the width of the "brush 8" well
+    When the pen moves down 400 px
+    Then the line shows no red
+
+  # A tap on the pen cell picks a color from the page
+
+  Scenario: A tap on the pen cell starts the eyedropper
     When the pen taps the pen cell
+    Then the eyedropper is on
+
+  Scenario: While the eyedropper is on, the pen cell is on
+    When the pen taps the pen cell
+    Then the pen cell shows the eyedropper
+
+  Scenario: A second tap on the pen cell ends the eyedropper
+    Given the pen tapped the pen cell
+    When the pen taps the pen cell
+    Then the eyedropper is off
+
+  Scenario: A second tap on the pen cell keeps the pen
+    Given the pen tapped the "red" well
+    And the pen tapped the pen cell
+    When the pen taps the pen cell
+    Then the pen has the color of the "red" well
+
+  Scenario: A finger tap on the pen cell starts no eyedropper
+    When a finger taps the pen cell
+    Then the eyedropper is off
+
+  Scenario: The lift on the page gives the pen the color under it
+    Given the page shows "#2f6fdcff" under the pen
+    And the pen tapped the pen cell
+    When the pen taps the page
+    Then the pen has the color "#2f6fdcff"
+
+  Scenario: The lift on the page ends the eyedropper
+    Given the page shows "#2f6fdcff" under the pen
+    And the pen tapped the pen cell
+    When the pen taps the page
+    Then the eyedropper is off
+
+  Scenario: The touch of the eyedropper draws no line
+    Given the pen tapped the pen cell
+    When the pen touches the page
+    And the pen moves 40 px on the page and lifts
+    Then the page is blank
+
+  Scenario: With a selection, the eyedropper gives the color to the selected line
+    Given the page shows "#2f6fdcff" under the pen
+    And the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen tapped the pen cell
+    When the pen taps the page
+    Then the first line has the color "#2f6fdcff"
+
+  Scenario: A touch of the pen on a tool ends the eyedropper
+    Given the pen tapped the pen cell
+    When the pen taps the tool "eraser"
+    Then the eyedropper is off
+
+  Scenario: A touch of the pen on a tool still acts
+    Given the pen tapped the pen cell
+    When the pen taps the tool "eraser"
+    Then the tool is "eraser"
+
+  Scenario: With no color under the pen, the lift keeps the pen's color
+    Given the page shows no color under the pen
+    And the pen tapped the "red" well
+    And the pen tapped the pen cell
+    When the pen taps the page
+    Then the pen has the color of the "red" well
+
+  Scenario: The disc follows the hover of the pen
+    Given the pen tapped the pen cell
+    When the pen hovers over the page at (420,310)
+    Then the disc is at (420,310)
+
+  Scenario: The disc shows the color under the pen
+    Given the page shows "#2f6fdcff" under the pen
+    And the pen tapped the pen cell
+    When the pen hovers over the page at (420,310)
+    Then the disc shows "#2f6fdcff"
+
+  Scenario: A mouse with no button shows no disc
+    Given the pen tapped the pen cell
+    When a mouse moves over the page at (420,310)
+    Then no disc shows
+
+  Scenario: Without hover, the disc shows at the touch
+    Given the pen tapped the pen cell
+    When the pen touches the page
+    Then the disc is at (300,400)
+
+  Scenario: The disc follows the pen while it touches
+    Given the pen tapped the pen cell
+    And the pen touched the page
+    When the pen moves on the page to (420,310)
+    Then the disc is at (420,310)
+
+  # A line gives its whole look
+
+  Scenario: A line gives the pen its width and its opacity
+    Given the pen tapped the "highlighter" well
+    And the pen drew 1 lines on the page
+    And the pen tapped the "brush 3" well
+    And the pen tapped the pen cell
+    When the pen taps the first line
     Then the pen has the width 16 at 35%
-    And the tool is "ink"
+
+  Scenario: A line gives the pen its color
+    Given the pen tapped the "highlighter" well
+    And the pen drew 1 lines on the page
+    And the pen tapped the "red" well
+    And the pen tapped the pen cell
+    When the pen taps the first line
+    Then the pen has the color of the "highlighter" well
+
+  Scenario: A line gives the pen its pressure
+    Given the pen's pressure is set "on"
+    And the pen drew 1 lines on the page
+    And the pen's pressure is set "off"
+    And the pen tapped the pen cell
+    When the pen taps the first line
+    Then the pen's pressure is "on"
+
+  Scenario: The picker of a well on a line gives the well its brush
+    Given the pen tapped the "highlighter" well
+    And the pen drew 1 lines on the page
+    And the pen chose the picker of the "red" well
+    When the pen taps the first line
+    Then the "red" well holds the width 16 at 35%
+
+  Scenario: The picker of a well on a line gives the well its color
+    Given the pen tapped the "highlighter" well
+    And the pen drew 1 lines on the page
+    And the pen chose the picker of the "red" well
+    When the pen taps the first line
+    Then the "red" well holds the color of the "highlighter" well
+
+  Scenario: Off a line, the eyedropper keeps the pen's brush
+    Given the page shows "#2f6fdcff" under the pen
+    And the pen tapped the "highlighter" well
+    And the pen tapped the pen cell
+    When the pen taps the page
+    Then the pen has the width 16 at 35%
+
+  Scenario: Over a line, the disc shows the color of the line
+    Given the page shows "#2f6fdcff" under the pen
+    And the pen tapped the "highlighter" well
+    And the pen drew 1 lines on the page
+    And the pen tapped the pen cell
+    When the pen hovers over the first line
+    Then the disc shows the color of the "highlighter" well
 
   # The tools
 
   Scenario: The tools of the tray
-    Then the tools are "undo, redo, eraser, paint, pressure, picker, settings"
+    Then the tools are "undo, redo, eraser, paint, picker, settings"
 
   Scenario: Settings is the last cell of the row
     Then the tool "settings" is in the last column of the tray
@@ -834,6 +1330,17 @@ Feature: Tray
     When the pen lifts
     Then the tool is "eraser"
 
+  Scenario: The width 0 of the eraser shows in red
+    Given the pen held the tool "eraser"
+    When the pen moves down 400 px
+    Then the line shows in red
+
+  Scenario: A lift at the width 0 gives the eraser the width 0.0625
+    Given the pen held the tool "eraser"
+    When the pen moves down 400 px
+    And the pen lifts
+    Then the eraser has the width 0.0625
+
   Scenario: The width of the eraser leaves the pen's brush
     Given the pen is set to the width 3 at 100%
     And the pen held the tool "eraser"
@@ -854,11 +1361,6 @@ Feature: Tray
   Scenario: A tap on paint chooses the filled area
     When the pen taps the tool "paint"
     Then the tool is "paint"
-
-  Scenario: A tap on the pressure turns the pen's pressure on or off
-    Given the pen's pressure is set "on"
-    When the pen taps the tool "pressure"
-    Then the pen's pressure is "off"
 
   Scenario: A tap on undo takes the last stroke away
     Given the pen drew 1 lines on the page
@@ -884,10 +1386,10 @@ Feature: Tray
     When the pen taps the tool "settings"
     Then the row of settings holds "hand, theme, page"
 
-  Scenario: With wet paper, the row holds the water and the drop
+  Scenario: With wet paper, the row holds no water and no drop
     Given the host allows wet paper
     When the pen taps the tool "settings"
-    Then the row of settings holds "hand, water, drop, page"
+    Then the row of settings holds "hand, page"
 
   Scenario: Over the images of a PDF, the row holds no page
     Given the host lays the images of a PDF
@@ -901,11 +1403,6 @@ Feature: Tray
   Scenario: Wet paper is off at the start
     Given the host allows wet paper
     Then the paper is "strokes"
-
-  Scenario: A tap on the water makes the paper wet
-    Given the host allows wet paper
-    When the pen taps the switch "water"
-    Then the paper is "wet"
 
   # The page opens a row of the desk and the pages
 
@@ -1026,10 +1523,10 @@ Feature: Tray
     When the pen moves a quarter turn along the band
     Then the first line has the color of the "text" well
 
-  Scenario: A double tap on a swatch opens no tools
-    Given the pen tapped the swatch "desk"
-    When the pen touches the swatch "desk" again after 200 ms
-    Then no tools are open
+  Scenario: The center of a swatch opens only the palette, the picker and the square
+    Given the pen held the swatch "desk"
+    When the pen moves into the center
+    Then the hexagons around the pen show "palette, picker, square"
 
   # The tray follows the page color
 
@@ -1073,7 +1570,7 @@ Feature: Tray
 
   Scenario: A tap on the Picker cell opens the hexagons of the palettes
     When the pen taps the tool "picker"
-    Then the hexagons of the palettes show "teacher, ring, hexagon, palette"
+    Then the hexagons of the palettes show "teacher, ring, palette"
 
   Scenario: The hexagons stay open after the tap
     When the pen taps the tool "picker"
@@ -1085,12 +1582,12 @@ Feature: Tray
 
   Scenario: A tap on a hexagon chooses its palette
     Given the pen tapped the tool "picker"
-    When the pen taps the palette "hexagon"
-    Then the picker is "P"
+    When the pen taps the palette "teacher"
+    Then the picker is "T"
 
   Scenario: A tap on a hexagon closes the hexagons
     Given the pen tapped the tool "picker"
-    When the pen taps the palette "hexagon"
+    When the pen taps the palette "teacher"
     Then the hexagons of the palettes are closed
 
   Scenario: The Picker cell shows the sign of the chosen palette
@@ -1112,8 +1609,8 @@ Feature: Tray
 
   Scenario: A finger chooses a palette too
     Given a finger tapped the tool "picker"
-    When a finger taps the palette "hexagon"
-    Then the picker is "P"
+    When a finger taps the palette "teacher"
+    Then the picker is "T"
 
   # The hexagons of a choice are sober
 
@@ -1121,78 +1618,13 @@ Feature: Tray
     When the pen taps the tool "picker"
     Then the hexagons of the palettes have the look "sober"
 
-  Scenario: The hexagons of the tools have the background color of the tray
-    When the pen opens the tools of the "red" well
-    Then the hexagons of the tools have the look "sober"
+  Scenario: The hexagons of the center have the background color of the tray
+    When the pen opens the hexagons of the "red" well
+    Then the hexagons of the center have the look "sober"
 
-  # All colors (P): hexagons open under the pen
-
-  Scenario: Under All colors, a hold opens six hexagons around the pen
-    Given the picker shows All colors
-    When the pen holds the "red" well
-    Then six hexagons are open around the pen
-    And the hexagon under the pen shows the color of the "red" well
-
-  Scenario: A stroke to a hexagon gives its color to the well and to the pen
-    Given the picker shows All colors
-    And the pen holds the "red" well
-    When the pen moves to the hexagon at the top
-    And the pen lifts
-    Then the "red" well holds the color of that hexagon
-    And the pen has the color of the "red" well
-
-  Scenario: The hexagons open again around the hexagon that the pen reached
-    Given the picker shows All colors
-    And the pen holds the "red" well
-    When the pen moves to the hexagon at the top
-    Then six hexagons are open around the pen
-
-  Scenario: The hexagons open again as soon as the pen enters a hexagon
-    Given the picker shows All colors
-    And the pen holds the "red" well
-    When the pen moves just past the edge of the hexagon at the top
-    Then six hexagons are open around the hexagon at the top
-
-  Scenario: Under All colors, a well with a color opens the six start colors
-    Given the picker shows All colors
-    When the pen holds the "red" well
-    Then the six hexagons show "red, yellow, green, cyan, blue, magenta"
-
-  Scenario: Under All colors, a lift with no move is a tap
-    Given the picker shows All colors
-    And the pen tapped the "blue" well
-    When the pen holds the "red" well
-    And the pen lifts
-    Then the pen has the color of the "red" well
-    And the "red" well keeps what it held
-
-  Scenario: Under All colors, a hold shows no option
-    Given the picker shows All colors
-    When the pen holds the "highlighter" well
-    Then the ring shows no disc
-
-  Scenario: Under All colors, an empty well opens the six start colors
-    Given the picker shows All colors
-    When the pen holds the "empty" well
-    Then the six hexagons show "red, yellow, green, cyan, blue, magenta"
-
-  Scenario: A stroke to a start color gives it to the empty well
-    Given the picker shows All colors
-    And the pen holds the "empty" well
-    When the pen moves to the hexagon at the top
-    And the pen lifts
-    Then the "empty" well holds the start color "red"
-
-  Scenario: The hexagons around a start color move it by one value
-    Given the picker shows All colors
-    And the pen holds the "empty" well
-    When the pen moves to the hexagon at the top
-    Then the hexagon at the top is lighter than the start color "red"
-
-  Scenario: A reload keeps All colors
-    Given the picker shows All colors
-    When the host loads the pad again from its settings
-    Then the picker is "P"
+  Scenario: The center of the hexagons shows the color before the hold
+    When the pen opens the hexagons of the "red" well
+    Then the center of the hexagons shows the color of the "red" well
 
   # The Teacher colors
 
@@ -1271,8 +1703,8 @@ Feature: Tray
     Then the tray is at (500,316)
 
   Scenario: The wells stay across a reload
-    Given the pen opened the tools of the "red" well
-    And the pen moved to "clear"
+    Given the pen opened the opacity of the "red" well
+    And the pen moved down 400 px
     And the pen lifted
     When the host loads the pad again from its settings
     Then the "red" well is empty
@@ -1306,27 +1738,27 @@ Feature: Tray
     Given the tray is at (700,16) in a window of 1024 by 768
     And the pen tapped the "red" well
     When one finger taps the page at (300,400)
-    Then the tray is at (210,184)
+    Then the tray is at (210,220)
 
   Scenario: A left hand shows the marked well over the finger
     Given the tray is at (700,16) in a window of 1024 by 768
     And a left hand
     And the pen tapped the "red" well
     When one finger taps the page at (300,400)
-    Then the tray is at (192,184)
+    Then the tray is at (192,220)
 
   Scenario: With no marked well the middle of the wells is over the finger
     Given the tray is at (700,16) in a window of 1024 by 768
     And the pen tapped the tool "eraser"
     When one finger taps the page at (300,400)
-    Then the tray is at (156,184)
+    Then the tray is at (156,220)
 
   Scenario: The tray shows above the finger in a pane away from the corner
     Given the tray is at (700,16) in a window of 1024 by 768
     And the pane is at (100,50) in the window
     And the pen tapped the "red" well
     When one finger taps the page at (300,400)
-    Then the tray is at (310,234)
+    Then the tray is at (310,270)
 
   Scenario: The tray shows inside the window
     Given the tray is at (700,16) in a window of 1024 by 768
@@ -1358,7 +1790,7 @@ Feature: Tray
     And one finger tapped the page at (300,400)
     When one finger taps the page at (600,600)
     Then the tray is hidden
-    And the tray is at (210,184)
+    And the tray is at (210,220)
 
   Scenario: The pen on the page keeps the tray
     Given one finger tapped the page
@@ -1376,11 +1808,6 @@ Feature: Tray
     Given one finger tapped the page
     When the host loads the pad again from its settings
     Then the tray shows
-
-  Scenario: A left hand mirrors the options of a well
-    Given a left hand
-    When the pen opens the tools of the "red" well
-    Then the tools are the mirror of the tools of a right hand
 
   # The first tray
 
@@ -1404,26 +1831,23 @@ Feature: Tray
 
   # The width steps
 
-  Scenario: One step in wider from 1 gives 1.25
+  Scenario: One step up from 1 gives 1.25
     Given the pen is set to the width 1 at 100%
-    And the pen opened the tools of the "red" well
-    And the pen moved to "wider"
+    And the pen opened the width of the "red" well
     When the pen moves up 9 px
     And the pen lifts
     Then the "red" well holds the width 1.25 at 100%
 
-  Scenario: One step in thinner from 1 gives 0.875
+  Scenario: One step down from 1 gives 0.875
     Given the pen is set to the width 1 at 100%
-    And the pen opened the tools of the "red" well
-    And the pen moved to "thinner"
+    And the pen opened the width of the "red" well
     When the pen moves down 9 px
     And the pen lifts
     Then the "red" well holds the width 0.875 at 100%
 
   Scenario: A width between two steps starts from the nearest
     Given the pen is set to the width 1.1 at 100%
-    And the pen opened the tools of the "red" well
-    And the pen moved to "wider"
+    And the pen opened the width of the "red" well
     When the pen moves up 9 px
     And the pen lifts
     Then the "red" well holds the width 1.25 at 100%
@@ -1505,15 +1929,31 @@ Feature: Tray
     And the pen lifts
     Then the first line has the color the pen reached
 
-  Scenario: A width set with wider goes to the selected line
+  Scenario: A width set in the width goes to the selected line
     Given the pen tapped the "brush 3" well
     And the pen drew 2 lines on the page
     And a finger circled the first line
-    And the pen opened the tools of the "brush 8" well
-    And the pen moved to "wider"
+    And the pen opened the width of the "brush 8" well
     When the pen moves up 36 px
     And the pen lifts
     Then the first line has the width 6 at 100%
+
+  Scenario: With a selection, the width 0 shows in red
+    Given the pen tapped the "brush 3" well
+    And the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen opened the width of the "brush 8" well
+    When the pen moves down 400 px
+    Then the line shows in red
+
+  Scenario: With a selection, a lift at the width 0 gives the line the width 0.0625
+    Given the pen tapped the "brush 3" well
+    And the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen opened the width of the "brush 8" well
+    When the pen moves down 400 px
+    And the pen lifts
+    Then the first line has the width 0.0625 at 100%
 
   Scenario: The line stays selected after a change
     Given the pen drew 2 lines on the page
@@ -1528,13 +1968,6 @@ Feature: Tray
     When the pen taps the tool "undo"
     Then the first line has the color of the "text" well
 
-  Scenario: A double tap on a well with a selection keeps the selected line as it was
-    Given the pen tapped the "brush 3" well
-    And the pen drew 2 lines on the page
-    And a finger circled the first line
-    When the pen opens the tools of the "brush 8" well
-    Then the first line has the width 3 at 100%
-
   # The selected strokes change while the pen moves
 
   Scenario: A move on the ring shows its color on the selected line
@@ -1544,39 +1977,43 @@ Feature: Tray
     When the pen moves a quarter turn along the band
     Then the first line has the color under the pen
 
-  Scenario: A move in wider shows the width on the selected line
+  Scenario: A move in the width shows the width on the selected line
     Given the pen tapped the "brush 3" well
     And the pen drew 2 lines on the page
     And a finger circled the first line
-    And the pen opened the tools of the "brush 8" well
-    And the pen moved to "wider"
+    And the pen opened the width of the "brush 8" well
     When the pen moves up 36 px
     Then the first line has the width 6 at 100%
 
-  Scenario: A move in less shows the opacity on the selected line
+  Scenario: At the width 0, the selected line shows the width 0.0625
     Given the pen tapped the "brush 3" well
     And the pen drew 2 lines on the page
     And a finger circled the first line
-    And the pen opened the tools of the "brush 8" well
-    And the pen moved to "less"
-    When the pen moves down 18 px
+    And the pen opened the width of the "brush 8" well
+    When the pen moves down 400 px
+    Then the first line has the width 0.0625 at 100%
+
+  Scenario: A move in the opacity shows the opacity on the selected line
+    Given the pen tapped the "brush 3" well
+    And the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen opened the opacity of the "brush 8" well
+    When the pen moves down 9 px
     Then the first line has the width 3 at 90%
 
-  Scenario: A move in wider keeps the line that is not selected
+  Scenario: A move in the width keeps the line that is not selected
     Given the pen tapped the "brush 3" well
     And the pen drew 2 lines on the page
     And a finger circled the first line
-    And the pen opened the tools of the "brush 8" well
-    And the pen moved to "wider"
+    And the pen opened the width of the "brush 8" well
     When the pen moves up 36 px
     Then the second line has the width 3 at 100%
 
-  Scenario: One undo gives back the width from before a move in wider
+  Scenario: One undo gives back the width from before a move in the width
     Given the pen tapped the "brush 3" well
     And the pen drew 2 lines on the page
     And a finger circled the first line
-    And the pen opened the tools of the "brush 8" well
-    And the pen moved to "wider"
+    And the pen opened the width of the "brush 8" well
     And the pen moved up 36 px
     And the pen lifted
     When the pen taps the tool "undo"
@@ -1603,8 +2040,7 @@ Feature: Tray
     Given the pen tapped the "brush 3" well
     And the pen drew 2 lines on the page
     And a finger circled the first line
-    And the pen opened the tools of the "brush 8" well
-    And the pen moved to "wider"
+    And the pen opened the width of the "brush 8" well
     When the pen moves up 36 px
     And the pen lifts
     Then the pen has the width 3 at 100%
@@ -1613,8 +2049,7 @@ Feature: Tray
     Given the pen tapped the "brush 3" well
     And the pen drew 2 lines on the page
     And a finger circled the first line
-    And the pen opened the tools of the "brush 8" well
-    And the pen moved to "wider"
+    And the pen opened the width of the "brush 8" well
     When the pen moves up 36 px
     And the pen lifts
     Then the "brush 8" well holds the width 8 at 100%
@@ -1643,15 +2078,14 @@ Feature: Tray
     When a finger circles the first line
     Then the "blue" well has no outline
 
-  Scenario: Wider starts from the pen's width when the selected lines differ
+  Scenario: The width starts from the pen's width when the selected lines differ
     Given the pen tapped the "brush 3" well
     And the pen drew 1 lines on the page
     And the pen tapped the "brush 8" well
     And the pen drew 1 lines on the page
     And the pen tapped the "brush 1.5" well
     And a finger circled the first two lines
-    And the pen opened the tools of the "brush 8" well
-    And the pen moved to "wider"
+    And the pen opened the width of the "brush 8" well
     When the pen moves up 36 px
     And the pen lifts
     Then the second line has the width 3 at 100%
@@ -1668,8 +2102,7 @@ Feature: Tray
     Given the pen tapped the "brush 3" well
     And the pen drew 2 lines on the page
     And a finger circled the first line
-    And the pen opened the tools of the "brush 8" well
-    And the pen moved to "wider"
+    And the pen opened the width of the "brush 8" well
     And the pen moved up 36 px
     And the pen lifted
     When one finger taps the page
@@ -1679,14 +2112,12 @@ Feature: Tray
 
   Scenario: At zoom 2, the line of a width 3 is 6 px wide
     Given the page is zoomed to 2
-    And the pen opened the tools of the "brush 3" well
-    When the pen moves to "wider"
+    When the pen opens the width of the "brush 3" well
     Then the line above the pen is 6 px wide
 
   Scenario: At zoom 0.5, the line of a width 1.5 is 0.75 px wide
     Given the page is zoomed to 0.5
-    And the pen opened the tools of the "brush 1.5" well
-    When the pen moves to "thinner"
+    When the pen opens the width of the "brush 1.5" well
     Then the line above the pen is 0.75 px wide
 
   Scenario: At zoom 2, the line of the eraser is twice its width
@@ -1696,8 +2127,7 @@ Feature: Tray
 
   Scenario: A width set at zoom 2 keeps its width on the page
     Given the page is zoomed to 2
-    And the pen opened the tools of the "brush 3" well
-    And the pen moved to "wider"
+    And the pen opened the width of the "brush 3" well
     When the pen moves up 36 px
     And the pen lifts
     Then the "brush 3" well holds the width 6 at 100%
@@ -1740,3 +2170,26 @@ Feature: Tray
     Given the host saved the "red" well as "a number"
     When the host loads the pad again from its settings
     Then the "red" well is empty
+
+  Scenario: A saved All colors reads as the ring
+    Given the host saved the picker "P"
+    When the host loads the pad again from its settings
+    Then the picker is "R"
+
+  Scenario: A saved well with the pressure off reads as no pressure
+    Given the host saved the "brush 8" well with the pressure off
+    When the host loads the pad again from its settings
+    Then the "brush 8" well has no pressure
+
+  Scenario: Saved wet paper with no drop in a well reads as dry
+    Given the host allows wet paper
+    And the host saved the paper "wet"
+    When the host loads the pad again from its settings
+    Then the paper is "strokes"
+
+  Scenario: A reload keeps wet paper when a well holds a drop
+    Given the host allows wet paper
+    And the "brush 3" well is given the drop "half"
+    And the pen tapped the "brush 3" well
+    When the host loads the pad again from its settings
+    Then the paper is "wet"

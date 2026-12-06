@@ -1,6 +1,6 @@
 // The ink: a stroke's raw points, and how they turn into curves. Everything
-// here is pure: the same points and settings give the same path, on the pad
-// and on a server that renders a page.
+// here is pure: the same points, settings and zoom give the same path, on
+// the pad and on a server that renders a page.
 //
 // While the pen writes, each window of points behind the pen is fitted once
 // into curves, and a fitted curve never changes (`freezes`). Each stroke is
@@ -21,7 +21,8 @@ type place = {x: float, y: float}
 type point = {x: float, y: float, p: float, t?: float, altitude?: float, azimuth?: float}
 
 type settings = {
-  /** The tolerance of the fit, as a part of the stroke's diagonal. */
+  /** The tolerance of the fit, as a part of the stroke's diagonal on the
+   * screen. */
   smoothing: float,
   /** A turn sharper than this, in degrees, is a corner. */
   corners: float,
@@ -38,7 +39,8 @@ type settings = {
   /** How the line is drawn: "exact" as the pen went, or "window": fitted
    * a window at a time behind the pen. */
   mode: string,
-  /** The window's tolerance, in pad units. */
+  /** The window's tolerance, in pixels of the screen at the zoom where the
+   * stroke starts. */
   tolerance: float,
   /** The window's length, in raw points. */
   window: float,
@@ -57,14 +59,15 @@ type settings = {
   /** The pen's color: "text" for the text color of the theme, "teacher:2"
    * for a place of the Teacher colors, or "#rrggbbaa". */
   color: string,
-  /** What changes the color of a well: "R" for the rings, "P" for All
-   * colors, "T" for the fixed Teacher colors, "B" for the rings with a
-   * board of paint above the wells. */
+  /** What changes the color of a well: "R" for the rings, "T" for the
+   * fixed Teacher colors, "B" for the rings with a board of paint above the
+   * wells. */
   picker: string,
   /** How the brush refills on wet paper: "empty" never, "half" at each pen
    * up, "full" never runs out. */
   drop: string,
-  /** "strokes" or "wet". */
+  /** "strokes" or "wet": a tap on a well with a drop makes it wet, and a
+   * tap on a brush with no drop makes it "strokes". */
   paper: string,
 }
 
@@ -204,7 +207,7 @@ let readTool = (value: JSON.t) =>
   | _ => defaults.tool
   }
 
-/** The tolerance never goes under or over these, in pad units. */
+/** The tolerance never goes under or over these, in pixels of the screen. */
 let finest = 0.3
 let coarsest = 3.
 
@@ -363,9 +366,14 @@ let felt = (raw: array<point>) => {
 let width = (settings: settings, pressure: float) =>
   settings.pressure ? pressed(settings.width, pressure, ~normal=settings.normal) : settings.width
 
-/** The tolerance of the fit for these raw points. */
-let tolerance = (raw: array<point>, settings: settings) =>
-  clamp(settings.smoothing *. size(raw), finest, coarsest)
+/** The tolerance of the fit for these raw points, in pad units, at the zoom
+ * where the stroke starts. */
+let tolerance = (raw: array<point>, settings: settings, ~zoom) =>
+  clamp(settings.smoothing *. size(raw) *. zoom, finest, coarsest) /. zoom
+
+/** The tolerance of a window, in pad units, at the zoom where the stroke
+ * starts. */
+let windowTolerance = (settings: settings, ~zoom) => Math.max(0.05, settings.tolerance) /. zoom
 
 // While the pen writes.
 
@@ -677,12 +685,12 @@ type fitted =
 
 /** Fits the raw points: resampled, cut at the corners, each piece fitted
  * with its own end tangents, so a corner stays sharp. */
-let fit = (raw: array<point>, settings: settings) =>
+let fit = (raw: array<point>, settings: settings, ~zoom) =>
   switch raw {
   | [] => Dot({x: 0., y: 0., p: 1.})
   | _ if size(raw) < dot => Dot(raw->Array.getUnsafe(0))
   | _ => {
-      let error = tolerance(raw, settings)
+      let error = tolerance(raw, settings, ~zoom)
       let points = resample(raw, Math.max(0.25, error *. 0.75))
       let corners = corners(points, settings.corners)
       let curves = []
@@ -804,14 +812,16 @@ let cornerPoints = (fitted: fitted) =>
 
 /** The frozen curves and where the unfitted tail starts. The freezer stays
  * with the stroke while the pen writes: a new point costs no more than the
- * last window. */
+ * last window. It keeps the zoom where the stroke started, so a pinch while
+ * the pen writes does not change its tolerance. */
 type freezer = {
   curves: array<cubic>,
   mutable tail: int,
   mutable left: option<point>,
+  zoom: float,
 }
 
-let freezer = () => {curves: [], tail: 0, left: None}
+let freezer = (~zoom) => {curves: [], tail: 0, left: None, zoom}
 
 /** Freezes every window whose three next points exist, because they give
  * its end tangent: the tail not yet fitted is at most a window and three
@@ -819,7 +829,7 @@ let freezer = () => {curves: [], tail: 0, left: None}
 let freezes = (state: freezer, raw: array<point>, settings: settings, ~lifted: bool) => {
   let count = raw->Array.length
   let window = Math.Int.max(4, settings.window->Float.toInt)
-  let error = Math.max(0.05, settings.tolerance)
+  let error = windowTolerance(settings, ~zoom=state.zoom)
   let get = index => raw->Array.getUnsafe(Math.Int.max(0, Math.Int.min(count - 1, index)))
   // A tangent from the means of a quarter window of points on each side:
   // a tremor of one point does not turn it.
@@ -851,16 +861,16 @@ let freezes = (state: freezer, raw: array<point>, settings: settings, ~lifted: b
 }
 
 /** The frozen curves, and the raw point where the unfitted tail starts. */
-let stream = (raw: array<point>, settings: settings, ~lifted: bool) => {
-  let state = freezer()
+let stream = (raw: array<point>, settings: settings, ~lifted: bool, ~zoom) => {
+  let state = freezer(~zoom)
   freezes(state, raw, settings, ~lifted)
   (state.curves, state.tail)
 }
 
 /** The line drawn a window at a time: the frozen curves, then the tail as
  * the pen went. */
-let streamed = (raw: array<point>, settings: settings, ~lifted: bool) => {
-  let (curves, tail) = stream(raw, settings, ~lifted)
+let streamed = (raw: array<point>, settings: settings, ~lifted: bool, ~zoom) => {
+  let (curves, tail) = stream(raw, settings, ~lifted, ~zoom)
   switch curves->Array.get(0) {
   | None => live(raw)
   | Some(first) => {
@@ -881,7 +891,7 @@ let streamed = (raw: array<point>, settings: settings, ~lifted: bool) => {
 // Exact while the pen writes, then one fit of the whole stroke when it
 // lifts: one long smooth curve, its joins sharing their tangents.
 
-let lift = (raw: array<point>, settings: settings, ~lifted: bool) => {
+let lift = (raw: array<point>, settings: settings, ~lifted: bool, ~zoom) => {
   let count = raw->Array.length
   if !lifted || count < 3 {
     live(raw)
@@ -895,7 +905,7 @@ let lift = (raw: array<point>, settings: settings, ~lifted: bool) => {
       count - 1,
       unit(sub(get(reach), get(0))),
       unit(sub(get(count - 1 - reach), get(count - 1))),
-      Math.max(0.05, settings.tolerance),
+      windowTolerance(settings, ~zoom),
       curves,
     )
     switch curves->Array.get(0) {
@@ -909,11 +919,12 @@ let lift = (raw: array<point>, settings: settings, ~lifted: bool) => {
 // cutoff opens with the speed. At rest it removes the tremor; fast, it
 // follows the pen with almost no lag. It reads each point after the one
 // before only, so a drawn part never moves. The pen gives about 240 points
-// a second.
+// a second. The speed is in pixels of the screen a second, at the zoom where
+// the stroke starts.
 
 let rate = 240.
 
-let oneEuro = (raw: array<point>, settings: settings) => {
+let oneEuro = (raw: array<point>, settings: settings, ~zoom) => {
   let alpha = cutoff => {
     let tau = 1. /. (2. *. Math.Constants.pi *. cutoff)
     1. /. (1. +. tau *. rate)
@@ -929,7 +940,7 @@ let oneEuro = (raw: array<point>, settings: settings) => {
         let here = raw->Array.getUnsafe(index)
         let moved = scale(sub(here, before), rate)
         speed := add(speed.contents, scale(sub(moved, speed.contents), derivative))
-        let a = alpha(settings.cutoff +. settings.beta *. length(speed.contents))
+        let a = alpha(settings.cutoff +. settings.beta *. length(speed.contents) *. zoom)
         out->Array.push({...add(before, scale(sub(here, before), a)), p: here.p})
       }
 
@@ -940,7 +951,7 @@ let oneEuro = (raw: array<point>, settings: settings) => {
 }
 
 /** The whole stroke as curves, fitted in one go: "lift" once the pen lifted. */
-let lifted = (raw: array<point>, settings: settings) => {
+let lifted = (raw: array<point>, settings: settings, ~zoom) => {
   let count = raw->Array.length
   let curves = []
   if count >= 3 {
@@ -952,7 +963,7 @@ let lifted = (raw: array<point>, settings: settings) => {
       count - 1,
       unit(sub(get(reach), get(0))),
       unit(sub(get(count - 1 - reach), get(count - 1))),
-      Math.max(0.05, settings.tolerance),
+      windowTolerance(settings, ~zoom),
       curves,
     )
   }
@@ -963,24 +974,24 @@ let lifted = (raw: array<point>, settings: settings) => {
  * the raw tail not fitted yet (window, lift). */
 type kept = Points(array<point>) | Fitted(array<cubic>, array<point>)
 
-let kept = (raw: array<point>, settings: settings, ~lifted as done: bool) =>
+let kept = (raw: array<point>, settings: settings, ~lifted as done: bool, ~zoom) =>
   switch settings.mode {
   | "window" => {
-      let (curves, tail) = stream(raw, settings, ~lifted=done)
+      let (curves, tail) = stream(raw, settings, ~lifted=done, ~zoom)
       Fitted(curves, raw->Array.slice(~start=tail))
     }
-  | "lift" => done && raw->Array.length >= 3 ? Fitted(lifted(raw, settings), []) : Points(raw)
-  | "filter" => Points(oneEuro(raw, settings))
+  | "lift" => done && raw->Array.length >= 3 ? Fitted(lifted(raw, settings, ~zoom), []) : Points(raw)
+  | "filter" => Points(oneEuro(raw, settings, ~zoom))
   | _ => Points(raw)
   }
 
 /** The line as the settings draw it, while the pen writes or once it
  * lifted. */
-let drawn = (raw: array<point>, settings: settings, ~lifted: bool) =>
+let drawn = (raw: array<point>, settings: settings, ~lifted: bool, ~zoom) =>
   switch settings.mode {
-  | "window" => streamed(raw, settings, ~lifted)
-  | "lift" => lift(raw, settings, ~lifted)
-  | "filter" => raw->oneEuro(settings)->live
+  | "window" => streamed(raw, settings, ~lifted, ~zoom)
+  | "lift" => lift(raw, settings, ~lifted, ~zoom)
+  | "filter" => raw->oneEuro(settings, ~zoom)->live
   | _ => live(raw)
   }
 

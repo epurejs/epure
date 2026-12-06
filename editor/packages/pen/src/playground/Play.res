@@ -10,7 +10,7 @@ let settingsKey = "pen.play.settings"
 
 /** The settings the page kept: the pen, the wells, the board of paint and
  * the place of the tray. A page from before kept only its picker. A new
- * page opens on P, the hexagons of All colors. */
+ * page opens on the ring. */
 let settings = switch Browser.stored(settingsKey)->Option.flatMap(text =>
   try Some(JSON.parseOrThrow(text)) catch {
   | _ => None
@@ -18,7 +18,7 @@ let settings = switch Browser.stored(settingsKey)->Option.flatMap(text =>
 ) {
 | Some(settings) => settings
 | None =>
-  JSON.Object(Dict.fromArray([("picker", JSON.String(Browser.stored("pen.play.picker")->Option.getOr("P")))]))
+  JSON.Object(Dict.fromArray([("picker", JSON.String(Browser.stored("pen.play.picker")->Option.getOr("R")))]))
 }
 
 let pad = Pad.make(
@@ -56,26 +56,11 @@ let ringBase = () => {
   pad.page.desk == "" || color.c < Rings.grey ? Tray.green : color
 }
 
-let opensRing = (at: Rings.spot) =>
-  setsRing(
-    Some((
-      {
-        apex: Tray.centerOf(at, 1.),
-        dir: {x: 0., y: -1.},
-        sense: 1.,
-        param: H,
-        base: ringBase(),
-        reach: Math.Constants.pi,
-      },
-      None,
-    )),
-  )
+let opensRing = (at: Rings.spot) => setsRing(Some((Tray.ringAt(at, 1., ringBase()), None)))
 
+/** The angle of the pen around the center gives the hue. */
 let movesRing = (at: Rings.spot) =>
-  ring.value->Option.forEach(((ring, _)) => {
-    let (next, value) = Rings.rings(ring, at, ~gaps=false)
-    setsRing(Some((next, Some(value))))
-  })
+  ring.value->Option.forEach(((ring, _)) => setsRing(Some((ring, Some(Rings.hueAt(ring, at, ~gaps=false))))))
 
 /** The lift keeps the color the pen reached, as on a well of the tray. */
 let closesRing = (~keeps) => {
@@ -244,19 +229,8 @@ module Ring = {
     switch ring.value {
     | Some((ring, value)) =>
       <svg className="tray__ring">
-        <RingsView.RingSlices
-          ring
-          gaps=false
-          peek=None
-          memoKey={`${number(ring.reach)}:${Color.hex(ring.base)}:${Rings.paramName(ring.param)}:${number(ring.apex.x)},${number(ring.apex.y)}:${number(ring.dir.x)},${number(ring.dir.y)}:${number(ring.sense)}`}
-        />
-        <circle
-          className="tray__swatch"
-          cx={number(ring.apex.x)}
-          cy={number(ring.apex.y)}
-          r="16"
-          fill={Color.css(value->Option.getOr(ring.base))}
-        />
+        <RingsView.RingSlices ring gaps=false memoKey={RingsView.ringKey(ring)} />
+        {RingsView.center(ring.center, ~before=ring.base, ~selected=value->Option.getOr(ring.base))}
       </svg>
     | None => React.null
     }

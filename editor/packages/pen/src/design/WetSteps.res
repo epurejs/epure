@@ -5,7 +5,12 @@ open EpureVitest
 // pointer events, in window pixels, with the cell they started on. A color
 // matches a well within 0.01 in Oklab: the kept paint has one byte a channel.
 
-let names = [("red", 2), ("blue", 3)]
+let names = [("red", 2), ("blue", 3), ("brush 3", 9)]
+
+/** The well that holds the drop of wet paper, and the well that a step
+ * gives a drop. */
+let wetting = 5
+let dropping = 6
 
 let indexOf = (name: string) =>
   switch names->Array.find(((one, _)) => one == name) {
@@ -21,19 +26,14 @@ let toolOf = (name: string): Tray.tool =>
   | _ => JsError.throwWithMessage(`no tool named ${name}`)
   }
 
-let extraOf = (name: string): Tray.extra =>
-  switch name {
-  | "water" => Water
-  | "drop" => Drop
-  | _ => JsError.throwWithMessage(`no switch named ${name}`)
-  }
-
 /** "(x,y) (x,y) …" as points, at full pressure. */
 let points = (text: string) => Fixture.points(text->String.replaceRegExp(/[()]/g, ""))
 
 given("a blank pad with wet paper", ({step}) => {
   let host = Fixture.host()
-  host.saved = Some(Pad.saving({...Ink.defaults, paper: "wet"}, Tray.first(), None))
+  let wells = Tray.first()
+  wells->Array.setUnsafe(wetting, Some({drop: "half"}))
+  host.saved = Some(Pad.saving({...Ink.defaults, paper: "wet"}, wells, None))
   let make = (~paint=?) =>
     Pad.make(
       ~settings=?host.saved,
@@ -50,29 +50,27 @@ given("a blank pad with wet paper", ({step}) => {
     let {x, y} = Pad.trayPlace(pad.contents)
     {x, y}
   }
-  let now = ref(0.)
   let taps = (cell: Tray.cell, spot: Tray.spot) => {
-    now := now.contents +. 1000.
-    let pointer: Tray.pointer = {id: Fixture.pen, kind: Pen, x: spot.x, y: spot.y, t: now.contents}
+    let pointer: Tray.pointer = {id: Fixture.pen, kind: Pen, x: spot.x, y: spot.y}
     pad.contents.trays(Down(pointer, cell))
     pad.contents.trays(Up(pointer))
   }
-  let tapsWell = name =>
+  let tapsIndex = index =>
     taps(
-      Well(indexOf(name)),
+      Well(index),
       Tray.middleOf(
-        ~column=mod(indexOf(name), Tray.cols),
-        ~row=indexOf(name) / Tray.cols,
+        ~column=mod(index, Tray.cols),
+        ~row=index / Tray.cols,
         ~place=place(),
         ~hand=pad.contents.settings.hand,
       ),
     )
+  let tapsWell = name => tapsIndex(indexOf(name))
   let tapsTool = name =>
     taps(
       Tool(toolOf(name)),
       Tray.middleOf(~column=Tray.columnOf(toolOf(name)), ~row=Tray.rows, ~place=place(), ~hand=pad.contents.settings.hand),
     )
-  let tapsSwitch = name => taps(Extra(extraOf(name)), place())
   let draws = text => Fixture.draws(pad.contents, points(text))
   let wellPaint = name =>
     Pad.wellOf(pad.contents, indexOf(name))
@@ -90,7 +88,10 @@ given("a blank pad with wet paper", ({step}) => {
   step("the pen tapped the {string} well", tapsWell)
   step("the pen taps the tool {string}", tapsTool)
   step("the pen tapped the tool {string}", tapsTool)
-  step("the pen taps the switch {string}", tapsSwitch)
+  step("the pen taps a well with the drop {string}", drop => {
+    pad.contents.wells->Array.setUnsafe(dropping, Some({drop: drop}))
+    tapsIndex(dropping)
+  })
   step("the pen draws through {string}", draws)
   step("the pen drew through {string}", draws)
   step("the pen taps at ({number},{number})", (x, y) => Fixture.draws(pad.contents, [{x, y, p: 1.}]))
@@ -119,6 +120,7 @@ given("a blank pad with wet paper", ({step}) => {
   })
   step("the paper is dry", () => pad.contents.sets({...pad.contents.settings, paper: "strokes"}))
   step("the drop is {string}", drop => pad.contents.sets({...pad.contents.settings, drop}))
+  step("the paper is {string}", paper => expect(pad.contents.settings.paper).toBe(paper))
   step("the brush drops {string} after a stroke", drop => expect(pad.contents.settings.drop).toBe(drop))
   step("the host loads the pad again with its paint", () => pad := make(~paint=Pad.paint(pad.contents)))
 

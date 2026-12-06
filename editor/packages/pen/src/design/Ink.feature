@@ -5,8 +5,12 @@ Feature: Ink
   lifts, the stroke is fitted to its size. The fit finds the corners and
   keeps them sharp, then fits smooth curves between them. Every raw point
   stays near the curve: within the tolerance, which is "smoothing" times
-  the stroke's diagonal, between 0.3 and 3 pad units. So a small "2" keeps
+  the stroke's diagonal, between 0.3 and 3 pixels. So a small "2" keeps
   its detail, and a large Σ loses its tremor.
+  The tolerances are in pixels of the screen, at the zoom where the stroke
+  starts, so the line keeps as close to the pen at every zoom. Refused: a
+  tolerance in pad units, which let the fitted line jump away from the pen
+  at a high zoom.
   The pen draws only the points the pencil wrote. Refused: drawing the
   points that Safari predicts after the pencil, three or four of them or
   more. A stable, controlled line is better than a line that reaches
@@ -51,6 +55,11 @@ Feature: Ink
     Given the setting "smoothing" is 0.02
     When the pen draws a wave 200 long with a tremor of 1
     Then every raw point is within 1.5 times the tolerance of the fitted line
+
+  Scenario: Under a zoom, the line stays as close to the pen on the screen
+    Given the view is at (0,0) with zoom 8
+    When the pen draws a wave 200 px long on the screen with a tremor of 4 px
+    Then every raw point is within 1.5 px of the fitted line on the screen
 
   Scenario: A corner stays sharp
     When the pen draws a V from (0,0) down to (50,100) and up to (100,0)
