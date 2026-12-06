@@ -58,8 +58,8 @@ importers:
         specifier: ^12.3.0
         version: 12.3.1
       '@tilia/react':
-        specifier: 6.0.4
-        version: 6.0.4(react@19.3.1)
+        specifier: 6.0.5
+        version: 6.0.5(react@19.3.1)
       clean-package:
         specifier: 2.2.0
         version: 2.2.0
@@ -82,8 +82,8 @@ importers:
         specifier: ^12.3.0
         version: 12.3.1
       tilia:
-        specifier: 6.0.4
-        version: 6.0.4
+        specifier: 6.0.5
+        version: 6.0.5
       vite:
         specifier: ^7.1.0
         version: 7.3.7(yaml@2.9.0)
@@ -107,8 +107,8 @@ importers:
         specifier: ^12.3.0
         version: 12.3.1
       '@tilia/react':
-        specifier: 6.0.4
-        version: 6.0.4(react@19.3.1)
+        specifier: 6.0.5
+        version: 6.0.5(react@19.3.1)
       mathjax-full:
         specifier: 3.2.2
         version: 3.2.2
@@ -125,8 +125,8 @@ importers:
         specifier: ^12.3.0
         version: 12.3.1
       tilia:
-        specifier: 6.0.4
-        version: 6.0.4
+        specifier: 6.0.5
+        version: 6.0.5
       vite:
         specifier: 7.3.7
         version: 7.3.7(yaml@2.9.0)
@@ -813,8 +813,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@tilia/react@6.0.4':
-    resolution: {integrity: sha512-Krrh8uU4Xk4aGlDw6og4pvohq6Cs9vibPWWYZYx81ztC65L+YAz6MyZgZ7ehg39hqok5Vs1+5fCvY7tDEJRmtQ==}
+  '@tilia/react@6.0.5':
+    resolution: {integrity: sha512-Yv9co7Wd8ReO3kdskq0QekssRqyUt71Ub2zFLmjDhq0LUcUQlaJxhv/f0/mqZ7bdBNhpfaADqFIA3qhNCLDaRQ==}
     peerDependencies:
       react: '*'
 
@@ -1812,6 +1812,9 @@ packages:
   tilia@6.0.4:
     resolution: {integrity: sha512-T5qshABEK2II8NnMWrtJhMrLkBuUC1RwZZjPL7Y4D/lh+iOgb9MDNwH686qfuJTr5tgKXVYnUKYVMz4Q6TG/mw==}
 
+  tilia@6.0.5:
+    resolution: {integrity: sha512-nHoBxoW3J/QIg2FnONTrEvx5QLyiSU5TA3OpbBDUCaO/rTYJZss/B/OnO4kEb+49Sv7Ar4p+/b9YxpMahr4hZw==}
+
   tiny-inflate@1.0.3:
     resolution: {integrity: sha512-pkY1fj1cKHb2seWDy0B16HeWyczlJA9/WW3u3c4z/NiWDsO3DOU5D7nhTLE9CF0yXv/QZFY7sEJmj24dK+Rrqw==}
 
@@ -2325,7 +2328,7 @@ snapshots:
       marked: 18.4.0
       prismjs: 1.30.0
       sury: 11.1.0(rescript@12.3.1)
-      tilia: 6.0.4
+      tilia: 6.0.5
       yaml: 2.9.0
     transitivePeerDependencies:
       - rescript
@@ -2437,7 +2440,7 @@ snapshots:
   '@rollup/rollup-win32-x64-msvc@4.70.0':
     optional: true
 
-  '@tilia/react@6.0.4(react@19.3.1)':
+  '@tilia/react@6.0.5(react@19.3.1)':
     dependencies:
       react: 19.3.1
       tilia: 6.0.4
@@ -3576,6 +3579,8 @@ snapshots:
   tilia@5.2.0: {}
 
   tilia@6.0.4: {}
+
+  tilia@6.0.5: {}
 
   tiny-inflate@1.0.3: {}
 

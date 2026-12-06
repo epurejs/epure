@@ -21,10 +21,10 @@
     "@radif/tilia": "beta",
     "@radif/types": "beta",
     "@tilia/query": "^0.1.1",
-    "@tilia/react": "^6.0.4",
+    "@tilia/react": "^6.0.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tilia": "^6.0.4"
+    "tilia": "^6.0.5"
   },
   "devDependencies": {
     "@epure/dev": "beta",

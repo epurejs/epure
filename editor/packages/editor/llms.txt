@@ -83,6 +83,8 @@ Peer dependencies: `react`, `react-dom`, `tilia`, `@tilia/react`,
 - A rule draws and edits the atoms of one format. Build it with
   `Rule.make({data: {parse, encode, merge?}, view: {render, editor?,
   pane?}})`. `render` receives `atom`, `value`, `placement` and `display`.
+- A click on a display selects it whole. Its edit button, `editor__edit`,
+  shows the rule's pane or opens the box; a second tap closes it.
 - ReScript only: `Editor.Image.rule(~image, ~hold, ~replace=?)` is the
   image rule, a `Rule.rule<string>` to pass to `Rule.make`. It shows the
   atom's use `src`.
