@@ -201,6 +201,19 @@ importers:
         specifier: ^1.2.2
         version: 1.2.2
 
+  surface:
+    dependencies:
+      '@rescript/runtime':
+        specifier: ^12.3.0
+        version: 12.3.1
+    devDependencies:
+      rescript:
+        specifier: ^12.3.0
+        version: 12.3.1
+      vite:
+        specifier: ^7.1.0
+        version: 7.3.7(yaml@2.9.0)
+
 packages:
 
   '@asamuzakjp/css-color@7.2.0':

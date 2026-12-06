@@ -1,0 +1,25 @@
+{
+  "name": "@epure/surface",
+  "namespace": "EpureSurface",
+  "sources": [
+    {
+      "dir": "src/domain",
+      "subdirs": true
+    },
+    {
+      "dir": "src/weld"
+    },
+    {
+      "dir": "src/view"
+    },
+    {
+      "dir": "src/croquis"
+    }
+  ],
+  "package-specs": {
+    "module": "esmodule",
+    "in-source": true
+  },
+  "suffix": ".res.mjs",
+  "dependencies": []
+}

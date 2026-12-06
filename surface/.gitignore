@@ -1,0 +1,3 @@
+# In-source ReScript output, rebuilt by "pnpm dev" and "pnpm res:build".
+lib/
+*.res.mjs

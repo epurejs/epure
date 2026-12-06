@@ -1,0 +1,23 @@
+{
+  "name": "@epure/surface",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Ink that follows its content: the lift cuts a gesture into strokes, a layout locates them, a view gives a drawing.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "res:build": "rescript",
+    "res:dev": "rescript watch",
+    "format": "rescript format",
+    "dev": "node src/croquis/dev.mjs"
+  },
+  "dependencies": {
+    "@rescript/runtime": "^12.3.0"
+  },
+  "devDependencies": {
+    "rescript": "^12.3.0",
+    "vite": "^7.1.0"
+  }
+}

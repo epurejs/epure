@@ -4,6 +4,7 @@ packages:
   - site/docs
   - site/create
   - site/dev
+  - surface
 
 minimumReleaseAgeExclude:
   - "@epure/*"
