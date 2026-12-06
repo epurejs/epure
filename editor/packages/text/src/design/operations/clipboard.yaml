@@ -1,0 +1,431 @@
+feature: Clipboard
+background:
+  given: an editor
+examples:
+  - scenario: copy inside a block writes the selected runs as markdown
+    before: |
+      Every {**open** ball} in a metric space is open.
+    when: copy
+    after: |
+      Every {**open** ball} in a metric space is open.
+    copied: "**open** ball"
+
+  - scenario: copy over two paragraphs writes them with a blank line between
+    before: |
+      {A topology on X is a family of subsets of X.
+      The empty set and X are open.}
+    when: copy
+    after: |
+      {A topology on X is a family of subsets of X.
+      The empty set and X are open.}
+    copied: |-
+      A topology on X is a family of subsets of X.
+
+      The empty set and X are open.
+
+  - scenario: copy over part of two paragraphs writes the selected part of each
+    before: |
+      A topology on X is a {family of subsets of X.
+      The empty set} and X are open.
+    when: copy
+    after: |
+      A topology on X is a {family of subsets of X.
+      The empty set} and X are open.
+    copied: |-
+      family of subsets of X.
+
+      The empty set
+
+  - scenario: copy of a heading and its list writes their markers
+    before: |
+      ## {Compact spaces
+      - The circle is compact.
+      - The real line is not compact.}
+    when: copy
+    after: |
+      ## {Compact spaces
+      - The circle is compact.
+      - The real line is not compact.}
+    copied: |-
+      ## Compact spaces
+
+      - The circle is compact.
+      - The real line is not compact.
+
+  - scenario: copy over a code block writes its fence
+    before: |
+      A program tests a {finite cover:
+      ```python
+      finite(cover)
+      ```
+      It stops}.
+    when: copy
+    after: |
+      A program tests a {finite cover:
+      ```python
+      finite(cover)
+      ```
+      It stops}.
+    copied: |-
+      finite cover:
+
+      ```python
+      finite(cover)
+      ```
+
+      It stops
+
+  - scenario: copy over a table writes a GitHub table
+    before: |
+      ¦= {Space ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real line ¦ no} ¦
+    when: copy
+    after: |
+      ¦= {Space ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real line ¦ no} ¦
+    copied: |-
+      | Space | Compact |
+      | --- | --- |
+      | The circle | yes |
+      | The real line | no |
+
+  - scenario: copy from the first row to the last writes the table's header and its rows
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ {The circle ¦ yes ¦
+      ¦ The real line ¦ no} ¦
+    when: copy
+    after: |
+      ¦= Space ¦= Compact ¦
+      ¦ {The circle ¦ yes ¦
+      ¦ The real line ¦ no} ¦
+    copied: |-
+      | Space | Compact |
+      | --- | --- |
+      | The circle | yes |
+      | The real line | no |
+
+  - scenario: copy from the second row to the paragraph after writes the header, the rows and the paragraph
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ {The real line ¦ no ¦
+      ¦ Two points ¦ yes ¦
+      A finite space} is always compact.
+    when: copy
+    after: |
+      ¦= Space ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ {The real line ¦ no ¦
+      ¦ Two points ¦ yes ¦
+      A finite space} is always compact.
+    copied: |-
+      | Space | Compact |
+      | --- | --- |
+      | The real line | no |
+      | Two points | yes |
+
+      A finite space
+
+  - scenario: copy from the paragraph above a table to the paragraph below writes the whole table
+    before: |
+      {Some spaces are compact.
+      ¦= Space ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real line ¦ no ¦
+      Compactness is a topological property.}
+    when: copy
+    after: |
+      {Some spaces are compact.
+      ¦= Space ¦= Compact ¦
+      ¦ The circle ¦ yes ¦
+      ¦ The real line ¦ no ¦
+      Compactness is a topological property.}
+    copied: |-
+      Some spaces are compact.
+
+      | Space | Compact |
+      | --- | --- |
+      | The circle | yes |
+      | The real line | no |
+
+      Compactness is a topological property.
+
+  - scenario: copy over a callout writes its start, its blocks and its close
+    before: |
+      ::: note "{Anna" 2026-11-07
+      Every closed subset of a compact space is compact.
+      :::
+      So the closed ball is compact.}
+    when: copy
+    after: |
+      ::: note "{Anna" 2026-11-07
+      Every closed subset of a compact space is compact.
+      :::
+      So the closed ball is compact.}
+    copied: |-
+      ::: note "Anna" 2026-11-07
+      Every closed subset of a compact space is compact.
+      :::
+
+      So the closed ball is compact.
+
+  - scenario: copy with a caret alone copies nothing
+    before: |
+      Every open ball| is open.
+    when: copy
+    after: |
+      Every open ball| is open.
+    copied: ""
+
+  - scenario: cut writes the selection and removes it
+    before: |
+      Every open ball{ in a metric space} is open.
+    when: cut
+    after: |
+      Every open ball| is open.
+    copied: " in a metric space"
+
+  - scenario: a copy pasted elsewhere gives the same blocks under new ids
+    before: |
+      @a - {The circle is compact.
+      @b - The real line is not compact.}
+      @c
+    when: [copy, ->, ->, paste]
+    after: |
+      @a - The circle is compact.
+      @b - The real line is not compact.
+      @c - The circle is compact.
+      @d - The real line is not compact.|
+
+  - scenario: a pasted list into an empty paragraph makes items
+    before: |
+      |
+    when: |-
+      pasteText(- The circle is compact.
+      - The real line is not compact.)
+    after: |
+      - The circle is compact.
+      - The real line is not compact.|
+
+  - scenario: a pasted line that starts with a star makes an item
+    before: |
+      |
+    when: pasteText(* The circle is compact.)
+    after: |
+      - The circle is compact.|
+
+  - scenario: a pasted list written with stars makes items
+    before: |
+      |
+    when: |-
+      pasteText(* The circle is compact.
+      * The real line is not compact.)
+    after: |
+      - The circle is compact.
+      - The real line is not compact.|
+
+  - scenario: a pasted list written with a dash and a star makes items
+    before: |
+      |
+    when: |-
+      pasteText(- The circle is compact.
+      * The real line is not compact.)
+    after: |
+      - The circle is compact.
+      - The real line is not compact.|
+
+  - scenario: a pasted heading, paragraph and code block keep their forms
+    before: |
+      |
+    when: |-
+      pasteText(## Finite covers
+
+      A program tests a finite cover:
+
+      ```python
+      finite(cover)
+      ```)
+    after: |
+      ## Finite covers
+      A program tests a finite cover:
+      ```python
+      finite(cover)|
+      ```
+
+  - scenario: a pasted table makes a table
+    before: |
+      |
+    when: |-
+      pasteText(| Space | Compact |
+      | --- | --- |
+      | The circle | yes |)
+    after: |
+      ¦= Space ¦= Compact ¦
+      ¦ The circle ¦ yes| ¦
+
+  - scenario: pasted lines with no blank line between them make one paragraph each
+    before: |
+      |
+    when: |-
+      pasteText(The empty set and X are open.
+      Any union of open sets is open.)
+    after: |
+      The empty set and X are open.
+      Any union of open sets is open.|
+
+  - scenario: copy over a paragraph with a new line writes a backslash at the end of the line
+    before: |
+      {The empty set and X are open.\
+      Every union of open sets is open.}
+    when: copy
+    after: |
+      {The empty set and X are open.\
+      Every union of open sets is open.}
+    copied: "The empty set and X are open.\\\nEvery union of open sets is open."
+
+  - scenario: a pasted line that ends in a backslash goes on in the next line
+    before: |
+      |
+    when: |-
+      pasteText(The empty set and X are open.\
+      Every union of open sets is open.)
+    after: |
+      The empty set and X are open.\
+      Every union of open sets is open.|
+
+  - scenario: a pasted line that ends in two spaces goes on in the next line
+    before: |
+      |
+    when: "pasteText(The empty set and X are open.  \nEvery union of open sets is open.)"
+    after: |
+      The empty set and X are open.\
+      Every union of open sets is open.|
+
+  - scenario: a pasted fragment with a space before it keeps the space in a sentence
+    before: |
+      The| circle is compact.
+    when: pasteText( unit)
+    after: |
+      The unit| circle is compact.
+
+  - scenario: a pasted line of prose with one space before it keeps the space
+    before: |
+      |
+    when: pasteText( The circle is compact.)
+    after: " The circle is compact.|\n"
+
+  - scenario: a pasted line of prose with three spaces before it keeps the spaces
+    before: |
+      |
+    when: pasteText(   The real line is not compact.)
+    after: "   The real line is not compact.|\n"
+
+  - scenario: pasted lines with spaces before them lose the spaces
+    before: |
+      |
+    when: |-
+      pasteText( The circle is compact.
+         The real line is not compact.)
+    after: |
+      The circle is compact.
+      The real line is not compact.|
+
+  - scenario: a pasted title with spaces before it is a heading
+    before: |
+      |
+    when: |-
+      pasteText(  ## Finite covers)
+    after: |
+      ## Finite covers|
+
+  - scenario: a pasted line under a paragraph with a space before it is a paragraph of its own
+    before: |
+      |
+    when: |-
+      pasteText(The circle is
+       compact.)
+    after: |
+      The circle is
+      compact.|
+
+  - scenario: a pasted item keeps its indented second line
+    before: |
+      |
+    when: |-
+      pasteText(- The circle is
+        compact.)
+    after: |
+      - The circle is compact.|
+
+  - scenario: a pasted line with four spaces before it stays whole as markdown
+    before: |
+      |
+    when: pasteText(    finite(cover))
+    after: |
+      :: {{e1}}|
+    atomsAfter:
+      e1: {format: markdown, value: "    finite(cover)"}
+
+  - scenario: a pasted code block keeps the spaces of its lines
+    before: |
+      |
+    when: |-
+      pasteText(```python
+      def is_open(U, tau):
+        return U in tau
+      ```)
+    after: |
+      ```python
+      def is_open(U, tau):
+        return U in tau|
+      ```
+
+  - scenario: text pasted beside the atom of a display makes the block a paragraph again
+    atoms:
+      a1: {format: markdown, value: "    finite(cover)"}
+    before: |
+      :: {{a1}}|
+    when: pasteText(is a test of the cover.)
+    after: |
+      {{a1}}is a test of the cover.|
+
+  - scenario: pasted blocks into a paragraph with text join its halves
+    before: |
+      A topology on X has three axioms: |and that is all.
+    when: |-
+      pasteText(the empty set and X are open.
+
+      - Any union of open sets is open.
+      - Any finite intersection of open sets is open,)
+    after: |
+      A topology on X has three axioms: the empty set and X are open.
+      - Any union of open sets is open.
+      - Any finite intersection of open sets is open,| and that is all.
+
+  - scenario: pasted markdown into a code block stays text
+    before: |
+      ```python
+      finite(cover)|
+      ```
+    when: |-
+      pasteText(
+      # **not** a heading)
+    after: |
+      ```python
+      finite(cover)
+      # **not** a heading|
+      ```
+
+  - scenario: pasted lines into a cell join with a space and stay in the cell
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ The | ¦ yes ¦
+    when: |-
+      pasteText(unit
+      circle)
+    after: |
+      ¦= Space ¦= Compact ¦
+      ¦ The unit circle| ¦ yes ¦

@@ -1,0 +1,69 @@
+feature: Place
+background:
+  given: an editor
+examples:
+  - scenario: place gives an atom a placement
+    atoms:
+      f2: {format: image, value: ''}
+    before: |
+      An open cover of the unit interval:
+      :: {{f2}}|
+    when: 'place(f2, {"width": "50%"})'
+    after: |
+      An open cover of the unit interval:
+      :: {{f2}}|
+    atomsAfter:
+      f2: {format: image, value: '', placement: {width: 50%}}
+
+  - scenario: place replaces the whole placement
+    atoms:
+      f2: {format: image, value: '', placement: {width: 50%, rotate: 90}}
+    before: |
+      :: {{f2}}|
+    when: 'place(f2, {"width": "100%"})'
+    after: |
+      :: {{f2}}|
+    atomsAfter:
+      f2: {format: image, value: '', placement: {width: 100%}}
+
+  - scenario: place keeps a placement value that is not a text
+    atoms:
+      f2: {format: image, value: ''}
+    before: |
+      :: {{f2}}|
+    when: 'place(f2, {"float": "right", "rotate": 90})'
+    after: |
+      :: {{f2}}|
+    atomsAfter:
+      f2: {format: image, value: '', placement: {float: right, rotate: 90}}
+
+  - scenario: place on an atom the section does not contain changes nothing
+    atoms:
+      f2: {format: image, value: ''}
+    before: |
+      :: {{f2}}|
+    when: 'place(zz99, {"width": "50%"})'
+    after: |
+      :: {{f2}}|
+    atomsAfter:
+      f2: {format: image, value: ''}
+
+  - scenario: use writes a row under the atom's key and leaves the other keys
+    atoms:
+      f2: {format: image, value: ''}
+      f3: {format: image, value: ''}
+    uses:
+      f2.src: r42
+      f3.src: r42
+    before: |
+      @a An open cover of the unit interval:
+      @b :: {{f2}}|
+      @c :: {{f3}}
+    when: use(f2.src, r57)
+    after: |
+      @a An open cover of the unit interval:
+      @b :: {{f2}}|
+      @c :: {{f3}}
+    usesAfter:
+      f2.src: r57
+      f3.src: r42

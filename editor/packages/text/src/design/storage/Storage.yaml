@@ -1,0 +1,554 @@
+feature: Storage
+background:
+  given: a stored section
+examples:
+  - scenario: plain text reads into a block and writes back as it was
+    blocks:
+      - A topology on a set X is a collection of subsets called open sets.
+      - The empty set and X itself are open.
+
+  - scenario: every mark reads and writes back in its one form
+    blocks:
+      - "**Every** open ball is an _open_ set."
+      - "**_Compact_** subsets of a Hausdorff space are closed."
+      - "See [compactness](/compactness) for the finite subcover property."
+      - "[**_Heine–Borel_**](/heine-borel) gives the compact subsets of the line."
+      - "The set `U` is open in X."
+
+  - scenario: a delimiter inside a code span is text
+    blocks:
+      - "A code span keeps its stars: `a * b` and `**x**`."
+
+  - scenario: a code span that holds a backtick takes a longer fence
+    blocks:
+      - "Write ``{{`x`}}`` to name an atom by hand."
+    code:
+      - "{{`x`}}"
+
+  - scenario: a code span that starts with a backtick takes a space inside each fence
+    blocks:
+      - "The fence `` `U` `` holds a code span."
+    code:
+      - "`U`"
+
+  - scenario: a code span that holds two backticks in a row takes a fence of three
+    blocks:
+      - "The run ```a``b``` holds two backticks."
+    code:
+      - "a``b"
+
+  - scenario: one space inside each fence of a code span is dropped
+    blocks:
+      - "The set ` U ` is open."
+    canonical:
+      - "The set `U` is open."
+    code:
+      - "U"
+
+  - scenario: a code span with a space at each edge keeps them
+    blocks:
+      - "The gap `  U  ` keeps its spaces."
+    code:
+      - " U "
+
+  - scenario: a callout reads and writes back as it was
+    blocks:
+      - '::: note "Anna" 2026-11-07'
+      - "> **Compact.** Every open cover has a finite subcover."
+      - "> - X is covered by finitely many open balls."
+      - So X is compact.
+
+  - scenario: a callout keeps its source, its name and its annexe as written
+    blocks:
+      - '::: note "Anna" 2026-11-07 <https://en.wikipedia.org/wiki/Compact_space> #compact annexe'
+      - "> Every open cover has a finite subcover."
+
+  - scenario: a callout with no author and no date writes its kind alone
+    blocks:
+      - '::: proposed'
+      - "> Prove that [0, 1] is compact."
+
+  - scenario: an empty block in a callout keeps its place in it
+    blocks:
+      - '::: note "Anna" 2026-11-07'
+      - "> Every open cover has a finite subcover."
+      - ">"
+      - "> So X is compact."
+
+  - scenario: a block in a callout with no start above it reads as a paragraph
+    blocks:
+      - "> Every open cover has a finite subcover."
+    canonical:
+      - Every open cover has a finite subcover.
+
+  - scenario: three colons at the start of a paragraph keep their backslash
+    blocks:
+      - "\\::: note is how a callout opens."
+
+  - scenario: a code block reads and writes back as it was
+    blocks:
+      - A program can test a finite cover.
+      - |-
+        ```python
+        def is_open(U, tau):
+          return U in tau
+        ```
+
+  - scenario: a code block keeps its blank lines and its spaces
+    blocks:
+      - |-
+        ```python
+        def is_open(U, tau):
+
+            return U in tau
+        ```
+
+  - scenario: a code block keeps the character and the length of its fence
+    blocks:
+      - |-
+        ~~~~sh
+        ls covers
+        ~~~~
+
+  - scenario: a code block with no language writes its fence alone
+    blocks:
+      - |-
+        ```
+        print(len(covers))
+        ```
+
+  - scenario: an empty code block writes its two fences
+    blocks:
+      - |-
+        ```python
+        ```
+
+  - scenario: a code block that holds a shorter fence keeps its own
+    blocks:
+      - |-
+        ````md
+        ```python
+        print(len(covers))
+        ```
+        ````
+
+  - scenario: a code block whose code comes to hold its fence writes a longer fence
+    given: an editor over a section
+    before: |
+      ```md
+      |
+      ```
+    when: 'input(```|)'
+    port:
+      - |-
+        ````md
+        ```
+        ````
+
+  - scenario: a code block with no closing fence runs to the end of its row
+    blocks:
+      - |-
+        ```python
+        print(len(covers))
+    canonical:
+      - |-
+        ```python
+        print(len(covers))
+        ```
+
+  - scenario: marks and references in a code block are text
+    blocks:
+      - |-
+        ```md
+        **Compact** means {{a8f1}} holds.
+        ```
+
+  - scenario: a code block in a callout writes each line behind a quote marker
+    blocks:
+      - '::: note "Anna" 2026-11-07'
+      - |-
+        > ```python
+        > def is_open(U, tau):
+        >
+        >   return U in tau
+        > ```
+      - So X is compact.
+
+  - scenario: three backticks at the start of a paragraph keep their backslash
+    blocks:
+      - "\\```python is how a code block opens."
+
+  - scenario: a literal delimiter keeps its backslash
+    blocks:
+      - "A literal \\*star\\* and a literal \\_underscore\\_."
+      - "Brackets in a link: [the \\[open\\] sets](/open-sets)."
+      - "A parenthesis in an href: [a](/a\\)b)."
+
+  - scenario: the markers of the notation are text on the port
+    blocks:
+      - "A pipe | and braces {x} are text here."
+
+  - scenario: stars around a word read as italic and write as underscores
+    blocks:
+      - "Every *open* ball is open."
+    canonical:
+      - "Every _open_ ball is open."
+
+  - scenario: two underscores around a word read as bold and write as stars
+    blocks:
+      - "__Compact__ subsets of a Hausdorff space are closed."
+    canonical:
+      - "**Compact** subsets of a Hausdorff space are closed."
+
+  - scenario: an underscore inside a word is text
+    blocks:
+      - "The metric d_X is bounded on X."
+
+  - scenario: a bracket with no link after it is text
+    blocks:
+      - "- [x] Every open ball is open."
+      - "The closed interval [0, 1] is compact."
+
+  - scenario: a bracket that closes no link is text
+    blocks:
+      - "The open interval ]0, 1[ is open."
+
+  - scenario: a star with a space on each side is text
+    blocks:
+      - "The product X * Y of two compact spaces is compact."
+
+  - scenario: a star that closes nothing is text
+    blocks:
+      - "The *interior of A is open."
+
+  - scenario: an unclosed backtick is text
+    blocks:
+      - "The set `U is open in X."
+
+  - scenario: a link with no closing parenthesis is text
+    blocks:
+      - "See [compactness](/compactness for the proof."
+
+  - scenario: a backslash at the end of a line is text
+    blocks:
+      - "The set difference is written X \\"
+
+  - scenario: an escape the reader does not need is dropped
+    blocks:
+      - "The closed interval \\[0, 1\\] is compact."
+      - "The metric d\\_X is bounded on X."
+    canonical:
+      - "The closed interval [0, 1] is compact."
+      - "The metric d_X is bounded on X."
+
+  - scenario: a literal pair of stars keeps the backslash of each
+    blocks:
+      - "Write \\*\\*open\\*\\* for a bold word."
+
+  - scenario: an empty block is an empty line
+    blocks:
+      - "Every metric space is Hausdorff."
+      - ""
+      - "The converse fails."
+
+  - scenario: two bold runs parted by a space become one
+    blocks:
+      - "**Open** **sets** are closed under unions."
+    canonical:
+      - "**Open sets** are closed under unions."
+
+  - scenario: a bold that would close on a space is text
+    blocks:
+      - "**Open ** sets are closed under unions."
+
+  - scenario: a heading and an item keep their prefixes
+    blocks:
+      - "# Open sets"
+      - "## Examples"
+      - "- Every open ball is open."
+      - "A **topology** is a collection of open sets."
+
+  - scenario: a line that would read as a prefix keeps its backslash
+    blocks:
+      - "\\# not a heading"
+      - "\\- not an item"
+      - "#hashtags and -dashes need none"
+
+  - scenario: an edit hands the section back whole, with its ids and no caret
+    given: an editor over a section
+    before: |
+      @a A set is **closed|** when its complement is open.
+      @b Both the empty set and X are closed.
+    when: "input(A set is closed sets| when its complement is open.)"
+    update: |
+      @a A set is **closed sets** when its complement is open.
+      @b Both the empty set and X are closed.
+
+  - scenario: a split hands back the new block with its minted id
+    given: an editor over a section
+    before: |
+      @a A map f from X to Y is continuous when| the preimage of every open set is open.
+    when: enter
+    update: |
+      @a A map f from X to Y is continuous when
+      @b the preimage of every open set is open.
+
+  - scenario: a reference reads into a mark and writes back as it was
+    atoms:
+      a8f1: {format: latex, value: 'U \in \tau'}
+    blocks:
+      - "A set {{a8f1}} is open by definition."
+
+  - scenario: one atom is drawn inline in a sentence and as a display block from one value
+    atoms:
+      a8f1: {format: latex, value: '\emptyset \in \tau \quad\text{and}\quad X \in \tau'}
+    blocks:
+      - "The pair {{a8f1}} is the first axiom."
+      - ":: {{a8f1}}"
+
+  - scenario: an atom keeps the newlines of its value
+    atoms:
+      a8f1:
+        format: latex
+        value: |-
+          \begin{aligned}
+          \emptyset &\in \tau \\
+          X &\in \tau
+          \end{aligned}
+    blocks:
+      - ":: {{a8f1}}"
+
+  - scenario: a literal double brace keeps its backslash
+    blocks:
+      - "A template opens with \\{{ and closes with }}."
+
+  - scenario: a double brace inside a code span is text
+    blocks:
+      - "Write `{{a8f1}}` to name an atom."
+
+  - scenario: a reference to an atom the section does not hold is still a reference
+    blocks:
+      - "See {{zz99}} for the proof."
+
+  - scenario: an atom the host holds is on the port and never in a block
+    atoms:
+      a8f1: {format: latex, value: 'U \in \tau'}
+      b2c3: {format: video, value: '', placement: {width: wide}}
+    blocks:
+      - "A set {{a8f1}} is open by definition."
+      - ":: {{b2c3}}"
+
+  - scenario: a value of any shape crosses the port unchanged
+    atoms:
+      s1:
+        format: com.example.quiz/page
+        value: {level: 2, lesson: 6, seed: 4417, rows: [1, 2]}
+    blocks:
+      - "Answer the cover's questions:"
+      - ":: {{s1}}"
+
+  - scenario: an atom's placement crosses the port beside its value
+    atoms:
+      f2: {format: image, value: '', placement: {width: 50%, rotate: 90}}
+    blocks:
+      - "An open cover of the unit interval:"
+      - ":: {{f2}}"
+
+  - scenario: the rows the atoms show cross the port as uses, each under its key
+    atoms:
+      f2: {format: image, value: ''}
+    uses:
+      f2.src: r42
+    blocks:
+      - "An open cover of the unit interval:"
+      - ":: {{f2}}"
+
+  - scenario: an edit of an atom hands the section back with its atoms
+    given: an editor over a section
+    atoms:
+      a8f1: {format: latex, value: 'U \in \tau'}
+    before: |
+      @a A set {{a8f1}}| is open by definition.
+    when: 'edit(a8f1, U \subseteq X)'
+    update: |
+      @a A set {{a8f1}} is open by definition.
+    atomsAfter:
+      a8f1: {format: latex, value: 'U \subseteq X'}
+
+  - scenario: removing a reference hands the section back with the atom and its uses still in it
+    given: an editor over a section
+    atoms:
+      f2: {format: image, value: ''}
+    uses:
+      f2.src: r42
+    before: |
+      @a The cover {{{f2}}} is drawn below.
+    when: backspace
+    update: |
+      @a The cover  is drawn below.
+    atomsAfter:
+      f2: {format: image, value: ''}
+    usesAfter:
+      f2.src: r42
+
+  - scenario: a dash and a space at the start of a block editor stay text
+    block: true
+    blocks:
+      - "- [ ] Prove that [0, 1] is compact."
+    text:
+      - "- [ ] Prove that [0, 1] is compact."
+
+  - scenario: a hash and a space at the start of a block editor stay text
+    block: true
+    blocks:
+      - "# Compactness"
+    text:
+      - "# Compactness"
+
+  - scenario: two colons and a space at the start of a block editor stay text
+    block: true
+    blocks:
+      - ":: A closed subset of a compact space"
+    text:
+      - ":: A closed subset of a compact space"
+
+  - scenario: a table reads and writes back as it was
+    blocks:
+      - Some spaces are compact.
+      - |-
+        | Example | Compact |
+        | --- | --- |
+      - "| The circle | yes |"
+      - "| The real line | no |"
+
+  - scenario: a header with no row is a table
+    blocks:
+      - |-
+        | Open set | Closed set |
+        | --- | --- |
+
+  - scenario: a table keeps its column alignments
+    blocks:
+      - |-
+        | Example | Compact | Hausdorff |
+        | :--- | ---: | :---: |
+      - "| The circle | yes | yes |"
+
+  - scenario: an empty cell writes two spaces between its bars
+    blocks:
+      - |-
+        | Example | Compact |
+        | --- | --- |
+      - "| The circle |  |"
+
+  - scenario: a table's bars, spaces and dashes take their one form
+    blocks:
+      - |-
+        |Example|Compact|
+        |-|:-:|
+      - "|The circle|yes|"
+    canonical:
+      - |-
+        | Example | Compact |
+        | --- | :---: |
+      - "| The circle | yes |"
+
+  - scenario: every mark in a cell reads and writes back
+    blocks:
+      - |-
+        | **Compact** spaces | _Closed_ sets |
+        | --- | --- |
+      - "| `U` is open | [the line](/line) |"
+    code:
+      - U
+
+  - scenario: a reference in a cell reads and writes back
+    blocks:
+      - |-
+        | Open set | Closed set |
+        | --- | --- |
+      - "| {{a8f1}} | its complement |"
+
+  - scenario: a bar in a cell takes a backslash
+    blocks:
+      - |-
+        | Open set | Closed set |
+        | --- | --- |
+      - "| U \\| V | its complement |"
+
+  - scenario: a bar in a code span in a cell takes a backslash
+    blocks:
+      - |-
+        | Open set | Closed set |
+        | --- | --- |
+      - "| `U \\| V` | its complement |"
+    code:
+      - U | V
+
+  - scenario: a short row takes empty cells up to the header's number
+    blocks:
+      - |-
+        | Example | Compact |
+        | --- | --- |
+      - "| The circle |"
+    canonical:
+      - |-
+        | Example | Compact |
+        | --- | --- |
+      - "| The circle |  |"
+
+  - scenario: a long row loses the cells past the header's number
+    blocks:
+      - |-
+        | Example | Compact |
+        | --- | --- |
+      - "| The circle | yes | yes |"
+    canonical:
+      - |-
+        | Example | Compact |
+        | --- | --- |
+      - "| The circle | yes |"
+
+  - scenario: a row with no header above it reads as a paragraph
+    blocks:
+      - "| The circle | yes |"
+    canonical:
+      - "\\| The circle | yes |"
+
+  - scenario: a paragraph that starts with a bar keeps its backslash
+    blocks:
+      - "\\| U | is the size of U."
+
+  - scenario: a table in a callout has each of its lines behind the callout's marker
+    blocks:
+      - '::: note "Anna" 2026-11-07'
+      - |-
+        > | Example | Compact |
+        > | --- | --- |
+      - "> | The circle | yes |"
+
+  - scenario: a table in a block editor stays text
+    block: true
+    blocks:
+      - "| Example | Compact |"
+    text:
+      - "| Example | Compact |"
+
+  - scenario: three backticks at the start of a block editor stay text
+    block: true
+    blocks:
+      - "```python"
+    text:
+      - "```python"
+
+  - scenario: double braces in a block editor are text
+    block: true
+    blocks:
+      - "Write {{U}} for an open set of X."
+    text:
+      - "Write {{U}} for an open set of X."
+
+  - scenario: a code span that holds a backtick in a block editor takes a longer fence
+    block: true
+    blocks:
+      - "Write ``{{`x`}}`` to name an atom by hand."

@@ -1,0 +1,74 @@
+Feature: Export
+
+  The play page exports the drawing as a picture, in SVG or in PNG. The
+  picture holds the ink and a margin of 16 pad units around it, over the
+  background color. One pad unit is one pixel of the SVG. A line keeps its
+  color, its width and its opacity. The paint areas lie behind every line,
+  as the painter draws them. A stroke with no color takes the text color of
+  the theme. A blank pad gives no picture.
+
+  Background:
+    Given a blank pad to export
+    And I set the width to 10
+
+  Scenario: The picture holds the ink and a margin
+    When the pen draws through "100,100 200,100"
+    Then the picture spans from (79,79) to (221,121)
+
+  Scenario: A blank pad gives no picture
+    Then there is no picture
+
+  Scenario: The background lies under the ink
+    When the pen draws through "100,100 200,100"
+    Then the picture lays "#f6f1e3" over its whole box
+
+  Scenario: A line keeps its color and its opacity
+    Given the pen color is "#b03a2eff" at opacity 0.5
+    When the pen draws through "100,100 200,100"
+    Then the line has the color "#b03a2e", the width 10 and the opacity 0.5
+
+  Scenario: A line with no color takes the light text color on a dark theme
+    Given the theme is dark
+    When the pen draws through "100,100 200,100"
+    Then the line has the color "#e8e8e8", the width 10 and the opacity 1
+
+  Scenario: A paint area lies behind a line drawn before it
+    When the pen draws through "100,100 200,100"
+    And the paint tool draws through "80,80 220,80 220,120 80,120 80,80"
+    Then the paint area comes before the line
+
+  Scenario: A line drawn with the pressure is cut into pieces of their own width
+    Given the width follows the pressure
+    When the pen draws through "100,100 200,100"
+    Then the line is a group of pieces
+
+  Scenario: The PDF has one A4 page for each page with ink
+    When the pen draws through "100,100 200,100"
+    And the pen draws through "100,1300 200,1300"
+    Then the PDF has 2 pages of 595.28 by 841.89 points
+
+  Scenario: The PDF leaves out the blank page at the end
+    When the pen draws through "100,100 200,100"
+    Then the PDF has 1 page of 595.28 by 841.89 points
+
+  Scenario: The PDF leaves out a page with no ink between two pages
+    When the pen draws through "100,100 200,100"
+    And the pen draws through "100,2500 200,2500"
+    Then the PDF has 2 pages of 595.28 by 841.89 points
+
+  Scenario: The ink keeps its place on its page
+    When the pen draws through "124,1279.43 224,1279.43"
+    Then the ink of PDF page 1 starts 74.41 pt right and 74.41 pt down from its corner
+
+  Scenario: A PDF page has the page color under its ink
+    When the pen draws through "100,100 200,100"
+    Then PDF page 1 is filled with "1 1 1" before its ink
+
+  Scenario: A line on a page keeps the light colors in a dark theme
+    Given the pages are on
+    And the theme is dark
+    When the pen draws through "100,100 200,100"
+    Then the line of PDF page 1 has the color "0.071 0.071 0.071"
+
+  Scenario: A blank pad gives no PDF
+    Then there is no PDF

@@ -1,0 +1,24 @@
+{
+  "name": "editor-docs",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "prebuild": "pnpm --filter @epure/text res:build && pnpm --filter @epure/editor build:demo && pnpm --filter @epure/pen lab && pnpm --filter @epure/pen demo",
+    "build": "node src/build.mjs",
+    "dev": "node src/dev.mjs",
+    "check": "pnpm build && node --test src/*.test.mjs",
+    "test": "pnpm check"
+  },
+  "dependencies": {
+    "@epure/text": "workspace:^",
+    "@minidoc/blocks": "file:../../old-minidoc/packages/blocks",
+    "@minidoc/core": "file:../../old-minidoc/packages/core",
+    "katex": "0.18.9",
+    "markdown-it": "14.3.0",
+    "markdown-it-anchor": "9.2.0",
+    "yaml": "2.9.0"
+  }
+}

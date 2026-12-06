@@ -1,0 +1,234 @@
+feature: Marks
+background:
+  given: an editor
+examples:
+  - scenario: typing at the end of a bold run extends the run
+    before: |
+      The **interior|** is the largest open set inside A.
+    when: input(The interior of A| is the largest open set inside A.)
+    after: |
+      The **interior of A|** is the largest open set inside A.
+
+  - scenario: typing at the end of a link does not extend the link
+    before: |
+      The proof uses the [Heine–Borel theorem](/heine-borel)| once.
+    when: input(The proof uses the Heine–Borel theorem twice,| once.)
+    after: |
+      The proof uses the [Heine–Borel theorem](/heine-borel) twice,| once.
+
+  - scenario: typing at the start of a run does not extend it
+    before: |
+      |**Compactness** is preserved by continuous maps.
+    when: "input(Note: |Compactness is preserved by continuous maps.)"
+    after: |
+      Note: |**Compactness** is preserved by continuous maps.
+
+  - scenario: deleting inside a run keeps the run
+    before: |
+      The **interior|** of A is the largest open set inside A.
+    when: input(The interio| of A is the largest open set inside A.)
+    after: |
+      The **interio|** of A is the largest open set inside A.
+
+  - scenario: backspace before a run removes the letter before the caret when the run starts with the same letter
+    before: |
+      A metric space is s|**separable** when it has a countable dense subset.
+    when: input(A metric space is |separable when it has a countable dense subset.)
+    after: |
+      A metric space is |**separable** when it has a countable dense subset.
+
+  - scenario: delete after a letter removes the first letter of the run when it is the same letter
+    before: |
+      A metric space is s|**separable** when it has a countable dense subset.
+    when: input(A metric space is s|eparable when it has a countable dense subset.)
+    after: |
+      A metric space is s|**eparable** when it has a countable dense subset.
+
+  - scenario: text typed over a selection takes the marks of the selection's first character
+    before: |
+      Every {**open** set} is a union of basis members.
+    when: input(Every member| is a union of basis members.)
+    after: |
+      Every **member|** is a union of basis members.
+
+  - scenario: bold over a selection marks it and keeps the selection
+    before: |
+      A {compact} space has a finite subcover for every open cover.
+    when: bold
+    after: |
+      A {**compact**} space has a finite subcover for every open cover.
+
+  - scenario: bold over a bold selection removes the mark
+    before: |
+      A {**compact**} space has a finite subcover for every open cover.
+    when: bold
+    after: |
+      A {compact} space has a finite subcover for every open cover.
+
+  - scenario: bold over a bold word and the space before it removes the mark
+    before: |
+      A{ **compact**} space has a finite subcover for every open cover.
+    when: bold
+    after: |
+      A{ compact} space has a finite subcover for every open cover.
+
+  - scenario: italic over an italic word and the space after it removes the mark
+    before: |
+      A {_compact_ }space has a finite subcover for every open cover.
+    when: italic
+    after: |
+      A {compact }space has a finite subcover for every open cover.
+
+  - scenario: bold over a partly bold selection makes all of it bold
+    before: |
+      A {**com**pact} space has a finite subcover for every open cover.
+    when: bold
+    after: |
+      A {**compact**} space has a finite subcover for every open cover.
+
+  - scenario: italic over bold gives both, written in one order
+    before: |
+      A {**compact**} space has a finite subcover for every open cover.
+    when: italic
+    after: |
+      A {**_compact_**} space has a finite subcover for every open cover.
+
+  - scenario: an empty pair around the caret in the notation is a pending mark
+    before: |
+      A **|**space is compact when every open cover has a finite subcover.
+    when: input(A c|space is compact when every open cover has a finite subcover.)
+    after: |
+      A **c|**space is compact when every open cover has a finite subcover.
+
+  - scenario: bold on a caret holds until the next typed character
+    before: |
+      A |space is compact when every open cover has a finite subcover.
+    when: [bold, input(A c|space is compact when every open cover has a finite subcover.)]
+    after: |
+      A **c|**space is compact when every open cover has a finite subcover.
+
+  - scenario: a link over a selection wraps it
+    before: |
+      Every {compact} subset of a Hausdorff space is closed.
+    when: link(/compactness)
+    after: |
+      Every {[compact](/compactness)} subset of a Hausdorff space is closed.
+
+  - scenario: bold over a range that holds a code span skips the span
+    before: |
+      The set {`U` is open} in X.
+    when: bold
+    after: |
+      The set {`U` **is open**} in X.
+
+  - scenario: enter inside a bold run carries the mark into both halves
+    before: |
+      **Open sets are| closed under unions.**
+    when: enter
+    after: |
+      **Open sets are**
+      |**closed under unions.**
+
+  - scenario: backspace joins two blocks and merges equal runs at the seam
+    before: |
+      **Closed sets**
+      |**are the complements of open sets.**
+    when: backspace
+    after: |
+      **Closed sets |are the complements of open sets.**
+
+  - scenario: bold over a selection across blocks marks both parts
+    before: |
+      Any union of {open sets is open.
+      Any finite intersection} of open sets is open.
+    when: bold
+    after: |
+      Any union of {**open sets is open.**
+      **Any finite intersection**} of open sets is open.
+
+  - scenario: a period typed at the end of a bold run stays inside it
+    before: |
+      Every metric space is **Hausdorff|**
+    when: input(Every metric space is Hausdorff.|)
+    after: |
+      Every metric space is **Hausdorff.|**
+
+  - scenario: a period and a space typed at the end of a bold run keep bold
+    before: |
+      **Proof|**
+    when: [input(Proof.|), input(Proof. |), input(Proof. Let|)]
+    after: |
+      **Proof. Let|**
+
+  - scenario: bold on a caret at the end of a bold run stops the run
+    before: |
+      **Proof.|**
+    when: [bold, input(Proof. |), input(Proof. Let|)]
+    after: |
+      **Proof.** Let|
+
+  - scenario: a comma typed at the end of a code span extends it
+    before: |
+      A closed subset is compact: `! proof to write|`
+    when: "input(A closed subset is compact: ! proof to write,|)"
+    after: |
+      A closed subset is compact: `! proof to write,|`
+
+  - scenario: a period typed inside a code span stays inside
+    before: |
+      The composite `f|g` is continuous.
+    when: input(The composite f.|g is continuous.)
+    after: |
+      The composite `f.|g` is continuous.
+
+  - scenario: a space typed at the end of a bold run keeps bold pending
+    before: |
+      An **open|** of X is a family of open sets.
+    when: [input(An open | of X is a family of open sets.), input(An open cover| of X is a family of open sets.)]
+    after: |
+      An **open cover|** of X is a family of open sets.
+
+  - scenario: code on a caret holds until the next typed character
+    before: |
+      Let | be open in X.
+    when: [code, input(Let U| be open in X.)]
+    after: |
+      Let `U|` be open in X.
+
+  - scenario: a space typed at the end of a code span extends it
+    before: |
+      A closed subset is compact: `! proof to write|`.
+    when: ["input(A closed subset is compact: ! proof to write |.)", "input(A closed subset is compact: ! proof to write by|.)"]
+    after: |
+      A closed subset is compact: `! proof to write by|`.
+
+  - scenario: a space typed inside a code span stays inside
+    before: |
+      The composite `f|g` is continuous.
+    when: input(The composite f |g is continuous.)
+    after: |
+      The composite `f |g` is continuous.
+
+  - scenario: backspace over the last letter of a bold run in a block editor removes the run
+    block: true
+    before: |
+      Every **U**| is open.
+    when: backspace
+    after: |
+      Every | is open.
+
+  - scenario: backspace over the last letter of an italic run in a block editor removes the run
+    block: true
+    before: |
+      Every _U_| is open.
+    when: backspace
+    after: |
+      Every | is open.
+
+  - scenario: backspace over the last letter of a code run in a block editor removes the run
+    block: true
+    before: |
+      Every `U`| is open.
+    when: backspace
+    after: |
+      Every | is open.
