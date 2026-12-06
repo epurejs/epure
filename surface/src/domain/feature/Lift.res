@@ -88,14 +88,15 @@ let far = (layout: layout, points: array<point>) => {
   gap > (layout->Array.getUnsafe(index)).rect.height
 }
 
-/** The stroke of one passage through an item: it keeps its two edges. The
- lift does not choose if it stretches: the location does, with its share. */
+/** The stroke of one passage through an item: it keeps its two edges and
+ its center. The lift does not choose if it stretches: the location does. */
 let held = (item: item, ~id, ~gesture, ~cut, points: array<point>): stroke => {
   let shape = Geometry.bounds(points)
   let anchor = Item({
     item: item.id,
     left: Coordinate.edge(item, shape.x),
     right: Coordinate.edge(item, shape.x +. shape.width),
+    center: Coordinate.edge(item, shape.x +. shape.width /. 2.),
   })
   {
     id,

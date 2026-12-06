@@ -28,13 +28,14 @@ let layout = (layout: layout) =>
   })
   ->Array.join("\n")
 
-/** `stroke id item left right points`, with each edge as `key+share`;
+/** `stroke id item left right center c points`, with each edge as `key+share`;
  `stroke id item at edge points` for a held stroke, with `stretch k` when it
  is not 1; or `stroke id free points`. Then `cut` for a stroke from a cut. */
 let stroke = (stroke: stroke) => {
   let anchor = switch stroke.anchor {
   | Free => "free"
-  | Item({item, left, right}) => `${item} ${edge(left)} ${edge(right)}`
+  | Item({item, left, right, center}) =>
+    `${item} ${edge(left)} ${edge(right)} center ${edge(center)}`
   | Held({item, at, stretch}) =>
     `${item} at ${edge(at)}${stretch == 1. ? "" : ` stretch ${share(stretch)}`}`
   }

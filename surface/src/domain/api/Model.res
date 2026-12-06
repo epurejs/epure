@@ -29,14 +29,15 @@ type gesture = {id: string, points: array<point>}
  gone, the edge stays there, inside the item, and takes a new stop. */
 type edge = {stop: string, share: float, last: float}
 
-/** What a stroke keeps of its item. `Item`: the stroke stretches between its
- left and right edges. `Held`: the stroke is held at its center, keeps its
+/** What a stroke keeps of its item. `Item`: its left and right edges, and
+ its center. A wide stroke stretches between its left and right edges; a
+ narrow one stands at its center, at its own width. `Held`: the stroke is held at its center, keeps its
  width at `stretch`, and moves; a stroke whose two edges meet is held from
  then on. A narrow stroke keeps `Item`: its location holds it, not its
  anchor. */
 type anchor =
   | Free
-  | Item({item: string, left: edge, right: edge})
+  | Item({item: string, left: edge, right: edge, center: edge})
   | Held({item: string, at: edge, stretch: float})
 
 /** Where a stroke is on the plane: a point `p` of the stroke is at

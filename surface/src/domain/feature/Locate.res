@@ -47,8 +47,8 @@ let narrow = 0.15
  stroke was last located in: an edge whose stops changed takes its new stop
  there. A stroke stretches from its left edge to its right one only when it
  is wider than the `narrow` share of its item, or from a cut. A narrower
- stroke keeps its width, at the middle of its edges, and its anchor does
- not change. An item at its size of the lift puts the edges at their width
+ stroke keeps its width, at its center edge, and its anchor does not
+ change. An item at its size of the lift puts the edges at their width
  of the lift, so there a narrow stroke and a wide one are the same. When
  the two edges of a stretching stroke meet, it is held there, at its last
  width, never mirrored. */
@@ -63,20 +63,21 @@ let place = (layout: layout, stroke: stroke, ~before: option<layout>=?): stroke 
     | None => orphan
     | Some(found) => hold(stroke, found, at, stretch, ~before=?old(item))
     }
-  | Item({item, left, right}) =>
+  | Item({item, left, right, center}) =>
     switch find(item) {
     | None => orphan
     | Some(found) =>
       let (left, a, _) = Coordinate.settle(found, left, ~before=?old(item))
       let (right, b, _) = Coordinate.settle(found, right, ~before=?old(item))
+      let (center, c, _) = Coordinate.settle(found, center, ~before=?old(item))
       let width = Geometry.bounds(stroke.points).width
       if width == 0. {
         let location = {x: a, y: found.rect.y, stretch: 1., orphan: false}
-        {...stroke, anchor: Item({item, left, right}), location}
+        {...stroke, anchor: Item({item, left, right, center}), location}
       } else if !stroke.cut && width < found.rect.width *. narrow {
-        let x = inside(found, (a +. b) /. 2., width) -. width /. 2.
+        let x = inside(found, c, width) -. width /. 2.
         let location = {x, y: found.rect.y, stretch: 1., orphan: false}
-        {...stroke, anchor: Item({item, left, right}), location}
+        {...stroke, anchor: Item({item, left, right, center}), location}
       } else if b -. a < meeting {
         let stretch = stroke.location.stretch > 0. ? stroke.location.stretch : 1.
         let at = atEnd(right)
@@ -85,7 +86,7 @@ let place = (layout: layout, stroke: stroke, ~before: option<layout>=?): stroke 
         hold(stroke, found, at, stretch)
       } else {
         let location = {x: a, y: found.rect.y, stretch: (b -. a) /. width, orphan: false}
-        {...stroke, anchor: Item({item, left, right}), location}
+        {...stroke, anchor: Item({item, left, right, center}), location}
       }
     }
   }
