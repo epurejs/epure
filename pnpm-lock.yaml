@@ -15,7 +15,7 @@ importers:
   editor:
     dependencies:
       '@epure/text':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../text
       yaml:
         specifier: ^2.9.0
