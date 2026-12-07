@@ -119,6 +119,11 @@ it from ReScript, as `Pen.<Module>`.
   `pad.host` gives four numbers that the hooks read as `u_host`.
 - `pad.lays(Some(backdrop))` lays a `Pen.Backdrop.t` under the ink.
   `pad.lays(None)` takes it away. Wrap an image with `Pen.Backdrop.image`.
+- The ink can follow the host's content. Give `items` in the first backdrop:
+  each is a part of the content with a stable id, a rect and a follow zone
+  (`EpureSurface.Model.item`). Then `pad.changes({set, removed})` gives only
+  the items that changed. `pad.strokes` keeps the points as they were
+  written: give `Pen.Pad.shown(pad)` to a file or an export.
 - `pad.snapshot(~x, ~y, ~width, ~height, ~scale)` returns
   `promise<option<string>>`: a PNG as base64 with no `data:` prefix.
 - On the iPad, a listener that is not passive for `touchmove`,

@@ -13,12 +13,6 @@
       "dir": "src/render"
     },
     {
-      "dir": "src/view"
-    },
-    {
-      "dir": "src/croquis"
-    },
-    {
       "dir": "src/design",
       "type": "dev"
     }

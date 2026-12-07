@@ -13,8 +13,8 @@ given("a blank pad", ({step}) => {
     Look.make(stroke, ~theme=pad.theme, ~tokens=pad.tokens, ~settings=pad.settings, ~depth)
   let follows = () => {
     pad.live->Option.forEach(live => ribbons.fresh->Set.add(live.id))
-    ignore(Ribbons.syncs(ribbons, pad.strokes, ~settings=pad.settings, ~looks))
-    Ribbons.lives(live, pad.live, ~tail=pad.tail, ~looks, ~normal=pad.settings.normal, ~seed=pad.strokes->Array.length)
+    Ribbons.syncs(ribbons, pad, ~looks)
+    Ribbons.lives(live, pad.live, ~tail=pad.tail, ~looks, ~normal=pad.settings.normal, ~seed=Ribbons.nextRow(ribbons))
   }
   let named = Dict.make()
   let draws = text => {
@@ -39,7 +39,7 @@ given("a blank pad", ({step}) => {
   }
   let curves = () => {
     let last = pad.strokes->Array.at(-1)->Option.getOrThrow(~message="the pad has no stroke")
-    Ribbons.curvesOf(ribbons, last.id)
+    Ribbons.curvesOf(ribbons, pad, last.id)
   }
 
   step("I set the width to {number}", width => pad.sets({...pad.settings, width}))
@@ -165,7 +165,7 @@ given("a blank pad", ({step}) => {
   }
   step("the paint tool draws through {string}", paints)
   step("the paint tool drew through {string}", paints)
-  step("the eraser goes from ({number},{number}) to ({number},{number})", (x0, y0, x1, y1) => {
+  let rubs = (x0, y0, x1, y1) => {
     pad.sets({...pad.settings, tool: "eraser"})
     Fixture.draws(
       pad,
@@ -176,7 +176,9 @@ given("a blank pad", ({step}) => {
     )
     pad.sets({...pad.settings, tool: "ink"})
     follows()
-  })
+  }
+  step("the eraser goes from ({number},{number}) to ({number},{number})", rubs)
+  step("the eraser went from ({number},{number}) to ({number},{number})", rubs)
   step("one finger circled through {string}", text => {
     Fixture.traces(pad, Fixture.points(text))
     follows()
@@ -221,7 +223,7 @@ given("a blank pad", ({step}) => {
     follows()
   })
   let ink = (x, y) =>
-    Ribbons.inkAt(ribbons, point(x, y))->Option.getOrThrow(~message=`no ink at (${x->Float.toString},${y->Float.toString})`)
+    Ribbons.inkAt(ribbons, pad, point(x, y))->Option.getOrThrow(~message=`no ink at (${x->Float.toString},${y->Float.toString})`)
   step("the ink at ({number},{number}) lies {number} along its stroke", (x, y, along) =>
     expect(ink(x, y).along).toBeCloseTo(along, ~digits=3)
   )
@@ -233,15 +235,15 @@ given("a blank pad", ({step}) => {
   )
   step("the ink at ({number},{number}) was written long ago", (x, y) => expect(ink(x, y).born).toBe(Ribbons.never))
   step("the ink of the stroke {string} has the number {number}", (name, number) => {
-    let first = Ribbons.curvesOf(ribbons, idOf(name))->Array.getUnsafe(0)
+    let first = Ribbons.curvesOf(ribbons, pad, idOf(name))->Array.getUnsafe(0)
     expect(ink(first.p0.x, first.p0.y).number).toBe(number)
   })
 
   step("the ribbon covers ({number},{number})", (x, y) =>
-    expect(Ribbons.covers(ribbons, point(x, y))).toBe(true)
+    expect(Ribbons.covers(ribbons, pad, point(x, y))).toBe(true)
   )
   step("the ribbon does not cover ({number},{number})", (x, y) =>
-    expect(Ribbons.covers(ribbons, point(x, y))).toBe(false)
+    expect(Ribbons.covers(ribbons, pad, point(x, y))).toBe(false)
   )
   step("the live ribbon covers ({number},{number})", (x, y) =>
     expect(Ribbons.liveCovers(live, point(x, y))).toBe(true)
@@ -284,15 +286,32 @@ given("a blank pad", ({step}) => {
     curves()->Array.forEach(curve => expect(Math.ceil(Curve.need(curve, ~scale=zoom)) <= most).toBe(true))
   })
   step("the stroke {string} is nearer than the stroke {string}", (near, far) => {
-    let depth = name => Ribbons.depthOf(ribbons.places->Dict.get(idOf(name))->Option.getOrThrow)
+    let depth = name => Ribbons.depthOf((Ribbons.entryOf(ribbons, pad, idOf(name))->Option.getOrThrow).rank)
     expect(depth(near) < depth(far)).toBe(true)
   })
   step("the buffer was not built again", () => expect(ribbons.builds).toBe(0))
-  step("the buffer was built again with {number} stroke", count => {
-    expect(ribbons.builds > 0).toBe(true)
-    expect(Int.toFloat(ribbons.known->Array.length)).toBe(count)
+  let counts = (count: int) => expect(ribbons.entries->Map.size).toBe(count)
+  step("the buffer holds {number} stroke", counts)
+  step("the buffer holds {number} strokes", counts)
+  step("the buffer has room for {number} curves", (count: int) => expect(ribbons.lines.curves.count).toBe(count))
+  step("the buffer did not change", () => {
+    let changes = ribbons.changes
+    follows()
+    expect(ribbons.changes).toBe(changes)
   })
-  let parts = () => Ribbons.parts(ribbons, ~view=view(), ~moving=pad.hand == Moving ? pad.selection : [])
+  step("the newest ink at ({number},{number}) is the stroke {string}", (x, y, name) =>
+    expect(Ribbons.entriesAt(ribbons, pad, point(x, y))[0]->Option.map(entry => entry.stroke.id)).toEqual(Some(idOf(name)))
+  )
+  step("I undo", () => {
+    Fixture.undo(pad)
+    follows()
+  })
+  let parts = () =>
+    Ribbons.parts(
+      ribbons,
+      ~seen=Pad.strokesIn(pad, view()),
+      ~moving=pad.hand == Moving ? Pad.selected(pad) : [],
+    )
   let names = ranges => ranges->Array.flatMap(range => Ribbons.idsIn(ribbons, range))->Array.map(nameOf)->Array.join(" ")
   step("the frame draws {string}", still => {
     let (stays, _) = parts()
@@ -302,7 +321,7 @@ given("a blank pad", ({step}) => {
     let (stays, _) = parts()
     expect(stays->Array.length).toBe(count)
   })
-  step("the frame draws no paint area", () => expect(Ribbons.areasIn(ribbons, ~view=view())).toEqual([]))
+  step("the frame draws no paint area", () => expect(Ribbons.areasIn(ribbons, Pad.strokesIn(pad, view()))).toEqual([]))
   step("the frame draws {string}, then {string} moved by ({number},{number})", (still, moved, dx, dy) => {
     let (stays, moves) = parts()
     expect(names(stays)).toBe(still)

@@ -15,8 +15,8 @@ Feature: Tiles
   pen stroke near a tile, outside its margin, joins it within 2 s.
 
   A pen stroke that joins a tile and goes through another one makes them one
-  tile. It follows the item of the latest connection. A line or a sign that
-  connected a tile wins over an item that was only the closest.
+  tile. It follows the item of the latest connection. Ink in a follow zone
+  wins over a sign, and a sign wins over an item that was only the closest.
 
   A tile follows the item of the last mark near it. With no mark, it
   follows the item closest to its first pen stroke. A line with one end in a
@@ -26,8 +26,16 @@ Feature: Tiles
   the box around a long line would take the ink of its neighbors.
 
   A line drawn toward a box also connects when its tip stops at most 8 before
-  the box. All of the line then goes with the tile. A short pen stroke of a
-  tile connects the tile when a quarter of it is in a box. The latest wins.
+  the box. All of the line then goes with the tile.
+
+  A tile with ink in a follow zone touches that item, and is locked to it: it
+  moves both ways with the place where its ink crosses the edge. If the tile
+  touches two items, the latest wins. In the margin, a tile that touches no
+  item moves only up and down.
+
+  Refused: each tile in the margin moves only up and down. A wider class tore
+  the lines between its box and the tile. Refused: a pen stroke connects only
+  when a quarter of it is in a box. A small end in the box was torn too.
 
   A drag of a pen stroke takes it out of the ink and writes it again at its
   new place, so all the rules apply again. A tile that loses the line or the
@@ -55,10 +63,27 @@ Feature: Tiles
     Then there is 1 tile
     And no class holds ink
 
-  Scenario: A line from one class to another is cut between them
+  Scenario: A cut gives two ranges of one pen stroke
+    When the pen draws "60,40 160,40"
+    Then its parts are "0.00-0.40 0.40-1.00"
+
+  Scenario: The middle of a line between two classes is a made tile
     When the pen draws "50,40 50,160"
     Then the classes "1 4" hold ink
-    And there are 0 tiles
+    And there is 1 tile
+    And the tile 1 follows "4"
+    And its parts are "0.00-0.20 0.20-0.83 0.83-1.00"
+
+  Scenario: The middle of a line between two classes does not stretch
+    Given the pen drew "20,40 80,160"
+    When the class 1 gets 200 wide
+    Then the ink of the tile 1 is 60 wide
+
+  Scenario: A word at the middle of a line between two classes joins it
+    Given the pen drew "50,40 50,160"
+    When the pen writes a word from 56 to 96 at y 88
+    Then there is 1 tile
+    And the tile 1 follows "4"
 
   # How a tile grows
 
@@ -348,8 +373,109 @@ Feature: Tiles
     When the class 1 moves by 30,50
     Then the tile 1 moved by 0,50
 
+  Scenario: A sign in the box does not lock a tile in the margin
+    Given the pen drew "280,40 290,44"
+    When the pen writes a word from 320 to 380 at y 40
+    And the class 3 moves by 30,50
+    Then the tile 1 moved by 0,50
+
+  Scenario: A tile in the margin with a line into a box moves with its edge
+    Given the pen wrote a word from 340 to 400 at y 40
+    And the pen drew "338,45 280,45"
+    When the class 3 gets 200 wide
+    Then the tile 1 moved by 100,0
+
+  Scenario: A letter in the margin that goes a little into a box moves with its edge
+    Given the pen drew "296,40 330,20 340,60 310,60"
+    And no class holds ink
+    When the class 3 gets 200 wide
+    Then the tile 1 moved by 100,0
+
+  Scenario: A later letter that goes a little into a box locks the tile
+    Given the pen wrote a word from 340 to 400 at y 40
+    And 60 s passed
+    And the pen drew "296,40 330,20 340,60 310,60"
+    And there is 1 tile
+    When the class 3 gets 200 wide
+    Then the tile 1 moved by 100,0
+
+  Scenario: A tile that touches two classes moves with the latest
+    Given the pen wrote a word from 340 to 380 at y 90
+    And the pen drew "342,88 290,50"
+    And the pen drew "342,102 290,150"
+    And there is 1 tile
+    When the class 3 moves by 70,0
+    And the class 6 moves by 30,0
+    Then the tile 1 moved by 30,0
+
+  Scenario: A sign in another box does not take a tile that touches a class
+    Given the pen wrote a word from 20 to 80 at y 88
+    And the pen drew "50,86 50,40"
+    When the pen draws "40,145 60,145"
+    Then the tile 1 follows "1"
+
+  Scenario: A tile in the margin that loses its line moves only up and down
+    Given the pen wrote a word from 340 to 400 at y 40
+    And the pen drew "338,45 280,45"
+    And the pen stroke 6 is dragged by 0,400
+    When the class 3 moves by 30,50
+    Then the tile 1 moved by 0,50
+
   Scenario: The tile of a deleted class stays in place
     Given the pen wrote a word from 20 to 80 at y 76
     When the class 1 is deleted
     Then the tile 1 moved by 0,0
     And the tile 1 is an orphan
+
+  # The zoom
+
+  Scenario: Small writing at a high zoom has a small reach
+    Given the zoom is 6
+    And the pen drew "20,76 22,79"
+    When the pen draws "52,76 54,79"
+    Then there are 2 tiles
+
+  Scenario: The same writing at a low zoom is one tile
+    Given the pen drew "20,76 22,79"
+    When the pen draws "52,76 54,79"
+    Then there is 1 tile
+
+  # An act changes only its own ink
+
+  Scenario: A letter changes its tile, not the others
+    Given 100 more words far away
+    And the pen wrote a word from 20 to 80 at y 76
+    When the pen draws "84,76 88,86 92,76"
+    Then it changed 1 tile and 1 stroke
+
+  Scenario: A class that moves changes one row for each tile
+    Given 100 more words far away
+    And the pen drew "40,40 50,44"
+    And 60 s passed
+    And the pen wrote a word from 20 to 80 at y 76
+    When the class 1 moves by 30,50
+    Then it changed 2 tiles and 0 strokes
+
+  Scenario: A wider class changes the strokes that it holds
+    Given the pen drew "40,40 50,44"
+    And 60 s passed
+    And the pen wrote a word from 20 to 80 at y 76
+    When the class 1 gets 200 wide
+    Then it changed 1 tile and 1 stroke
+
+  # Undo
+
+  Scenario: An undone line gives the word back to its first class
+    Given the pen wrote a word from 20 to 80 at y 76
+    And the pen drew "50,88 52,150 43,136 52,150 61,136"
+    When the act is undone
+    Then the tile 1 follows "1"
+    And no class holds ink
+
+  Scenario: An undone and redone line connects the word again
+    Given the pen wrote a word from 20 to 80 at y 76
+    And the pen drew "50,88 52,150 43,136 52,150 61,136"
+    When the act is undone
+    And the act is undone
+    Then the tile 1 follows "4"
+    And the classes "4" hold ink

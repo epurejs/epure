@@ -79,11 +79,11 @@ type curving = {first: Gl.location, pieces: Gl.location, sides: Gl.location}
 /** A table of `Lines` as a float texture, and the rows it holds. */
 type table = {texture: Gl.texture, mutable rows: int}
 
-/** The curves of some lines on the GPU, and their strokes. */
-type tables = {curves: table, inks: table}
+/** The curves of some lines on the GPU, their strokes and their tiles. */
+type tables = {curves: table, inks: table, tiles: table}
 
 /** A range of curves to draw, with its widest half width. */
-type drawn = {first: int, count: int, widest: float}
+type drawn = Ribbons.drawn = {first: int, count: int, widest: float}
 
 /** An effect's pass, compiled, with its uniforms' places. */
 type compiled = {program: Gl.program, at: Dict.t<Gl.location>}
@@ -147,7 +147,7 @@ type seen = {
   moving: array<string>,
   still: array<drawn>,
   moves: array<drawn>,
-  areas: array<(string, Area.t)>,
+  areas: array<(Pad.stroke, Area.t)>,
 }
 
 /** What the painter measures of itself, for a meter on a dev page: the
@@ -181,7 +181,9 @@ type t = {
   ribbons: Ribbons.t,
   live: Ribbons.live,
   /** The areas changed since they were last sent. */
-  mutable areasChanged: bool,
+  /** The mesh of the paint areas that the GPU has, with its vertices and its
+   * indices: only those after them are sent. */
+  mutable sent: option<(Ribbon.mesh, int, int)>,
   /** The last views asked, with what they draw. */
   mutable seen: array<seen>,
   mutable ratio: float,
@@ -231,15 +233,16 @@ let seenIn = (painter: t, view: Ink.bounds) => {
   ) {
   | Some(seen) => seen
   | None => {
-      let (still, moves) = Ribbons.parts(ribbons, ~view, ~moving)
-      let drawn = ((first, count)) => {first, count, widest: Ribbons.widestIn(ribbons.lines, (first, count))}
+      let found = Pad.strokesIn(pad, view)
+      let moved = moving == [] ? [] : Pad.selected(pad)
+      let (still, moves) = Ribbons.parts(ribbons, ~seen=found, ~moving=moved)
       let seen = {
         view,
         changes: ribbons.changes,
         moving,
-        still: still->Array.map(drawn),
-        moves: moves->Array.map(drawn),
-        areas: Ribbons.areasIn(ribbons, ~view, ~moving),
+        still,
+        moves,
+        areas: Ribbons.areasIn(ribbons, Set.fromArray([...found, ...moved])->Set.values->Array.fromIterator),
       }
       painter.seen = [
         seen,
@@ -299,35 +302,42 @@ let sends = (gl: Gl.t, gpu: gpu, mesh: Ribbon.mesh, ~fromVertex, ~fromIndex) => 
   }
 }
 
-/** Sends a table from the first item that changed: the texels of one row,
- * or the whole rows. A table that outgrew its texture is sent whole. */
-let sendsRows = (gl: Gl.t, table: table, data: Float32Array.t, ~changed, ~count, ~texels) => {
-  let rows = TypedArray.length(data) / Lines.rowFloats
-  Gl.bindTexture(gl, Gl.texture2d, table.texture)
-  if rows != table.rows {
-    Gl.texImageFloats(gl, 1024, rows, data)
-    table.rows = rows
-  } else if count > changed {
-    let first = changed * texels
-    let end = count * texels
-    let row = first / 1024
-    if (end - 1) / 1024 == row {
-      let part = data->TypedArray.subarray(~start=first * 4, ~end=end * 4)
-      Gl.texSubFloats(gl, mod(first, 1024), row, end - first, 1, part)
+/** Sends the spans of a table that changed: the texels of one row, or the
+ * whole rows. A table that outgrew its texture is sent whole. */
+let sendsTableOf = (gl: Gl.t, table: table, lines: Lines.table) =>
+  if lines.spans != [] {
+    let data = lines.data
+    let rows = TypedArray.length(data) / Lines.rowFloats
+    let texels = lines.floats / 4
+    Gl.bindTexture(gl, Gl.texture2d, table.texture)
+    if rows != table.rows {
+      Gl.texImageFloats(gl, 1024, rows, data)
+      table.rows = rows
     } else {
-      let last = (end + 1023) / 1024
-      let part = data->TypedArray.subarray(~start=row * Lines.rowFloats, ~end=last * Lines.rowFloats)
-      Gl.texSubFloats(gl, 0, row, 1024, last - row, part)
+      lines.spans->Array.forEach(((from, to)) => {
+        let first = from * texels
+        let end = to * texels
+        let row = first / 1024
+        if end > first {
+          if (end - 1) / 1024 == row {
+            let part = data->TypedArray.subarray(~start=first * 4, ~end=end * 4)
+            Gl.texSubFloats(gl, mod(first, 1024), row, end - first, 1, part)
+          } else {
+            let last = (end + 1023) / 1024
+            let part = data->TypedArray.subarray(~start=row * Lines.rowFloats, ~end=last * Lines.rowFloats)
+            Gl.texSubFloats(gl, 0, row, 1024, last - row, part)
+          }
+        }
+      })
     }
+    lines.spans = []
   }
-}
 
-/** The curves and the strokes of some lines that changed, sent. */
+/** The curves, the strokes and the tiles of some lines that changed, sent. */
 let sendsLines = (gl: Gl.t, tables: tables, lines: Lines.t) => {
-  sendsRows(gl, tables.curves, lines.curves, ~changed=lines.changed, ~count=lines.count, ~texels=Lines.curveFloats / 4)
-  sendsRows(gl, tables.inks, lines.strokes, ~changed=lines.strokeChanged, ~count=lines.strokeCount, ~texels=Lines.strokeFloats / 4)
-  lines.changed = lines.count
-  lines.strokeChanged = lines.strokeCount
+  sendsTableOf(gl, tables.curves, lines.curves)
+  sendsTableOf(gl, tables.inks, lines.strokes)
+  sendsTableOf(gl, tables.tiles, lines.tiles)
 }
 
 /** The colors the page gives, read again when its theme changes. */
@@ -594,6 +604,7 @@ let drawsPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
 let tablesOf = (gl: Gl.t) => {
   curves: {texture: textureOf(gl, ~filter=Gl.nearest), rows: 0},
   inks: {texture: textureOf(gl, ~filter=Gl.nearest), rows: 0},
+  tiles: {texture: textureOf(gl, ~filter=Gl.nearest), rows: 0},
 }
 
 let uniformsOf = (gl: Gl.t, program) => {
@@ -626,6 +637,7 @@ let setsUp = (painter: t) => {
   Gl.useProgram(gl, lineProgram)
   Gl.uniform1i(gl, at("u_curves"), 0)
   Gl.uniform1i(gl, at("u_inks"), 1)
+  Gl.uniform1i(gl, at("u_tiles"), 2)
   painter.context = Some({
     program,
     u: uniformsOf(gl, program),
@@ -642,19 +654,19 @@ let setsUp = (painter: t) => {
     paint: Dict.make(),
     probe: None,
   })
-  painter.ribbons.lines.changed = 0
-  painter.ribbons.lines.strokeChanged = 0
-  painter.live.lines.changed = 0
-  painter.live.lines.strokeChanged = 0
-  painter.areasChanged = true
+  Lines.marksAll(painter.ribbons.lines)
+  Lines.marksAll(painter.live.lines)
+  painter.sent = None
 }
 
-/** The textures of some lines, on two units. */
+/** The textures of some lines, on three units. */
 let binds = (gl: Gl.t, tables: tables, ~unit) => {
   Gl.activeTexture(gl, Gl.textureUnit0 + unit)
   Gl.bindTexture(gl, Gl.texture2d, tables.curves.texture)
   Gl.activeTexture(gl, Gl.textureUnit0 + unit + 1)
   Gl.bindTexture(gl, Gl.texture2d, tables.inks.texture)
+  Gl.activeTexture(gl, Gl.textureUnit0 + unit + 2)
+  Gl.bindTexture(gl, Gl.texture2d, tables.tiles.texture)
   Gl.activeTexture(gl, Gl.textureUnit0)
 }
 
@@ -679,7 +691,7 @@ let drawsCurves = (gl: Gl.t, c: curving, parts: array<drawn>, ~k, ~grown=0., ~sc
  * browser's placeholder does not blink as a dot. */
 let liveDrawn = (painter: t) => {
   let live = painter.live
-  let count = live.lines.count
+  let count = live.lines.curves.count
   switch painter.pad.live {
   | Some({pressure: true, raw}) if !Ink.settled(raw) => []
   | _ => [{first: 0, count, widest: Ribbons.widestIn(live.lines, (0, count))}]
@@ -725,13 +737,26 @@ let drawsInk = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
   Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
   let seen = seenIn(painter, viewOf(frame, ~w, ~h))
   let shift = Pad.shiftOf(pad)
-  let shiftsArea = (id: string) => shiftsBy(gl, u, seen.moving->Array.includes(id) ? shift : Ink.noShift)
+  // The place of a paint area comes before the finger's shift.
+  let shiftsArea = (stroke: Pad.stroke) => {
+    let {offset, anchor, k} = seen.moving->Array.includes(stroke.id) ? shift : Ink.noShift
+    let at = Pad.placeOf(pad, stroke)
+    shiftsBy(
+      gl,
+      u,
+      {
+        offset: {x: offset.x +. at.x, y: offset.y +. at.y},
+        anchor: {x: anchor.x -. at.x, y: anchor.y -. at.y},
+        k,
+      },
+    )
+  }
   // The paint areas, behind every line.
   Gl.disable(gl, Gl.depthTest)
   Gl.enable(gl, Gl.stencilTest)
   Gl.bindVertexArray(gl, context.areas.vao)
-  seen.areas->Array.forEach(((id, area)) => {
-    shiftsArea(id)
+  seen.areas->Array.forEach(((stroke, area)) => {
+    shiftsArea(stroke)
     drawsArea(gl, area)
   })
   Gl.disable(gl, Gl.stencilTest)
@@ -748,8 +773,8 @@ let drawsInk = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
   drawsCurves(gl, context.lc, seen.still, ~k=frame.k)
   let counted = (sum, part: drawn) => sum + part.count
   painter.meter.curves =
-    seen.still->Array.reduce(0, counted) + seen.moves->Array.reduce(0, counted) + painter.live.lines.count
-  painter.meter.total = painter.ribbons.lines.count
+    seen.still->Array.reduce(0, counted) + seen.moves->Array.reduce(0, counted) + painter.live.lines.curves.count
+  painter.meter.total = painter.ribbons.lines.curves.count
   if seen.moves != [] {
     Gl.clear(gl, Gl.depthBit)
     shiftsBy(gl, lu, shift)
@@ -817,25 +842,33 @@ let pointsKept = 16384
 let sendsData = (painter: t, fx: effects) => {
   let pad = painter.pad
   let ribbons = painter.ribbons
-  let strokes = pad.strokes
   let timeOf = (stroke: Pad.stroke, point: option<Ink.point>) =>
     ribbons.fresh->Set.has(stroke.id)
       ? point->Option.flatMap(point => point.t)->Option.mapOr(Ribbons.never, t => t /. 1000.)
       : Ribbons.never
   let rowOf = (stroke: Pad.stroke, total) => [total, timeOf(stroke, stroke.raw[0]), timeOf(stroke, stroke.raw->Array.at(-1)), 0.]
-  let rows = strokes->Array.mapWithIndex((stroke, index) => rowOf(stroke, Lines.totalOf(ribbons.lines, index)))
-  pad.live->Option.forEach(live => rows->Array.push(rowOf(live, painter.live.total)))
+  let rows = ribbons.rows->Array.mapWithIndex((entry, row) =>
+    entry->Option.mapOr([0., Ribbons.never, Ribbons.never, 0.], ({stroke}) =>
+      rowOf(stroke, Lines.totalOf(ribbons.lines, row))
+    )
+  )
+  let seed = Ribbons.nextRow(ribbons)
+  pad.live->Option.forEach(live => rows->Array.set(seed, rowOf(live, painter.live.total)))
   sendsTable(painter.gl, fx.strokes, rows)
   fx.strokeCount = rows->Array.length
   let points = []
   let adds = (stroke: Pad.stroke, seed) =>
     if ribbons.fresh->Set.has(stroke.id) {
+      let at = Pad.placeOf(pad, stroke)
       stroke.raw->Array.forEach(point =>
-        point.t->Option.forEach(t => points->Array.push([point.x, point.y, t /. 1000., Int.toFloat(seed)]))
+        point.t->Option.forEach(t => {
+          let {x, y} = Pad.movedPoint(point, at)
+          points->Array.push([x, y, t /. 1000., Int.toFloat(seed)])
+        })
       )
     }
-  strokes->Array.forEachWithIndex(adds)
-  pad.live->Option.forEach(live => adds(live, strokes->Array.length))
+  ribbons.rows->Array.forEachWithIndex((entry, row) => entry->Option.forEach(({stroke}) => adds(stroke, row)))
+  pad.live->Option.forEach(live => adds(live, seed))
   let sorted = points->Array.toSorted((a, b) => a->Array.getUnsafe(2) -. b->Array.getUnsafe(2))
   let kept = sorted->Array.slice(~start=Math.Int.max(0, sorted->Array.length - pointsKept))
   sendsTable(painter.gl, fx.points, kept)
@@ -912,6 +945,7 @@ let drawsPass = (painter: t, context: context, compiled: compiled, pass: Effect.
       let c = {first: at("u_first"), pieces: at("u_pieces"), sides: at("u_sides")}
       Gl.uniform1i(gl, at("u_curves"), 3)
       Gl.uniform1i(gl, at("u_inks"), 4)
+      Gl.uniform1i(gl, at("u_tiles"), 5)
       binds(gl, context.lines, ~unit=3)
       drawsCurves(gl, c, seen.still, ~k=frame.k, ~grown)
       if seen.moves != [] {
@@ -1026,10 +1060,15 @@ let sendsMeshes = (painter: t, context: context) => {
   let gl = painter.gl
   let ribbons = painter.ribbons
   sendsLines(gl, context.lines, ribbons.lines)
-  if painter.areasChanged {
-    sends(gl, context.areas, ribbons.areas, ~fromVertex=0, ~fromIndex=0)
-    painter.areasChanged = false
+  let areas = ribbons.areas
+  let (fromVertex, fromIndex) = switch painter.sent {
+  | Some((mesh, vertices, count)) if mesh === areas => (vertices, count)
+  | _ => (0, 0)
   }
+  if areas.vertices > fromVertex || areas.count > fromIndex {
+    sends(gl, context.areas, areas, ~fromVertex, ~fromIndex)
+  }
+  painter.sent = Some((areas, areas.vertices, areas.count))
   switch painter.live.area {
   | Some(_) => sends(gl, context.liveArea, painter.live.mesh, ~fromVertex=0, ~fromIndex=0)
   | None => sendsLines(gl, context.live, painter.live.lines)
@@ -1261,24 +1300,13 @@ let samples = (painter: t, at: Gesture.spot, ~exact): option<string> => {
   }
 }
 
-/** Follows the strokes, or builds them all again for a new look. */
-let syncsStrokes = (painter: t, ~again) => {
-  let pad = painter.pad
-  let ribbons = painter.ribbons
-  if again {
-    painter.context->Option.forEach(context => context.fx.stale = true)
-    Ribbons.builds(ribbons, pad.strokes, ~settings=pad.settings, ~looks=looks(pad))
-    painter.areasChanged = true
-  } else {
-    painter.context->Option.forEach(context => context.fx.stale = true)
-    let shapes = ribbons.shapes->Array.length
-    switch Ribbons.syncs(ribbons, pad.strokes, ~settings=pad.settings, ~looks=looks(pad)) {
-    | Same => ()
-    | Appended => painter.areasChanged = painter.areasChanged || ribbons.shapes->Array.length != shapes
-    | Built => {
-            painter.areasChanged = true
-      }
-    }
+/** Follows the strokes, the tiles and the settings. With `recolors`, the
+ * theme changed, and each stroke may have another color. */
+let syncsStrokes = (painter: t, ~recolors=false) => {
+  painter.context->Option.forEach(context => context.fx.stale = true)
+  Ribbons.syncs(painter.ribbons, painter.pad, ~looks=looks(painter.pad))
+  if recolors {
+    Ribbons.recolors(painter.ribbons, ~looks=looks(painter.pad))
   }
   asks(painter)
 }
@@ -1318,7 +1346,7 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
       context: None,
       ribbons: Ribbons.make(),
       live: Ribbons.live(),
-      areasChanged: true,
+      sent: None,
       seen: [],
       ratio: 1.,
       asked: false,
@@ -1331,17 +1359,17 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
     }
     readsTheme(painter)
     setsUp(painter)
-    syncsStrokes(painter, ~again=true)
+    syncsStrokes(painter)
     pad.shoots = Some(shot => shoots(painter, shot))
     pad.samples = Some((at, ~exact) => samples(painter, at, ~exact))
     let dark = () => Canvas.setClass(host, "scribble__ink--dark", pad.theme == "dark")
     dark()
     painter.stops = [
-      Tilia.watch(() => pad.strokes, _ => syncsStrokes(painter, ~again=false)),
-      Tilia.watch(() => (pad.theme, pad.tokens, pad.settings), _ => {
+      Tilia.watch(() => (pad.strokes, pad.placed, pad.settings), _ => syncsStrokes(painter)),
+      Tilia.watch(() => (pad.theme, pad.tokens), _ => {
         dark()
         readsGround(painter)
-        syncsStrokes(painter, ~again=true)
+        syncsStrokes(painter, ~recolors=true)
       }),
       Tilia.watch(() => (pad.live, pad.points, pad.tail, pad.theme, pad.tokens, pad.settings), _ => {
         // A stroke the pen writes now keeps the times of its points.
@@ -1352,7 +1380,7 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
           ~tail=pad.tail,
           ~looks=looks(pad),
           ~normal=pad.settings.normal,
-          ~seed=pad.strokes->Array.length,
+          ~seed=Ribbons.nextRow(painter.ribbons),
         )
         painter.context->Option.forEach(context => context.fx.stale = true)
         asks(painter)
@@ -1365,7 +1393,7 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
         Tilia.watch(() => Pad.inkKey(pad), now =>
           if now != key.contents {
             key := now
-            syncsStrokes(painter, ~again=true)
+            syncsStrokes(painter, ~recolors=true)
           }
         )
       },

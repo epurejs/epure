@@ -22,15 +22,20 @@ Feature: Painting
   a painting app. Cost: a renderer of our own, with its geometry, its
   edges and its blends, and a test of the pixels needs a browser.
 
-  The newest stroke is nearest. A new stroke on top adds its own curves,
-  and any other change of the strokes builds the buffer again. While the
+  The newest stroke is nearest. A change of the strokes writes only the
+  strokes that came. A stroke that went leaves a hole in the buffer, and the
+  next curves that fit take it. Refused: all the strokes built again after
+  each change but a new stroke on top. With 20,000 strokes, each move of the
+  eraser took 80 ms. The pieces of a cut stroke keep its depth. A new color
+  or width of the pen writes nothing. While the
   pen writes, the live stroke sends again only its loose tail. Strokes that
   move are drawn after the others, at the finger's offset. A paint area
   covers its inside, less its cuts.
 
   A frame draws only the ink that meets the view. An R-tree holds the box
   of each stroke and of each paint area, and finds those that meet the
-  view. Strokes next to each other in the buffer are drawn in one call.
+  view. A frame draws them in the order of the strokes, not of the buffer.
+  Strokes next to each other in the buffer are drawn in one call.
   Refused: a packed R-tree with a loose list, since the dynamic tree
   existed and was used. Refused: a buffer sorted by place, since
   translucent ink would blend in the wrong order.
@@ -163,12 +168,52 @@ Feature: Painting
     When the pen draws a stroke "b" through "100,200 200,200"
     Then the buffer was not built again
 
-  Scenario: A delete builds the buffer again
+  Scenario: A delete removes only its own stroke
     Given the pen drew a stroke "a" through "100,100 200,100"
     And the pen drew a stroke "b" through "100,200 200,200"
     And one finger circled through "50,150 250,150 250,250 50,250 50,160"
     When I delete the selection
-    Then the buffer was built again with 1 stroke
+    Then the buffer was not built again
+    And the buffer holds 1 stroke
+    And the frame draws "a"
+
+  Scenario: The eraser writes only the pieces that it leaves
+    Given the pen drew a stroke "a" through "100,100 200,100"
+    And the pen drew a stroke "b" through "100,300 200,300"
+    When the eraser goes from (150,90) to (150,110)
+    Then the buffer was not built again
+    And the buffer holds 3 strokes
+    And the ribbon does not cover (150,100)
+    And the ribbon covers (110,100)
+    And the ribbon covers (190,100)
+
+  Scenario: The pieces of a cut stroke stay under a newer stroke
+    Given the pen drew a stroke "a" through "100,100 200,100"
+    And the pen drew a stroke "b" through "120,50 120,150"
+    When the eraser goes from (160,90) to (160,110)
+    Then the newest ink at (120,100) is the stroke "b"
+
+  Scenario: An undone cut gives the stroke back
+    Given the pen drew a stroke "a" through "100,100 200,100"
+    And the eraser went from (150,90) to (150,110)
+    When I undo
+    Then the buffer was not built again
+    And the buffer holds 1 stroke
+    And the ribbon covers (150,100)
+
+  Scenario: The curves of a new stroke take the room of a deleted one
+    Given the pen drew a stroke "a" through "100,100 200,100"
+    And the pen drew a stroke "b" through "100,200 200,200"
+    And one finger circled through "50,50 250,50 250,150 50,150 50,60"
+    When I delete the selection
+    And the pen draws a stroke "c" through "100,300 200,300"
+    Then the buffer has room for 2 curves
+    And the frame draws "b c"
+
+  Scenario: A new width of the pen writes nothing
+    Given the pen drew a stroke "a" through "100,100 200,100"
+    When I set the width to 20
+    Then the buffer did not change
 
   Scenario: A frame draws only the strokes that meet the view
     Given the pen drew a stroke "a" through "100,100 200,100"

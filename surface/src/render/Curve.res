@@ -90,6 +90,18 @@ let halves = (c: Shape.cubic) => {
   ({...c, c1: ab, c2: abc, p3: middle}, {...c, p0: middle, c1: bcd, c2: cd})
 }
 
+/** The two parts of a curve, cut at `t`. */
+let cutAt = (c: Shape.cubic, t) => {
+  let between = (a: Shape.point, b: Shape.point) => point(a.x +. (b.x -. a.x) *. t, a.y +. (b.y -. a.y) *. t)
+  let ab = between(c.p0, c.c1)
+  let bc = between(c.c1, c.c2)
+  let cd = between(c.c2, c.p3)
+  let abc = between(ab, bc)
+  let bcd = between(bc, cd)
+  let middle = between(abc, bcd)
+  ({...c, c1: ab, c2: abc, p3: middle}, {...c, p0: middle, c1: bcd, c2: cd})
+}
+
 /** The curve, split in halves until each takes at most `most` pieces at the
  * finest scale. */
 let rec splits = (c: Shape.cubic, ~depth=0) =>
@@ -200,8 +212,11 @@ let vertices = (~pieces, ~sides) => 2 * sides + 2 * pieces + 2
 
 /** The GLSL of the curves. A curve is 4 texels of `u_curves`: its points;
  * its half width and the time at each end; `along` at its start, its length
- * and its stroke. A stroke is 2 texels of `u_inks`: its color in bytes; its
- * depth, its number and its length. A draw of `u_pieces` pieces and
+ * and its stroke. A stroke is 3 texels of `u_inks`: its color in bytes; its
+ * depth, its number and its length; its tile, and its offset and stretch in
+ * it. A tile is 1 texel of `u_tiles`: its place, and how much of its color
+ * shows. The stretch goes to the points of the curve, so the ribbon keeps its
+ * width. A draw of `u_pieces` pieces and
  * `u_sides` sides gives each curve `vertices` vertices in a triangle strip,
  * from the curve `u_first`. */
 let glsl = `
@@ -211,6 +226,7 @@ const float TOLERANCE = ${tolerance->Float.toString};
 const float PI = 3.14159265358979;
 uniform highp sampler2D u_curves;
 uniform highp sampler2D u_inks;
+uniform highp sampler2D u_tiles;
 uniform int u_first;
 uniform int u_pieces;
 uniform int u_sides;
@@ -282,19 +298,23 @@ Spot spot(int id, float k, float grown, float scale) {
   vec4 b = texelOf(u_curves, curve * 4 + 1);
   vec4 c = texelOf(u_curves, curve * 4 + 2);
   vec4 d = texelOf(u_curves, curve * 4 + 3);
-  vec2 p0 = a.xy;
-  vec2 c1 = a.zw;
-  vec2 c2 = b.xy;
-  vec2 p3 = b.zw;
   int stroke = int(d.z + 0.5);
-  vec4 look = texelOf(u_inks, stroke * 2);
-  vec4 more = texelOf(u_inks, stroke * 2 + 1);
+  vec4 look = texelOf(u_inks, stroke * 3);
+  vec4 more = texelOf(u_inks, stroke * 3 + 1);
+  vec4 held = texelOf(u_inks, stroke * 3 + 2);
+  vec4 tile = texelOf(u_tiles, int(held.x + 0.5));
+  vec2 place = held.yz + tile.xy;
+  vec2 stretch = vec2(held.w, 1.0);
+  vec2 p0 = a.xy * stretch + place;
+  vec2 c1 = a.zw * stretch + place;
+  vec2 c2 = b.xy * stretch + place;
+  vec2 p3 = b.zw * stretch + place;
   int disc = u_sides - 1;
   int strip = 2 * (u_pieces + 1);
   int body = clamp(j - 1, 0, 2 * disc + strip - 1);
   Spot s;
   s.curve = curve;
-  s.color = look / 255.0;
+  s.color = look / 255.0 * tile.z;
   s.depth = more.x;
   s.seed = more.y;
   s.total = more.z;

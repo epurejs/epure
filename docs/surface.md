@@ -6,7 +6,7 @@ description: Ink that follows its content. How the surface cuts, locates and dra
 
 `@epure/surface` is the rendering and placement engine. It holds the plane (camera, zoom, tiles, GPU, frame loop, snapshot), places the content of its hosts, and keeps the ink on that content. The pen makes the strokes: gestures, palettes, brushes. A surface can hold a game and a text of the editor side by side, with ink on both.
 
-Today the package has the placement: three pure verbs, and one value for the host, its strokes. It also has the first rendering modules from the pen (see "Moved from the pen"). The painter is still in the pen (`Painter`, `Ribbons`). The croquis in `surface/` tries the ink tiles (see "Ink tiles"). `pnpm dev` serves it.
+The package has the placement (the ink tiles), and the tables that the GPU draws. The painter is still in the pen (`Painter`, `Ribbons`). The croquis is a class diagram under the real pen: `pnpm dev` serves it (`pen/src/playground/Diagram.res`).
 
 This page shows how the ink follows its content.
 
@@ -85,7 +85,7 @@ A gesture farther from all content than the height of the nearest item is **free
 
 ## Ink tiles
 
-Ink that is written together stays together. This is an experiment of 2026-12-07, in `Tiles.res`, beside `Lift` and `Locate`. The croquis is its only host. The scenarios are in `surface/src/design/Tiles.feature`.
+Ink that is written together stays together. The code is `Tiles.res`. The scenarios are in `surface/src/design/Tiles.feature`, and those of the pen in `pen/src/design/Follow.feature`.
 
 ::: settled
 **The rules of the ink tiles** 2026-12-07
@@ -95,10 +95,12 @@ Ink that is written together stays together. This is an experiment of 2026-12-07
 - A pen stroke mostly inside the follow zones is cut, as today. A pen stroke that goes out by more than 30 % is not cut: it goes into a tile.
 - A tile has a margin, the room for the next word: one and a half letters on each side, and half of that above and below. Large writing has a large margin.
 - A pen stroke in a tile or in its margin joins it at any time. A sign in a box stays in the box. A pen stroke near a tile (48 units), outside its margin, joins it within 2 s.
-- A pen stroke that joins a tile and goes through another one makes them one tile. It follows the item of the latest connection. A line or a sign that connected a tile wins over an item that was only the closest.
+- A pen stroke that joins a tile and goes through another one makes them one tile. It follows the item of the latest connection. Ink in a follow zone wins over a sign, and a sign wins over an item that was only the closest.
 - A tile follows the item of the last mark near it, within 2 s. If the mark is in two items, the closest wins. With no mark, the tile follows the item closest to its first pen stroke.
-- A tile in the margin follows its item only up and down.
-- A drag of a pen stroke takes it out of the ink and writes it again at its new place, at each move. A tile that loses its line goes back to the item that it followed before.
+- A tile with ink in a follow zone touches that item, and is locked to it: it moves both ways. If it touches two items, the latest wins.
+- A tile in the margin that touches no item follows its item only up and down.
+- Notes can overlap when there is no room around them. People learn where to write.
+- A selection that moved is written again at its new place, when the finger lifts. A tile that loses its line goes back to the item that it followed before.
 :::
 
 ::: technical
@@ -106,11 +108,14 @@ Ink that is written together stays together. This is an experiment of 2026-12-07
 
 - A line is long (32 units) and nearly straight. It ends at its tip, the point farthest from its start. The head of an arrow goes with the tip, in the same pen stroke or just after it. Refused: the last point as the end. An arrow in one pen stroke ended at its head, outside the box, and connected nothing.
 - A line drawn toward a box connects when its tip stops at most 8 units before the box. A line along a box connects nothing.
-- A letter that goes into a box is not a line, so it is not split. When a quarter of it is in the box, it connects its tile to that box: the latest wins.
+- A letter that goes into a box is not a line, so it is not split. Any part of it in the box locks its tile to that box. Refused: only when a quarter of it is in the box. A small end in the box was torn from its tile.
+- An arrow that stops just before a box locks its tile too. A sign in a box does not: the tile does not touch the box.
+- A sign in another box does not take a tile that touches an item.
 - A line connects a tile when it ends at the tile (12 units), and closer to the tile than to the box. So a line drawn beside an old word does not take that word.
 - A tile holds only the outer end of its line. The box around a long line took the ink of its neighbors.
-- A connected tile in the margin keeps its `x`, so the two parts of its line can part when the box gets wider.
-- A line from one box to another is cut between them, and each end follows its box. The two parts part when the boxes move.
+- A locked tile moves with the place where its ink crosses the edge of the box, so the two parts of its line meet. Refused: a connected tile in the margin that keeps its `x`. A wider box tore its line.
+- The middle of a line between two boxes follows the box that the line goes to. Its box is its middle point: a label written there joins it.
+- Ink stretches with the follow zone, not with the item around it. So a cut stays on the edge of the box.
 - A word written inside a box is cut, as today: each letter keeps its own place in the box.
 :::
 
@@ -123,7 +128,7 @@ Ink that is written together stays together. This is an experiment of 2026-12-07
 | gesture | strokes that are near in time or in space | **pen stroke**: from the touch to the lift |
 | follow zone | the part of an item where ink is cut and follows the stops | new word |
 
-The GPU tiles of the pen and of a PDF keep their name in the code. The rest of this page and `Lift`, `Locate` and `Draw` still use the old words, until the tiles take their place.
+The GPU tiles of the pen and of a PDF keep their name in the code. `Lift` and `Locate` still use the old words.
 :::
 
 ::: settled
@@ -159,51 +164,103 @@ Today: the pen's pages (`Pages.res`), lea's PDF pages (`PageInk.res`) and lea's 
 
 ## The API
 
-Three verbs, one for each pure stage. The layout is always first. The host keeps one value: its strokes.
+Built on 2026-12-07.
+
+**Intention.** The host gives its items with its backdrop. The pen asks the surface where each stroke goes. The ink then follows its tiles.
+
+::: settled
+**Two kinds of tile** 2026-12-07
+
+Each stroke is in one tile.
+
+| Tile | Comes from | Its ink |
+| --- | --- | --- |
+| follow tile | an item, such as a class | is cut at the edge, and stretches with the shape of the tile |
+| made tile | the strokes that a person adds | moves, and never stretches |
+
+A line from one class to another has three parts. Each end is in the follow tile of its class. The middle is in a made tile.
+
+Refused: a line that stays whole, turns and stretches between two classes.
+:::
+
+::: settled
+**Select first, then drag** 2026-12-07
+
+A finger drags as in the pen without items: a loop selects, then a drag moves the selection. A loop takes the parts of a cut line together.
+:::
+
+### For the host
 
 ```rescript
-let layout = Boxes.lay(boxes, ~width=420.)
-let strokes = Surface.lift(layout, {id: "g1", points})
-
-// The host changes its content, and lays it out again.
-let next = Boxes.lay(edited, ~width=420.)
-let strokes = Surface.locate(next, strokes, ~before=layout)
-let drawing = Surface.draw(next, strokes, ~view)
+pad.lays(Some({paper, tiles, kept, items}))
+pad.changes({set: [wider, next], removed: ["View"]})
+let strokes = Pad.shown(pad)
 ```
 
-| Function | Gives |
+- `items` is the first layout. After that, `changes` gives only the items that changed. A backdrop with the same `items` array, or with none, changes no item.
+- `pad.strokes` has the points as they were written. `Pad.shown` has the strokes where they are now: use it for a file or an export. Without items, the two are the same.
+- A host can still write `pad.strokes`. The pad then reads the whole list once.
+
+### For the pen
+
+| Function | The pen calls it |
 | --- | --- |
-| `Surface.lift(layout, gesture)` | the strokes of the gesture, located |
-| `Surface.locate(layout, strokes, ~before)` | the same strokes, each with its new location |
-| `Surface.draw(layout, strokes, ~view)` | the draw operations of the view |
-| `Surface.box(stroke)` | the box of a located stroke |
+| `Surface.lay(ink, change)` | when items change |
+| `Surface.write(ink, stroke, ~zoom)` | at the lift: it gives the parts of the stroke |
+| `Surface.again(ink, strokes, ~gone, ~zoom)` | when a moved or resized selection is dropped |
+| `Surface.split(ink, strokes)` | when the eraser cuts strokes |
+| `Surface.remove(ink, ids)` | at a delete |
+| `Surface.swap(ink, patch)` | at undo and redo |
 
-- `before` is the layout that the strokes were last located in. Without it, a stroke whose stop is gone stays at its last position.
-- A region kind makes a layout: `Boxes.lay`. A host that uses a kind does not see the maps.
-- A stroke carries its location, so an orphan needs no other state.
+Each function answers a patch: what it changed, as it was before. The painter reads it to write its rows, and undo puts it back.
 
-## The notation
+::: technical
+**Choices of the build**
 
-`Notation` writes a layout, a stroke and a drawing as text. A fixture compares texts.
+- The pen makes one true stroke for each part. The parts share the point of the cut, and the curve keeps its shape.
+- With the pressure, a part keeps the width of its line at the cut. Its points lose their times.
+- The sizes of the rules are sizes of the hand: they use `size * 1.5 / zoom`.
+- A paint area is never cut and never stretches. The paint of wet paper does not move.
+- The ink of an item that went shows at 35 %.
+:::
 
-```text
-item r1 0 0 120 48 map start,0 c1,8 c2,36 c3,64 c4,92 end,120
-stroke g6 r1 c2+0 c4+0 center c3+0 0,20 56,20
-stroke s/1 a start+0.2 end+0 center start+0.6 0,30 80,30 cut
-stroke m free 350,10 380,10
-```
+## Speed
 
-`stroke id item left right center c points`: an edge is `key+share`. The points start at the left edge of the stroke in `x`, and at the top of the item in `y`. `cut` marks a stroke from a cut; `s/1` is the first part of gesture `s`.
+::: settled
+**Each act touches only its own ink** 2026-12-07
 
-```text
-paper
-tile a 2 0 0
-tile b 1 200 0
-ink s/1 40 0 2
-ink m 0 0 1
-```
+| Act | Reads | Writes |
+| --- | --- | --- |
+| a lift | the items and the tiles near the stroke | its curves, one row for each part, one tile |
+| an item moves | this item, and the tiles that follow it | one row for each tile |
+| an item gets wider | the same, and the strokes in its follow tile | also one row for each of these strokes |
+| the end of a drag | the items and the tiles near the selection | the selection |
+| one move of the eraser | the strokes near the eraser | the new pieces |
+| undo | the strokes of that step | the same strokes |
+| a new color or width of the pen | nothing | nothing |
 
-The drawing is in the order of drawing: paper, tiles, then ink, newest last. `tile id version x y` is a tile of an item. `ink id x y stretch` is a stroke. A stroke on deleted content ends with `orphan`.
+Refused: all the tables built again after each change but a new stroke on top.
+:::
+
+Measured in node on a Mac, without the GPU, with 20,000 strokes:
+
+| Act | Before | Now |
+| --- | --- | --- |
+| one stroke and its lift | 0.5 ms | 0.1 ms |
+| one move of the eraser | 80 ms | 0.07 ms |
+| undo of an erase | 77 ms | 0.3 ms |
+| the tiles, one letter | 5 ms | 0.01 ms |
+| the tiles, one class gets wider | 6 ms | 0.03 ms |
+
+- **`Pile`** (pen) holds the strokes by rank. The pieces of a stroke keep its rank. A change replaces the strokes of one rank.
+- **`Log`** holds the last changes. The painter and the index read only those.
+- **`Index`** has two levels: the tiles, then the strokes of a tile. A tile that moves changes one box.
+- **`Lines`** has a row for each tile. The shader adds it to the curves. The GPU gets only the spans that changed.
+- A stroke that went leaves a hole in the table, and the next curves that fit take it. A frame draws in the order of the strokes.
+
+**What still reads all the ink.** A new theme gives each stroke its color. A list that the host writes is read once. The shader effects still build their own tables from all the strokes. The list that the pad gives to its host is copied at each act: 0.01 ms.
+
+**Not built yet.** The tiles in the pen file: after a load, the ink is free. An item that scales its ink. The ink that is already cut.
 
 ## Words
 
@@ -218,35 +275,10 @@ The drawing is in the order of drawing: paper, tiles, then ink, newest last. `ti
 | free | a stroke with no item |
 | orphan | a stroke whose item is deleted: it stays in place, faded |
 | location | where a stroke is on the plane after a layout |
-| drawing | the draw operations of a view, in order |
+| follow tile | the tile of an item: it cuts and stretches its ink |
+| made tile | a tile made of strokes: it moves |
 
 ## In the pen
-
-The pen has the drawing and the render today (`Ribbons.parts` and `Painter`), not the stroke and the location.
-
-::: technical
-**The location is a row of the stroke on the GPU**
-
-The curves of a stroke stay in one buffer, in the stroke's own coordinates. The offset and the stretch add 3 floats to the stroke table of `Lines.res`: a new layout sends rows, not curves. The shader stretches the four points of a curve before it finds the side of the ribbon: a stretch after that gives a wrong width on a slanted part.
-:::
-
-::: technical
-**The CPU needs the location too**
-
-The loop, the eraser, `covers` and the export read the curves in pad units. Each brings its test point into the stroke's own coordinates: minus the offset, then divided by the stretch. The R-tree keeps the located box.
-:::
-
-::: technical
-**A cut makes true strokes**
-
-A cut inside a curve splits the cubic in two, so the shape does not change and the two strokes share the cut point. The raw points split too, with the pressure and the time of the cut point. A stroke keeps a mark that it comes from a cut: the eraser makes pieces with new ids too.
-:::
-
-::: technical
-**Two indexes**
-
-At the lift, the region's hit test finds the items that a gesture touches. On each frame, one R-tree of located boxes (`Rtree.res`, moved from the pen) finds the strokes that meet the view. A new layout names the items that moved: only their strokes get a new location and a new box. A free stroke goes into the tree once.
-:::
 
 ### Moved from the pen
 
@@ -280,7 +312,6 @@ Two new modules hold what these modules read from the pen:
 - The surface writes `.mjs`, as the pen does. ReScript compiles a dependency with the suffix of the root package. It does not write the JS again when the source did not change. With two suffixes, the pen got a missing or an old JS file of the surface.
 - The pen has `@epure/surface` in its `dependencies` and in `rescript.json`.
 - lea has `@epure/surface` too (`link:../../epure/surface`). A lea module that reads a type of the surface through the pen (`Pen.Backdrop.tile`) needs the surface on its own path. Without it, the compiler stops with `Not_found`.
-- The 2D helper of the croquis is now `Canvas2d`. The name `Canvas` is the pen's.
 - `@epure/surface` is private. Publish it before the next release of the pen.
 
 ## Open
@@ -290,13 +321,6 @@ Two new modules hold what these modules read from the pen:
 
 A circle around a word can cross the edge of its box by a little. The cut gives two strokes, and they part when the boxes go to two lines. Pages do not cut: a gesture goes whole to the page of its middle (see "A page is an item").
 Proposal: a gesture with less than a quarter of its length outside one item stays whole, on that item.
-:::
-
-::: open
-**What does a move of a selection do to the anchor?**
-
-A finger moves and resizes a selection.
-Proposal: the end of the move is a lift. The moved strokes get a new anchor, and the item edges cut them again.
 :::
 
 ::: open

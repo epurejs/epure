@@ -27,6 +27,7 @@
     "res:dev": "rescript watch",
     "format": "rescript format",
     "dev": "rescript && vite",
+    "diagram": "node bin/diagram.mjs",
     "build": "rescript && vite build",
     "lab": "rescript && vite build --config vite.lab.mjs",
     "pretest": "rescript",

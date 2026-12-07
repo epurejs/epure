@@ -14,6 +14,25 @@ The template of `create-epure` still calls `client.edges`, which radif removed w
 
 ## Next
 
+### The tiles in the pen file
+
+**Problem.** The pen file keeps the ink where it is, but not its tiles. After a load, the ink is free and follows no item. The parts of a cut line also lose their shared depth: a pale line then shows a small dark dot at each cut.
+
+**Change.** The file keeps the tiles, the hold of each stroke and its rank, in a tagged part. A reader that does not know it draws the ink at its last place.
+
+### Ink written together stays together #anna
+
+**Problem.** The item edges cut all the ink. After a new layout, half words are all over the page. Text between two rows goes to the wrong item.
+
+**Built and committed (2026-12-07).** The rules are on the Surface page, "Ink tiles". The code is `surface/src/domain/feature/Tiles.res`, with its scenarios in `Tiles.feature`. The croquis is a UML class diagram to write on, with a slider for each value. A finger drags a pen stroke, and the tiles follow at each move. Anna tried the ink and the drag: "It works".
+
+**Next.** The card "The surface API from the croquis" has the two answers (the line between two classes, the drag) and the API.
+
+**Later.**
+- The tiles take the place of the cut in `Lift` and `Locate`. A host uses `Lift.held`, `Lift.far`, `Lift.owner`, `Lift.passages` and `Locate.place`: tell its session when they change.
+- The ink that is already cut.
+- The eraser in a tile.
+
 ### Extract the surface from the pen
 
 `@epure/surface` holds the plane: camera, zoom, tiles, backdrop, GPU, frame loop, snapshot. The pen keeps the ink. Nothing changes for the person who draws.
@@ -57,20 +76,17 @@ Anna's request and drawings (2026-12-06, `editor/.maia/sent/2026-12-06-15-08-27.
 
 ## Current
 
-### Ink written together stays together #anna
+### The surface API from the croquis #anna
 
-**Problem.** The item edges cut all the ink. After a new layout, half words are all over the page. Text between two rows goes to the wrong item.
+**Intention.** The host gives its items with its backdrop. The pen asks the surface where each stroke goes. The ink then follows its tiles.
 
-**Built (2026-12-07), not committed.** The rules are on the Surface page, "Ink tiles". The code is `surface/src/domain/feature/Tiles.res`, with its scenarios in `Tiles.feature`. The croquis is a UML class diagram to write on, with a slider for each value. A finger drags a pen stroke, and the tiles follow at each move. Anna tried the ink and the drag: "It works".
+**Built and committed (2026-12-07).** The API, the choices and the measures are on the Surface page, "The API" and "Speed". The scenarios are `Tiles.feature` (surface), `Follow.feature` and `Painting.feature` (pen). The croquis is now a class diagram under the real pen: `pnpm dev`.
 
-**Open.**
-- A line from one class to another is cut between them. Does it stretch between the two classes instead?
-- A drag moves one pen stroke, not a whole tile.
+**Added after a test by Anna (2026-12-07).** A tile with ink in a follow zone is locked to that item, in the margin too. Anna: "Better".
 
-**Later.**
-- The tiles take the place of the cut in `Lift` and `Locate`. A host uses `Lift.held`, `Lift.far`, `Lift.owner`, `Lift.passages` and `Locate.place`: tell its session when they change.
-- The ink that is already cut.
-- The eraser in a tile.
+**To check by Anna.** The croquis on the iPad: the ink, a line between two classes, the loop and the drag, the eraser.
+
+**Open.** The tiles are not in the pen file: see the card "The tiles in the pen file".
 
 ## Done
 

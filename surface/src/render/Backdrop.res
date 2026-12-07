@@ -17,8 +17,12 @@ type tile = {key: string, image: image, x: float, y: float, width: float, height
 /** `paper` is a CSS color that fills the canvas: with a backdrop, the
  * canvas is opaque. The tiles are drawn in order, the later ones on top.
  * The GPU keeps the images of the tiles and of the keys in `kept`, and
- * lets the others go. */
-type t = {paper: string, tiles: array<tile>, kept: array<string>}
+ * lets the others go.
+ * `items` is what the ink follows: the parts of the host's content, each with
+ * a stable id. The pad reads them when the array is a new one. With none, the
+ * items stay as they are. After the first layout, `pad.changes` gives only
+ * the items that changed. */
+type t = {paper: string, tiles: array<tile>, kept: array<string>, items?: Model.layout}
 
 /** The keys whose images the GPU keeps. */
 let keeps = (backdrop: t) => {

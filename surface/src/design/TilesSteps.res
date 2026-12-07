@@ -27,32 +27,47 @@ let cell = (index): Model.item => {
 }
 
 given("two rows of three classes", ({step}) => {
-  let layout = ref(Array.fromInitializer(~length=6, cell))
-  let ink = ref(Tiles.empty)
+  let ink = Tiles.make()
+  ignore(ink->Tiles.lay({set: Array.fromInitializer(~length=6, cell), removed: []}))
   let time = ref(0.)
   let count = ref(0)
+  let zoom = ref(Tiles.tunedZoom)
   let order: array<string> = []
-  let corners = Dict.make()
+  let written: Dict.t<array<Model.point>> = Dict.make()
+  let last = ref(None)
+  let cuts = ref([])
 
-  let draws = points => {
-    count := count.contents + 1
-    let down = time.contents +. 0.1
-    time := down +. 0.2
-    let id = `p${Int.toString(count.contents)}`
-    ink := Tiles.write(layout.contents, ink.contents, {id, points, down, up: time.contents})
-    ink.contents.tiles->Array.forEach(tile =>
+  let watches = () =>
+    ink
+    ->Tiles.madeTiles
+    ->Array.toSorted((a, b) => Float.compare(Float.parseFloat(a.id->String.slice(~start=1)), Float.parseFloat(b.id->String.slice(~start=1))))
+    ->Array.forEach(tile =>
       if !(order->Array.includes(tile.id)) {
         order->Array.push(tile.id)
-        corners->Dict.set(tile.id, (tile.x, tile.y))
       }
     )
+  let pen = (id, points): Tiles.pen => {
+    let down = time.contents +. 0.1
+    time := down +. 0.2
+    written->Dict.set(id, points)
+    {id, points, down, up: time.contents}
   }
+  let draws = points => {
+    count := count.contents + 1
+    let (made, patch) = ink->Tiles.write(pen(`p${Int.toString(count.contents)}`, points), ~zoom=zoom.contents)
+    cuts := made
+    last := Some(patch)
+    watches()
+  }
+  let parts = id => ink.pens->Tiles.listed(id)
   let drags = (number, dx, dy) => {
     let id = `p${Int.toString(number)}`
-    let (left, points) = Tiles.take(layout.contents, ink.contents, id)
-    ink := left
+    let points = written->Dict.get(id)->Option.getOrThrow
     time := time.contents +. 60.
-    draws(points->Array.map((p): Model.point => {x: p.x +. dx, y: p.y +. dy}))
+    let moved = points->Array.map((p): Model.point => {x: p.x +. dx, y: p.y +. dy})
+    let (_, patch) = ink->Tiles.again([pen(id, moved)], ~gone=parts(id), ~zoom=zoom.contents)
+    last := Some(patch)
+    watches()
   }
   let writes = (from, to, y) => {
     let letter = x => draws([{x, y}, {x: x +. 4., y: y +. 10.}, {x: x +. 8., y}])
@@ -63,20 +78,41 @@ given("two rows of three classes", ({step}) => {
     }
     letter(to -. 8.)
   }
-  let tile = number => {
-    let id = order->Array.get(number - 1)
-    switch ink.contents.tiles->Array.find(tile => Some(tile.id) == id) {
+  let tile = number =>
+    switch order->Array.get(number - 1)->Option.flatMap(id => ink.tiles->Map.get(id)) {
     | Some(tile) => tile
     | None => JsError.throwWithMessage(`no tile ${Int.toString(number)}`)
     }
+  let changes = (number, change) => {
+    let item = ink.items->Map.get(Int.toString(number))->Option.getOrThrow
+    last := Some(ink->Tiles.lay({set: [change(item)], removed: []}))
   }
-  let lays = next => {
-    ink := Tiles.locate(next, ink.contents, ~before=layout.contents)
-    layout := next
+  let tiles = () => ink->Tiles.madeTiles
+  let counts = number => expect(tiles()->Array.length).toBe(number)
+  let held = () =>
+    ink.holds
+    ->Map.values
+    ->Array.fromIterator
+    ->Array.filterMap(hold =>
+      switch ink.tiles->Map.get(hold.tile) {
+      | Some({kind: Follow(item)}) => Some(item)
+      | _ => None
+      }
+    )
+  let inkOf = (number): Model.rect => {
+    let found =
+      ink.members
+      ->Tiles.listed(tile(number).id)
+      ->Array.flatMap(id => {
+        let hold = ink.holds->Map.get(id)->Option.getOrThrow
+        let place = ink->Tiles.shown(id)->Option.getOrThrow
+        written
+        ->Dict.get(hold.pen)
+        ->Option.getOrThrow
+        ->Array.map((p): Model.point => {x: p.x *. place.stretch +. place.x, y: p.y +. place.y})
+      })
+    Geometry.bounds(found)
   }
-  let changes = (number, change) =>
-    lays(layout.contents->Array.map(item => item.id == Int.toString(number) ? change(item) : item))
-  let counts = number => expect(ink.contents.tiles->Array.length).toBe(number)
 
   step("the pen drew {string}", text => draws(points(text)))
   step("the pen draws {string}", text => draws(points(text)))
@@ -94,26 +130,21 @@ given("two rows of three classes", ({step}) => {
     )
   )
   step("the class {number} gets {number} wide", (number, width) =>
-    changes(number, item => {...item, Model.rect: {...item.rect, width}})
+    changes(
+      number,
+      item => {...item, Model.rect: {...item.rect, width}, zone: {x: 0., y: 20., width, height: 44.}},
+    )
   )
   step("the class {number} is deleted", number =>
-    lays(layout.contents->Array.filter(item => item.id != Int.toString(number)))
+    last := Some(ink->Tiles.lay({set: [], removed: [Int.toString(number)]}))
   )
 
   step("there is {number} tile", counts)
   step("there are {number} tiles", counts)
   step("the classes {string} hold ink", text =>
-    expect(
-      ink.contents.strokes->Array.map(
-        stroke =>
-          switch stroke.anchor {
-          | Item({item}) | Held({item}) => item
-          | Free => "free"
-          },
-      ),
-    ).toEqual(text->String.split(" "))
+    expect(held()).toEqual(text->String.split(" "))
   )
-  step("no class holds ink", () => expect(ink.contents.strokes->Array.length).toBe(0))
+  step("no class holds ink", () => expect(held()).toEqual([]))
   step("the tile {number} is {number} wide", (number, width) =>
     expect(Tiles.boxOf(tile(number)).width).toBe(width)
   )
@@ -124,11 +155,11 @@ given("two rows of three classes", ({step}) => {
     expect(Tiles.followed(tile(number))).toEqual(Some(item))
   )
   step("the tile follows {string}", item =>
-    expect(ink.contents.tiles->Array.map(Tiles.followed)).toEqual([Some(item)])
+    expect(tiles()->Array.map(Tiles.followed)).toEqual([Some(item)])
   )
   step("the tile spans {number},{number} to {number},{number}", (left, top, right, bottom) =>
     expect(
-      ink.contents.tiles->Array.map(tile => {
+      tiles()->Array.map(tile => {
         let {x, y, width, height} = Tiles.boxOf(tile)
         (x, y, x +. width, y +. height)
       }),
@@ -138,7 +169,33 @@ given("two rows of three classes", ({step}) => {
   step("the tile {number} is an orphan", number => expect(tile(number).orphan).toBe(true))
   step("the tile {number} moved by {number},{number}", (number, dx, dy) => {
     let tile = tile(number)
-    let (x, y) = corners->Dict.get(tile.id)->Option.getOr((0., 0.))
-    expect((tile.x -. x, tile.y -. y)).toEqual((dx, dy))
+    expect((tile.x, tile.y)).toEqual((dx, dy))
   })
+  step("the zoom is {number}", value => zoom := value)
+  step("the ink of the tile {number} is {number} wide", (number, width) =>
+    expect(inkOf(number).width).toBeCloseTo(width, ~digits=3)
+  )
+  step("the act is undone", () =>
+    last := last.contents->Option.map(patch => ink->Tiles.swap(patch))
+  )
+  let changed = (some, strokes) => {
+    let patch = last.contents->Option.getOrThrow
+    expect((patch.tiles->Map.size, patch.holds->Map.size)).toEqual((some, strokes))
+  }
+  step("it changed {number} tile and {number} stroke", changed)
+  step("it changed {number} tiles and {number} strokes", changed)
+  step("{number} more words far away", number =>
+    for index in 1 to number {
+      time := time.contents +. 60.
+      let x = 2000. +. Int.toFloat(index) *. 200.
+      writes(x, x +. 60., 2000.)
+    }
+  )
+  step("its parts are {string}", text =>
+    expect(
+      cuts.contents
+      ->Array.map(({from, to}: Tiles.part) => `${from->Float.toFixed(~digits=2)}-${to->Float.toFixed(~digits=2)}`)
+      ->Array.join(" "),
+    ).toBe(text)
+  )
 })

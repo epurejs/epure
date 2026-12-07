@@ -1,0 +1,23 @@
+/* The diagram page: the pad, its panel at the bottom, and the guides of the ink
+   tiles over the ink. */
+
+@import "./pad.css";
+
+.scribble .diagram { position: absolute; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); left: calc(8px + env(safe-area-inset-left, 0px)); right: 8px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.1rem; padding: .3rem .6rem; background: var(--panel); color: var(--muted); font: 12px var(--mono); width: fit-content; }
+.scribble .diagram label, .scribble .diagram__group { display: flex; align-items: center; gap: .5rem; }
+.scribble .diagram .word { min-height: 28px; }
+.scribble .diagram .word:disabled { opacity: .4; cursor: default; }
+.scribble .diagram input[type="range"] { width: 90px; }
+.scribble .diagram b { min-width: 2.2em; font-weight: 400; font-variant-numeric: tabular-nums; }
+.scribble .diagram__guides { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+.scribble .diagram__guides rect, .scribble .diagram__guides line { fill: none; stroke: #3f6fbf; }
+.scribble .diagram__guides .zone { stroke: #b9cbe6; stroke-dasharray: 3 3; }
+.scribble .diagram__guides .room { stroke-dasharray: 1 3; }
+.scribble .diagram__guides .link { stroke-dasharray: 2 3; }
+.scribble .diagram__guides text { fill: #3f6fbf; font: 11px system-ui, sans-serif; }
+
+@media (pointer: coarse) {
+  .scribble .diagram { font-size: 14px; }
+  .scribble .diagram .word { min-height: 40px; }
+  .scribble .diagram input[type="range"] { width: 120px; height: 36px; }
+}

@@ -1,86 +1,146 @@
-// The lines as the GPU reads them, in two float tables. A curve takes 16
+// The lines as the GPU reads them, in three float tables. A curve takes 16
 // floats: its four points; its half width and the time the pen wrote it, at
-// each end; how far along its stroke it starts, its length and its stroke.
-// A stroke takes 8 floats: its color in bytes; its depth, its number and its
-// length. The tables grow by doubling, and each keeps the first place that
-// changed since the painter last sent it.
+// each end; how far along its stroke it starts, its length and the row of
+// its stroke. A stroke takes 12 floats: its color in bytes; its depth, its
+// number, its length and 0; the row of its tile, and its own offset and
+// stretch in `x` in that tile. A tile takes 4 floats: its place, how much of
+// its color shows, and 0. The row 0 of the tiles stays at 0,0: it is for the
+// strokes with no tile.
+// The tables grow by doubling. Each keeps the spans that changed since the
+// painter last sent it, so a change sends only its own rows.
 
 let curveFloats = 16
-let strokeFloats = 8
+let strokeFloats = 12
+let tileFloats = 4
 
-/** A row of a table on the GPU holds 1024 texels: 256 curves or 512
- * strokes. A table grows by whole rows. */
+/** A row of a table on the GPU holds 1024 texels. A table grows by whole
+ * rows. */
 let rowFloats = 4096
 
-type t = {
-  mutable curves: Float32Array.t,
+/** The items of a table from the first one to before the second one. */
+type span = (int, int)
+
+type table = {
+  floats: int,
+  mutable data: Float32Array.t,
   mutable count: int,
-  mutable strokes: Float32Array.t,
-  mutable strokeCount: int,
-  /** The first curve and the first stroke that changed since they were
-   * sent. */
-  mutable changed: int,
-  mutable strokeChanged: int,
+  mutable spans: array<span>,
 }
+
+type t = {curves: table, strokes: table, tiles: table}
 
 /** Whole rows for `floats` floats. */
 let rowsFor = floats => Math.Int.max(1, (floats + rowFloats - 1) / rowFloats) * rowFloats
 
-let make = (~curves=1024, ~strokes=512) => {
-  curves: Float32Array.fromLength(rowsFor(curves * curveFloats)),
+/** More spans than this are sent as one. */
+let mostSpans = 32
+
+let table = (~floats, ~room) => {
+  floats,
+  data: Float32Array.fromLength(rowsFor(room * floats)),
   count: 0,
-  strokes: Float32Array.fromLength(rowsFor(strokes * strokeFloats)),
-  strokeCount: 0,
-  changed: 0,
-  strokeChanged: 0,
+  spans: [],
 }
 
-let clears = (lines: t) => {
-  lines.count = 0
-  lines.strokeCount = 0
-  lines.changed = 0
-  lines.strokeChanged = 0
-}
+let marks = (table: table, first, last) =>
+  if last > first {
+    switch table.spans->Array.at(-1) {
+    | Some((from, to)) if first <= to && last >= from =>
+      table.spans->Array.setUnsafe(
+        table.spans->Array.length - 1,
+        (Math.Int.min(from, first), Math.Int.max(to, last)),
+      )
+    | _ => table.spans->Array.push((first, last))
+    }
+    if table.spans->Array.length > mostSpans {
+      table.spans = [
+        table.spans->Array.reduce((first, last), ((a, b), (from, to)) => (
+          Math.Int.min(a, from),
+          Math.Int.max(b, to),
+        )),
+      ]
+    }
+  }
 
-/** Drops the curves from `count` on. */
-let truncates = (lines: t, count) => {
-  lines.count = Math.Int.min(lines.count, count)
-  lines.changed = Math.Int.min(lines.changed, lines.count)
-}
+/** All is to send: the GPU has nothing. */
+let marksAll = (lines: t) =>
+  [lines.curves, lines.strokes, lines.tiles]->Array.forEach(table => table.spans = [(0, table.count)])
 
 let copies: ('a, 'a) => unit = %raw(`(to, from) => to.set(from)`)
 
-/** A table with room for `need` floats, in whole rows, by doubling. */
-let roomy = (table: Float32Array.t, need) =>
-  if need <= TypedArray.length(table) {
-    table
-  } else {
-    let size = ref(Math.Int.max(rowFloats, TypedArray.length(table)))
+/** Room for `count` items, in whole rows, by doubling. */
+let grows = (table: table, count) => {
+  let need = count * table.floats
+  if need > TypedArray.length(table.data) {
+    let size = ref(Math.Int.max(rowFloats, TypedArray.length(table.data)))
     while size.contents < need {
       size := size.contents * 2
     }
     let next = Float32Array.fromLength(size.contents)
-    copies(next, table)
-    next
+    copies(next, table.data)
+    table.data = next
   }
+  table.count = Math.Int.max(table.count, count)
+}
 
-/** Adds a stroke's curves for its stroke `stroke`. The first starts `from`
- * pad units along the stroke; `halfAt` and `bornAt` give the half width and
- * the time at a distance along it. Returns the distance at the end. */
+let writes = (table: table, item, values: array<float>, ~from=0) => {
+  grows(table, item + 1)
+  let at = item * table.floats + from
+  values->Array.forEachWithIndex((value, k) => TypedArray.set(table.data, at + k, value))
+  marks(table, item, item + 1)
+}
+
+let float = (table: table, item, k) => TypedArray.get(table.data, item * table.floats + k)->Option.getOr(0.)
+
+/** Sets a tile's place, and how much of its color shows. */
+let setsTile = (lines: t, row, ~x, ~y, ~shows=1.) => writes(lines.tiles, row, [x, y, shows, 0.])
+
+let make = (~curves=1024, ~strokes=256) => {
+  let lines = {
+    curves: table(~floats=curveFloats, ~room=curves),
+    strokes: table(~floats=strokeFloats, ~room=strokes),
+    tiles: table(~floats=tileFloats, ~room=1),
+  }
+  setsTile(lines, 0, ~x=0., ~y=0.)
+  lines
+}
+
+/** Drops the curves from `count` on. */
+let truncates = (lines: t, count) => {
+  let curves = lines.curves
+  curves.count = Math.Int.min(curves.count, count)
+  curves.spans =
+    curves.spans
+    ->Array.map(((from, to)) => (from, Math.Int.min(to, curves.count)))
+    ->Array.filter(((from, to)) => to > from)
+}
+
+let clears = (lines: t) => {
+  truncates(lines, 0)
+  lines.strokes.count = 0
+  lines.strokes.spans = []
+}
+
+/** Writes a stroke's curves for its row `stroke`, at the end of the table or
+ * from the curve `at`. The first starts `from` pad units along the stroke;
+ * `halfAt` and `bornAt` give the half width and the time at a distance along
+ * it. Returns the distance at the end. */
 let adds = (
   lines: t,
   curves: array<Shape.cubic>,
   ~stroke: int,
+  ~at=lines.curves.count,
   ~from=0.,
   ~halfAt: float => float,
   ~bornAt: float => float,
 ) => {
-  lines.curves = roomy(lines.curves, (lines.count + curves->Array.length) * curveFloats)
-  lines.changed = Math.Int.min(lines.changed, lines.count)
-  curves->Array.reduce(from, (along, c) => {
+  let table = lines.curves
+  let count = curves->Array.length
+  grows(table, at + count)
+  marks(table, at, at + count)
+  curves->Array.reduceWithIndex(from, (along, c, index) => {
     let length = Curve.length(c)
-    let f = lines.curves
-    let at = lines.count * curveFloats
+    let start = (at + index) * curveFloats
     [
       c.p0.x,
       c.p0.y,
@@ -98,37 +158,74 @@ let adds = (
       length,
       Int.toFloat(stroke),
       0.,
-    ]->Array.forEachWithIndex((value, k) => TypedArray.set(f, at + k, value))
-    lines.count = lines.count + 1
+    ]->Array.forEachWithIndex((value, k) => TypedArray.set(table.data, start + k, value))
     along +. length
   })
 }
 
-/** Sets a stroke's color, depth, number and length. */
-let sets = (lines: t, stroke: int, ~color: Ribbon.color, ~depth, ~seed, ~total) => {
-  lines.strokes = roomy(lines.strokes, (stroke + 1) * strokeFloats)
-  lines.strokeCount = Math.Int.max(lines.strokeCount, stroke + 1)
-  lines.strokeChanged = Math.Int.min(lines.strokeChanged, stroke)
-  let at = stroke * strokeFloats
-  [
-    Int.toFloat(color.r),
-    Int.toFloat(color.g),
-    Int.toFloat(color.b),
-    Int.toFloat(color.a),
-    depth,
-    seed,
-    total,
-    0.,
-  ]->Array.forEachWithIndex((value, k) => TypedArray.set(lines.strokes, at + k, value))
-}
+/** The curves of a range belong to no stroke. No draw reads them, so the GPU
+ * keeps what it has. */
+let frees = (lines: t, (first, count)) =>
+  for curve in first to first + count - 1 {
+    TypedArray.set(lines.curves.data, curve * curveFloats + 14, -1.)
+  }
 
-let float = (table, at) => TypedArray.get(table, at)->Option.getOr(0.)
+/** Sets a stroke's color, depth, number and length, with no tile. */
+let sets = (lines: t, stroke: int, ~color: Ribbon.color, ~depth, ~seed, ~total) =>
+  writes(
+    lines.strokes,
+    stroke,
+    [
+      Int.toFloat(color.r),
+      Int.toFloat(color.g),
+      Int.toFloat(color.b),
+      Int.toFloat(color.a),
+      depth,
+      seed,
+      total,
+      0.,
+      0.,
+      0.,
+      0.,
+      1.,
+    ],
+  )
+
+let setsColor = (lines: t, stroke, color: Ribbon.color) =>
+  writes(
+    lines.strokes,
+    stroke,
+    [Int.toFloat(color.r), Int.toFloat(color.g), Int.toFloat(color.b), Int.toFloat(color.a)],
+  )
+
+let setsDepth = (lines: t, stroke, depth) => writes(lines.strokes, stroke, [depth], ~from=4)
+
+/** Puts a stroke in the tile of this row, at its own offset and stretch. */
+let holds = (lines: t, stroke, ~tile, ~dx, ~dy, ~stretch) =>
+  writes(lines.strokes, stroke, [Int.toFloat(tile), dx, dy, stretch], ~from=8)
 
 /** A value of a curve: `k` from 0 to 15. */
-let valueOf = (lines: t, curve, k) => float(lines.curves, curve * curveFloats + k)
+let valueOf = (lines: t, curve, k) => float(lines.curves, curve, k)
 
-let cubicOf = (lines: t, curve): Shape.cubic => {
+let strokeOf = (lines: t, curve) => valueOf(lines, curve, 14)->Float.toInt
+
+/** Where a stroke is: its offset on the pad, and its stretch in `x`. */
+let placeOf = (lines: t, stroke) => {
+  let value = k => float(lines.strokes, stroke, k)
+  let tile = value(8)->Float.toInt
+  (value(9) +. float(lines.tiles, tile, 0), value(10) +. float(lines.tiles, tile, 1), value(11))
+}
+
+/** A curve as it was written. */
+let writtenOf = (lines: t, curve): Shape.cubic => {
   let point = k => Curve.point(valueOf(lines, curve, k), valueOf(lines, curve, k + 1))
+  {p0: point(0), c1: point(2), c2: point(4), p3: point(6), from: 0, to: 0}
+}
+
+/** A curve where the GPU draws it. */
+let cubicOf = (lines: t, curve): Shape.cubic => {
+  let (dx, dy, stretch) = placeOf(lines, strokeOf(lines, curve))
+  let point = k => Curve.point(valueOf(lines, curve, k) *. stretch +. dx, valueOf(lines, curve, k + 1) +. dy)
   {p0: point(0), c1: point(2), c2: point(4), p3: point(6), from: 0, to: 0}
 }
 
@@ -148,18 +245,16 @@ let bornAt = (lines: t, curve, t) => {
 }
 
 let alongAt = (lines: t, curve, t) =>
-  valueOf(lines, curve, 12) +. Curve.alongAt(cubicOf(lines, curve), t)
-
-let strokeOf = (lines: t, curve) => valueOf(lines, curve, 14)->Float.toInt
+  valueOf(lines, curve, 12) +. Curve.alongAt(writtenOf(lines, curve), t)
 
 let colorOf = (lines: t, stroke): Ribbon.color => {
-  let byte = k => float(lines.strokes, stroke * strokeFloats + k)->Float.toInt
+  let byte = k => float(lines.strokes, stroke, k)->Float.toInt
   {r: byte(0), g: byte(1), b: byte(2), a: byte(3)}
 }
 
-let seedOf = (lines: t, stroke) => float(lines.strokes, stroke * strokeFloats + 5)
+let seedOf = (lines: t, stroke) => float(lines.strokes, stroke, 5)
 
-let totalOf = (lines: t, stroke) => float(lines.strokes, stroke * strokeFloats + 6)
+let totalOf = (lines: t, stroke) => float(lines.strokes, stroke, 6)
 
 /** The curve of a range whose center line passes nearest the point, and its
  * `t` there, if its ribbon covers the point. */
@@ -167,14 +262,15 @@ let covering = (lines: t, (first, count), point: Shape.spot) => {
   let found = ref(None)
   for curve in first to first + count - 1 {
     let widest = Math.max(valueOf(lines, curve, 8), valueOf(lines, curve, 9))
-    let box = Shape.lineBox(Bezier([cubicOf(lines, curve)]))
+    let cubic = cubicOf(lines, curve)
+    let box = Shape.lineBox(Bezier([cubic]))
     let outside =
       point.x < box.left -. widest ||
       point.x > box.right +. widest ||
       point.y < box.top -. widest ||
       point.y > box.bottom +. widest
     if !outside {
-      let (t, distance) = Curve.nearest(cubicOf(lines, curve), point)
+      let (t, distance) = Curve.nearest(cubic, point)
       switch found.contents {
       | Some((_, _, best)) if best <= distance => ()
       | _ =>

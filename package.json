@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "pnpm --filter @epure/surface dev",
+    "dev": "pnpm --filter @epure/pen diagram",
     "docs:dev": "minidoc live docs",
     "docs:build": "minidoc build -o dist docs",
     "res:build": "pnpm -r --workspace-concurrency=1 res:build",

@@ -58,12 +58,3 @@ type stroke = {
   points: array<point>,
   location: location,
 }
-
-/** One draw operation, in plane coordinates. */
-type op =
-  | Paper
-  | Tile({item: string, version: int, x: float, y: float})
-  | Ink({stroke: string, x: float, y: float, stretch: float, orphan: bool})
-
-/** The draw operations of a view, in the order of drawing. */
-type drawing = array<op>

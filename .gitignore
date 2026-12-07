@@ -26,4 +26,5 @@ editor/docs/dist/
 .claude/settings.local.json
 
 # maia keeps its open notes here while it runs.
+.maia/open-notes.json
 editor/.maia/open-notes.json

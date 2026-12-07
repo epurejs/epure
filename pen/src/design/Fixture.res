@@ -152,3 +152,13 @@ let mixes = (mixed: Color.t, a: Color.t, b: Color.t) => {
   let far = apart(a, b)
   (apart(mixed, a) > 0.02 && apart(mixed, a) < far, apart(mixed, b) > 0.02 && apart(mixed, b) < far)
 }
+
+/** A tap of the pen on a tool of the tray. */
+let presses = (pad: Pad.t, tool) => {
+  let at: Tray.pointer = {id: pen, kind: Pen, x: 0., y: 0.}
+  pad.trays(Down(at, Tool(tool)))
+  pad.trays(Up(at))
+}
+
+let undo = pad => presses(pad, Undo)
+let redo = pad => presses(pad, Redo)
