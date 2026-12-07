@@ -4,9 +4,25 @@ Feature: Tiles
   with one anchor. It starts small, and each pen stroke that joins it makes
   it larger. It moves as one thing and never stretches.
 
-  An item defines a follow zone: for a class of a diagram, its box. A pen stroke mostly
-  inside the follow zones is cut, one part for each item. A pen stroke that
-  goes out by more than 30 % is not cut: it goes into a tile.
+  An item defines a follow zone: for a class of a diagram, its box. Its
+  follow tile is the zone and a margin of 12 around it, since the hand does
+  not always start inside the box. Below, "in a box" and "in a follow zone"
+  mean in the follow tile. A pen stroke mostly inside the follow tiles is
+  cut, one part for each item. Other ink goes into a made tile.
+
+  One pen stroke has one mode. A mark follows the stops with all its length:
+  no part of it stays fixed. Ink of a made tile only moves. A line with an
+  end in a follow tile is a mark. So is a large thin pen stroke over, under or
+  around the items of a row, also when it touches none of them.
+
+  A mark goes with one row of items, never with two: the row that holds the
+  most of it, or the closest. Between two rows it goes with the row above,
+  unless the row below is less than half as far. In a row the follow tiles
+  touch: their border is the middle of the gap. A letter in a gap, outside
+  the margins of 12, is still text.
+
+  The margin does not stretch with the box, so ink on an edge stays on it.
+  Where two margins overlap, the closest box wins.
 
   A tile has a margin, the room for the next word: one and a half letters on
   each side, and half of that above and below. A letter is as high as the
@@ -21,12 +37,14 @@ Feature: Tiles
   A tile follows the item of the last mark near it. With no mark, it
   follows the item closest to its first pen stroke. A line with one end in a
   follow zone and the other end at a tile connects the tile to that item, at
-  any time. The part of the line in the zone goes with the item, and the
-  rest goes with the tile. The tile holds only the outer end of the line:
-  the box around a long line would take the ink of its neighbors.
+  any time. All of the line goes with the item, and the tile moves with the
+  outer end of the line. Text written later at that end does too.
+
+  Refused: a part of the line in the item, and the rest in the tile. The two
+  parts came apart. Refused: a line between two rows in three parts.
 
   A line drawn toward a box also connects when its tip stops at most 8 before
-  the box. All of the line then goes with the tile.
+  the box.
 
   A tile with ink in a follow zone touches that item, and is locked to it: it
   moves both ways with the place where its ink crosses the edge. If the tile
@@ -37,16 +55,24 @@ Feature: Tiles
   the lines between its box and the tile. Refused: a pen stroke connects only
   when a quarter of it is in a box. A small end in the box was torn too.
 
+  An item can show a picture over its box: its body. The body tells how close
+  the item is, and cuts nothing.
+
   A drag of a pen stroke takes it out of the ink and writes it again at its
-  new place, so all the rules apply again. A tile that loses the line or the
-  sign that connected it goes back to the item that it followed before.
+  new place, so all the rules apply again. It sticks to the item that it
+  followed: between two items, it changes at two thirds of the way. Its mode is
+  the mode of new ink at that place: a mark dragged to the empty paper is a
+  tile. A tile that loses the line or the sign that connected it goes back to
+  the item that it followed before.
 
   Refused: a cut of all ink at the item edges. It left half words on the
   page. Refused: the closest class for each pen stroke. Text between two
   rows went to the wrong one.
 
   The layout has two rows of three classes, 100 wide and 84 high: classes 1 to 3
-  at y 0, and classes 4 to 6 at y 120. A box goes from 20 to 64 in its item.
+  at y 0, and classes 4 to 6 at y 120. In its item, a box goes from 32 to 52 down
+  and from 12 to 88 across. So a follow tile goes from 20 to 64 down, and the
+  follow tiles of a row touch.
 
   Background:
     Given two rows of three classes
@@ -58,6 +84,21 @@ Feature: Tiles
     Then the classes "1 2" hold ink
     And there are 0 tiles
 
+  Scenario: A sign just outside a box goes with its class
+    When the pen draws "40,56 52,60"
+    Then the classes "1" hold ink
+    And there are 0 tiles
+
+  Scenario: The margin of a box does not stretch
+    Given the pen drew "4,40 96,40"
+    When the class 1 gets 200 wide
+    Then the ink goes from x 4 to x 196
+
+  Scenario: The closest box wins where two margins overlap
+    Given the class 2 moves by -20,0
+    When the pen draws "94,36 96,42"
+    Then the classes "2" hold ink
+
   Scenario: A word outside the boxes is not cut
     When the pen writes a word from 70 to 140 at y 76
     Then there is 1 tile
@@ -67,23 +108,64 @@ Feature: Tiles
     When the pen draws "60,40 160,40"
     Then its parts are "0.00-0.40 0.40-1.00"
 
-  Scenario: The middle of a line between two classes is a made tile
-    When the pen draws "50,40 50,160"
-    Then the classes "1 4" hold ink
-    And there is 1 tile
-    And the tile 1 follows "4"
-    And its parts are "0.00-0.20 0.20-0.83 0.83-1.00"
+  # One pen stroke has one mode
 
-  Scenario: The middle of a line between two classes does not stretch
-    Given the pen drew "20,40 80,160"
+  Scenario: The follow tiles of a row touch
+    Given the class 2 moves by 40,0
+    Then the follow tile of the class 1 ends at x 120
+    And the follow tile of the class 2 starts at x 120
+
+  Scenario: The last follow tile of a row keeps its margin
+    Then the follow tile of the class 3 ends at x 300
+
+  Scenario: A line through the gap between two classes is cut at its middle
+    Given the class 2 moves by 40,0
+    When the pen draws "20,40 200,40"
+    Then the classes "1 2" hold ink
+    And there are 0 tiles
+    And its parts are "0.00-0.56 0.56-1.00"
+
+  Scenario: A line that leaves its class stretches with all its length
+    Given the pen drew "12,40 88,100"
+    And the classes "1" hold ink
+    And there are 0 tiles
     When the class 1 gets 200 wide
-    Then the ink of the tile 1 is 60 wide
+    Then the ink goes from x 12 to x 188
 
-  Scenario: A word at the middle of a line between two classes joins it
-    Given the pen drew "50,40 50,160"
-    When the pen writes a word from 56 to 96 at y 88
-    Then there is 1 tile
-    And the tile 1 follows "4"
+  Scenario: A line that ends a little under the next class stays with its class
+    When the pen draws "60,40 110,100"
+    Then the classes "1" hold ink
+
+  Scenario: A line from one class to another goes with one row
+    When the pen draws "50,40 50,160"
+    Then the classes "1" hold ink
+    And there are 0 tiles
+
+  Scenario: A line with more ink in the row below goes with that row
+    When the pen draws "50,56 50,180"
+    Then the classes "4" hold ink
+
+  Scenario: A curve that dips under two classes is cut between them
+    When the pen draws "40,50 70,90 130,90 160,50"
+    Then the classes "1 2" hold ink
+    And there are 0 tiles
+
+  Scenario: A curve under a row that touches no follow tile goes with that row
+    When the pen draws "40,78 80,90 120,90 160,78"
+    Then the classes "1 2" hold ink
+
+  Scenario: A curve just over a row goes with that row
+    When the pen draws "40,134 80,124 120,124 160,134"
+    Then the classes "4 5" hold ink
+
+  Scenario: A ring around a class goes with that class
+    When the pen draws "0,10 98,10 98,74 2,74 2,14"
+    Then the classes "1" hold ink
+
+  Scenario: A word in one pen stroke under a row stays whole
+    When the pen draws "40,76 46,90 52,76 48,90 60,76 66,90 72,76 68,90 80,76 86,90 92,76 88,90 100,76"
+    Then no class holds ink
+    And there is 1 tile
 
   # How a tile grows
 
@@ -262,7 +344,7 @@ Feature: Tiles
     When the pen draws "50,88 50,134 43,124 50,134 57,124"
     Then there is 1 tile
     And the tile 1 follows "4"
-    And the tile 1 is 12 high
+    And the tile 1 is 10 high
 
   Scenario: The head of an arrow before a box does not make the tile larger
     Given the pen wrote a word from 20 to 80 at y 76
@@ -271,7 +353,7 @@ Feature: Tiles
     And the pen draws "58,124 50,134"
     Then there is 1 tile
     And the tile 1 follows "4"
-    And the tile 1 is 12 high
+    And the tile 1 is 10 high
 
   Scenario: A line under a box does not connect to it
     Given the pen wrote a word from 120 to 180 at y 94
@@ -302,6 +384,23 @@ Feature: Tiles
     Then there are 2 tiles
     And the tile 1 follows "1"
     And the tile 2 follows "5"
+
+  Scenario: A word at the end of a fresh line does not join the old word beside it
+    Given the pen wrote a word from 20 to 70 at y 76
+    And 60 s passed
+    And the pen drew "90,170 86,92"
+    When the pen writes a word from 80 to 130 at y 80
+    Then there are 2 tiles
+    And the tile 1 follows "1"
+    And the tile 2 follows "4"
+
+  Scenario: A letter written into a word stays in it after a fresh line
+    Given the pen wrote a word from 20 to 70 at y 76
+    And 60 s passed
+    And the pen drew "94,170 90,96"
+    When the pen draws "40,78 46,84"
+    Then there is 1 tile
+    And the tile 1 follows "1"
 
   Scenario: A tall letter that goes into a box stays whole
     When the pen draws "50,56 50,82"
@@ -341,7 +440,7 @@ Feature: Tiles
     And the pen drew "50,88 52,150 43,136 52,150 61,136"
     When the pen stroke 6 is dragged by 180,0
     Then the tile 1 follows "1"
-    And the tile 2 follows "6"
+    And there is 1 tile
     And the classes "6" hold ink
 
   Scenario: A dragged arrow connects the word at its end
@@ -355,6 +454,86 @@ Feature: Tiles
     Given the pen drew "60,40 160,44"
     When the pen stroke 1 is dragged by 100,120
     Then the classes "5 6" hold ink
+
+  Scenario: A dragged letter a little past the middle stays with its class
+    Given the pen drew "20,76 24,86"
+    When the pen stroke 1 is dragged by 0,30
+    Then the tile follows "1"
+
+  Scenario: A dragged letter far past the middle goes with the other class
+    Given the pen drew "20,76 24,86"
+    When the pen stroke 1 is dragged by 0,44
+    Then the tile follows "4"
+
+  Scenario: A dragged letter sticks to the class below too
+    Given the pen drew "20,118 24,128"
+    And the tile follows "4"
+    When the pen stroke 1 is dragged by 0,-30
+    Then the tile follows "4"
+
+  Scenario: A curve dragged a little away from its row stays with it
+    Given the pen drew "40,134 80,124 120,124 160,134"
+    When the pen stroke 1 is dragged by 0,-14
+    Then the classes "4 5" hold ink
+
+  Scenario: A curve dragged far from its row is a tile that follows it
+    Given the pen drew "40,134 80,124 120,124 160,134"
+    When the pen stroke 1 is dragged by 0,-30
+    Then no class holds ink
+    And there is 1 tile
+
+  Scenario: A scribble dragged out of its box to the empty paper is a tile
+    Given the pen drew "30,155 42,165 54,155 66,165 79,155"
+    And the classes "4" hold ink
+    When the pen stroke 1 is dragged by 0,70
+    Then no class holds ink
+    And there is 1 tile
+    And the tile 1 follows "4"
+
+  # The line to the item
+
+  Scenario: The line of a word goes to the box of its class
+    When the pen writes a word from 20 to 80 at y 76
+    Then the line of the tile 1 goes from 24,76 to 24,52
+
+  Scenario: The line of a tile in the margin goes to the closest edge
+    When the pen writes a word from 340 to 400 at y 40
+    Then the line of the tile 1 goes from 340,45 to 288,45
+
+  Scenario: Free ink has no line
+    When the pen writes a word from 20 to 80 at y 900
+    Then the tile 1 has no line
+
+  Scenario: The ink of a deleted class has no line
+    Given the pen wrote a word from 20 to 80 at y 76
+    When the class 1 is deleted
+    Then the tile 1 has no line
+
+  Scenario: A preview tells what a drop gives, and changes nothing
+    Given the pen wrote a word from 20 to 80 at y 76
+    And the pen drew "50,88 52,150 43,136 52,150 61,136"
+    When a drag of the pen stroke 6 by 180,0 is previewed
+    Then in the preview, the only tile follows "1"
+    And the ink is as before the preview
+    And the tile 1 follows "4"
+
+  # A picture over a box
+
+  Scenario: A word just over a picture goes with the class of the picture
+    Given the classes 4 and 5 show a picture from y 90
+    When the pen writes a word from 20 to 80 at y 72
+    Then the tile 1 follows "4"
+
+  Scenario: A curve just over the pictures goes with their row
+    Given the classes 4 and 5 show a picture from y 90
+    When the pen draws "40,76 80,84 120,84 160,76"
+    Then the classes "4 5" hold ink
+
+  Scenario: A letter on a picture is not cut
+    Given the classes 4 and 5 show a picture from y 90
+    When the pen draws "40,100 48,112"
+    Then no class holds ink
+    And the tile 1 follows "4"
 
   # A new layout
 

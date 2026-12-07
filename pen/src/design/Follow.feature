@@ -14,15 +14,16 @@ Feature: Follow
   then a drag moves, as without items.
 
   The host lays three classes in a row, 200 wide and 100 high, from (0,0).
-  The box of a class is 40 inside its item on each side, and 20 above and
-  below.
+  The follow tile of a class is its box and a margin of 12. It is 40 inside
+  the item on each side, and 20 above and below. Beside another class, it goes
+  to the middle of the gap: the follow tiles of a row touch.
 
   Background:
     Given a pad with three classes
 
   Scenario: The pad holds one stroke for each part of a line
     When the pen draws from (100,50) to (300,50)
-    Then the pad has 3 strokes
+    Then the pad has 2 strokes
 
   Scenario: The parts of a line meet
     When the pen draws from (100,50) to (300,70)
@@ -42,12 +43,12 @@ Feature: Follow
   Scenario: Ink in a class stretches with its box
     Given the pen drew from (50,50) to (150,50)
     When the class 1 gets 400 wide
-    Then the ink goes from x 67 to x 333
+    Then the ink goes from x 50 to x 350
 
-  Scenario: A cut stays on the edge of the box
+  Scenario: A cut stays on the edge of the follow tile
     Given the pen drew from (100,50) to (300,50)
     When the class 1 gets 400 wide
-    Then the first stroke ends at the edge of the box, at x 360
+    Then the first stroke ends at the edge of the follow tile, at x 400
 
   Scenario: A word beside a class moves with it
     Given the pen wrote a word at (60,104)
@@ -93,16 +94,69 @@ Feature: Follow
     Then there is 1 made tile
     And 4 strokes are selected
 
+  # The lines to the items. The host sets when they show: never, while the ink
+  # is selected (the default), or always. Marks have none: they are on their
+  # item. Refused: boxes around the ink and the items.
+
+  Scenario: A selected word shows the class that it follows
+    Given the pen wrote a word at (60,104)
+    And no line shows
+    When a loop goes around (50,94) to (120,124)
+    Then a line goes to the class "1"
+
+  Scenario: The lines can always show
+    Given the pen wrote a word at (60,104)
+    And 60 s passed
+    And the pen wrote a word at (460,104)
+    When the host shows the lines always
+    Then a line goes to the class "1 3"
+
+  Scenario: The lines can never show
+    Given the pen wrote a word at (60,104)
+    And a loop selected the word at (60,104)
+    When the host shows the lines never
+    Then no line shows
+
+  Scenario: A selected mark has no line
+    Given the pen drew from (60,50) to (140,50)
+    When a loop goes around (50,40) to (150,60)
+    Then 1 stroke is selected
+    And no line shows
+
+  Scenario: During a drag, the line shows the class that the word would follow
+    Given the pen wrote a word at (60,104)
+    And a loop selected the word at (60,104)
+    When a finger holds the selection at (400,0) from its place
+    Then a line goes to the class "3"
+    And the made tiles follow "1"
+
+  Scenario: A mark dragged to the empty paper shows its line before the lift
+    Given the pen drew from (60,50) to (140,50)
+    And a loop went around (50,40) to (150,60)
+    When a finger holds the selection at (0,70) from its place
+    Then a line goes to the class "1"
+    And the classes "1" hold ink
+
+  Scenario: Undo after a drag with lines
+    Given the pen wrote a word at (60,104)
+    And a loop selected the word at (60,104)
+    And the host shows the lines always
+    And a finger drags the selection by (400,0)
+    And a line goes to the class "3"
+    When I undo
+    Then a line goes to the class "1"
+    And the ink covers (60,104)
+
   Scenario: A loop takes the parts of a line together
     Given the pen drew from (100,50) to (300,50)
     When a loop goes around (90,30) to (270,70)
-    Then 3 strokes are selected
+    Then 2 strokes are selected
 
   Scenario: A line that moved whole is cut again at its new place
     Given the pen drew from (100,50) to (300,50)
     And a loop went around (90,30) to (310,70)
     When a finger drags the selection by (200,0)
-    Then the pad has 3 strokes
+    Then the pad has 2 strokes
     And the classes "2 3" hold ink
 
   Scenario: The pieces of an erased stroke stay in its tile
@@ -132,7 +186,7 @@ Feature: Follow
     Given the pen drew from (100,50) to (300,50)
     When I undo
     And I redo
-    Then the pad has 3 strokes
+    Then the pad has 2 strokes
     And the classes "1 2" hold ink
 
   Scenario: The file gets the ink where it is now

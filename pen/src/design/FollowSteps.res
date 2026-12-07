@@ -10,7 +10,7 @@ let item = (index): Surface.item => {
   id: Int.toString(index + 1),
   rect: {x: Int.toFloat(index) *. 200., y: 0., width: 200., height: 100.},
   version: 1,
-  zone: {x: 40., y: 20., width: 120., height: 60.},
+  zone: {x: 52., y: 32., width: 96., height: 36.},
 }
 
 given("a pad with three classes", ({step}) => {
@@ -96,7 +96,7 @@ given("a pad with three classes", ({step}) => {
     changes(number, item => {
       ...item,
       rect: {...item.rect, width},
-      zone: {x: 40., y: 20., width: width -. 80., height: 60.},
+      zone: {x: 52., y: 32., width: width -. 104., height: 36.},
     })
   )
   step("the class {number} goes", number => {
@@ -111,6 +111,26 @@ given("a pad with three classes", ({step}) => {
     Fixture.drags(pad, (500., 400.), (500. +. dx, 400. +. dy))
     follows()
   })
+  step("a finger holds the selection at ({number},{number}) from its place", (dx, dy) =>
+    Fixture.traces(
+      pad,
+      [0., 0.25, 0.5, 0.75, 1.]->Array.map((t): Ink.point => {x: 500. +. dx *. t, y: 400. +. dy *. t, p: 1.}),
+      ~lifts=false,
+    )
+  )
+  step("the host shows the lines always", () => pad.links = Always)
+  step("the host shows the lines never", () => pad.links = Never)
+  step("no line shows", () => expect(pad.lines).toEqual([]))
+  step("a line goes to the class {string}", text =>
+    expect(
+      pad.lines
+      ->Array.map(((_, to)) => Int.toString(Math.Int.floor(to.x /. 200.) + 1))
+      ->Array.join(" "),
+    ).toBe(text)
+  )
+  step("the made tiles follow {string}", text =>
+    expect(ink->Tiles.madeTiles->Array.filterMap(Tiles.followed)->Array.join(" ")).toBe(text)
+  )
   step("the selection was deleted", () => {
     pad.deletes()
     follows()
@@ -169,7 +189,7 @@ given("a pad with three classes", ({step}) => {
       let {first, count} = Ribbons.entryOf(ribbons, pad, stroke.id)->Option.getOrThrow
       (Lines.valueOf(ribbons.lines, first, 8), Lines.valueOf(ribbons.lines, first + count - 1, 9))
     }
-    expect(pad.strokes->Array.length).toBe(3)
+    expect(pad.strokes->Array.length).toBe(2)
     pad.strokes->Array.forEachWithIndex((stroke, index) =>
       pad.strokes[index - 1]->Option.forEach(last => {
         let ((_, end), (start, _)) = (ends(last), ends(stroke))
@@ -183,7 +203,7 @@ given("a pad with three classes", ({step}) => {
     let box = Ink.bounds(shown())
     expect((Math.round(box.left), Math.round(box.right))).toEqual((left, right))
   })
-  step("the first stroke ends at the edge of the box, at x {number}", x => {
+  step("the first stroke ends at the edge of the follow tile, at x {number}", x => {
     let last = Pad.shown(pad)[0]->Option.flatMap(stroke => stroke.raw->Array.at(-1))->Option.getOrThrow
     expect(last.x).toBeCloseTo(x, ~digits=3)
   })
@@ -202,10 +222,12 @@ given("a pad with three classes", ({step}) => {
     expect(pad.selectionBox->Option.map(box => box.top)).toEqual(Some(y))
   )
   step("there is {number} made tile", (count: int) => expect(ink->Tiles.madeTiles->Array.length).toBe(count))
-  step("{number} strokes are selected", (count: int) => {
+  let selects = (count: int) => {
     expect(pad.selection->Array.length).toBe(count)
     expect(Pad.selected(pad)->Array.length).toBe(count)
-  })
+  }
+  step("{number} strokes are selected", selects)
+  step("{number} stroke is selected", selects)
   step("the classes {string} hold ink", text =>
     expect(
       pad.strokes

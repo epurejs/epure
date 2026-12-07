@@ -10,10 +10,9 @@
 .scribble .diagram input[type="range"] { width: 90px; }
 .scribble .diagram b { min-width: 2.2em; font-weight: 400; font-variant-numeric: tabular-nums; }
 .scribble .diagram__guides { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
-.scribble .diagram__guides rect, .scribble .diagram__guides line { fill: none; stroke: #3f6fbf; }
-.scribble .diagram__guides .zone { stroke: #b9cbe6; stroke-dasharray: 3 3; }
-.scribble .diagram__guides .room { stroke-dasharray: 1 3; }
-.scribble .diagram__guides .link { stroke-dasharray: 2 3; }
+.scribble .diagram__guides rect { fill: none; stroke: #3f6fbf; }
+.scribble .diagram__guides .follow { stroke-dasharray: 6 4; }
+.scribble .diagram__guides .room { stroke: #b9cbe6; stroke-dasharray: 1 3; }
 .scribble .diagram__guides text { fill: #3f6fbf; font: 11px system-ui, sans-serif; }
 
 @media (pointer: coarse) {

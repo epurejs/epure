@@ -19,6 +19,7 @@ type class = {
   width: float,
 }
 
+/** `width` is the last width given to all the classes. */
 type diagram = {
   mutable classes: array<class>,
   mutable width: float,
@@ -30,7 +31,13 @@ type diagram = {
   mutable seconds: float,
   mutable near: float,
   mutable margin: float,
+  mutable around: float,
 }
+
+/** The page keeps its width: wider classes go to the next line. */
+let page = 690.
+
+let usual = 165.
 
 let start = [
   ("Layout", ["items: Item[]"], ["lay()"], ["Item"]),
@@ -41,11 +48,11 @@ let start = [
   ("Anchor", ["item: Item", "edge: Edge"], ["locate()"], []),
   ("View", ["zoom: float"], ["draw()"], ["Surface"]),
   ("Surface", ["strokes: Stroke[]"], ["lift()"], []),
-]->Array.map(((id, fields, methods, uses)) => {id, fields, methods, uses, width: 165.})
+]->Array.map(((id, fields, methods, uses)) => {id, fields, methods, uses, width: usual})
 
 let diagram = Tilia.tilia({
   classes: start,
-  width: 690.,
+  width: usual,
   spacing: 24.,
   selected: None,
   guides: true,
@@ -54,6 +61,7 @@ let diagram = Tilia.tilia({
   seconds: Tiles.tuned.seconds,
   near: Tiles.tuned.near,
   margin: Tiles.tuned.margin,
+  around: Tiles.tuned.around,
 })
 
 /** The room around a box in its item, and the height of a box. */
@@ -72,7 +80,7 @@ let layout = (): Surface.layout => {
       width: width +. 2. *. dx,
       height: boxHeight +. 2. *. dy,
     }),
-    ~width=diagram.width,
+    ~width=page,
     ~spacing=diagram.spacing,
     ~inset,
   )->Array.map(item => {...item, rect: {...item.rect, x: item.rect.x +. x, y: item.rect.y +. y}})
@@ -80,10 +88,10 @@ let layout = (): Surface.layout => {
 
 let items = ref(layout())
 
-/** A tap on a class selects it. */
+/** A tap on a class, or in the margin of its follow tile, selects it. */
 let taps = (at: Gesture.spot) =>
   switch items.contents->Array.find(item => {
-    let zone = Tiles.zone(item)
+    let zone = Tiles.followBox(item, ~around=diagram.around)
     at.x >= zone.x && at.x <= zone.x +. zone.width && at.y >= zone.y && at.y <= zone.y +. zone.height
   }) {
   | Some({id}) => {
@@ -192,6 +200,17 @@ let backdrop = (): Backdrop.t => {
       {key, image, x, y, width, height}
     })
   )
+
+  // Each width has its own pictures: the old ones go.
+  let used = Set.fromArray(classes->Array.map(tile => tile.key))
+  pictures
+  ->Map.keys
+  ->Array.fromIterator
+  ->Array.forEach(key =>
+    if !(used->Set.has(key)) {
+      ignore(pictures->Map.delete(key))
+    }
+  )
   let arrows = switch zones[0] {
   | Some((_, first)) =>
     let frame = zones->Array.reduce(first, (all, (_, zone)) => Tiles.union(all, zone))
@@ -233,14 +252,26 @@ let relays = () => {
 }
 
 let _ = Tilia.watch(
-  () => (diagram.classes, diagram.width, diagram.spacing),
+  () => (diagram.classes, diagram.spacing),
   _ => relays(),
 )
 let _ = Tilia.watch(() => diagram.selected, _ => pad.lays(Some(backdrop())))
 let _ = Tilia.watch(
-  () => (diagram.out, diagram.seconds, diagram.near, diagram.margin),
-  ((out, seconds, near, margin)) => ink.tune = {out: out /. 100., seconds, near, margin},
+  () => (diagram.out, diagram.seconds, diagram.near, diagram.margin, diagram.around),
+  ((out, seconds, near, margin, around)) =>
+    ink.tune = {out: out /. 100., seconds, near, margin, around},
 )
+
+/** All the classes get this width. */
+let widens = width => {
+  diagram.width = width
+  diagram.classes = diagram.classes->Array.map(one => {...one, width})
+}
+
+let resets = () => {
+  diagram.width = usual
+  diagram.classes = start
+}
 
 // The edits of the selected class.
 
@@ -266,7 +297,22 @@ let deletes = () => {
   diagram.selected = None
 }
 
-/** The follow zones, and each made tile with its margin and its item. */
+/** The box around all the ink of a made tile, where it is now. */
+let inkBox = (tile: Tiles.tile): Surface.rect => {
+  let box =
+    ink.members
+    ->Tiles.listed(tile.id)
+    ->Array.filterMap(id => pad.box.kept.pile->Pile.find(id))
+    ->Array.flatMap(stroke => {
+      let place = Pad.placeOf(pad, stroke)
+      stroke.raw->Array.map(point => Pad.movedPoint(point, place))
+    })
+    ->Ink.bounds
+  {x: box.left, y: box.top, width: box.right -. box.left, height: box.bottom -. box.top}
+}
+
+/** The follow tiles are dashed. A made tile is solid, around all its ink,
+ * with the name of its item. The dots show where ink joins it at any time. */
 module Guides = {
   @react.component
   let make = leaf(() => {
@@ -289,35 +335,27 @@ module Guides = {
       seconds: diagram.seconds,
       near: diagram.near,
       margin: diagram.margin,
+      around: diagram.around,
     }
     diagram.guides
       ? <svg className="diagram__guides" ariaLabel=key>
           {items.contents
-          ->Array.map(item => rect(Tiles.zone(item), ~className="zone", ~key=item.id))
+          ->Array.map(item => 
+            rect(
+              ink->Tiles.tileBox(item),
+              ~className="follow",
+              ~key=item.id,
+            )
+          )
           ->React.array}
           {ink
           ->Tiles.madeTiles
           ->Array.map(tile => {
-            let box = Tiles.widen(Tiles.boxOf(tile), 3. *. z, 3. *. z)
-            let from = Tiles.middle(box)
+            let box = Tiles.widen(inkBox(tile), 3. *. z, 3. *. z)
             let item = Tiles.followed(tile)->Option.flatMap(id => ink.items->Map.get(id))
             <g key=tile.id>
               {rect(box, ~className="tile", ~key="tile")}
               {rect(Tiles.room(tile, tune, ~z), ~className="room", ~key="room")}
-              {switch item {
-              | Some(item) => {
-                  let zone = Tiles.zone(item)
-                  let within = (value, low, size) => Math.max(low, Math.min(value, low +. size))
-                  <line
-                    className="link"
-                    x1={n((from.x -. left) *. zoom)}
-                    y1={n((from.y -. top) *. zoom)}
-                    x2={n((within(from.x, zone.x, zone.width) -. left) *. zoom)}
-                    y2={n((within(from.y, zone.y, zone.height) -. top) *. zoom)}
-                  />
-                }
-              | None => React.null
-              }}
               <text
                 x={n((box.x +. box.width -. left) *. zoom +. 4.)} y={n((box.y -. top) *. zoom +. 10.)}>
                 {React.string(
@@ -345,7 +383,7 @@ module Panel = {
     let word = (label, act, ~disabled=false) =>
       <button className="word" disabled onClick={_ => act()}> {React.string(label)} </button>
     <div className="diagram">
-      <Slider label="width" value=diagram.width min=230. max=1400. step=10. sets={value => diagram.width = value} />
+      <Slider label="class width" value=diagram.width min=90. max=600. step=5. sets=widens />
       <Slider label="spacing" value=diagram.spacing min=0. max=240. step=6. sets={value => diagram.spacing = value} />
       <span className="diagram__group">
         <span> {React.string(diagram.selected->Option.getOr("tap a class"))} </span>
@@ -355,7 +393,7 @@ module Panel = {
         {word("right", () => moves(1), ~disabled=none)}
         {word("delete", deletes, ~disabled=none)}
       </span>
-      {word("reset classes", () => diagram.classes = start)}
+      {word("reset classes", resets)}
       {word("clear ink", () => pad.clears())}
       <label>
         <input
@@ -365,10 +403,17 @@ module Panel = {
         />
         {React.string("tiles")}
       </label>
+      <span className="diagram__group">
+        <span> {React.string("links")} </span>
+        {word("never", () => pad.links = Never, ~disabled=pad.links == Never)}
+        {word("selected", () => pad.links = Selected, ~disabled=pad.links == Selected)}
+        {word("always", () => pad.links = Always, ~disabled=pad.links == Always)}
+      </span>
       <Slider label="out %" value=diagram.out min=0. max=100. step=5. sets={value => diagram.out = value} />
       <Slider label="joins s" value=diagram.seconds min=0. max=10. step=0.5 sets={value => diagram.seconds = value} />
       <Slider label="near" value=diagram.near min=8. max=120. step=4. sets={value => diagram.near = value} />
       <Slider label="margin" value=diagram.margin min=0. max=4. step=0.25 sets={value => diagram.margin = value} />
+      <Slider label="follow margin" value=diagram.around min=0. max=30. step=2. sets={value => diagram.around = value} />
       <span> {React.string(diagram.cost)} </span>
     </div>
   })

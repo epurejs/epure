@@ -199,6 +199,7 @@ draw. A finger selects, moves a selection, scrolls and taps.
 | `pad.clears()` | gives a blank page |
 | `pad.page`, `pad.setsPage(page)`, `pad.setsDesk(color)` | the desk, the pages, their color, guides and margin |
 | `pad.lays(Some(backdrop))` | lays an image under the ink; `pad.lays(None)` takes it away |
+| `pad.links` | when a thin line shows the item that the ink follows: `Never`, `Selected` (the default) or `Always` |
 | `pad.effect` | the shader passes: `Ink`, `Ribbon(...)`, `Particles(...)` or `Screen(...)` |
 | `pad.snapshot(~x, ~y, ~width, ~height, ~scale)` | a PNG as base64, or `None` |
 

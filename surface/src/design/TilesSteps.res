@@ -23,7 +23,7 @@ let cell = (index): Model.item => {
     height: 84.,
   },
   version: 1,
-  zone: {x: 0., y: 20., width: 100., height: 44.},
+  zone: {x: 12., y: 32., width: 76., height: 20.},
 }
 
 given("two rows of three classes", ({step}) => {
@@ -120,6 +120,34 @@ given("two rows of three classes", ({step}) => {
   step("the pen writes a word from {number} to {number} at y {number}", writes)
   step("{number} s passed", seconds => time := time.contents +. seconds)
   step("the pen stroke {number} is dragged by {number},{number}", drags)
+  let state = () => {
+    let sorted = map => map->Map.entries->Array.fromIterator->Array.toSorted(((a, _), (b, _)) => String.compare(a, b))
+    let sets = map => sorted(map)->Array.map(((id, _)) => (id, map->Tiles.listed(id)->Array.toSorted(String.compare)))
+    (
+      (sorted(ink.tiles), sorted(ink.holds), ink.mark, ink.turn),
+      (sets(ink.members), sets(ink.pens), sets(ink.followers), Log.count(ink.log)),
+    )
+  }
+  let (before, previewed) = (ref(None), ref([]))
+  step("a drag of the pen stroke {number} by {number},{number} is previewed", (number, dx, dy) => {
+    let id = `p${Int.toString(number)}`
+    let moved =
+      written->Dict.get(id)->Option.getOrThrow->Array.map((p): Model.point => {x: p.x +. dx, y: p.y +. dy})
+    before := Some(state())
+    previewed :=
+      ink->Tiles.preview(
+        [{id, points: moved, down: time.contents +. 60., up: time.contents +. 61.}],
+        ~gone=parts(id),
+        ~zoom=zoom.contents,
+        _ => ink->Tiles.madeTiles->Array.map(Tiles.followed),
+      )
+  })
+  step("in the preview, the only tile follows {string}", item => expect(previewed.contents).toEqual([Some(item)]))
+  step("the ink is as before the preview", () => expect(Some(state())).toEqual(before.contents))
+  step("the line of the tile {number} goes from {number},{number} to {number},{number}", (number, x0, y0, x1, y1) =>
+    expect(ink->Tiles.linkOf(tile(number))).toEqual(Some(({x: x0, y: y0}, {x: x1, y: y1})))
+  )
+  step("the tile {number} has no line", number => expect(ink->Tiles.linkOf(tile(number))).toEqual(None))
   step("the class {number} moves by {number},{number}", (number, dx, dy) =>
     changes(
       number,
@@ -132,7 +160,15 @@ given("two rows of three classes", ({step}) => {
   step("the class {number} gets {number} wide", (number, width) =>
     changes(
       number,
-      item => {...item, Model.rect: {...item.rect, width}, zone: {x: 0., y: 20., width, height: 44.}},
+      item => {...item, Model.rect: {...item.rect, width}, zone: {x: 12., y: 32., width: width -. 24., height: 20.}},
+    )
+  )
+  step("the classes {number} and {number} show a picture from y {number}", (one, two, y) =>
+    [one, two]->Array.forEach(number =>
+      changes(number, item => {
+        ...item,
+        Model.body: {x: 12., y: y -. item.rect.y, width: 76., height: item.rect.y +. 32. -. y},
+      })
     )
   )
   step("the class {number} is deleted", number =>
@@ -175,6 +211,26 @@ given("two rows of three classes", ({step}) => {
   step("the ink of the tile {number} is {number} wide", (number, width) =>
     expect(inkOf(number).width).toBeCloseTo(width, ~digits=3)
   )
+  step("the ink goes from x {number} to x {number}", (left, right) => {
+    let xs =
+      ink.holds
+      ->Map.entries
+      ->Array.fromIterator
+      ->Array.flatMap(((id, hold)) => {
+        let place = ink->Tiles.shown(id)->Option.getOrThrow
+        written->Dict.get(hold.pen)->Option.getOrThrow->Array.map(p => p.x *. place.stretch +. place.x)
+      })
+    expect(Math.minMany(xs)).toBeCloseTo(left, ~digits=3)
+    expect(Math.maxMany(xs)).toBeCloseTo(right, ~digits=3)
+  })
+  let follow = number => ink->Tiles.tileBox(ink.items->Map.get(Int.toString(number))->Option.getOrThrow)
+  step("the follow tile of the class {number} starts at x {number}", (number, x) =>
+    expect(follow(number).x).toBe(x)
+  )
+  step("the follow tile of the class {number} ends at x {number}", (number, x) => {
+    let box = follow(number)
+    expect(box.x +. box.width).toBe(x)
+  })
   step("the act is undone", () =>
     last := last.contents->Option.map(patch => ink->Tiles.swap(patch))
   )

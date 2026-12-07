@@ -17,10 +17,11 @@ type pen = {id: string, points: array<point>, down: float, up: float}
 /** The values to tune. `out`: a stroke with more than this share of its
  length outside the follow zones is not cut. `seconds`: how long after a
  lift a stroke still joins. `near`: how close it must be. `margin`: the
- room on each side of a tile, in letters. */
-type tune = {out: float, seconds: float, near: float, margin: float}
+ room on each side of a made tile, in letters. `around`: the margin of a
+ follow tile around its follow zone, on the plane. */
+type tune = {out: float, seconds: float, near: float, margin: float, around: float}
 
-let tuned = {out: 0.3, seconds: 2., near: 48., margin: 1.5}
+let tuned = {out: 0.3, seconds: 2., near: 48., margin: 1.5, around: 12.}
 
 /** The zoom where the sizes of the rules were tuned. They are sizes of the
  hand: at two times this zoom, they are half as large on the plane. */
@@ -70,7 +71,8 @@ type anchor = {stroke: stroke, left: float, x: float, stretch: float}
 /** A stroke in its tile. A point `p` of the stroke as it was written is at
  (p.x * stretch + dx, p.y + dy) in the tile. `pen` is what the hand wrote,
  from the touch to the lift: the parts of a cut share it. `box` is what the
- stroke adds to the box of a made tile. */
+ stroke adds to the box of a made tile. `end` is the outer end of a line, as
+ it was written: text that starts there goes with the line. */
 type hold = {
   tile: string,
   pen: string,
@@ -82,6 +84,7 @@ type hold = {
   tall: float,
   down: float,
   up: float,
+  end: option<point>,
 }
 
 /** Ink in the follow zones: where it was written, and the items it is in.
@@ -145,10 +148,6 @@ let zone = (item: item): rect =>
   | None => item.rect
   }
 
-/** The shape that the ink of an item follows: its stops, or with no map the
- edges of its follow zone. */
-let shape = (item: item): item => item.map == None ? {...item, rect: zone(item)} : item
-
 let gap = (a: rect, b: rect) => {
   let dx = Math.max(0., Math.max(a.x -. (b.x +. b.width), b.x -. (a.x +. a.width)))
   let dy = Math.max(0., Math.max(a.y -. (b.y +. b.height), b.y -. (a.y +. a.height)))
@@ -176,6 +175,39 @@ let widen = (r: rect, dx, dy): rect => {
 }
 
 let moved = (r: rect, dx, dy): rect => {...r, x: r.x +. dx, y: r.y +. dy}
+
+/** All that an item shows: its follow zone, and what stands around it. */
+let body = (item: item): rect =>
+  switch item.body {
+  | Some(body) => union(zone(item), moved(body, item.rect.x, item.rect.y))
+  | None => zone(item)
+  }
+
+/** The follow zone and its margin: the hand does not always start inside the
+ box of a class. It is the follow tile of an item alone in its row. */
+let followBox = (item: item, ~around) => widen(zone(item), around, around)
+
+/** The shape that the ink of an item follows: its stops, or with no map the
+ edges of its follow zone and of its follow tile. The margin never
+ stretches: ink on the edge of a box stays on that edge. */
+let shape = (item: item, ~around): item =>
+  switch item.map {
+  | Some(_) => item
+  | None =>
+    // Ink outside keeps its distance to the edge. It needs some margin.
+    let around = Math.max(around, 1.)
+    let rect = followBox(item, ~around)
+    {
+      ...item,
+      rect,
+      map: [
+        {key: "start", x: 0.},
+        {key: "left", x: around},
+        {key: "right", x: rect.width -. around},
+        {key: "end", x: rect.width},
+      ],
+    }
+  }
 
 let dot = (p: point): rect => {x: p.x, y: p.y, width: 0., height: 0.}
 
@@ -322,12 +354,27 @@ let tip = (points: array<point>, ~z) => {
 /** How far before a zone the tip of a line can stop, to connect. */
 let touch = 8.
 
-/** The item among these whose follow zone is closest to the box. */
-let closest = (items: array<item>, box: rect) => {
-  let rank = item => {
-    let zone = zone(item)
-    let (a, b) = (middle(zone), middle(box))
-    (gap(zone, box), Math.hypot(a.x -. b.x, a.y -. b.y))
+/** A stroke this large is not a letter. The first is for a stroke that is
+ mostly in the follow tiles, the second for one beside them. */
+let large = 32.
+let wide = 48.
+
+/** A stroke that goes somewhere, or around something. A word written in one
+ stroke has much more ink for its size. */
+let thin = (points, box: rect) => length(points) <= 3. *. Math.hypot(box.width, box.height)
+
+/** Ink that moved sticks to the item that it followed: this item counts as
+ half as far. So the ink changes at two thirds of the way, not in the middle. */
+let sticks = 0.5
+
+/** The item among these whose body is closest to the box. `kept` are the items
+ that the ink followed before it moved. */
+let closest = (items: array<item>, box: rect, ~kept=[]) => {
+  let rank = (item: item) => {
+    let body = body(item)
+    let (a, b) = (middle(body), middle(box))
+    let k = kept->Array.includes(item.id) ? sticks : 1.
+    (k *. gap(body, box), k *. Math.hypot(a.x -. b.x, a.y -. b.y))
   }
   items->Array.reduce(None, (best: option<item>, item) =>
     switch best {
@@ -431,6 +478,52 @@ let itemsNear = (ink: t, box: rect, reach) =>
     ink.items->Map.get(id)
   )
 
+/** The items of one line of the content, from left to right, each with its
+ follow tile. The follow tiles of a row touch: their border is the middle of
+ the gap. */
+type row = array<(item, rect)>
+
+let rowOf = (ink: t, item: item): row => {
+  let around = ink.tune.around
+  let first = zone(item)
+  let beside = (other: rect) => {
+    let top = Math.max(first.y, other.y)
+    let bottom = Math.min(first.y +. first.height, other.y +. other.height)
+    bottom -. top >= Math.min(first.height, other.height) /. 2.
+  }
+  let found =
+    Rtree.search(ink.ground, {...ink.ground.root.bounds, top: first.y, bottom: first.y +. first.height})
+    ->Array.filterMap(id => ink.items->Map.get(id))
+    ->Array.filter(other => other.id == item.id || beside(zone(other)))
+    ->Array.toSorted((a, b) => zone(a).x -. zone(b).x)
+  found->Array.mapWithIndex((item, index) => {
+    let here = zone(item)
+    let box = followBox(item, ~around)
+    let left = found[index - 1]->Option.mapOr(box.x, before => {
+      let before = zone(before)
+      (before.x +. before.width +. here.x) /. 2.
+    })
+    let right =
+      found[index + 1]->Option.mapOr(box.x +. box.width, next =>
+        (here.x +. here.width +. zone(next).x) /. 2.
+      )
+    (item, {...box, x: left, width: Math.max(0., right -. left)})
+  })
+}
+
+/** The follow tile of an item. */
+let tileBox = (ink: t, item: item) =>
+  rowOf(ink, item)
+  ->Array.find(((one, _)) => one.id == item.id)
+  ->Option.mapOr(followBox(item, ~around=ink.tune.around), ((_, box)) => box)
+
+/** The item of a row for a point: only its `x` decides, so a stroke is never
+ half in one row and half in another. */
+let inRow = (row: row, p: point) =>
+  row
+  ->Array.find(((_, box)) => p.x <= box.x +. box.width)
+  ->Option.getOr(row->Array.getUnsafe(Array.length(row) - 1))
+
 /** The made tiles at most this far from a box, the latest first. */
 let tilesNear = (ink: t, box: rect, reach) =>
   Rtree.search(ink.rooms, bounds(widen(box, reach, reach)))
@@ -465,8 +558,8 @@ let follow = (ink: t, tile: tile, item: item, ~how, ~x=?) => {
   let link = if how != Touch && (center < region.left || center > region.right) {
     Beside({item: item.id, dy})
   } else {
-    let {rect} as shape = shape(item)
-    let x = Math.max(rect.x, Math.min(x->Option.getOr(center), rect.x +. rect.width))
+    let {rect} as shape = shape(item, ~around=ink.tune.around)
+    let x = x->Option.getOr(Math.max(rect.x, Math.min(center, rect.x +. rect.width)))
     At({item: item.id, edge: Coordinate.edge(shape, x), dx: tile.x -. x, dy})
   }
   {...tile, link, orphan: false}
@@ -482,9 +575,9 @@ let because = (ink, tile: tile, item: item, ~pen, ~at, ~how, ~x=?) => {
 }
 
 /** The closest item. Far from all content, none. */
-let around = (ink: t, box) =>
-  closest(itemsNear(ink, box, ink.tallest), box)->Option.filter(item =>
-    gap(item.rect, box) <= item.rect.height
+let around = (ink: t, box, ~kept=[]) =>
+  closest(itemsNear(ink, box, ink.tallest), box, ~kept)->Option.filter(item =>
+    Math.min(gap(item.rect, box), gap(body(item), box)) <= item.rect.height
   )
 
 /** A made tile where its item is now. */
@@ -498,6 +591,7 @@ let follows = (ink: t, tile: tile, ~before: option<item>=?) =>
     | (_, Nothing) => tile
     | (_, Beside({dy})) => {...tile, y: item.rect.y +. dy, orphan: false}
     | (_, At({edge, dx, dy})) =>
+      let shape = item => shape(item, ~around=ink.tune.around)
       let (edge, x, _) = Coordinate.settle(shape(item), edge, ~before=?before->Option.map(shape))
       {
         ...tile,
@@ -510,10 +604,11 @@ let follows = (ink: t, tile: tile, ~before: option<item>=?) =>
   }
 
 /** Ink in a follow tile where the stops of its item are now. */
-let stretches = (hold: hold, item: item, ~before: option<item>=?) =>
+let stretches = (ink: t, hold: hold, item: item, ~before: option<item>=?) =>
   switch hold.anchor {
   | None => hold
   | Some({stroke, left, x, stretch: first} as anchor) =>
+    let shape = item => shape(item, ~around=ink.tune.around)
     let placed = Locate.place([shape(item)], stroke, ~before=?before->Option.map(item => [shape(item)]))
     let stretch = placed.location.stretch /. first
     {
@@ -553,16 +648,17 @@ let followTile = (ink: t, item: item) => {
 }
 
 /** Holds a stroke on the stops of an item, where it is written. */
-let anchors = (ink: t, item: item, ~id, ~pen, ~cut, ~down, ~up, points: array<point>) => {
+let anchors = (ink: t, item: item, ~id, ~pen, ~cut, ~down, ~up, ~end=?, points: array<point>) => {
   let box = Geometry.bounds(points)
+  let shape = shape(item, ~around=ink.tune.around)
   let held = Lift.held(
-    shape(item),
+    shape,
     ~id,
     ~gesture=pen,
     ~cut,
     [{x: box.x, y: box.y}, {x: box.x +. box.width, y: box.y +. box.height}],
   )
-  let stroke = Locate.place([shape(item)], held)
+  let stroke = Locate.place([shape], held)
   let first = stroke.location.stretch > 0. ? stroke.location.stretch : 1.
   ink->setsHold(
     id,
@@ -577,6 +673,7 @@ let anchors = (ink: t, item: item, ~id, ~pen, ~cut, ~down, ~up, points: array<po
       tall: box.height,
       down,
       up,
+      end,
     }),
   )
 }
@@ -599,6 +696,7 @@ let grows = (ink: t, tile: tile, ~id, ~pen, ~down, ~up, ~box: rect, ~tall) => {
       tall,
       down,
       up,
+      end: None,
     }),
   )
   ink.turn = ink.turn + 1
@@ -769,7 +867,7 @@ let drops = (ink: t, ids: array<string>) => {
  points. */
 type part = {id: string, from: float, to: float, tile: string}
 
-let writes = (ink: t, pen: pen, ~zoom, ~whole as uncut=false): array<part> => {
+let writes = (ink: t, pen: pen, ~zoom, ~whole as uncut=false, ~kept=[]): array<part> => {
   let tune = ink.tune
   let z = tunedZoom /. zoom
   let near = tune.near *. z
@@ -779,11 +877,13 @@ let writes = (ink: t, pen: pen, ~zoom, ~whole as uncut=false): array<part> => {
     let box = Geometry.bounds(pen.points)
     let end = Int.toFloat(Array.length(pen.points) - 1)
     let recent = up => Math.abs(pen.down -. up) <= tune.seconds
-    let items = itemsNear(ink, box, 64. *. z)
-    let places = items->Array.map(item => {...item, rect: zone(item)})
+    let items = itemsNear(ink, box, 64. *. z +. tune.around)
+
+    // From here, a zone is the follow zone of an item and its margin.
+    let places = items->Array.map(item => (item, followBox(item, ~around=tune.around), zone(item)))
     let toZone = (p: point) =>
-      places->Array.reduce(Float.Constants.positiveInfinity, (least, item) =>
-        Math.min(least, Geometry.distance(p, item.rect))
+      places->Array.reduce(Float.Constants.positiveInfinity, (least, (_, box, _)) =>
+        Math.min(least, Geometry.distance(p, box))
       )
     let (points, ats) = dense(pen.points, ~step=2. *. z)
     let (points, ats) = items == [] ? (points, ats) : edged(points, ats, p => toZone(p) == 0.)
@@ -791,78 +891,152 @@ let writes = (ink: t, pen: pen, ~zoom, ~whole as uncut=false): array<part> => {
 
     // A point on the edge of a zone is in it.
     let inZone = p => toZone(p) <= 1e-6
-    let ownerOf = p => items->Array.getUnsafe(Lift.owner(places, p))
+
+    // Where two margins overlap, the closest follow zone wins, then the first.
+    let nearest = p =>
+      places->Array.reduce(None, (best, (item, box, zone)) => {
+        let (far, deep) = (Geometry.distance(p, box), Geometry.distance(p, zone))
+        switch best {
+        | Some((_, _, least, inner)) if least < far || (least == far && inner <= deep) => best
+        | _ => Some((item, box, far, deep))
+        }
+      })
+    let ownerOf = p => {
+      let (item, _, _, _) = nearest(p)->Option.getOrThrow
+      item
+    }
     let out = share(points, p => !inZone(p))
-    let wordy = uncut ? None : tip(points, ~z)
+
+    // The rows near the stroke. A mark goes with one row, with all its length.
+    let rows: array<row> = []
+    items->Array.forEach(item =>
+      if !(rows->Array.some(row => row->Array.some(((one, _)) => one.id == item.id))) {
+        rows->Array.push(rowOf(ink, item))
+      }
+    )
+    let away = (row, p) => {
+      let (_, box) = inRow(row, p)
+      Geometry.distance(p, box)
+    }
+
+    // How far the row is for the eye: what it shows over or under its tiles
+    // counts too.
+    let seen = (row, p) => {
+      let (item, box) = inRow(row, p)
+      let body = widen(body(item), 0., tune.around)
+      Geometry.distance(p, {...box, y: body.y, height: body.height})
+    }
+
+    // The row that holds the most of the stroke, or else the closest one. Ink
+    // between two rows is about the row above it, unless the row below is
+    // less than half as far. Ink that moved sticks to its row in this way.
+    let best = {
+      let center = middle(box).y
+      rows
+      ->Array.map(row => {
+        let far = points->Array.map(p => seen(row, p))
+        let (_, first) = row->Array.getUnsafe(0)
+        let favored = switch kept {
+        | [] => middle(first).y < center
+        | kept => row->Array.some(((item, _)) => kept->Array.includes(item.id))
+        }
+        let mean = far->Array.reduce(0., (sum, one) => sum +. one) /. Int.toFloat(size)
+        (
+          row,
+          share(points, p => away(row, p) > 1e-6),
+          favored ? mean *. sticks : mean,
+          far->Array.reduce(Float.Constants.positiveInfinity, (a, b) => Math.min(a, b)),
+        )
+      })
+      ->Array.reduce(None, (best, (_, out, mean, _) as one) =>
+        switch best {
+        | Some((_, least, close, _)) if (least, close) <= (out, mean) => best
+        | _ => Some(one)
+        }
+      )
+    }
+    let rowWith = (item: item) =>
+      rows->Array.find(row => row->Array.some(((one, _)) => one.id == item.id))->Option.getOr([])
 
     // The parts of the stroke are made first, then numbered in their order.
     let made = []
-    let total = ref(0)
-    let name = () => {
-      total := total.contents + 1
-      `${pen.id}/${Int.toString(total.contents)}`
-    }
     let held = (~id, ~from, ~to, tile) => made->Array.push({id, from, to, tile})
 
-    // Ink in the follow zones: one part for each item.
-    let cut = (~first=0, ~last=size - 1, ~pinned, ~whole) => {
-      let found = runs(points, ats, ~first, ~last, p => ownerOf(p).id)
+    // A mark: one part for each item of its row, from end to end. All of it
+    // follows the stops. `outer` is the place of the outer end of a line.
+    let cut = (row: row, ~outer: option<int>=?) => {
+      let found = runs(points, ats, ~first=0, ~last=size - 1, p => {
+        let (item, _) = inRow(row, p)
+        item.id
+      })
+
+      // An end that goes a little under or over the next item, and not into
+      // it, stays with its stroke.
+      let total = length(points)
+      let slight = run =>
+        length(run.points) <= tune.out *. total && !(run.points->Array.some(p => inZone(p)))
+      let joined = (a, b, key) => {
+        key,
+        points: [...a.points, ...b.points->Array.slice(~start=1, ~end=Array.length(b.points))],
+        from: a.from,
+        to: b.to,
+      }
+      let rec trims = found =>
+        switch (found[0], found[1], found->Array.at(-2), found->Array.at(-1)) {
+        | (Some(a), Some(b), _, _) if slight(a) =>
+          trims([joined(a, b, b.key), ...found->Array.slice(~start=2, ~end=Array.length(found))])
+        | (_, _, Some(a), Some(b)) if slight(b) =>
+          trims([...found->Array.slice(~start=0, ~end=Array.length(found) - 2), joined(a, b, a.key)])
+        | _ => found
+        }
+      let found = trims(found)
       let several = Array.length(found) > 1
-      let written = found->Array.map(({key, points, from, to}) => {
-        let id = whole && !several ? pen.id : name()
+      let marked = found->Array.mapWithIndex(({key, points: inked, from, to}, index) => {
+        let id = several ? `${pen.id}/${Int.toString(index + 1)}` : pen.id
+        let end = outer->Option.flatMap(at => {
+          let place = ats->Array.getUnsafe(at)
+          place >= from && place <= to ? Some(points->Array.getUnsafe(at)) : None
+        })
         ink.items
         ->Map.get(key)
         ->Option.forEach(item =>
-          ink->anchors(
-            item,
-            ~id,
-            ~pen=pen.id,
-            ~cut=pinned || several,
-            ~down=pen.down,
-            ~up=pen.up,
-            points,
-          )
+          ink->anchors(item, ~id, ~pen=pen.id, ~cut=several, ~down=pen.down, ~up=pen.up, ~end?, inked)
         )
         held(~id, ~from, ~to, tileOfItem(key))
         key
       })
-      {
-        pen: pen.id,
-        box: Geometry.bounds(points->Array.slice(~start=first, ~end=last + 1)),
-        items: written,
-        up: pen.up,
-        tip: None,
-      }
+      {pen: pen.id, box, items: marked, up: pen.up, tip: None}
     }
     let grown = (tile, ~id, ~box, ~tall) =>
       ink->grows(tile, ~id, ~pen=pen.id, ~down=pen.down, ~up=pen.up, ~box, ~tall)
 
-    // A line with one end in a zone: the dense points of its part in the
-    // zone and of the rest, its outer end, and its tip when it was drawn
-    // toward the zone. The head of an arrow goes with the tip.
+    // A line with one end in a zone, or just before it: where it meets the
+    // zone, its outer end, and its tip when it was drawn toward the zone.
+    let wordy = uncut ? None : tip(points, ~z)
     let line = wordy->Option.flatMap(tip => {
       let first = points->Array.getUnsafe(0)
       let tipAt = points->Array.getUnsafe(tip)
       let shaft = points->Array.slice(~start=0, ~end=tip + 1)
       switch (inZone(first), inZone(tipAt)) {
-      | (true, false) =>
-        let leaves = shaft->Array.findLastIndex(inZone)
-        Some((Some((0, leaves)), (leaves, size - 1), leaves, tipAt, None))
-      | (false, true) =>
-        let enters = shaft->Array.findIndex(inZone)
-        Some((Some((enters, size - 1)), (0, enters), enters, first, Some(tipAt)))
+      | (true, false) => Some((shaft->Array.findLastIndex(inZone), tip, None))
+      | (false, true) => Some((shaft->Array.findIndex(inZone), 0, Some(tipAt)))
       // Drawn toward a box, it stops just before it. A line along a box does
       // not point at it.
       | (false, false) =>
-        places[Lift.owner(places, tipAt)]
-        ->Option.filter(({rect}) =>
-          Geometry.distance(tipAt, rect) <= touch *. z &&
-            Geometry.distance(first, rect) >= 2. *. touch *. z
+        nearest(tipAt)
+        ->Option.filter(((_, box, far, _)) =>
+          far <= touch *. z && Geometry.distance(first, box) >= 2. *. touch *. z
         )
-        ->Option.map(_ => (None, (0, size - 1), tip, first, Some(tipAt)))
+        ->Option.map(_ => (tip, 0, Some(tipAt)))
       | _ => None
       }
     })
+
+    // A line from one item to another.
+    let between =
+      wordy->Option.mapOr(false, tip =>
+        inZone(points->Array.getUnsafe(0)) && inZone(points->Array.getUnsafe(tip))
+      )
 
     // The tiles that the stroke can join, the latest first.
     let reach = Math.max(near, 24. *. z *. tune.margin)
@@ -871,7 +1045,8 @@ let writes = (ink: t, pen: pen, ~zoom, ~whole as uncut=false): array<part> => {
     // The line points at a tile when it ends at the tile, and closer to it
     // than to the zone it comes from: a tick that goes a little out of a
     // zone points at nothing.
-    let pointed = line->Option.flatMap(((_, _, _, end, _)) =>
+    let pointed = line->Option.flatMap(((_, outer, _)) => {
+      let end = points->Array.getUnsafe(outer)
       tiles->Array.find(tile => {
         let box = boxOf(tile)
         let (_, dy) = margin(tile, tune, ~z)
@@ -881,7 +1056,7 @@ let writes = (ink: t, pen: pen, ~zoom, ~whole as uncut=false): array<part> => {
         Geometry.distance(end, widen(box, side, Math.max(side, dy))) == 0. &&
           Geometry.distance(end, box) < toZone(end)
       })
-    )
+    })
 
     // The head of an arrow, drawn just after its line: small, and on the tip.
     // It goes with the item.
@@ -893,38 +1068,50 @@ let writes = (ink: t, pen: pen, ~zoom, ~whole as uncut=false): array<part> => {
         items != [] &&
         mark.tip->Option.mapOr(false, tip => Geometry.distance(tip, box) <= 4. *. z)
       )
-
-    // A line from one item to another.
-    let between =
-      wordy->Option.mapOr(false, tip =>
-        inZone(points->Array.getUnsafe(0)) && inZone(points->Array.getUnsafe(tip))
-      )
     let close = (tile: tile) => recent(tile.up) && gap(boxOf(tile), box) <= near
+    let through = (tile: tile) => {
+      let box = widen(boxOf(tile), 2. *. z, 2. *. z)
+      points->Array.some(p => Geometry.distance(p, box) == 0.)
+    }
 
-    // A line from a follow zone to a tile. The part in the zone goes with the
-    // item, and the rest goes with the tile. Only the outer end counts in the
-    // box of the tile: the box around a long line would take the ink of its
-    // neighbors.
-    let connect = ((inner, (from, to), contact, end, tip), ~tile) => {
-      let contact: point = points->Array.getUnsafe(contact)
-      let item = ownerOf(contact)
-      let mark = switch inner {
-      | Some((first, last)) if last > first =>
-        // Both ends of the inner part are pinned, so it meets the outer part.
-        cut(~first, ~last, ~pinned=true, ~whole=false)
-      | _ => {pen: pen.id, box: dot(contact), items: [item.id], up: pen.up, tip: None}
-      }
-      let whole = made == []
-      let id = whole ? pen.id : `${pen.id}/out`
-      let tile = grown(tile->Option.getOr(starts(ink)), ~id, ~box=dot(end), ~tall=0.)
-      held(
-        ~id,
-        ~from=whole ? 0. : ats->Array.getUnsafe(from),
-        ~to=whole ? ats->Array.getUnsafe(size - 1) : ats->Array.getUnsafe(to),
-        tile.id,
+    // A large thin stroke over, under or around the items of a row is a mark,
+    // also when it touches no follow tile. A stroke in some text is not.
+    // Ink that moved gets the mode of new ink at that place.
+    let along = best->Option.filter(((row, _, _, far)) => {
+      let (_, first) = row->Array.getUnsafe(0)
+      let (_, last) = row->Array.getUnsafe(Array.length(row) - 1)
+      let over = share(points, p => p.x >= first.x && p.x <= last.x +. last.width)
+      let encloses = row->Array.some(((item, _)) => union(box, zone(item)) == box)
+      !uncut &&
+      far <= near /. 2. &&
+      Math.max(box.width, box.height) >= wide *. z &&
+      (box.width >= box.height || encloses) &&
+      over >= 1. -. tune.out &&
+      thin(pen.points, box) &&
+      !(
+        tiles->Array.some(tile =>
+          through(tile) ||
+          share(points, p => Geometry.distance(p, room(tile, tune, ~z)) == 0.) >= 0.5
+        )
       )
-      ink->keeps(because(ink, tile, item, ~pen=pen.id, ~at=pen.up, ~how=Touch, ~x=contact.x))
-      ink.mark = Some({...mark, tip})
+    })
+
+    // A line from an item to some text. It is one part, on the item that it
+    // meets, and the text moves with its outer end.
+    let connect = ((contact, outer, tip), ~tile: tile) => {
+      let item = ownerOf(points->Array.getUnsafe(contact))
+      let {x} = points->Array.getUnsafe(outer)
+      ink->anchors(item, ~id=pen.id, ~pen=pen.id, ~cut=true, ~down=pen.down, ~up=pen.up, points)
+      held(~id=pen.id, ~from=0., ~to=end, tileOfItem(item.id))
+      let tile = {...tile, up: pen.up}
+      ink->keeps(because(ink, tile, item, ~pen=pen.id, ~at=pen.up, ~how=Touch, ~x))
+      ink.mark = Some({
+        pen: pen.id,
+        box: dot(points->Array.getUnsafe(contact)),
+        items: [item.id],
+        up: pen.up,
+        tip,
+      })
     }
 
     // A sign in a zone just after the writing connects the writing.
@@ -937,44 +1124,6 @@ let writes = (ink: t, pen: pen, ~zoom, ~whole as uncut=false): array<part> => {
           item => ink->keeps(because(ink, tile, item, ~pen=pen.id, ~at=pen.up, ~how=Sign)),
         )
       )
-    }
-
-    // A line from one item to another: each end goes with its item, and the
-    // middle is a made tile, which follows the item that the line goes to. Its
-    // box is its middle point, the room for a label.
-    let bridges = () => {
-      let short = touch *. z
-      let found = runs(points, ats, ~first=0, ~last=size - 1, inZone)
-      let outside = found->Array.filter(run => !run.key && length(run.points) > short)
-      if outside == [] {
-        signs(cut(~pinned=false, ~whole=true))
-      } else {
-        // The cut is on the point of the edge, just before the run.
-        let leavesAt = at => ats->Array.findLastIndex(one => one <= at +. 1e-6)
-        let entersAt = at => ats->Array.findIndex(one => one >= at -. 1e-6)
-        let marked = []
-        let start = ref(0)
-        let inside = last =>
-          if last > start.contents {
-            marked->Array.push(cut(~first=start.contents, ~last, ~pinned=true, ~whole=false))
-          }
-        outside->Array.forEach(({points: line, from, to}) => {
-          let leaves = Math.Int.max(start.contents, leavesAt(from))
-          let enters = entersAt(to)
-          inside(leaves)
-          let id = name()
-          let contact: point = points->Array.getUnsafe(enters)
-          let center = line->Array.getUnsafe(Array.length(line) / 2)
-          let tile = grown(starts(ink), ~id, ~box=dot(center), ~tall=0.)
-          held(~id, ~from=ats->Array.getUnsafe(leaves), ~to=ats->Array.getUnsafe(enters), tile.id)
-          ink->keeps(
-            because(ink, tile, ownerOf(contact), ~pen=pen.id, ~at=pen.up, ~how=Touch, ~x=contact.x),
-          )
-          start := enters
-        })
-        inside(size - 1)
-        marked->Array.at(-1)->Option.forEach(mark => ink.mark = Some({...mark, tip: wordy->Option.map(tip => points->Array.getUnsafe(tip))}))
-      }
     }
 
     // A stroke of a tile that goes into a follow zone locks the tile to that
@@ -995,79 +1144,110 @@ let writes = (ink: t, pen: pen, ~zoom, ~whole as uncut=false): array<part> => {
     let joins = (tile: tile) => {
       held(~id=pen.id, ~from=0., ~to=end, tile.id)
       let tile = grown(tile, ~id=pen.id, ~box, ~tall=box.height)
-      let whole = tiles->Array.reduce(tile, (tile, other) => {
-        let box = widen(boxOf(other), 2. *. z, 2. *. z)
-        other.id != tile.id && points->Array.some(p => Geometry.distance(p, box) == 0.)
-          ? merge(ink, tile, other)
-          : tile
-      })
+      let whole =
+        tiles->Array.reduce(tile, (tile, other) =>
+          other.id != tile.id && through(other) ? merge(ink, tile, other) : tile
+        )
       ink->keeps(touches(whole))
     }
 
-    // A new tile follows the item that it touches, or the item of the last
-    // mark, when it is recent and near, or else the closest one.
+    // The line whose outer end is closest to the stroke, where it is now: near
+    // for a line just drawn, in the room for a letter at any time.
+    let ended = () =>
+      itemsNear(ink, box, ink.tallest +. near)->Array.reduce(None, (best, item) =>
+        ink.members
+        ->listed(tileOfItem(item.id))
+        ->Array.reduce(best, (best, id) =>
+          switch ink.holds->Map.get(id) {
+          | Some({end: Some(end), dx, dy, stretch, up, pen}) =>
+            let now: point = {x: end.x *. stretch +. dx +. item.rect.x, y: end.y +. dy +. item.rect.y}
+            let far = Geometry.distance(now, box)
+            let least = best->Option.mapOr(Float.Constants.positiveInfinity, ((_, _, _, far, _)) => far)
+            far < least && far <= (recent(up) ? near : 12. *. z *. tune.margin)
+              ? Some((item, pen, now.x, far, up))
+              : best
+          | _ => best
+          }
+        )
+      )
+
+    // A new tile follows the item that it touches, or the line that ends at
+    // it, or the item of the last mark, when it is recent and near, or else
+    // the closest one.
     let begins = () => {
       let tile = grown(starts(ink), ~id=pen.id, ~box, ~tall=box.height)
       held(~id=pen.id, ~from=0., ~to=end, tile.id)
-      let (found, by, how) = switch ink.mark {
-      | Some(mark) if recent(mark.up) && gap(mark.box, box) <= near => (
-          closest(mark.items->Array.filterMap(id => ink.items->Map.get(id)), box),
-          mark.pen,
-          Sign,
+      let next = switch (ended(), ink.mark) {
+      | (Some((item, by, x, _, _)), _) =>
+        because(ink, tile, item, ~pen=by, ~at=pen.up, ~how=Touch, ~x)
+      | (None, Some(mark)) if recent(mark.up) && gap(mark.box, box) <= near =>
+        closest(
+          mark.items->Array.filterMap(id => ink.items->Map.get(id)),
+          box,
+        )->Option.mapOr(tile, item => because(ink, tile, item, ~pen=mark.pen, ~at=pen.up, ~how=Sign))
+      | _ =>
+        around(ink, box, ~kept)->Option.mapOr(tile, item =>
+          because(ink, tile, item, ~pen=pen.id, ~at=pen.up, ~how=Closest)
         )
-      | _ => (around(ink, box), pen.id, Closest)
       }
-      ink->keeps(
-        found
-        ->Option.mapOr(tile, item => because(ink, tile, item, ~pen=by, ~at=pen.up, ~how))
-        ->touches,
-      )
+      ink->keeps(touches(next))
     }
 
-    switch (line, pointed) {
-    | (Some(line), Some(_)) => connect(line, ~tile=pointed)
-    | (Some((_, _, contact, end, _) as line), None) if out > tune.out =>
-      // A second line from the same item, just after the first.
-      let item = ownerOf(points->Array.getUnsafe(contact)).id
-      let tile =
-        tiles->Array.find(tile =>
-          recent(tile.up) &&
-          Geometry.distance(end, boxOf(tile)) <= near &&
-          followed(tile) == Some(item)
-        )
-      connect(line, ~tile)
+    // A small stroke is in the follow tiles when it is in a zone: the rest of
+    // the gap between two items is for text. A large one can go through it.
+    let outside =
+      Math.max(box.width, box.height) >= large *. z
+        ? best->Option.mapOr(1., ((_, out, _, _)) => out)
+        : out
+
+    // One stroke has one mode: a mark, which follows the stops of one row with
+    // all its length, or ink of a made tile, which only moves.
+    switch (line, pointed, headed, best) {
+    | (Some(line), Some(tile), _, _) => connect(line, ~tile)
+    | (_, _, Some(mark), Some((row, _, _, _))) =>
+      ignore(cut(row))
+      ink.mark = Some({...mark, up: pen.up})
+    // Paint is never cut, and never stretches.
+    | _ if uncut && out <= 0.5 =>
+      let item = ownerOf(middle(box))
+      let tile = followTile(ink, item)
+      ink->setsHold(
+        pen.id,
+        Some({
+          tile,
+          pen: pen.id,
+          dx: -.item.rect.x,
+          dy: -.item.rect.y,
+          stretch: 1.,
+          anchor: None,
+          box,
+          tall: box.height,
+          down: pen.down,
+          up: pen.up,
+          end: None,
+        }),
+      )
+      held(~id=pen.id, ~from=0., ~to=end, tile)
+    | (_, _, _, Some((row, _, _, _))) if !uncut && outside <= tune.out => signs(cut(row))
+    | (Some((contact, outer, tip)), _, _, Some((row, _, _, _))) =>
+      // With no ink in a zone, it goes with the row that it points at.
+      let row = out < 1. ? row : rowWith(ownerOf(points->Array.getUnsafe(contact)))
+      ink.mark = Some({...cut(row, ~outer), tip})
+    | (_, _, _, Some((row, _, _, _))) if between || along != None =>
+      let tip = between ? wordy->Option.map(tip => points->Array.getUnsafe(tip)) : None
+      ink.mark = Some({...cut(row), tip})
     | _ =>
-      switch headed {
-      | Some(mark) =>
-        ignore(cut(~pinned=false, ~whole=true))
-        ink.mark = Some({...mark, up: pen.up})
-      // Paint is never cut, and never stretches.
-      | None if uncut && out <= 0.5 =>
-        let item = ownerOf(middle(box))
-        let tile = followTile(ink, item)
-        ink->setsHold(
-          pen.id,
-          Some({
-            tile,
-            pen: pen.id,
-            dx: -.item.rect.x,
-            dy: -.item.rect.y,
-            stretch: 1.,
-            anchor: None,
-            box,
-            tall: box.height,
-            down: pen.down,
-            up: pen.up,
-          }),
-        )
-        held(~id=pen.id, ~from=0., ~to=end, tile)
-      | None if between => bridges()
-      | None if out <= tune.out && !uncut => signs(cut(~pinned=false, ~whole=true))
-      | None =>
-        switch tiles->Array.find(tile => Geometry.meets(room(tile, tune, ~z), box) || close(tile)) {
-        | Some(tile) => joins(tile)
-        | None => begins()
-        }
+      // Around a tile, the latest wins: a line drawn after its last stroke
+      // takes the text at its end. Outside the margin, a closer line does too.
+      let loses = (tile: tile) =>
+        gap(boxOf(tile), box) > 0. &&
+          ended()->Option.mapOr(false, ((_, _, _, far, up)) =>
+            up > tile.up ||
+              (!Geometry.meets(room(tile, tune, ~z), box) && far < gap(boxOf(tile), box))
+          )
+      switch tiles->Array.find(tile => Geometry.meets(room(tile, tune, ~z), box) || close(tile)) {
+      | Some(tile) if !loses(tile) => joins(tile)
+      | _ => begins()
       }
     }
 
@@ -1088,6 +1268,25 @@ let writes = (ink: t, pen: pen, ~zoom, ~whole as uncut=false): array<part> => {
 let write = (ink: t, pen: pen, ~zoom=tunedZoom, ~whole=false) =>
   ink->acts(() => ink->writes(pen, ~zoom, ~whole))
 
+let rewrites = (ink: t, pens: array<pen>, ~gone, ~zoom, ~whole: string => bool) => {
+  // What each stroke followed: it sticks to it.
+  let before = gone->Array.filterMap(id =>
+    ink.holds
+    ->Map.get(id)
+    ->Option.flatMap(hold =>
+      ink.tiles
+      ->Map.get(hold.tile)
+      ->Option.flatMap(tile => followed(tile)->Option.map(item => (id, hold.pen, item)))
+    )
+  )
+  ink->drops(gone)
+  pens->Array.map(pen => {
+    let kept =
+      before->Array.filterMap(((id, by, item)) => id == pen.id || by == pen.id ? Some(item) : None)
+    ink->writes(pen, ~zoom, ~whole=whole(pen.id), ~kept)
+  })
+}
+
 /** Strokes that moved are written again. `gone` are the strokes that they
  were. */
 let again = (
@@ -1096,11 +1295,29 @@ let again = (
   ~gone: array<string>,
   ~zoom=tunedZoom,
   ~whole: string => bool=_ => false,
-) =>
-  ink->acts(() => {
-    ink->drops(gone)
-    pens->Array.map(pen => ink->writes(pen, ~zoom, ~whole=whole(pen.id)))
-  })
+) => ink->acts(() => ink->rewrites(pens, ~gone, ~zoom, ~whole))
+
+/** What `read` finds in the ink after the same act as `again`. The ink is then
+ as it was, and the log hears nothing. */
+let preview = (
+  ink: t,
+  pens: array<pen>,
+  ~gone: array<string>,
+  ~zoom=tunedZoom,
+  ~whole: string => bool=_ => false,
+  read: array<array<part>> => 'a,
+) => {
+  let {mark, turn, patch} = ink
+  let changed = emptyPatch()
+  ink.patch = changed
+  let answer = read(ink->rewrites(pens, ~gone, ~zoom, ~whole))
+  changed.holds->Map.forEachWithKey((hold, id) => ink->setsHold(id, hold))
+  changed.tiles->Map.forEachWithKey((tile, id) => ink->setsTile(id, tile))
+  ink.patch = patch
+  ink.mark = mark
+  ink.turn = turn
+  answer
+}
 
 let remove = (ink: t, ids: array<string>) => {
   let ((), patch) = ink->acts(() => ink->drops(ids))
@@ -1153,7 +1370,7 @@ let split = (ink: t, strokes: array<(string, array<(string, array<point>)>)>) =>
 /** Items that came or changed, and items that went. */
 type change = {set: array<item>, removed: array<string>}
 
-let ground = (item: item) => bounds(union(item.rect, zone(item)))
+let ground = (item: item) => bounds(union(item.rect, body(item)))
 
 /** The items changed: their tiles follow, and no other tile is read. */
 let lay = (ink: t, {set, removed}: change) => {
@@ -1200,7 +1417,7 @@ let lay = (ink: t, {set, removed}: change) => {
         ->Array.forEach(id =>
           ink.holds
           ->Map.get(id)
-          ->Option.forEach(hold => ink->setsHold(id, Some(hold->stretches(item, ~before?))))
+          ->Option.forEach(hold => ink->setsHold(id, Some(ink->stretches(hold, item, ~before?))))
         )
       | _ => ()
       }
@@ -1224,7 +1441,7 @@ let swap = (ink: t, patch: patch) => {
       hold->Option.forEach(hold =>
         switch ink.tiles->Map.get(hold.tile)->Option.flatMap(followed) {
         | Some(item) if hold.anchor != None =>
-          ink.items->Map.get(item)->Option.forEach(item => ink->setsHold(id, Some(hold->stretches(item))))
+          ink.items->Map.get(item)->Option.forEach(item => ink->setsHold(id, Some(ink->stretches(hold, item))))
         | _ => ()
         }
       )
@@ -1279,6 +1496,27 @@ let shown = (ink: t, id): option<place> =>
     let at = ink->placeOf(hold.tile)
     {x: at.x +. hold.dx, y: at.y +. hold.dy, stretch: hold.stretch}
   })
+
+/** The line from a made tile to the item that it follows: from the edge of the
+ ink to the place in the follow zone. Free ink has none, and neither has the
+ ink of an item that went. */
+let linkOf = (ink: t, tile: tile): option<(point, point)> =>
+  switch (tile.kind, followed(tile)->Option.flatMap(id => ink.items->Map.get(id))) {
+  | (Made, Some(item)) =>
+    let within = (p: point, r: rect): point => {
+      x: Math.max(r.x, Math.min(p.x, r.x +. r.width)),
+      y: Math.max(r.y, Math.min(p.y, r.y +. r.height)),
+    }
+    let box = boxOf(tile)
+    let center = middle(box)
+    let x = switch tile.link {
+    | At({dx}) => tile.x -. dx
+    | _ => center.x
+    }
+    let to = within({x, y: center.y}, zone(item))
+    Some((within(to, box), to))
+  | _ => None
+  }
 
 let madeTiles = (ink: t) =>
   ink.tiles

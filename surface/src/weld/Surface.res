@@ -40,6 +40,16 @@ let again: (
   ~whole: string => bool=?,
 ) => (array<array<part>>, patch) = Tiles.again
 
+/** What `read` finds after the same act as `again`. The ink does not change. */
+let preview: (
+  t,
+  array<pen>,
+  ~gone: array<string>,
+  ~zoom: float=?,
+  ~whole: string => bool=?,
+  array<array<part>> => 'a,
+) => 'a = Tiles.preview
+
 /** The eraser cut strokes into pieces: each piece stays in its tile. */
 let split: (t, array<(string, array<(string, array<point>)>)>) => patch = Tiles.split
 

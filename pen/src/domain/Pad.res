@@ -62,6 +62,10 @@ type kept = {
 /** What one finger does after the tap zone. */
 type hand = Lifted | Moving | Sizing | Undecided | Circling | Scrolling
 
+/** When the ink shows what it follows: a thin line goes from a text to
+ * its item. */
+type links = Never | Selected | Always
+
 type size = {width: float, height: float}
 
 /** The frame of a picture of a rectangle of the pad: its corner in pad
@@ -104,6 +108,11 @@ type t = {
   /** The color, the width and the opacity that every selected stroke has,
    * or none when they differ. */
   selectionLook: option<Tray.pen>,
+  /** The host sets when the lines to the items show. */
+  mutable links: links,
+  /** The ends of these lines, in pad units. While a finger moves the
+   * selection, they show what the lift would give. */
+  lines: array<(Surface.point, Surface.point)>,
   /** The pane's size in CSS pixels, as the view gives it. */
   mutable pane: size,
   /** The top left corner of the pane in the window, as the view gives it. */
@@ -882,6 +891,14 @@ let deskOf = (pad: t) => pad.backdrop->Option.mapOr(pad.page.desk, backdrop => b
 
 let themeOfColor = (color: string) => Color.isDark(color) ? "dark" : "light"
 
+/** The theme under the lines to the items: the desk's, or the pad's over
+ * images and on the theme's ground. */
+let linkTheme = (pad: t) =>
+  switch holdsPdf(pad) ? "" : deskOf(pad) {
+  | "" => pad.theme
+  | desk => themeOfColor(desk)
+  }
+
 /** The theme that the color under the tray gives it: the page color with
  * the pages on, the desk color with them off. None on the theme's ground
  * or over a PDF: the tray then follows the theme. */
@@ -1526,10 +1543,9 @@ let make = (
     } else {
       ([stroke], None)
     }
-  // Strokes that moved go to the tiles of their new place. The parts of a cut
-  // stroke that moved together are one stroke again, and are cut again. The
-  // answer says what each stroke becomes.
-  let retiled = (pad: t, strokes: array<(stroke, stroke)>) => {
+  // Strokes that moved, as the surface takes them. The parts of a cut stroke
+  // that moved together are one stroke again.
+  let regrouped = (pad: t, strokes: array<(stroke, stroke)>) => {
     let {ink} = kept
     let gone = strokes->Array.map(((before, _)) => before.id)
     let ids = Set.fromArray(gone)
@@ -1574,16 +1590,20 @@ let make = (
       Float.isNaN(up) ? last : Math.max(last, up)
     )
     let then = time => Float.isNaN(time) ? now : now -. (last -. time)
-    let (parts, patch) =
-      ink->Surface.again(
-        made->Array.mapWithIndex(((_, stroke), index): Surface.pen => {
-          let (down, up) = times->Array.getUnsafe(index)
-          {id: stroke.id, points: plain(stroke.raw), down: then(down), up: then(up)}
-        }),
-        ~gone,
-        ~zoom=pad.view.zoom,
-        ~whole=id => made->Array.some(((_, stroke)) => stroke.id == id && isArea(stroke)),
-      )
+    let pens = made->Array.mapWithIndex(((_, stroke), index): Surface.pen => {
+      let (down, up) = times->Array.getUnsafe(index)
+      {id: stroke.id, points: plain(stroke.raw), down: then(down), up: then(up)}
+    })
+    let areas = Set.fromArray(
+      made->Array.filterMap(((_, stroke)) => isArea(stroke) ? Some(stroke.id) : None),
+    )
+    (made, pens, gone, id => areas->Set.has(id))
+  }
+  // Strokes that moved go to the tiles of their new place, and are cut again.
+  // The answer says what each stroke becomes.
+  let retiled = (pad: t, strokes: array<(stroke, stroke)>) => {
+    let (made, pens, gone, whole) = regrouped(pad, strokes)
+    let (parts, patch) = kept.ink->Surface.again(pens, ~gone, ~zoom=pad.view.zoom, ~whole)
     let becomes = Map.make()
     made->Array.forEachWithIndex(((before, stroke), index) =>
       before->Array.forEachWithIndex((one, place) =>
@@ -1595,6 +1615,41 @@ let make = (
     )
     (becomes, patch)
   }
+  // The lines from the ink to its items. A move of the selection runs the same
+  // rules as its drop.
+  let linesOf = (pad: t) =>
+    if pad.links == Never || (pad.links == Selected && pad.selection == []) || pad.placed < 0 {
+      freeze([])
+    } else {
+      let {ink} = owned(pad)
+      let lines = ids => {
+        let tiles = switch pad.links {
+        | Always => ink->Tiles.madeTiles
+        | _ =>
+          Set.fromArray(ids->Array.filterMap(id => ink->Tiles.holdOf(id)->Option.map(hold => hold.tile)))
+          ->Set.values
+          ->Array.fromIterator
+          ->Array.filterMap(id => ink.tiles->Map.get(id))
+        }
+        tiles->Array.filterMap(tile => ink->Tiles.linkOf(tile))
+      }
+      let shift = shiftOf(pad)
+      freeze(
+        if shift == Ink.noShift || !hasItems() {
+          lines(pad.selection)
+        } else {
+          let moved = selected(pad)->Array.map(stroke => {
+            let place = placeOf(pad, stroke)
+            let raw = stroke.raw->Array.map(point => Ink.shifted(movedPoint(point, place), shift))
+            (stroke, {...stroke, raw})
+          })
+          let (_, pens, gone, whole) = regrouped(pad, moved)
+          ink->Surface.preview(pens, ~gone, ~zoom=pad.view.zoom, ~whole, parts =>
+            lines(parts->Array.flat->Array.map(part => part.id))
+          )
+        },
+      )
+    }
   let paging = (pad: t, page: Pages.t) => {
     pad.page = page
     onPage(page)
@@ -2251,6 +2306,8 @@ let make = (
     selection: [],
     selectionBox: derived(selectionBoxOf),
     selectionLook: derived(selectionLookOf),
+    links: Selected,
+    lines: derived(linesOf),
     pane: {width: 1000., height: 800.},
     paneAt: {x: 0., y: 0.},
     crossAt: derived(crossOf),

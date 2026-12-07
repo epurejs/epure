@@ -92,7 +92,12 @@ Ink that is written together stays together. The code is `Tiles.res`. The scenar
 
 - One tile has one anchor. It starts small, and each pen stroke that joins it makes it larger.
 - An item defines a follow zone (`zone`). For a class of a diagram, it is its box.
-- A pen stroke mostly inside the follow zones is cut, as today. A pen stroke that goes out by more than 30 % is not cut: it goes into a tile.
+- The follow tile is the follow zone and a margin of 12 around it. The hand does not always start inside the box. In a row, the follow tiles touch: their border is the middle of the gap. The host gives only its boxes.
+- **One pen stroke has one mode.** A mark follows the stops with all its length. Ink of a made tile only moves. No pen stroke is half of each.
+- A mark is a pen stroke with at most 30 % outside the follow tiles, or a line with an end in one. A large thin pen stroke over, under or around the items of a row is a mark too, also when it touches none of them.
+- **A mark goes with one row,** never half above and half below. The content flows from left to right, then down. The row that holds the most of the mark wins, or else the closest one. Between two rows, it is the row above, unless the row below is less than half as far.
+- A mark is cut only between two items of its row.
+- All other ink goes into a made tile.
 - A tile has a margin, the room for the next word: one and a half letters on each side, and half of that above and below. Large writing has a large margin.
 - A pen stroke in a tile or in its margin joins it at any time. A sign in a box stays in the box. A pen stroke near a tile (48 units), outside its margin, joins it within 2 s.
 - A pen stroke that joins a tile and goes through another one makes them one tile. It follows the item of the latest connection. Ink in a follow zone wins over a sign, and a sign wins over an item that was only the closest.
@@ -100,6 +105,9 @@ Ink that is written together stays together. The code is `Tiles.res`. The scenar
 - A tile with ink in a follow zone touches that item, and is locked to it: it moves both ways. If it touches two items, the latest wins.
 - A tile in the margin that touches no item follows its item only up and down.
 - Notes can overlap when there is no room around them. People learn where to write.
+- An item can show more than its follow zone, such as a picture over it: its `body`. The body tells how close the item is, and cuts nothing. Text just over the picture goes with that item.
+- A selection that moved sticks to the item that it followed. Between two items, it changes at two thirds of the way, not in the middle.
+- A selection that moved gets the mode of new ink at its new place. A mark dragged to the empty paper becomes a made tile. Refused: a moved mark stays a mark two times as far. A scribble dragged out of a box still stretched.
 - A selection that moved is written again at its new place, when the finger lifts. A tile that loses its line goes back to the item that it followed before.
 :::
 
@@ -107,15 +115,20 @@ Ink that is written together stays together. The code is `Tiles.res`. The scenar
 **Choices of the experiment, to check on the croquis**
 
 - A line is long (32 units) and nearly straight. It ends at its tip, the point farthest from its start. The head of an arrow goes with the tip, in the same pen stroke or just after it. Refused: the last point as the end. An arrow in one pen stroke ended at its head, outside the box, and connected nothing.
-- A line drawn toward a box connects when its tip stops at most 8 units before the box. A line along a box connects nothing.
+- A line drawn toward a box connects when its tip stops at most 8 units before the follow tile. A line along a box points at nothing.
 - A letter that goes into a box is not a line, so it is not split. Any part of it in the box locks its tile to that box. Refused: only when a quarter of it is in the box. A small end in the box was torn from its tile.
 - An arrow that stops just before a box locks its tile too. A sign in a box does not: the tile does not touch the box.
 - A sign in another box does not take a tile that touches an item.
 - A line connects a tile when it ends at the tile (12 units), and closer to the tile than to the box. So a line drawn beside an old word does not take that word.
-- A tile holds only the outer end of its line. The box around a long line took the ink of its neighbors.
+- A line to some text is one part, on the item that it meets. The text moves with the outer end of the line. Text written later at that end does too. Beside an older text, the line wins: the latest wins. A letter written into the older text stays in it.
+- An end that goes a little under the next item (30 % of the stroke at most), and not into it, is not cut off.
+- A letter in the gap between two items, outside the margins of 12, is still text. A large pen stroke goes through the gap as a mark.
+- Large is 32 units, or 48 for a stroke beside the items. Thin is at most 3 times the diagonal of its box: a word in one pen stroke has more ink.
+- When the gap between two items changes, the two parts of a mark can part by that change.
 - A locked tile moves with the place where its ink crosses the edge of the box, so the two parts of its line meet. Refused: a connected tile in the margin that keeps its `x`. A wider box tore its line.
-- The middle of a line between two boxes follows the box that the line goes to. Its box is its middle point: a label written there joins it.
-- Ink stretches with the follow zone, not with the item around it. So a cut stays on the edge of the box.
+- Ink stretches with the follow zone, not with the item around it. The margin does not stretch: ink on the edge of a box stays on that edge, and a cut stays on the edge of the follow tile.
+- Where the margins of two boxes overlap, the closest box wins.
+- The croquis draws a follow tile dashed. It draws a made tile solid, around all its ink. The dots show where ink joins the tile.
 - A word written inside a box is cut, as today: each letter keeps its own place in the box.
 :::
 
@@ -132,9 +145,9 @@ The GPU tiles of the pen and of a PDF keep their name in the code. `Lift` and `L
 :::
 
 ::: settled
-**A tile outside the follow zones never stretches** 2026-12-07
+**A made tile never stretches** 2026-12-07
 
-It moves with its item, and its text keeps its shape. Ink that is cut inside a follow zone stretches by the rule "Stretch". A long line outside the zones, under three boxes, keeps its length when the boxes get wider.
+It moves with its item, and its text keeps its shape. A mark stretches by the rule "Stretch", also a long line under three boxes.
 
 Refused: the 15 % rule for these tiles. The letters of a word got wider with the box.
 :::
@@ -142,7 +155,7 @@ Refused: the 15 % rule for these tiles. The letters of a word got wider with the
 ::: settled
 **What connects a tile** 2026-12-07
 
-- A tile can start free. A later line, arrow or sign from the tile into a follow zone connects it to that item. The line is in the two tiles: the tile of the follow zone and the free tile.
+- A tile can start free. A later line, arrow or sign from the tile into a follow zone connects it to that item. The line is in the tile of the follow zone, and the text moves with its end.
 - **The latest wins.** Marks stand in two follow zones, one above the other, and then text is written between them. The text goes with the last mark: down, up, then text gives up.
 :::
 
@@ -178,15 +191,21 @@ Each stroke is in one tile.
 | follow tile | an item, such as a class | is cut at the edge, and stretches with the shape of the tile |
 | made tile | the strokes that a person adds | moves, and never stretches |
 
-A line from one class to another has three parts. Each end is in the follow tile of its class. The middle is in a made tile.
+A line from one class to another goes with one row, with all its length.
 
-Refused: a line that stays whole, turns and stretches between two classes.
+Refused on 2026-12-07: three parts, with the middle in a made tile. One movement of the hand came apart. Refused before: a line that stays whole, turns and stretches between two classes.
 :::
 
 ::: settled
 **Select first, then drag** 2026-12-07
 
 A finger drags as in the pen without items: a loop selects, then a drag moves the selection. A loop takes the parts of a cut line together.
+:::
+
+::: settled
+**The ink shows what it follows** 2026-12-07
+
+A thin line goes from the item to the text that follows it. It ends with a disc, 24 pixels before the text, or in the middle of a short line. The line and the disc are black at 50 %, and white on a dark theme. The painter draws them in the frame of the ink, so they move with the page. They keep their size on the screen from zoom 1.5 to 3. Outside this range, they scale with the page, so a disc is never huge or tiny beside the content. They are not ink: a snapshot has none. During a drag, it shows the item that the text would follow at the lift. Free ink has no line. A mark has none: it goes with the items that it is on. Refused: boxes around the ink and the items. Refused: a dashed line in the color of the selection. Refused: an SVG over the canvas. It came a frame late when the page moved.
 :::
 
 ### For the host
@@ -199,6 +218,7 @@ let strokes = Pad.shown(pad)
 
 - `items` is the first layout. After that, `changes` gives only the items that changed. A backdrop with the same `items` array, or with none, changes no item.
 - `pad.strokes` has the points as they were written. `Pad.shown` has the strokes where they are now: use it for a file or an export. Without items, the two are the same.
+- `pad.links` tells when the lines show: `Never`, `Selected` (the default) or `Always`. The host sets it at any time. `pad.lines` has the ends of the lines, for a host with its own view.
 - A host can still write `pad.strokes`. The pad then reads the whole list once.
 
 ### For the pen
@@ -208,6 +228,7 @@ let strokes = Pad.shown(pad)
 | `Surface.lay(ink, change)` | when items change |
 | `Surface.write(ink, stroke, ~zoom)` | at the lift: it gives the parts of the stroke |
 | `Surface.again(ink, strokes, ~gone, ~zoom)` | when a moved or resized selection is dropped |
+| `Surface.preview(ink, strokes, ~gone, ~zoom, read)` | during a drag: `read` finds what the drop would give, and the ink does not change |
 | `Surface.split(ink, strokes)` | when the eraser cuts strokes |
 | `Surface.remove(ink, ids)` | at a delete |
 | `Surface.swap(ink, patch)` | at undo and redo |
@@ -275,7 +296,7 @@ Measured in node on a Mac, without the GPU, with 20,000 strokes:
 | free | a stroke with no item |
 | orphan | a stroke whose item is deleted: it stays in place, faded |
 | location | where a stroke is on the plane after a layout |
-| follow tile | the tile of an item: it cuts and stretches its ink |
+| follow tile | the tile of an item, with a margin around its follow zone: it cuts and stretches its ink |
 | made tile | a tile made of strokes: it moves |
 
 ## In the pen

@@ -115,6 +115,15 @@ type backs = {
   mutable paper: (string, array<float>),
 }
 
+/** The lines from the items to the ink that follows them: a texel for each
+ * line, with its end at the ink and its end at the item. */
+type links = {
+  program: Gl.program,
+  at: string => Gl.location,
+  texture: Gl.texture,
+  mutable sent: option<array<(EpureSurface.Surface.point, EpureSurface.Surface.point)>>,
+}
+
 /** The ink apart from the page, for the glaze on a backdrop: the program
  * that lays it, and its copy while a backdrop is glazed. */
 type layer = {program: Gl.program, image: Gl.location, mutable copy: option<copy>}
@@ -132,6 +141,7 @@ type context = {
   fx: effects,
   back: backs,
   layer: layer,
+  links: links,
   /** The pixel the eyedropper draws off screen, made at its first read. */
   mutable probe: option<Gl.probe>,
   /** The textures of the tiles of paint sent, by key, with the version of
@@ -457,6 +467,74 @@ let layerOf = (gl: Gl.t) => {
   {program, image: Gl.uniformLocation(gl, program, "u_layer"), copy: None}
 }
 
+/** The links keep their size on the screen between these two zooms. Farther
+ * out and farther in, they scale with the page: a pin is never huge or tiny
+ * beside the content. */
+let linkZooms = (1.5, 3.)
+
+let linkScale = (zoom: float) => {
+  let (least, most) = linkZooms
+  zoom /. Math.max(least, Math.min(zoom, most))
+}
+
+/** Far out, a line is still this wide, in CSS pixels, so that it shows. */
+let thinnest = 0.75
+
+/** One quad for each line, around the line and the disc at its end. The disc
+ * is 8 CSS pixels wide, 24 before the ink, or in the middle of a short line. A
+ * line shorter than the disc does not show. `u_unit` is the pixels for one of
+ * these CSS pixels, at the scale of the zoom. A pan or a zoom changes only the
+ * uniforms. */
+let linkVertex = `#version 300 es
+precision highp float;
+uniform highp sampler2D u_links;
+uniform vec2 u_origin;
+uniform float u_k;
+uniform vec2 u_size;
+uniform float u_unit;
+out vec2 v_at;
+flat out float v_end;
+void main() {
+  vec4 link = texelFetch(u_links, ivec2(gl_InstanceID % 1024, gl_InstanceID / 1024), 0);
+  vec2 way = (link.xy - link.zw) * u_k;
+  float far = length(way);
+  float disc = 4.0 * u_unit;
+  vec2 dir = far > 0.0 ? way / far : vec2(1.0, 0.0);
+  v_end = far - min(24.0 * u_unit, far / 2.0);
+  vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+  v_at = vec2(mix(-1.0, v_end + disc + 1.0, corner.x), (corner.y * 2.0 - 1.0) * (disc + 1.0));
+  vec2 pixel = (link.zw - u_origin) * u_k + dir * v_at.x + vec2(-dir.y, dir.x) * v_at.y;
+  vec2 clip = pixel / u_size * 2.0 - 1.0;
+  gl_Position = far < 2.0 * disc ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(clip.x, -clip.y, 0.0, 1.0);
+}`
+
+/** The line and the disc are one shape, at 50 %: no pixel is darker where they
+ * meet. */
+let linkFragment = `#version 300 es
+precision highp float;
+uniform float u_unit;
+uniform float u_wide;
+uniform float u_light;
+in vec2 v_at;
+flat in float v_end;
+out vec4 color;
+void main() {
+  float line = min(u_wide / 2.0 + 0.5 - abs(v_at.y), min(v_at.x, v_end - v_at.x) + 0.5);
+  float disc = 4.0 * u_unit + 0.5 - distance(v_at, vec2(v_end, 0.0));
+  float alpha = clamp(max(line, disc), 0.0, 1.0) * 0.5;
+  color = vec4(vec3(u_light * alpha), alpha);
+}`
+
+let linksOf = (gl: Gl.t) => {
+  let program = Gl.program(gl, ~vertex=linkVertex, ~fragment=linkFragment, ~attributes=[])
+  {
+    program,
+    at: name => Gl.uniformLocation(gl, program, name),
+    texture: textureOf(gl, ~filter=Gl.nearest),
+    sent: None,
+  }
+}
+
 let freesLayer = (gl: Gl.t, layer: layer) =>
   layer.copy->Option.forEach(copy => {
     Gl.deleteFramebuffer(gl, copy.target)
@@ -651,6 +729,7 @@ let setsUp = (painter: t) => {
     fx: effectsOf(gl),
     back: backsOf(gl),
     layer: layerOf(gl),
+    links: linksOf(gl),
     paint: Dict.make(),
     probe: None,
   })
@@ -832,6 +911,37 @@ let sendsTable = (gl: Gl.t, texture, rows: array<array<float>>) => {
   )
   Gl.bindTexture(gl, Gl.texture2d, texture)
   Gl.texImageFloats(gl, width, height, data)
+}
+
+/** The lines to the items, over the ink. They are sent only when they change.
+ * They are not ink: a snapshot and the eyedropper do not draw them. */
+let drawsLinks = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
+  let {gl, pad} = painter
+  let {links} = context
+  let lines = pad.lines
+  if lines != [] {
+    if links.sent !== Some(lines) {
+      sendsTable(gl, links.texture, lines->Array.map(((ink, item)) => [ink.x, ink.y, item.x, item.y]))
+      links.sent = Some(lines)
+    }
+    Gl.useProgram(gl, links.program)
+    Gl.uniform2f(gl, links.at("u_origin"), frame.x, frame.y)
+    Gl.uniform1f(gl, links.at("u_k"), frame.k)
+    Gl.uniform2f(gl, links.at("u_size"), Int.toFloat(w), Int.toFloat(h))
+    let scale = linkScale(pad.view.zoom)
+    Gl.uniform1f(gl, links.at("u_unit"), scale *. painter.ratio)
+    Gl.uniform1f(gl, links.at("u_wide"), Math.max(scale, thinnest) *. painter.ratio)
+    Gl.uniform1f(gl, links.at("u_light"), Pad.linkTheme(pad) == "dark" ? 1. : 0.)
+    Gl.uniform1i(gl, links.at("u_links"), 0)
+    Gl.disable(gl, Gl.depthTest)
+    Gl.disable(gl, Gl.stencilTest)
+    Gl.enable(gl, Gl.blend)
+    Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
+    Gl.activeTexture(gl, Gl.textureUnit0)
+    Gl.bindTexture(gl, Gl.texture2d, links.texture)
+    Gl.bindVertexArray(gl, context.fx.empty)
+    Gl.drawArraysInstanced(gl, Gl.triangleStrip, 0, 4, lines->Array.length)
+  }
 }
 
 /** A particle reads at most this many points, the last written. */
@@ -1174,6 +1284,7 @@ let rec draws = (painter: t) =>
       } else {
         inks(painter, context, ~frame, ~w, ~h)
       }
+      drawsLinks(painter, context, ~frame, ~w, ~h)
       measures(painter.meter, ~start, ~took=clock() -. start)
     }
   | _ => ()
@@ -1398,7 +1509,7 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
         )
       },
       Tilia.watch(() => (pad.backdrop, pad.glaze, pad.page, pad.pages, pad.wetted), _ => asks(painter)),
-      Tilia.watch(() => (pad.view, pad.hand, pad.moved, pad.selection), _ => asks(painter)),
+      Tilia.watch(() => (pad.view, pad.hand, pad.moved, pad.selection, pad.links), _ => asks(painter)),
       Canvas.resizes(host, () => resizes(painter)),
       // The app may set the page's theme after the pad heard of it.
       Canvas.themeChanges(() => readsTheme(painter)),

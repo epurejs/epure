@@ -16,8 +16,18 @@ type stop = {key: string, x: float}
  changes. The map lists its stops in order of `x`. With no map, an item has
  two stops, `start` and `end`, its two edges. The zone is the follow zone,
  from the item's corner: for a class of a diagram, its box. With none, it
- is the whole item. Only `Tiles` reads it. */
-type item = {id: string, rect: rect, version: int, map?: array<stop>, zone?: rect}
+ is the whole item. The body is all that the item shows, from the item's
+ corner: the zone, and a picture that stands over it. It tells how close the
+ item is, and cuts nothing. With none, it is the zone. Only `Tiles` reads the
+ zone and the body. */
+type item = {
+  id: string,
+  rect: rect,
+  version: int,
+  map?: array<stop>,
+  zone?: rect,
+  body?: rect,
+}
 
 /** What a host lays out: every item on the surface. Item ids are unique. */
 type layout = array<item>
