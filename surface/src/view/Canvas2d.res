@@ -66,7 +66,7 @@ let paint = (
       | Some((points, color)) =>
         setGlobalAlpha(ctx, orphan ? 0.3 : 1.)
         let placed = points->Array.map((p): Surface.point => {x: x +. p.x *. stretch, y: y +. p.y})
-        line(ctx, placed, ~color, ~width=2.5)
+        line(ctx, placed, ~color, ~width=1.6)
         setGlobalAlpha(ctx, 1.)
       }
     }

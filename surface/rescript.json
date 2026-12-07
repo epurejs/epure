@@ -17,6 +17,10 @@
     },
     {
       "dir": "src/croquis"
+    },
+    {
+      "dir": "src/design",
+      "type": "dev"
     }
   ],
   "package-specs": {
@@ -24,5 +28,8 @@
     "in-source": true
   },
   "suffix": ".mjs",
-  "dependencies": []
+  "dependencies": [],
+  "dev-dependencies": [
+    "@epure/vitest"
+  ]
 }

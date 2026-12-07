@@ -11,13 +11,17 @@
     "res:build": "rescript",
     "res:dev": "rescript watch",
     "format": "rescript format",
+    "pretest": "rescript",
+    "test": "vitest run",
     "dev": "node src/croquis/dev.mjs"
   },
   "dependencies": {
     "@rescript/runtime": "^12.3.0"
   },
   "devDependencies": {
+    "@epure/vitest": "2.1.0",
     "rescript": "^12.3.0",
-    "vite": "^7.1.0"
+    "vite": "^7.1.0",
+    "vitest": "^3.2.7"
   }
 }
