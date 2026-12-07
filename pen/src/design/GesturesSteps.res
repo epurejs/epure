@@ -128,6 +128,7 @@ given("a blank pad", ({step}) => {
     }
   })
   step("the pane is {number} by {number} px", (width, height) => pad.pane = {width, height})
+  step("the eraser is chosen", () => pad.sets({...pad.settings, tool: "eraser"}))
   step("a left hand", () => pad.sets({...pad.settings, hand: "left"}))
   step("the delete cross is at ({number},{number})", (x, y) =>
     switch pad.crossAt {
@@ -251,6 +252,7 @@ given("a blank pad", ({step}) => {
   )
   step("nothing is selected", () => expect(pad.selection).toEqual([]))
   step("the tray shows", () => expect(pad.trayHidden).toBe(false))
+  step("the tray is hidden", () => expect(pad.trayHidden).toBe(true))
   step("the tray is shown", () => pad.trayHidden = false)
   step("the stroke {string} goes through {string}", (name, text) =>
     expect(stroke(name).raw->Fixture.written).toBe(Fixture.points(text)->Fixture.written)

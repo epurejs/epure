@@ -171,6 +171,8 @@
 .scribble .tray__rows { display: flex; flex-direction: column; }
 .scribble .tray__row { display: flex; width: 288px; height: 36px; border-top: 1px solid var(--pen-tray-line); }
 .scribble .tray__row:first-child { border-top: 0; }
+/* A left hand has the grip first, and mirrors the rows. */
+.scribble .tray__grip:first-child + .tray__rows .tray__row { flex-direction: row-reverse; }
 .scribble .tray__cell { position: relative; display: grid; place-items: center; width: 36px; height: 36px; }
 .scribble .tray__cell.on::after {
   content: "";

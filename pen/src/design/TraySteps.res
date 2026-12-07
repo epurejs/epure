@@ -157,16 +157,11 @@ given("a blank pad with its first tray", ({step}) => {
   }
   // A swatch is in the page row, in its column.
   let middle = (index): Tray.spot => {
-    let {x, y} = place()
-    let left = pad.contents.settings.hand == "left" ? Tray.grip : 0.
     let (column, row) =
       Tray.isSwatch(index)
         ? (Tray.paneCells->Array.findIndex(cell => cell == Well(index)), Tray.paneRow)
         : (Tray.wellColumn(index), Tray.wellRow(index))
-    {
-      x: x +. left +. (Int.toFloat(column) +. 0.5) *. Tray.side,
-      y: y +. (Int.toFloat(row) +. 0.5) *. Tray.side,
-    }
+    Tray.middleOf(~column, ~row, ~place=place(), ~hand=pad.contents.settings.hand)
   }
   let pointer = (~id, ~kind, spot: Tray.spot): Tray.pointer => {id, kind, x: spot.x, y: spot.y}
   let down = (~id=Fixture.pen, ~kind=Gesture.Pen, cell: Tray.cell, spot: Tray.spot) => {
@@ -790,6 +785,9 @@ given("a blank pad with its first tray", ({step}) => {
     )
   step("the first line has the color under the pen", () => hasColor(nth(1), lastUnder.contents))
   step("the first line has the color the pen reached", () => hasColor(nth(1), lastUnder.contents))
+  step("the pen has the color the pen reached", () =>
+    expect(Some(Pad.penColor(pad.contents))).toEqual(lastUnder.contents->Option.map(Color.hex))
+  )
   step("the first line has the color {string}", color =>
     expect(Ink.opaque(Look.colorOf(nth(1), ~theme=pad.contents.theme, ~tokens=pad.contents.tokens))).toBe(
       Ink.opaque(color),
@@ -1045,6 +1043,22 @@ given("a blank pad with its first tray", ({step}) => {
   )
   step("the pen cell is in column {number} of row {number}", (column: int, row: int) =>
     expect((Tray.penColumn + 1, Tray.penRow + 1)).toEqual((column, row))
+  )
+  let fromLeft = (middle: Tray.spot) => middle.x -. place().x
+  step("the middle of the pen cell is {number} px from the left of the tray", (x: float) =>
+    expect(fromLeft(penCellMiddle())).toBe(x)
+  )
+  step("the middle of the tool {string} is {number} px from the left of the tray", (name, x: float) =>
+    expect(
+      fromLeft(
+        Tray.middleOf(
+          ~column=Tray.columnOf(toolOf(name)),
+          ~row=Tray.toolsRow,
+          ~place=place(),
+          ~hand=pad.contents.settings.hand,
+        ),
+      ),
+    ).toBe(x)
   )
   step("the {string} well is in column {number} of row {number}", (name, column: int, row: int) =>
     expect((Tray.wellColumn(indexOf(name)) + 1, Tray.wellRow(indexOf(name)) + 1)).toEqual((column, row))

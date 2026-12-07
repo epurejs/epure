@@ -187,9 +187,12 @@ let choiceSign = (choice: choice) =>
   | Drop => "drop"
   }
 
-/** The middle of a cell in the window, from the place of the tray. */
+/** The middle of a cell in the window, from the place of the tray. A left
+ * hand mirrors the tray: the grip is on the left, and the first column on
+ * the right. */
 let middleOf = (~column, ~row, ~place: spot, ~hand): spot => {
-  x: place.x +. (hand == "left" ? grip : 0.) +. (Int.toFloat(column) +. 0.5) *. side,
+  x: place.x +.
+  (hand == "left" ? grip +. (Int.toFloat(cols - column) -. 0.5) *. side : (Int.toFloat(column) +. 0.5) *. side),
   y: place.y +. (Int.toFloat(row) +. 0.5) *. side,
 }
 
@@ -339,13 +342,6 @@ let short = (width: float) =>
     let number = trimmed(width, 3)
     number->String.startsWith("0.") ? number->String.slice(~start=1) : number
   }
-
-/** The pen has all that the well holds. `same` says whether two colors show
- * the same. */
-let has = (well: well, pen: pen, ~same: (string, string) => bool) =>
-  (well.color != None || well.width != None) &&
-  well.color->Option.mapOr(true, color => same(color, pen.color)) &&
-  well.width->Option.mapOr(true, width => width == pen.width && opacityOf(well) == pen.opacity)
 
 // The width and the opacity.
 

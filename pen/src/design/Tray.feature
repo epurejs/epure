@@ -116,8 +116,7 @@ Feature: Tray
   the pen holds.
   Refused: a diagonal line in the color, which hid a thin or pale color.
 
-  A well has the outline only while the eyedropper picks for it. The pen's
-  well is the first well whose look the pen holds.
+  A well has the outline only while the eyedropper picks for it.
   Refused: the outline on the pen's well. A tap on a well outlined it, and
   it was hard to see what had happened. The pen cell already shows what the
   pen holds.
@@ -155,19 +154,25 @@ Feature: Tray
   by its grip. A hold of the pen on the page opens nothing. A new pad starts
   with the tray hidden. A finger tap on the page shows the tray, and the
   next one hides it. The tray shows two rows above the finger, with the
-  pen's well over it: the pen is then right above the tray. With no pen's well, the
-  middle of the wells is over the finger. A reload keeps it hidden or shown. A tap that clears a
-  selection keeps the tray. The tray stays inside the safe area of the window:
+  pen cell over it, whatever the pen holds. A left hand mirrors the tray: the
+  grip is on the left, and the pen cell and undo are on the right.
+  Refused: the pen's well over the finger, since the tray then showed at
+  another place after each new color. A reload keeps it hidden or shown. With a
+  selection, the tap that shows the tray keeps the selection, and the next
+  tap clears it and hides the tray. The tray stays inside the safe area of the window:
   on the iPad, below the status bar.
 
   While lines are selected, a change of color or width goes to the selected
-  lines only, and they show it while the pen moves. The pen and the wells
-  keep their own. The tray shows the look of the selected lines and starts
+  lines, and they show it while the pen moves. At the lift, the pen takes
+  the new color too, so the pen cell shows the color just chosen. The pen
+  keeps its width and its opacity, and the wells keep what they hold. The tray shows the look of the selected lines and starts
   each change from it. When the selected lines differ, it starts from the
   pen. The line of a width shows at the zoom of the page: a width of 3 at
   zoom 2 is 6 px wide.
-  Refused: a change of the pen with the selection, since a width chosen
-  for one line then became the width of the next line drawn. Refused: the
+  Refused: a new width of the pen with the selection, since a width chosen
+  for one line then became the width of the next line drawn. Refused: a pen
+  that keeps its color, since the pen cell then showed another color than
+  the one just chosen. Refused: the
   ring opened on the look of the selection, since the text color has no
   strength, and the band of hues would show only grey. Cost: each move
   that changes a step restyles every selected line, and the painter sends
@@ -1846,51 +1851,55 @@ Feature: Tray
     Then the tray is hidden
     And the host has the tap at (300,400)
 
-  # The tray shows above the finger, with the pen's well over it
+  # The tray shows above the finger, with the pen cell over it
 
-  Scenario: The tray shows above the finger with the pen's well over it
+  Scenario: The tray shows above the finger with the pen cell over it
     Given the tray is at (700,16) in a window of 1024 by 768
-    And the pen tapped the "red" well
     When one finger taps the page at (300,400)
-    Then the tray is at (210,220)
+    Then the tray is at (282,220)
 
-  Scenario: A left hand shows the pen's well over the finger
+  Scenario: A left hand shows the pen cell over the finger
     Given the tray is at (700,16) in a window of 1024 by 768
     And a left hand
+    When one finger taps the page at (300,400)
+    Then the tray is at (12,220)
+
+  Scenario: The color of the pen does not move the tray
+    Given the tray is at (700,16) in a window of 1024 by 768
     And the pen tapped the "red" well
     When one finger taps the page at (300,400)
-    Then the tray is at (192,220)
-
-  Scenario: The pen's well in the second row is over the finger
-    Given the tray is at (700,16) in a window of 1024 by 768
-    And the picker shows the Teacher colors
-    And the pen tapped the "brush 1.5" well
-    When one finger taps the page at (300,400)
-    Then the tray is at (246,220)
-
-  Scenario: With no pen's well, the middle of the wells is over the finger
-    Given the tray is at (700,16) in a window of 1024 by 768
-    And the pen tapped the tool "eraser"
-    When one finger taps the page at (300,400)
-    Then the tray is at (156,220)
+    Then the tray is at (282,220)
 
   Scenario: The tray shows above the finger in a pane away from the corner
     Given the tray is at (700,16) in a window of 1024 by 768
     And the pane is at (100,50) in the window
-    And the pen tapped the "red" well
     When one finger taps the page at (300,400)
-    Then the tray is at (310,270)
+    Then the tray is at (382,270)
+
+  # A left hand mirrors the tray
+
+  Scenario: A left hand has the pen cell on the right
+    Given a left hand
+    Then the middle of the pen cell is 288 px from the left of the tray
+
+  Scenario: A left hand has undo on the right
+    Given a left hand
+    Then the middle of the tool "undo" is 288 px from the left of the tray
+
+  Scenario: A left hand has the settings on the left, after the grip
+    Given a left hand
+    Then the middle of the tool "settings" is 36 px from the left of the tray
 
   Scenario: The tray shows inside the window
     Given the tray is at (700,16) in a window of 1024 by 768
     And the pen tapped the "red" well
-    When one finger taps the page at (20,50)
+    When one finger taps the page at (10,50)
     Then the tray is at (0,0)
 
   Scenario: The tray shows below the status bar
     Given the tray is at (700,100) in a window of 1024 by 768 with 24 px of status bar
     And the pen tapped the "red" well
-    When one finger taps the page at (20,50)
+    When one finger taps the page at (10,50)
     Then the tray is at (0,24)
 
   Scenario: A drag stops at the status bar
@@ -1911,7 +1920,7 @@ Feature: Tray
     And one finger tapped the page at (300,400)
     When one finger taps the page at (600,600)
     Then the tray is hidden
-    And the tray is at (210,220)
+    And the tray is at (282,220)
 
   Scenario: The pen on the page keeps the tray
     Given one finger tapped the page
@@ -2148,14 +2157,44 @@ Feature: Tray
     When the browser cancels the pen
     Then the first line has the color of the "text" well
 
-  # A change with a selection keeps the pen
+  # A change with a selection gives the pen the color, and keeps its brush
 
-  Scenario: A tap on a color with a selection keeps the pen's color
+  Scenario: A tap on a color with a selection gives the pen the color
     Given the pen tapped the "blue" well
     And the pen drew 2 lines on the page
     And a finger circled the first line
     When the pen taps the "red" well
-    Then the pen has the color of the "blue" well
+    Then the pen cell shows the color of the "red" well at 100%
+
+  Scenario: A color set on the ring with a selection goes to the pen
+    Given the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen held the "red" well
+    When the pen moves a quarter turn along the band
+    And the pen lifts
+    Then the pen has the color the pen reached
+
+  Scenario: The eyedropper with a selection gives the pen the color
+    Given the page shows "#2f6fdcff" under the pen
+    And the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen tapped the pen cell
+    When the pen taps the page
+    Then the pen has the color "#2f6fdcff"
+
+  Scenario: A tap on a color with a brush keeps the pen's brush with a selection
+    Given the pen tapped the "brush 3" well
+    And the pen drew 2 lines on the page
+    And a finger circled the first line
+    When the pen taps the "highlighter" well
+    Then the pen has the width 3 at 100%
+
+  Scenario: A tap on a brush with a selection keeps the pen's color
+    Given the pen drew 2 lines on the page
+    And a finger circled the first line
+    And the pen tapped the "red" well
+    When the pen taps the "brush 8" well
+    Then the pen has the color of the "red" well
 
   Scenario: A width set with a selection keeps the pen's width
     Given the pen tapped the "brush 3" well

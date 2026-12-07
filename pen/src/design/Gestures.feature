@@ -23,6 +23,11 @@ Feature: Gestures
   it first. Refused: the browser's own scroll, with `touch-action: pan-y`,
   which takes the pointer before the pad can choose to circle.
 
+  With a selection, a finger tap shows a hidden tray and keeps the
+  selection, so a new color can go to it. With the tray shown, the tap
+  hides it and clears the selection. The touch of the pen on the page clears it at once,
+  and draws nothing until the next touch, with every tool.
+
   Screen points are written (x,y).
 
   Safari on the iPad can stop every touch of a page. The pencil's hover goes
@@ -71,15 +76,51 @@ Feature: Gestures
     Then the selection is "a"
 
   Scenario: One finger taps empty space to clear the selection
-    Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
-    When one finger taps (400,400)
-    Then nothing is selected
-
-  Scenario: A tap that clears the selection keeps the tray
     Given the tray is shown
     And one finger circled through "50,50 250,50 250,150 50,150 50,60"
     When one finger taps (400,400)
+    Then nothing is selected
+
+  Scenario: A tap that clears the selection hides the tray
+    Given the tray is shown
+    And one finger circled through "50,50 250,50 250,150 50,150 50,60"
+    When one finger taps (400,400)
+    Then the tray is hidden
+
+  Scenario: With the tray hidden, a tap shows it and keeps the selection
+    Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
+    When one finger taps (400,400)
     Then the tray shows
+    And the selection is "a"
+
+  Scenario: With the tray hidden, a second tap clears the selection
+    Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
+    When one finger taps (400,400)
+    And one finger taps (400,400)
+    Then nothing is selected
+    And the tray is hidden
+
+  Scenario: The touch of the pen clears the selection
+    Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
+    When the pen starts a stroke at (300,300)
+    Then nothing is selected
+
+  Scenario: The pen that clears the selection draws nothing
+    Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
+    When the pen draws on the screen through (300,300) and (400,300)
+    Then the pad has 1 stroke
+
+  Scenario: The eraser that clears the selection cuts nothing
+    Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
+    And the eraser is chosen
+    When the pen draws on the screen through (150,50) and (150,150)
+    Then the stroke "a" goes through "100,100 200,100"
+
+  Scenario: After it cleared the selection, the pen draws at its next touch
+    Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
+    When the pen draws on the screen through (300,300) and (400,300)
+    And the pen draws on the screen through (300,400) and (400,400)
+    Then the pad has 2 strokes
 
   Scenario: One finger drags a selected stroke
     Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
@@ -286,7 +327,8 @@ Feature: Gestures
     Then the stroke "a" goes through "-50,0 50,0"
 
   Scenario: A tap clears the selection, even on a stroke
-    Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
+    Given the tray is shown
+    And one finger circled through "50,50 250,50 250,150 50,150 50,60"
     When one finger taps (150,102)
     Then nothing is selected
 
@@ -310,7 +352,8 @@ Feature: Gestures
     And the stroke "c" goes through "100,400 200,400"
 
   Scenario: A tap then a loop selects again
-    Given the pen drew a stroke "c" through "100,400 200,400"
+    Given the tray is shown
+    And the pen drew a stroke "c" through "100,400 200,400"
     And one finger circled through "50,50 250,50 250,150 50,150 50,60"
     When one finger taps (400,300)
     And one finger circles through "50,350 250,350 250,450 50,450 50,360"

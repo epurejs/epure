@@ -10,7 +10,7 @@ This is `@epure/pen` itself. Its palette is the tray of
 [Wells](#wells-w-a-tray-of-tools): tap a well to take its color or its brush, and hold the pen
 on a well to open its ring. A hold on the page opens nothing, and the pen draws its dot at the
 press. The mouse counts as the pen. A finger drags the tray, and the pen drags it by its grip.
-A new pad starts with the tray hidden. A finger tap on the page shows it two rows above the finger, with the first well that holds the pen's look over it, and the next one hides it. A reload keeps it hidden or shown.
+A new pad starts with the tray hidden. A finger tap on the page shows it two rows above the finger, with the pen cell over it, and the next one hides it. A left hand mirrors the tray: the grip is on the left, and the pen cell and undo are on the right. A reload keeps it hidden or shown.
 The Settings cell opens the hand, the theme and the page. The Picker cell opens its palettes
 around the pen: T, R and B. Under T, the first row shows the Teacher colors. The drawing saves itself in this browser. The bar shows the size
 of its file.
@@ -137,8 +137,10 @@ brings the pen back.
 The pen draws, and a finger never draws. Circle lines with a finger, from an
 empty place: the finger paints an area over the ink, and the lift selects what
 it circled and shows the box and the red cross. Start the circle sideways. A
-tap selects nothing, and clears the selection. While something is selected,
-any drag moves the selection, wherever it starts; tap first to select again.
+tap selects nothing. With a selection, a tap shows a hidden tray and keeps the
+selection, and with the tray shown it hides the tray and clears the selection. The touch of the pen
+on the page clears it at once, and draws nothing until the next touch. While
+something is selected, any finger drag moves the selection, wherever it starts; tap first to select again.
 A touch never selects a line: only a loop selects. The red cross sits just
 outside the box, at its bottom right corner for a right hand and its bottom
 left corner for a left hand. Tap the red cross with a finger or the pen to
@@ -1271,7 +1273,8 @@ the width and the opacity.
 ### A change with a selection
 
 While lines are selected, a change of color or width goes to the selected
-lines only. The pen keeps its own color, width and opacity, and the wells
+lines. The pen takes the new color too, at the lift, so the pen cell shows
+the color just chosen. The pen keeps its own width and opacity, and the wells
 keep what they hold. A tap on a well gives the selected lines its color, its
 brush, or both. A move on the ring, on the square, on the hexagons, or in
 the width or the opacity redraws the selected lines as the pen moves, and
@@ -1286,8 +1289,8 @@ and goes to all of them. The ring
 still opens on the well's color. A line keeps a width and an opacity: with a
 selection, a 0 shows in red, and its lift gives 0.0625 or 10%.
 
-A tap that clears the selection gives the tray back the pen, as it was
-before the selection.
+A tap that clears the selection gives the tray back the pen, with its own
+width and opacity and the last color chosen.
 
 ### The other gestures
 
@@ -1297,8 +1300,8 @@ before the selection.
   grip. The grip is on the side of the hand that writes, so the pen reaches
   it and does not cross the cells.
 
-A finger tap on the page hides the tray, and a second tap shows it at the
-same place. A hold on the page opens nothing. So the pen has nothing to wait
+A finger tap on the page hides the tray, and a second tap shows it above the
+finger, with the pen cell over it. A hold on the page opens nothing. So the pen has nothing to wait
 for: its dot shows at the press, and the line goes on from it.
 
 **The tray has a place in the window.** It goes anywhere in the window, also
