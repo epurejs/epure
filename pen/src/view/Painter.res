@@ -7,6 +7,9 @@
 // alone first, copied, and laid once over the page. The painter watches the
 // pad and owns the canvas and its context.
 
+module Game = EpureSurface.Game
+module Stage = EpureSurface.Stage
+
 /** The paint areas' mesh. */
 let vertex = `#version 300 es
 in vec2 a_center;
@@ -142,6 +145,8 @@ type context = {
   back: backs,
   layer: layer,
   links: links,
+  /** What a game shows, made with the first game. */
+  mutable stage: option<Stage.t>,
   /** The pixel the eyedropper draws off screen, made at its first read. */
   mutable probe: option<Gl.probe>,
   /** The textures of the tiles of paint sent, by key, with the version of
@@ -197,6 +202,8 @@ type t = {
   /** The last views asked, with what they draw. */
   mutable seen: array<seen>,
   mutable ratio: float,
+  /** The content has holes now, in the stencil: the places of a game. */
+  mutable holed: bool,
   mutable asked: bool,
   mutable stops: array<unit => unit>,
   /** The page's background under the canvas, red, green and blue from 0 to 1,
@@ -574,8 +581,8 @@ let imageOf = (gl: Gl.t, back: backs, tile: Backdrop.tile) =>
     }
   }
 
-/** The backdrop's tiles in order, then the images it no longer keeps go. */
-let drawsBackdrop = (painter: t, context: context, backdrop: Backdrop.t, ~frame: frame, ~w, ~h) => {
+/** Tiles of the backdrop, in order. The ground has no holes. */
+let drawsTiles = (painter: t, context: context, tiles: array<Backdrop.tile>, ~holed, ~frame: frame, ~w, ~h) => {
   let gl = painter.gl
   let back = context.back
   Gl.useProgram(gl, back.program)
@@ -584,13 +591,13 @@ let drawsBackdrop = (painter: t, context: context, backdrop: Backdrop.t, ~frame:
   Gl.uniform2f(gl, back.at("u_size"), Int.toFloat(w), Int.toFloat(h))
   Gl.uniform1i(gl, back.at("u_image"), 0)
   Gl.disable(gl, Gl.depthTest)
-  Gl.disable(gl, Gl.stencilTest)
+  Stage.masks(gl, holed)
   Gl.enable(gl, Gl.blend)
   Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
   Gl.activeTexture(gl, Gl.textureUnit0)
   Gl.bindVertexArray(gl, context.fx.empty)
   let view = viewOf(frame, ~w, ~h)
-  backdrop.tiles
+  tiles
   ->Array.filter(tile =>
     Rtree.touches(view, {left: tile.x, top: tile.y, right: tile.x +. tile.width, bottom: tile.y +. tile.height})
   )
@@ -599,13 +606,18 @@ let drawsBackdrop = (painter: t, context: context, backdrop: Backdrop.t, ~frame:
     Gl.uniform4f(gl, back.at("u_rect"), tile.x, tile.y, tile.width, tile.height)
     Gl.drawArrays(gl, Gl.triangleStrip, 0, 4)
   })
+}
+
+/** The images that the backdrop no longer keeps go. */
+let keepsImages = (painter: t, context: context, backdrop: Backdrop.t) => {
   let keeps = Backdrop.keeps(backdrop)
-  back.images
+  let images = context.back.images
+  images
   ->Dict.toArray
   ->Array.forEach(((key, texture)) =>
     if !(keeps->Set.has(key)) {
-      Gl.deleteTexture(gl, texture)
-      back.images->Dict.delete(key)
+      Gl.deleteTexture(painter.gl, texture)
+      images->Dict.delete(key)
     }
   )
 }
@@ -643,7 +655,7 @@ let drawsPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
     Gl.uniform2f(gl, back.at("u_size"), Int.toFloat(w), Int.toFloat(h))
     Gl.uniform1i(gl, back.at("u_image"), 0)
     Gl.disable(gl, Gl.depthTest)
-    Gl.disable(gl, Gl.stencilTest)
+    Stage.masks(gl, painter.holed)
     Gl.enable(gl, Gl.blend)
     Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
     Gl.activeTexture(gl, Gl.textureUnit0)
@@ -732,6 +744,7 @@ let setsUp = (painter: t) => {
     links: linksOf(gl),
     paint: Dict.make(),
     probe: None,
+    stage: None,
   })
   Lines.marksAll(painter.ribbons.lines)
   Lines.marksAll(painter.live.lines)
@@ -783,17 +796,21 @@ let draw = (gl: Gl.t, (start, count)) =>
   }
 
 /** A paint area through the stencil: its fan inverts the stencil, its cuts
- * clear it, and its quad lays the color where it is set, and clears it. */
+ * clear it, and its quad lays the color where it is set, and clears it. The
+ * bit of the holes stays, and an area is not drawn in them. */
 let drawsArea = (gl: Gl.t, area: Area.t) => {
+  let bits = 255 - Stage.hole
+  Gl.stencilMask(gl, bits)
   Gl.colorMask(gl, false, false, false, false)
-  Gl.stencilFunc(gl, Gl.always, 0, 255)
+  Gl.stencilFunc(gl, Gl.equal, 0, Stage.hole)
   Gl.stencilOp(gl, Gl.keep, Gl.keep, Gl.invert)
   draw(gl, area.fan)
   Gl.stencilOp(gl, Gl.keep, Gl.keep, Gl.zero)
   draw(gl, area.cuts)
   Gl.colorMask(gl, true, true, true, true)
-  Gl.stencilFunc(gl, Gl.notEqual, 0, 255)
+  Gl.stencilFunc(gl, Gl.notEqual, 0, bits)
   draw(gl, area.quad)
+  Gl.stencilMask(gl, 255)
 }
 
 /** Where a program draws, with no shift. */
@@ -806,7 +823,7 @@ let frames = (gl: Gl.t, u: uniforms, ~frame: frame, ~w, ~h) => {
 
 /** The pen's own ink: the paint areas, the finished lines, the strokes that
  * move and the live stroke. */
-let drawsInk = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
+let drawsInk = (painter: t, context: context, ~only: option<Set.t<string>>=?, ~frame: frame, ~w, ~h) => {
   let gl = painter.gl
   let pad = painter.pad
   let u = context.u
@@ -814,7 +831,16 @@ let drawsInk = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
   frames(gl, u, ~frame, ~w, ~h)
   Gl.enable(gl, Gl.blend)
   Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
-  let seen = seenIn(painter, viewOf(frame, ~w, ~h))
+  let seen = switch only {
+  | None => seenIn(painter, viewOf(frame, ~w, ~h))
+  | Some(ids) => {
+      let view = viewOf(frame, ~w, ~h)
+      let found = Pad.strokesIn(pad, view)->Array.filter(stroke => ids->Set.has(stroke.id))
+      let ribbons = painter.ribbons
+      let (_, still) = Ribbons.parts(ribbons, ~seen=[], ~moving=found)
+      {view, changes: 0, moving: [], still, moves: [], areas: Ribbons.areasIn(ribbons, found)}
+    }
+  }
   let shift = Pad.shiftOf(pad)
   // The place of a paint area comes before the finger's shift.
   let shiftsArea = (stroke: Pad.stroke) => {
@@ -838,7 +864,7 @@ let drawsInk = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
     shiftsArea(stroke)
     drawsArea(gl, area)
   })
-  Gl.disable(gl, Gl.stencilTest)
+  Stage.masks(gl, painter.holed)
   shiftsBy(gl, u, Ink.noShift)
   // The finished lines: each pixel of a stroke is written once.
   let lu = context.lu
@@ -860,8 +886,10 @@ let drawsInk = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
     drawsCurves(gl, context.lc, seen.moves, ~k=frame.k, ~scale=shift.k)
     shiftsBy(gl, lu, Ink.noShift)
   }
-  // The live stroke, on top.
+  // The live stroke, on top. It shows in the holes of a game too.
+  Gl.disable(gl, Gl.stencilTest)
   switch painter.live.area {
+  | _ if only != None => ()
   | Some(area) => {
       Gl.useProgram(gl, context.program)
       Gl.bindVertexArray(gl, context.liveArea.vao)
@@ -875,6 +903,7 @@ let drawsInk = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
       drawsCurves(gl, context.lc, liveDrawn(painter), ~k=frame.k)
     }
   }
+  Gl.disable(gl, Gl.stencilTest)
 }
 
 /** The effect's program for a pass, compiled once for each source. A pass
@@ -1049,6 +1078,7 @@ let drawsPass = (painter: t, context: context, compiled: compiled, pass: Effect.
       Gl.clear(gl, Gl.depthBit)
       Gl.enable(gl, Gl.depthTest)
       Gl.depthFunc(gl, Gl.less)
+      Stage.masks(gl, painter.holed)
       Gl.bindVertexArray(gl, fx.empty)
       let grown = grow->Option.getOr(0.) /. view.zoom
       let seen = seenIn(painter, Ribbons.grown(viewOf(frame, ~w, ~h), grown))
@@ -1070,6 +1100,7 @@ let drawsPass = (painter: t, context: context, compiled: compiled, pass: Effect.
         drawsCurves(gl, c, liveDrawn(painter), ~k=frame.k, ~grown)
       }
       Gl.disable(gl, Gl.depthTest)
+      Gl.disable(gl, Gl.stencilTest)
     }
   | Particles({count, ?blend}) => {
       Gl.enable(gl, Gl.blend)
@@ -1114,6 +1145,22 @@ let clears = (gl: Gl.t, ~w, ~h, (r, g, b, a)) => {
   Gl.clear(gl, Gl.colorBit + Gl.depthBit + Gl.stencilBit)
 }
 
+let stageFrame = (frame: frame, ~w, ~h): Stage.frame => {
+  x: frame.x,
+  y: frame.y,
+  k: frame.k,
+  w: Int.toFloat(w),
+  h: Int.toFloat(h),
+}
+
+/** The places of a game, marked in the stencil: the content leaves them out. */
+let digs = (painter: t, context: context, ~frame, ~w, ~h) =>
+  switch (painter.holed, context.stage, painter.pad.box.kept.game) {
+  | (true, Some(stage), Some(game)) =>
+    Stage.digs(painter.gl, stage, Game.hidden(game), stageFrame(frame, ~w, ~h))
+  | _ => ()
+  }
+
 /** The pen's ink alone on a clear ground, with the normal blend, copied to
  * the layer: an opaque stroke covers the strokes under it. */
 let drawsLayer = (painter: t, context: context, ~frame, ~w, ~h) => {
@@ -1127,6 +1174,7 @@ let drawsLayer = (painter: t, context: context, ~frame, ~w, ~h) => {
     }
   }
   clears(gl, ~w, ~h, (0., 0., 0., 0.))
+  digs(painter, context, ~frame, ~w, ~h)
   drawsInk(painter, context, ~frame, ~w, ~h)
   copies(gl, copy, ~w, ~h)
 }
@@ -1154,6 +1202,40 @@ let inks = (painter: t, context: context, ~frame, ~w, ~h) =>
   | Some(blend) => laysLayer(painter, context, blend)
   | None => drawsInk(painter, context, ~frame, ~w, ~h)
   }
+
+/** The strokes written in the place of a hidden content, since it is hidden:
+ * they show in the holes, and the rest of the ink does not. */
+let drawsFresh = (painter: t, context: context, game: Game.t, ~frame, ~w, ~h) => {
+  let gl = painter.gl
+  let pad = painter.pad
+  let hiding = Game.hiding(game)
+  let fresh = Set.make()
+  hiding->Array.forEach(({rect: {x, y, width, height}}) =>
+    Pad.strokesIn(pad, {left: x, top: y, right: x +. width, bottom: y +. height})->Array.forEach(stroke =>
+      if !(hiding->Array.some(({known}) => known->Set.has(stroke.id))) {
+        fresh->Set.add(stroke)
+      }
+    )
+  )
+  if fresh->Set.size > 0 {
+    let (_, parts) = Ribbons.parts(painter.ribbons, ~seen=[], ~moving=fresh->Set.values->Array.fromIterator)
+    Gl.useProgram(gl, context.lineProgram)
+    frames(gl, context.lu, ~frame, ~w, ~h)
+    Gl.enable(gl, Gl.blend)
+    Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
+    Gl.clear(gl, Gl.depthBit)
+    Gl.enable(gl, Gl.depthTest)
+    Gl.depthFunc(gl, Gl.less)
+    Gl.enable(gl, Gl.stencilTest)
+    Gl.stencilFunc(gl, Gl.equal, Stage.hole, Stage.hole)
+    Gl.stencilOp(gl, Gl.keep, Gl.keep, Gl.keep)
+    Gl.bindVertexArray(gl, context.fx.empty)
+    binds(gl, context.lines, ~unit=0)
+    drawsCurves(gl, context.lc, parts, ~k=frame.k)
+    Gl.disable(gl, Gl.stencilTest)
+    Gl.disable(gl, Gl.depthTest)
+  }
+}
 
 /** The ink layer drawn before the page when the page is glazed, and let go
  * when it is not. */
@@ -1206,7 +1288,7 @@ let plain: string => Backdrop.image = {
  * guides that meet the frame. */
 let backdropOf = (ground: Pages.ground): Backdrop.t => {
   paper: ground.desk,
-  tiles: ground.rects->Array.map((rect): Backdrop.tile => {
+  ground: ground.rects->Array.map((rect): Backdrop.tile => {
     key: `pen-page:${rect.color}`,
     image: plain(rect.color),
     x: rect.x,
@@ -1214,13 +1296,15 @@ let backdropOf = (ground: Pages.ground): Backdrop.t => {
     width: rect.width,
     height: rect.height,
   }),
+  tiles: [],
   kept: [],
 }
 
-/** The paper, then the backdrop. When the host lays no image, the pad lays
- * its own: the desk, or a clear ground on the theme's ground, then the
- * pages. */
-let drawsGround = (painter: t, context: context, ~frame, ~w, ~h) => {
+/** The paper, then the backdrop: its ground, then its tiles. When the host
+ * lays no image, the pad lays its own: the desk, or a clear ground on the
+ * theme's ground, then the pages. A game shows `between` the ground and the
+ * tiles. */
+let drawsGround = (painter: t, context: context, ~between=() => (), ~frame, ~w, ~h) => {
   let gl = painter.gl
   let pad = painter.pad
   let view: Ink.bounds = {
@@ -1239,10 +1323,90 @@ let drawsGround = (painter: t, context: context, ~frame, ~w, ~h) => {
   | _ => (0., 0., 0., 0.)
   }
   clears(gl, ~w, ~h, ground)
+  let under = backdrop->Option.flatMap(backdrop => backdrop.ground)->Option.getOr([])
+  let tiles = backdrop->Option.mapOr([], backdrop => backdrop.tiles)
+  if under->Array.length > 0 {
+    drawsTiles(painter, context, under, ~holed=false, ~frame, ~w, ~h)
+  }
+  between()
+  if tiles->Array.length > 0 {
+    drawsTiles(painter, context, tiles, ~holed=painter.holed, ~frame, ~w, ~h)
+  }
   switch backdrop {
-  | Some(backdrop) if backdrop.tiles->Array.length > 0 => drawsBackdrop(painter, context, backdrop, ~frame, ~w, ~h)
+  | Some(backdrop) if under->Array.length + tiles->Array.length > 0 => keepsImages(painter, context, backdrop)
   | _ => dropsBackdrop(painter, context)
   }
+}
+
+/** The picture of a place: its content, its paint and its ink on a clear
+ * ground. The places that act already are not in it. */
+let pictures = (painter: t, context: context, stage: Stage.t, game: Game.t, actor: Game.actor) => {
+  let gl = painter.gl
+  let {x, y, width, height} = actor.rect
+  let k = Math.min(viewed(painter).k, Stage.longest /. Math.max(width, height))
+  let w = Math.Int.max(1, Math.ceil(width *. k)->Float.toInt)
+  let h = Math.Int.max(1, Math.ceil(height *. k)->Float.toInt)
+  Gl.taken(gl, w, h)->Option.forEach(off => {
+    sendsMeshes(painter, context)
+    let frame = {x, y, k}
+    let others =
+      Game.acting(game)
+      ->Array.filter(other =>
+        other.there &&
+        other.place.copy == None &&
+        Game.baseOf(other.place) != Game.baseOf(actor.place) &&
+        stage.pictures->Map.has(other.key)
+      )
+      ->Array.map(other => other.rect)
+    let holed = painter.holed
+    off.binds()
+    clears(gl, ~w, ~h, (0., 0., 0., 0.))
+    painter.holed = others != []
+    Stage.digs(gl, stage, others, stageFrame(frame, ~w, ~h))
+    if Pad.holdsPdf(painter.pad) {
+      painter.pad.backdrop->Option.forEach(({tiles}) =>
+        drawsTiles(painter, context, tiles, ~holed=painter.holed, ~frame, ~w, ~h)
+      )
+    }
+    drawsPaint(painter, context, ~frame, ~w, ~h)
+    drawsInk(painter, context, ~only=actor.known, ~frame, ~w, ~h)
+    painter.holed = holed
+    Stage.drops(gl, stage, actor.key)
+    let texture = off.gives()
+    // The last row and column of pixels can go over the edge of the place.
+    let (width, height) = (actor.rect.width, actor.rect.height)
+    stage.pictures->Map.set(actor.key, {texture, width, height, k, w, h, version: actor.version, full: None})
+  })
+}
+
+/** The game takes its turn, then each place that acts gets its picture. */
+let turns = (painter: t, context: context, game: Game.t) => {
+  let gl = painter.gl
+  let stage = switch context.stage {
+  | Some(stage) => stage
+  | None => {
+      let stage = Stage.make(gl)
+      context.stage = Some(stage)
+      stage
+    }
+  }
+  let takes = (actor: Game.actor) => {
+    let k = viewed(painter).k
+    switch stage.pictures->Map.get(actor.key) {
+    | Some(picture) if !Stage.stale(picture, actor, ~k) => ()
+    | _ => pictures(painter, context, stage, game, actor)
+    }
+  }
+  game.pictures = Some(
+    actor => {
+      takes(actor)
+      stage.pictures->Map.get(actor.key)->Option.map(picture => Stage.fullOf(gl, picture))
+    },
+  )
+  game.frame(now())
+  Stage.keeps(gl, stage, key => game.actors->Map.has(key))
+  Game.acting(game)->Array.forEach(takes)
+  stage
 }
 
 let rec draws = (painter: t) =>
@@ -1252,12 +1416,42 @@ let rec draws = (painter: t) =>
       painter.drawn = painter.drawn + 1
       let gl = painter.gl
       let pad = painter.pad
-      sendsMeshes(painter, context)
       let w = Canvas.getWidth(painter.canvas)
       let h = Canvas.getHeight(painter.canvas)
+      // The game comes first: the frame then has the view that it sets.
+      let game = pad.box.kept.game->Option.map(game => (game, turns(painter, context, game)))
+      // `stop` can come in the turn of the game.
+      let game = pad.box.kept.game == None ? None : game
+      if game == None {
+        context.stage->Option.forEach(stage => Stage.keeps(gl, stage, _ => false))
+      }
+      painter.holed = game->Option.mapOr(false, ((game, _)) => Game.hidden(game) != [])
+      sendsMeshes(painter, context)
       let frame = viewed(painter)
+      let acts = () =>
+        game->Option.forEach(((game, stage)) =>
+          Stage.draws(
+            gl,
+            stage,
+            game,
+            stageFrame(frame, ~w, ~h),
+            ~ratio=painter.ratio,
+            ~dark=Pad.linkTheme(pad) == "dark",
+          )
+        )
+      game->Option.forEach(((game, stage)) =>
+        Stage.glows(gl, stage, game, stageFrame(frame, ~w, ~h), ~ratio=painter.ratio)
+      )
+      // With a ground, what falls is behind the content. Without one, the
+      // content has the paper, so what falls is over it.
+      let behind = !Pad.holdsPdf(pad) || pad.backdrop->Option.mapOr(false, ({?ground}) => ground != None)
       prepares(painter, context, ~frame, ~w, ~h)
-      drawsGround(painter, context, ~frame, ~w, ~h)
+      drawsGround(painter, context, ~frame, ~w, ~h, ~between=() => {
+        if behind {
+          acts()
+        }
+        digs(painter, context, ~frame, ~w, ~h)
+      })
       drawsPaint(painter, context, ~frame, ~w, ~h)
       let passes = pad.effect
       if Effect.animates(passes) {
@@ -1284,7 +1478,19 @@ let rec draws = (painter: t) =>
       } else {
         inks(painter, context, ~frame, ~w, ~h)
       }
-      drawsLinks(painter, context, ~frame, ~w, ~h)
+      switch game {
+      | Some((game, _)) if painter.holed => drawsFresh(painter, context, game, ~frame, ~w, ~h)
+      | _ => ()
+      }
+      if !behind {
+        acts()
+      }
+      painter.holed = false
+      if pad.playing {
+        asks(painter)
+      } else {
+        drawsLinks(painter, context, ~frame, ~w, ~h)
+      }
       measures(painter.meter, ~start, ~took=clock() -. start)
     }
   | _ => ()
@@ -1460,6 +1666,7 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
       sent: None,
       seen: [],
       ratio: 1.,
+      holed: false,
       asked: false,
       stops: [],
       ground: [1., 1., 1.],
@@ -1496,7 +1703,7 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
         painter.context->Option.forEach(context => context.fx.stale = true)
         asks(painter)
       }),
-      Tilia.watch(() => (pad.effect, pad.host), _ => asks(painter)),
+      Tilia.watch(() => (pad.effect, pad.host, pad.playing), _ => asks(painter)),
       {
         // The page or the desk takes another theme, the pages turn on or
         // off, or a PDF comes: the ink takes its look again.

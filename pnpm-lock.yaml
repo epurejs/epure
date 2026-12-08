@@ -134,6 +134,25 @@ importers:
         specifier: ^3.2.7
         version: 3.2.7(jsdom@30.1.3)(yaml@2.9.0)
 
+  physics:
+    dependencies:
+      '@dimforge/rapier2d-simd-compat':
+        specifier: 0.21.0
+        version: 0.21.0
+      '@rescript/runtime':
+        specifier: ^12.3.0
+        version: 12.3.1
+    devDependencies:
+      '@epure/vitest':
+        specifier: 2.1.0
+        version: 2.1.0(vite@7.3.7(yaml@2.9.0))
+      rescript:
+        specifier: ^12.3.0
+        version: 12.3.1
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(jsdom@30.1.3)(yaml@2.9.0)
+
   site/create:
     dependencies:
       '@rescript/runtime':
@@ -186,6 +205,9 @@ importers:
 
   surface:
     dependencies:
+      '@epure/physics':
+        specifier: workspace:*
+        version: link:../physics
       '@rescript/runtime':
         specifier: ^12.3.0
         version: 12.3.1
@@ -276,6 +298,9 @@ packages:
 
   '@cucumber/messages@27.2.0':
     resolution: {integrity: sha512-f2o/HqKHgsqzFLdq6fAhfG1FNOQPdBdyMGpKwhb7hZqg0yZtx9BVqkTyuoNk83Fcvk3wjMVfouFXXHNEk4nddA==}
+
+  '@dimforge/rapier2d-simd-compat@0.21.0':
+    resolution: {integrity: sha512-B6p/BRr+2uSaWyRZJAddUJbfPJIxN8OLqTIqQkilhUHd/FuMZ4p7SE77enPC9AqW9FX3HlzSKFecwqRUSOa6Tw==}
 
   '@epure/minidoc@0.1.1':
     resolution: {integrity: sha512-+HdSw1RLiiQYqALkz0fMf9ABtc0hGVkmjps4dsO541KzJZFyp3yZx0byFFd2haM0wd2Cs6QDh9kMwNxw4kSOTw==}
@@ -2068,6 +2093,8 @@ snapshots:
       class-transformer: 0.5.1
       reflect-metadata: 0.2.2
       uuid: 11.0.5
+
+  '@dimforge/rapier2d-simd-compat@0.21.0': {}
 
   '@epure/minidoc@0.1.1(rescript@12.3.1)':
     dependencies:

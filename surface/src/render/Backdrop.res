@@ -18,15 +18,24 @@ type tile = {key: string, image: image, x: float, y: float, width: float, height
  * canvas is opaque. The tiles are drawn in order, the later ones on top.
  * The GPU keeps the images of the tiles and of the keys in `kept`, and
  * lets the others go.
+ * `ground` is drawn before the tiles, and never breaks in a game: the paper
+ * of the pages. The pieces of a game fall over it, and behind the tiles.
  * `items` is what the ink follows: the parts of the host's content, each with
  * a stable id. The pad reads them when the array is a new one. With none, the
  * items stay as they are. After the first layout, `pad.changes` gives only
  * the items that changed. */
-type t = {paper: string, tiles: array<tile>, kept: array<string>, items?: Model.layout}
+type t = {
+  paper: string,
+  ground?: array<tile>,
+  tiles: array<tile>,
+  kept: array<string>,
+  items?: Model.layout,
+}
 
 /** The keys whose images the GPU keeps. */
 let keeps = (backdrop: t) => {
   let keys = Set.fromArray(backdrop.kept)
   backdrop.tiles->Array.forEach(tile => keys->Set.add(tile.key))
+  backdrop.ground->Option.forEach(tiles => tiles->Array.forEach(tile => keys->Set.add(tile.key)))
   keys
 }

@@ -48,6 +48,8 @@ external attribPointer: (t, int, int, int, bool, int, int) => unit = "vertexAttr
 @send external clearStencil: (t, int) => unit = "clearStencil"
 @send external stencilFunc: (t, int, int, int) => unit = "stencilFunc"
 @send external stencilOp: (t, int, int, int) => unit = "stencilOp"
+/** The bits of the stencil that a draw and a clear write. */
+@send external stencilMask: (t, int) => unit = "stencilMask"
 @send external blendFunc: (t, int, int) => unit = "blendFunc"
 @send external drawElements: (t, int, int, int, int) => unit = "drawElements"
 @send external isContextLost: t => bool = "isContextLost"
@@ -102,6 +104,7 @@ let linear = 0x2601
 let linearMipmapLinear = 0x2703
 let unpackPremultiply = 0x9241
 let clampToEdge = 0x812F
+let framebuffer = 0x8D40
 let readFramebuffer = 0x8CA8
 let drawFramebuffer = 0x8CA9
 let triangleStrip = 5
@@ -130,8 +133,10 @@ let depthBit = 0x0100
 let stencilBit = 0x0400
 let stencilTest = 0x0B90
 let always = 0x0207
+let equal = 0x0202
 let notEqual = 0x0205
 let keep = 0x1E00
+let replace = 0x1E01
 let invert = 0x150A
 let zero = 0
 let one = 1
@@ -285,5 +290,79 @@ let probe: t => option<probe> = %raw(`gl => {
       return Array.from(read)
     },
     frees,
+  }
+}`)
+
+/** A picture drawn off screen, with depth, stencil and the screen's smoothing.
+ * `binds` makes it the target. `gives` answers its texture, with its smaller
+ * levels, puts the screen back as the target and frees the rest. The rows
+ * start at the bottom. None when the GPU refuses the size. */
+type taken = {binds: unit => unit, gives: unit => texture}
+
+let taken: (t, int, int) => option<taken> = %raw(`(gl, w, h) => {
+  if (w < 1 || h < 1 || Math.max(w, h) > gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) return undefined
+  const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES))
+  const drawn = gl.createFramebuffer()
+  gl.bindFramebuffer(gl.FRAMEBUFFER, drawn)
+  const buffers = [[gl.RGBA8, gl.COLOR_ATTACHMENT0], [gl.DEPTH24_STENCIL8, gl.DEPTH_STENCIL_ATTACHMENT]].map(([format, attachment]) => {
+    const buffer = gl.createRenderbuffer()
+    gl.bindRenderbuffer(gl.RENDERBUFFER, buffer)
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h)
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, attachment, gl.RENDERBUFFER, buffer)
+    return buffer
+  })
+  const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  const frees = () => {
+    buffers.forEach(buffer => gl.deleteRenderbuffer(buffer))
+    gl.deleteFramebuffer(drawn)
+  }
+  if (!ok) {
+    frees()
+    return undefined
+  }
+  return {
+    binds: () => gl.bindFramebuffer(gl.FRAMEBUFFER, drawn),
+    gives: () => {
+      const texture = gl.createTexture()
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D, texture)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+      const flat = gl.createFramebuffer()
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, flat)
+      gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0)
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, drawn)
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      gl.deleteFramebuffer(flat)
+      frees()
+      gl.generateMipmap(gl.TEXTURE_2D)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      return texture
+    },
+  }
+}`)
+
+/** Where a picture of this size shows something, read from a small level of
+ * it: the answer takes a point from (0,0) at the top left to (1,1). It waits
+ * for the GPU. */
+let shown: (t, texture, int, int) => (float, float) => bool = %raw(`(gl, texture, w, h) => {
+  let level = 0
+  while (Math.max(w, h) >> level > 64) level++
+  const wide = Math.max(1, w >> level), high = Math.max(1, h >> level)
+  const target = gl.createFramebuffer()
+  gl.bindFramebuffer(gl.FRAMEBUFFER, target)
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, level)
+  const pixels = new Uint8Array(wide * high * 4)
+  gl.readPixels(0, 0, wide, high, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  gl.deleteFramebuffer(target)
+  return (u, v) => {
+    const column = Math.min(wide - 1, Math.floor(u * wide))
+    const row = Math.min(high - 1, Math.floor((1 - v) * high))
+    return pixels[(row * wide + column) * 4 + 3] > 3
   }
 }`)

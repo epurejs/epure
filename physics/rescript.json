@@ -1,0 +1,12 @@
+{
+  "name": "@epure/physics",
+  "namespace": "EpurePhysics",
+  "sources": [
+    { "dir": "src" },
+    { "dir": "src/design", "type": "dev" }
+  ],
+  "package-specs": { "module": "esmodule", "in-source": true },
+  "suffix": ".mjs",
+  "dependencies": [],
+  "dev-dependencies": ["@epure/vitest"]
+}

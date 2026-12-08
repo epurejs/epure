@@ -8,6 +8,7 @@ open TiliaReact
 module Surface = EpureSurface.Surface
 module Tiles = EpureSurface.Tiles
 module Boxes = EpureSurface.Boxes
+module Game = EpureSurface.Game
 
 /** A class of the diagram: its name is its id. `uses` are the classes that
  * it points to, and `width` is the width of its box, the follow zone. */
@@ -32,6 +33,10 @@ type diagram = {
   mutable near: float,
   mutable margin: float,
   mutable around: float,
+  /** How soft a class is when a game throws it, from 0 to 1. */
+  mutable soft: float,
+  /** The mean and the longest time of a frame in the last second. */
+  mutable meter: string,
 }
 
 /** The page keeps its width: wider classes go to the next line. */
@@ -62,6 +67,8 @@ let diagram = Tilia.tilia({
   near: Tiles.tuned.near,
   margin: Tiles.tuned.margin,
   around: Tiles.tuned.around,
+  soft: 0.5,
+  meter: "",
 })
 
 /** The room around a box in its item, and the height of a box. */
@@ -219,7 +226,7 @@ let backdrop = (): Backdrop.t => {
     [{Backdrop.key: `arrows ${Int.toString(serial.contents)}`, image, x, y, width, height}]
   | None => []
   }
-  {paper: "#fbfaf7", tiles: [...arrows, ...classes], kept: []}
+  {paper: "#fbfaf7", ground: arrows, tiles: classes, kept: []}
 }
 
 pad.lays(Some({...backdrop(), items: items.contents}))
@@ -297,6 +304,163 @@ let deletes = () => {
   diagram.selected = None
 }
 
+/** The height of the panel, with the room under it: it is the floor. */
+let panelHeight: unit => float = %raw(`() => {
+  const panel = document.querySelector(".diagram")
+  return panel ? window.innerHeight - panel.getBoundingClientRect().top : 0
+}`)
+
+/** A happy copy of a class: what it is, when it came out, since when it lies,
+ * and its color. */
+type happy = {place: Game.place, born: float, mutable lies: option<float>, color: string}
+
+let colors = ["#e5484d", "#f76b15", "#e2a100", "#30a46c", "#0090ff", "#8e4ec6", "#e93d82"]
+
+/** A small game. A tap on a class makes it happy: it takes a color, and a soft
+ * copy of it jumps out, glows and hops around, then rises and fades. A drag
+ * takes a class out: it follows the finger, then it bounces in the window. A
+ * tap on the place of a class that is gone brings it back. The pen writes, and
+ * the bodies bounce on the ink. A mouse writes beside the classes, and is a
+ * finger on them. */
+let game = (play: Game.play<Pad.stroke>): Game.turn => {
+  let gone = Set.make()
+  let happy: ref<array<happy>> = ref([])
+  let count = ref(0)
+  // The class under each finger, until the finger drags it or lifts.
+  let touched: Map.t<int, (string, Gesture.pointer)> = Map.make()
+  let floor = panelHeight()
+  let (last, second, times) = (ref(0.), ref(0.), [])
+  let at = ({x, y}: Gesture.pointer): Surface.point => {
+    let view = play.view()
+    {x: view.x +. x /. view.zoom, y: view.y +. y /. view.zoom}
+  }
+  let under = (pointer): option<string> => {
+    let {x, y} = at(pointer)
+    play.items()
+    ->Array.find(({id}) =>
+      play.rectOf({item: id})->Option.mapOr(false, r =>
+        x >= r.x && x <= r.x +. r.width && y >= r.y && y <= r.y +. r.height
+      )
+    )
+    ->Option.map(({id}) => id)
+  }
+  let side = () => (Math.random() -. 0.5) *. 2.
+  let taps = id =>
+    if gone->Set.has(id) {
+      play.mends({item: id})
+      ignore(gone->Set.delete(id))
+    } else {
+      count := count.contents + 1
+      let color = colors->Array.getUnsafe(Math.Int.random(0, colors->Array.length))
+      let place: Game.place = {item: id, copy: count.contents}
+      play.looks({item: id}, {color: color})
+      play.throws(place, ~push={x: side() *. 160., y: -480.}, ~spin=side() *. 2., ~soft=diagram.soft)
+      play.looks(place, {color, glow: 1.})
+      happy := [...happy.contents, {place, born: last.contents, lies: None, color}]
+    }
+  // It lands, gets flat for a moment, and hops again. After 7 s, it rises.
+  let hops = now =>
+    happy :=
+      happy.contents->Array.filter(one => {
+        let age = now -. one.born
+        if age > 7. {
+          let gone = Math.min(1., (age -. 7.) /. 2.5)
+          play.weighs(one.place, -0.12)
+          play.looks(one.place, {color: one.color, glow: 1. -. gone, fade: gone})
+        } else if play.lands(one.place) {
+          switch one.lies {
+          | None => one.lies = Some(now)
+          | Some(since) if now -. since > 0.09 => {
+              play.pushes(one.place, {x: side() *. 110., y: -320. -. Math.random() *. 120.})
+              one.lies = None
+            }
+          | _ => ()
+          }
+        } else {
+          one.lies = None
+        }
+        if age > 9.5 {
+          play.mends(one.place)
+        }
+        age <= 9.5
+      })
+  {
+    frame: now => {
+      let took = (now -. last.contents) *. 1000.
+      last := now
+      times->Array.push(took)
+      if now -. second.contents > 1. {
+        let mean = times->Array.reduce(0., (sum, one) => sum +. one) /. Int.toFloat(times->Array.length)
+        let digits = value => value->Float.toFixed(~digits=1)
+        if second.contents > 0. {
+          diagram.meter = `frame ${digits(mean)} ms, longest ${digits(Math.maxMany(times))} ms`
+        }
+        second := now
+        times->Array.splice(~start=0, ~remove=times->Array.length, ~insert=[])
+      }
+      let (view, pane) = (play.view(), play.pane())
+      // A happy class does not stand: its copy starts inside it.
+      play.items()->Array.forEach(({id}) =>
+        play.stands({item: id}, !(happy.contents->Array.some(({place}) => place.item == id)))
+      )
+      play.inks(true)
+      play.walls(
+        Some({
+          x: view.x,
+          y: view.y,
+          width: pane.width /. view.zoom,
+          height: (pane.height -. floor) /. view.zoom,
+        }),
+      )
+      hops(now)
+    },
+    writes: pointer =>
+      pointer.mouse != Some(true) ||
+        (under(pointer) == None && play.grabs(pointer.id, at(pointer), ~reach=0.) == None),
+    touch: event =>
+      switch event {
+      // A body under the finger comes first, then a class of the diagram.
+      | Down(pointer) =>
+        if play.grabs(pointer.id, at(pointer), ~reach=16. /. play.view().zoom) == None {
+          under(pointer)->Option.forEach(id => touched->Map.set(pointer.id, (id, pointer)))
+        }
+      // A class that the finger drags comes out, and stays under the finger.
+      | Move(pointer) => {
+          switch touched->Map.get(pointer.id) {
+          | Some((id, first)) if Math.hypot(pointer.x -. first.x, pointer.y -. first.y) >= 12. => {
+              ignore(touched->Map.delete(pointer.id))
+              if !(gone->Set.has(id)) {
+                play.throws({item: id}, ~push={x: 0., y: 0.}, ~spin=0., ~soft=diagram.soft)
+                gone->Set.add(id)
+                ignore(play.grabs(pointer.id, at(first)))
+              }
+            }
+          | _ => ()
+          }
+          play.drags(pointer.id, at(pointer))
+        }
+      | Up(pointer) => {
+          play.lets(pointer.id)
+          touched->Map.get(pointer.id)->Option.forEach(((id, _)) => taps(id))
+          ignore(touched->Map.delete(pointer.id))
+        }
+      | Cancel(pointer) => {
+          play.lets(pointer.id)
+          ignore(touched->Map.delete(pointer.id))
+        }
+      },
+  }
+}
+
+let stop = ref(() => ())
+
+let plays = () =>
+  if pad.playing {
+    stop.contents()
+  } else {
+    stop := pad.plays(game)
+  }
+
 /** The box around all the ink of a made tile, where it is now. */
 let inkBox = (tile: Tiles.tile): Surface.rect => {
   let box =
@@ -337,7 +501,7 @@ module Guides = {
       margin: diagram.margin,
       around: diagram.around,
     }
-    diagram.guides
+    diagram.guides && !pad.playing
       ? <svg className="diagram__guides" ariaLabel=key>
           {items.contents
           ->Array.map(item => 
@@ -383,6 +547,9 @@ module Panel = {
     let word = (label, act, ~disabled=false) =>
       <button className="word" disabled onClick={_ => act()}> {React.string(label)} </button>
     <div className="diagram">
+      {word(pad.playing ? "stop the game" : "play", plays)}
+      <Slider label="soft" value=diagram.soft min=0. max=1. step=0.1 sets={value => diagram.soft = value} />
+      <span> {React.string(diagram.meter)} </span>
       <Slider label="class width" value=diagram.width min=90. max=600. step=5. sets=widens />
       <Slider label="spacing" value=diagram.spacing min=0. max=240. step=6. sets={value => diagram.spacing = value} />
       <span className="diagram__group">

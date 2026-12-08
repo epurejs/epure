@@ -25,6 +25,7 @@ type stroke = {
 }
 
 module Surface = EpureSurface.Surface
+module Game = EpureSurface.Game
 module Tiles = EpureSurface.Tiles
 module Index = EpureSurface.Index
 module Log = EpureSurface.Log
@@ -57,6 +58,8 @@ type kept = {
   mutable items: option<Surface.layout>,
   /** The time of the last pointer event, in seconds. */
   mutable clock: option<float>,
+  /** The game that runs. */
+  mutable game: option<Game.t>,
 }
 
 /** What one finger does after the tap zone. */
@@ -224,6 +227,16 @@ type t = {
   /** The items that came or changed, and those that went: their ink follows.
    * The pad reads no other item. */
   changes: Surface.change => unit,
+  /** A game runs, or loads: the pencil and the fingers go to it, and the tray
+   * does not show. */
+  mutable playing: bool,
+  /** The game that runs lets the pen write: the tray shows. */
+  mutable writing: bool,
+  /** Starts a game on the content and the ink that are there, and answers
+   * what stops it. A game changes only looks and the view: after the stop,
+   * all is as before. A second game stops the first. The engine loads with
+   * the first game, so `game` is called a moment later. */
+  plays: Game.game<stroke> => unit => unit,
   /** The host sets the page settings, as a file holds them, or only the
    * desk color: "#rrggbbaa", or "" for the theme's ground. The pad does not
    * tell them back. */
@@ -883,7 +896,10 @@ let teacherPalette = () => {
 }
 
 /** The host lays images under the ink, such as the pages of a PDF. */
-let holdsPdf = (pad: t) => pad.backdrop->Option.mapOr(false, backdrop => backdrop.tiles->Array.length > 0)
+let holdsPdf = (pad: t) =>
+  pad.backdrop->Option.mapOr(false, ({tiles, ?ground}) =>
+    tiles->Array.length > 0 || ground->Option.mapOr(false, ground => ground->Array.length > 0)
+  )
 
 /** The desk color: the host's paper when it lays one, or the pen's desk.
  * "" is the theme's ground. */
@@ -1165,7 +1181,11 @@ let outlines = (pad: t, index: int) => Tray.picksFor(pad.tray, index)
 /** The board of paint is part of the tray while the picker is the Board. */
 let boardOn = (pad: t) => pad.settings.picker == "B"
 
-let boardShows = (pad: t) => boardOn(pad) && !pad.trayHidden
+/** The tray shows. In a game where the pen writes, it always does: the fingers
+ * go to the game, so no tap can show it. */
+let trayShows = (pad: t) => pad.playing ? pad.writing : !pad.trayHidden
+
+let boardShows = (pad: t) => boardOn(pad) && trayShows(pad)
 
 /** The place of the tray that a finger tap at this pad point shows: two
  * rows above the finger, with the pen cell over it. */
@@ -1407,6 +1427,7 @@ let make = (
     future: [],
     items: None,
     clock: None,
+    game: None,
   }
   let hasItems = () => kept.ink.items->Map.size > 0
   let freezer = ref(Ink.freezer(~zoom=1.))
@@ -1832,10 +1853,29 @@ let make = (
         pad.points = 0
         pad.outcome = isArea(live) ? "added: paint area" : "added"
         let {pile} = owned(pad)
-        let (strokes, tiles) = tiled(pad, {...live, raw, line})
+        // In a game, ink on a body that moves goes on the content that the
+        // body shows, at rest. The points beside the body are lost.
+        let onBody =
+          kept.game
+          ->Option.flatMap(game => game.onBody(plain(raw)))
+          ->Option.map(spots =>
+            spots->Array.filterMapWithIndex((spot, index) =>
+              spot->Option.map(({x, y}) => {...raw->Array.getUnsafe(index), x, y})
+            )
+          )
+        let written = switch onBody {
+        | Some(raw) if raw != [] =>
+          let line = isArea(live) ? Ink.Straight(raw) : lineOf({...live, raw, line: ?None}, pad.settings)
+          {...live, raw, line}
+        | _ => {...live, raw, line}
+        }
+        let (strokes, tiles) = tiled(pad, written)
         let changes = [Pile.onTop(pile, strokes)]
         changing(pad, changes)
         remembers(pad, ~tiles?, changes)
+        if onBody->Option.mapOr(false, raw => raw != []) {
+          kept.game->Option.forEach(game => game.sticks(strokes->Array.map(({id}) => id)))
+        }
       })
     // The host may take a tap, at its point of the pad: the tray then stays
     // as it is. Else a tap shows a hidden tray, and keeps the selection.
@@ -2283,6 +2323,164 @@ let make = (
       true
     | _ => false
     }
+  // What the hand does now ends, with no ink and no selection.
+  let letsGo = (pad: t) => {
+    pad.tray = Idle
+    shows(pad)
+    pad.under = None
+    pad.live = None
+    pad.tail = 0
+    pad.points = 0
+    pad.selection = []
+    pad.scrub = []
+    pad.scrubTip = None
+    pad.gesture = Idle
+    pad.hand = Lifted
+    pad.moved = {x: 0., y: 0.}
+    pad.glide = None
+    pad.erasing = None
+  }
+  // The contact of the pen during a game, and if it writes. The fingers that
+  // the game has.
+  let penAt: ref<option<(int, bool)>> = ref(None)
+  let touching: Map.t<int, Gesture.pointer> = Map.make()
+  // During a game, tells if the pad takes the event: the pen writes. The game
+  // gets the other events. While the pen writes, a hand lies on the page: the
+  // game loses its fingers, and hears no new one.
+  let penWrites = (pad: t, event: Gesture.event) =>
+    switch kept.game {
+    | None => false
+    | Some(game) => {
+        let pointer = switch event {
+        | Down(pointer) | Move(pointer) | Up(pointer) | Cancel(pointer) => pointer
+        }
+        let starts = switch event {
+        | Down(_) => true
+        | Move(pointer) => Gesture.touches(pointer)
+        | _ => false
+        }
+        let ends = switch event {
+        | Up(_) | Cancel(_) => true
+        | _ => false
+        }
+        if pointer.kind == Pen {
+          if starts && penAt.contents->Option.mapOr(true, ((id, _)) => id != pointer.id) {
+            let writes = game.writes->Option.mapOr(false, writes => writes(pointer))
+            penAt := Some((pointer.id, writes))
+            if writes {
+              if !isWet(pad) && pad.settings.tool != "eraser" {
+                let {view} = pad
+                game.pins({x: view.x +. pointer.x /. view.zoom, y: view.y +. pointer.y /. view.zoom})
+              }
+              touching->Map.values->Array.fromIterator->Array.forEach(finger => game.touch(Cancel(finger)))
+              touching->Map.clear
+            }
+          }
+          let writes = penAt.contents->Option.mapOr(false, ((_, writes)) => writes)
+          // Safari may give no up: a move with no pressure ends the contact.
+          let ends = ends || (writes && !starts)
+          if !writes {
+            game.touch(event)
+          }
+          if ends {
+            penAt := None
+          }
+          writes
+        } else {
+          let rests = penAt.contents->Option.mapOr(false, ((_, writes)) => writes)
+          if starts {
+            if !rests {
+              touching->Map.set(pointer.id, pointer)
+              game.touch(event)
+            }
+          } else if touching->Map.has(pointer.id) {
+            game.touch(event)
+            if ends {
+              ignore(touching->Map.delete(pointer.id))
+            }
+          }
+          false
+        }
+      }
+    }
+  let stopsGame = ref(() => ())
+  let plays = (pad: t, game: Game.game<stroke>) => {
+    stopsGame.contents()
+    let over = ref(false)
+    let stop = () =>
+      if !over.contents {
+        over := true
+        stopsGame := (() => ())
+        batch(() => {
+          let game = kept.game
+          kept.game = None
+          pad.playing = false
+          pad.writing = false
+          penAt := None
+          touching->Map.clear
+          game->Option.forEach(game => game.stop())
+        })
+      }
+    stopsGame := stop
+    batch(() => {
+      letsGo(pad)
+      pad.playing = true
+    })
+    let {ink} = kept
+    let traced = ref((pad.strokes, -1, []))
+    let traces = () => {
+      let (strokes, placed, before) = traced.contents
+      if strokes === pad.strokes && placed == pad.placed {
+        before
+      } else {
+        let traces = pad.strokes->Array.map((stroke): Game.trace => {
+          let at = placeOf(pad, stroke)
+          {
+            id: stroke.id,
+            key: [at.x, at.y, at.stretch]->Array.map(n => Float.toString(n))->Array.join(" "),
+            points: () => plain(stroke.raw->Array.map(point => movedPoint(point, at))),
+            width: widthOf(stroke, pad.settings),
+          }
+        })
+        traced := (pad.strokes, pad.placed, traces)
+        traces
+      }
+    }
+    let host: Game.host<stroke> = {
+      items: () => ink.items->Map.values->Array.fromIterator,
+      item: id => ink.items->Map.get(id),
+      ink: id =>
+        pad.strokes->Array.filter(stroke =>
+          ink
+          ->Tiles.holdOf(stroke.id)
+          ->Option.flatMap(hold => ink.tiles->Map.get(hold.tile))
+          ->Option.flatMap(Tiles.followed) == Some(id)
+        ),
+      backdrop: () => pad.backdrop,
+      view: () => (pad.view :> Game.view),
+      sees: view => pad.view = (view :> Gesture.view),
+      pane: () => (pad.pane :> Game.size),
+      inkIn: ({x, y, width, height}) =>
+        strokesIn(pad, {left: x, top: y, right: x +. width, bottom: y +. height})->Array.map(({id}) => id),
+      traces,
+    }
+    let starts = async () =>
+      try {
+        let world = await Game.loads()
+        if !over.contents {
+          let game = Game.start(host, world, game)
+          kept.game = Some(game)
+          pad.writing = game.writes != None
+        }
+      } catch {
+      | error => {
+          Console.error2("pen: the game does not start", error)
+          stop()
+        }
+      }
+    ignore(starts())
+    stop
+  }
   carve(({derived}) => {
     strokes: freeze([]),
     box: freeze({kept: kept}),
@@ -2339,7 +2537,7 @@ let make = (
       event =>
         batch(() => {
           switch event {
-          | Gesture.Down(_) => {
+          | Gesture.Down(_) if !pad.playing => {
               pad.glide = None
               // A touch on the page closes the hexagons of the palettes.
               switch pad.tray {
@@ -2354,12 +2552,17 @@ let make = (
           | _ => ()
           }
           watches(pad, Freeze.hears(watch.contents, event))
-          if dropperHears(pad, event) {
+          if pad.playing && !penWrites(pad, event) {
+            ()
+          } else if dropperHears(pad, event) {
             drops(pad, event)
           } else {
             let (next, actions) = Gesture.step(pad.gesture, event, pad.view)
             pad.gesture = next
             actions->Array.forEach(action => applies(pad, action))
+            if penAt.contents == None {
+              kept.game->Option.forEach(game => game.unpins())
+            }
           }
         })
     ),
@@ -2442,6 +2645,9 @@ let make = (
           pad.placed = pad.placed + 1
         })
     ),
+    playing: false,
+    writing: false,
+    plays: derived(pad => game => plays(pad, game)),
     setsPage: derived(pad => page => pad.page = page),
     setsDesk: derived(pad => desk => pad.page = {...pad.page, desk}),
     shoots: None,

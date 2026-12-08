@@ -15,6 +15,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@epure/physics": "workspace:*",
     "@rescript/runtime": "^12.3.0"
   },
   "devDependencies": {

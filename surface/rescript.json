@@ -22,7 +22,7 @@
     "in-source": true
   },
   "suffix": ".mjs",
-  "dependencies": [],
+  "dependencies": ["@epure/physics"],
   "dev-dependencies": [
     "@epure/vitest"
   ]

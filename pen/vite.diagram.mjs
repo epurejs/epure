@@ -22,6 +22,9 @@ export default defineConfig({
   publicDir: maiaPublic,
   clearScreen: false,
   cacheDir: 'node_modules/.vite-diagram',
+  // The engine loads with the first game: without this, vite finds it only
+  // then, and loads the page again.
+  optimizeDeps: { include: ['@epure/surface > @epure/physics > @dimforge/rapier2d-simd-compat'] },
   server: {
     port: 5210,
     strictPort: true,

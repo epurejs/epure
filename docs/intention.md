@@ -23,6 +23,7 @@ exercise is a surface too, so people draw around it and on it.
 | regions | `@epure/surface` | content that a host lays out: items with stable ids, each with a map from its own coordinates to the plane |
 | anchors | `@epure/surface` | pure: where a stroke is held, where it goes after a new layout |
 | live layer | `@epure/surface` | shapes drawn on each frame, under the content: caret, selection |
+| physics | `@epure/physics` | the bodies of a game: what breaks, falls, bounces and wobbles |
 | pen | `@epure/pen` | gestures, palettes, colors, brushes, strokes, tray, pen file |
 | region kinds | `@epure/editor`, and the hosts | the layout, the tiles, the coordinate map |
 

@@ -576,7 +576,7 @@ module Frame = {
       ref={ReactDOM.Ref.domRef(root)}
       style={{
         transform: `translate3d(${number(at.x)}px, ${number(top)}px, 0)`,
-        display: ?(pad.trayHidden ? Some("none") : None),
+        display: ?(Pad.trayShows(pad) ? None : Some("none")),
       }}
     >
       <Body pad />

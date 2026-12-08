@@ -1,0 +1,26 @@
+{
+  "name": "@epure/physics",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Content that falls, breaks, bounces and wobbles: a small world of bodies on a 2D physics engine.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "res:build": "rescript",
+    "res:dev": "rescript watch",
+    "format": "rescript format",
+    "pretest": "rescript",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@dimforge/rapier2d-simd-compat": "0.21.0",
+    "@rescript/runtime": "^12.3.0"
+  },
+  "devDependencies": {
+    "@epure/vitest": "2.1.0",
+    "rescript": "^12.3.0",
+    "vitest": "^3.2.7"
+  }
+}

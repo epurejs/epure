@@ -245,6 +245,74 @@ Each function answers a patch: what it changed, as it was before. The painter re
 - The ink of an item that went shows at 35 %.
 :::
 
+## Games
+
+Built on 2026-12-08. The scenarios are `Game.feature` (pen) and `World.feature` (physics). The croquis has a small game: "play".
+
+**Intention.** An app has a surface with content and ink. One call starts a game on them, and the content comes alive.
+
+```rescript
+let stop = pad.plays(play => {
+  frame: _ => (),
+  touch: _ => play.breaks({item: "View"}, ~force=400., ~from={x: 0., y: 0.}, ~seed=1),
+})
+```
+
+| `play` | What it does |
+| --- | --- |
+| `items`, `ink`, `backdrop`, `view`, `pane`, `rectOf` | read the content of now |
+| `shows` | moves the view to a rectangle, or jumps |
+| `looks` | shifts, scales, turns, cracks, fades or colors a place, or makes it glow |
+| `breaks` | the place falls apart, into pieces and grains |
+| `throws` | the place falls whole, hard or soft |
+| `pokes` | the place wobbles as jelly, and comes to rest |
+| `grabs`, `drags`, `lets` | a finger takes a body, moves it and lets it go |
+| `pushes`, `weighs`, `lands` | a body jumps, floats or rises, and tells that it landed |
+| `stands`, `inks`, `walls`, `gravity` | what the bodies bounce on, and how they fall |
+| `mends` | the place is whole again |
+
+::: settled
+**The rules of a game** 2026-12-08
+
+- The surface has the call, the frame, and the looks of a place. The rules of the game stay in the app.
+- A place is an item, or a part of it. With no part, it is the body of the item, or else its follow zone. Ink outside the place stays.
+- A game changes only the looks and the view. `stop()` makes all whole again, and gives the view back. A second game stops the first.
+- The pencil and the fingers go to the game, and the tray hides. The app has its own button to stop.
+- A game can let the pen write, with `writes`: the tray then shows, also when a tap hid it before, and the ink stays after the stop. While the pen writes, the game loses the fingers, since a hand lies on the page. Anna asked for it in the croquis: "we can draw and it creates obstacles for the moving class cards".
+- With `inks`, the bodies bounce on the ink. The ink on a place that is hidden does not count. Ink written in an empty place shows there.
+- The pen can write on a body that moves. The body stops under the pen, and goes on 1 s after the lift, so a word can follow. The ink goes on the content itself, so it is still there after the game. A stroke that leaves the body stops at its edge. On a place with a `color`, black ink shows in that color during the game, and colored ink keeps its own. The eraser does not erase on a moving body.
+- A place with a number in `copy` is a copy: it has its own look and body, and the content stays.
+- The surface gives general tools. A spirit, or a happy answer, is made by the app. Refused: a `cheers` call in the surface.
+- A place that fell or broke stays hidden until `mends`.
+- `lays` and `changes` work during a game. An item that goes loses its look, and its pieces still fall.
+- `ground` in the backdrop is what never breaks, such as the paper. What falls is then behind the content. Without a `ground`, the paper breaks too, and what falls is over the content.
+- A snapshot shows no game.
+:::
+
+::: settled
+**The physics** 2026-12-08
+
+`@epure/physics` holds the engine, Rapier, behind a small API (`World.res`). The surface always depends on it, and loads it at the first game: 1.3 MB (gzip). Anna tried Rapier and nape-js on the same game: "rapier is much better : it's fast and stable". Refused: nape-js (150 KB). Refused: pieces computed in a shader, that hit nothing.
+
+A soft body is a grid of triangles of an elastic material, as rubber. The picture bends with the triangles. Refused: soft springs, since the box sank into the floor. Refused: the air of 8 units that Rapier puts around a soft body, since the box did not fit its card. The grains are only drawn: they hit nothing.
+:::
+
+::: technical
+**Choices of the build**
+
+- The stencil hides a place in the content: no extra copy of the screen. One bit of it marks the holes.
+- The picture of a place is taken once, with its ink. A break reads a small level of it, and leaves out the pieces that show nothing. This read waits for the GPU.
+- At most 400 pieces at once: the oldest go first.
+- The glow is the shape of the place in its color, blurred in a texture of a quarter of the screen. On a dark page, it adds light. On a light page, added light does not show, so it is a pale halo over the paper.
+- A color takes the place of black and gray. White stays white, and ink with a color of its own keeps it.
+- A line of ink is a chain of thin sticks, at least 2 units wide.
+- The engine warms up in another world before the game starts.
+- Four breaks of 40 pieces at once on a Mac: 16.7 ms for a frame, 18.6 ms at most.
+- Rapier cuts no hard body: `RapierWorld.res` cuts the pieces of a break.
+- With the glaze, the picture has the ink straight on the content.
+- `@epure/physics` is private. Publish it with the surface, before the next release of the pen.
+:::
+
 ## Speed
 
 ::: settled
