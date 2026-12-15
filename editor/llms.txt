@@ -98,11 +98,16 @@ Peer dependencies: `react`, `react-dom`, `tilia`, `@tilia/react`,
   over words links them, and so does a typed `[words](address)`.
 - Each step of a nested list is a `ul` or an `ol` of its own, side by side
   and not one in the other. From the second step it has `data-depth`, from
-  1. The host's CSS indents it.
+  1. `editor.css` indents it, unless the host sets the margins of its lists.
 - A heading draws as `h1` to `h4`.
 - `editable={false}` is for a person who may only read.
-- The package ships no stylesheet. The host styles its class names, such as
-  `editor`, `editor__frame` and `editor__gutter`.
+- Import `@epure/editor/editor.css` once. Without it, a drag, the menus and the
+  cards do not show, and the editor warns in development. Its rules are in
+  `@layer epure.editor`, so a host rule in no layer wins. A host with its own
+  layers names `epure` in their order.
+- Set `--editor-accent` and `--editor-surface` for its colors. Leave 3.25rem on
+  the left of the editor for the grip and the edit button.
+- The host styles the text: `callout`, `table`, `atom`, `code` and the prose.
 
 ## Minimal TypeScript
 

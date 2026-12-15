@@ -18,6 +18,8 @@ const build = {
   target: ["esnext"],
   ignoreAnnotations: true,
   packages: "external",
+  // esbuild would write its own mode here. The bundler of the host gives it.
+  define: {"process.env.NODE_ENV": "process.env.NODE_ENV"},
   plugins: [
     copyFile("./src/index.d.ts", "./dist/index.d.ts"),
   ],

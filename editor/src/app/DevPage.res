@@ -1,10 +1,15 @@
 // The dev page: one section of the course in the editor, and under it what
 // the port receives, so an act can be watched landing on the host. At
 // `/?block` it holds block editors instead, for the operations a block
-// editor runs.
+// editor runs. At `/?bare` the section has the package's stylesheet alone.
+
+%%raw(`import "../../editor.css"`)
 
 open Text
 open Course
+
+@val @scope(("window", "location")) external search: string = "search"
+let bare = search == "?bare"
 
 // The kinds of callout the dev page knows, each with its label. A click on
 // the × of a comment removes it.
@@ -15,6 +20,13 @@ let kinds: array<Text.Blocks.kind> = [
   {name: "comment", label: "Comment", removable: true},
 ]
 
+// The bare page also draws images, each with no file.
+let rules = bare
+  ? Dict.fromArray([
+      ...rules->Dict.toArray,
+      ("image", Rule.make(Image.rule(~image=row => Missing(row), ~hold=_ => () => ()))),
+    ])
+  : rules
 let state = View.prepare(section, ~blocks=[{kinds, rules}])
 let mint = mint(state)
 let mintAtom = mintAtom(state)
@@ -208,38 +220,15 @@ module BlockPage = {
   }
 }
 
-@val @scope(("window", "location")) external search: string = "search"
-
 let style = `
-  :root { color-scheme: light; --black: #000; --grey: #6b6b6b; --faint: #f1f1f1; --bad: #e2231a; }
+  :root { color-scheme: light; --black: #000; --grey: #6b6b6b; --faint: #f1f1f1; --bad: #e2231a; --editor-accent: var(--bad); --editor-surface: #fff; }
   body { margin: 0; font-family: Jost, Helvetica, Arial, sans-serif; font-size: 1.15rem; line-height: 1.5; color: var(--black); background: #fff; }
   main { max-width: 46rem; padding: 3rem 2rem; }
   h1 { font-size: 3rem; font-weight: 700; letter-spacing: -0.04em; margin: 0 0 2rem; }
   h1::after { content: ""; display: block; width: 5rem; height: 0.5rem; margin-top: 1rem; background: var(--bad); }
-  .editor { outline: none; caret-color: var(--bad); border-top: 2px solid var(--black); padding-top: 1rem; }
+  .editor { outline: none; caret-color: var(--bad); }
+  .editor:not(.editor__ghost) { border-top: 2px solid var(--black); padding-top: 1rem; }
   .editor p { margin: 0 0 1rem; min-height: 1.5em; }
-  .editor [data-depth="1"] { margin-left: 1.6em; }
-  .editor [data-depth="2"] { margin-left: 3.2em; }
-  .editor [data-depth="3"] { margin-left: 4.8em; }
-  .editor [data-depth="4"] { margin-left: 6.4em; }
-  .editor [data-depth="5"] { margin-left: 8.0em; }
-  .editor :is(ul, ol):has(+ [data-depth]), .editor [data-depth]:has(+ :is(ul, ol)) { margin-bottom: 0; }
-  .editor [data-depth], .editor [data-depth] + :is(ul, ol) { margin-top: 0; }
-  .editor__grip { right: 100%; width: 1.5rem; line-height: 1.5; text-align: center; color: var(--grey); cursor: grab; user-select: none; -webkit-user-select: none; }
-  .editor__grip:hover { color: var(--black); }
-  .editor__gutter { right: 100%; width: 1.5rem; }
-  .editor__line { left: 0; right: 0; z-index: 3; height: 3px; margin-top: -1px; background: var(--bad); pointer-events: none; }
-  .editor.editor__ghost { z-index: 1000; margin: 0; padding: 0.5rem 1rem; border: 1px solid var(--grey); background: white; opacity: 0.92; transform: rotate(-1.2deg) scale(1.02); transform-origin: left top; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28), 0 4px 10px rgba(0, 0, 0, 0.18); max-height: 40vh; overflow: hidden; }
-  .editor__ghost > * { margin-top: 0; }
-  .editor__ghost > :last-child { margin-bottom: 0; }
-  .editor [data-carried] { opacity: 0.3; }
-  .editor.editor__ghost--row { box-sizing: content-box; padding: 0.4rem; margin: -0.4rem 0 0 -0.4rem; border: none; overflow: visible; }
-  .editor.editor__ghost .table { margin: 0; }
-  .editor__column-grip { transform: translateY(-100%); line-height: 1; text-align: center; color: var(--grey); cursor: pointer; user-select: none; -webkit-user-select: none; }
-  .editor__column-grip:hover { color: var(--black); }
-  .editor__menu { z-index: 1000; left: 0; display: flex; flex-direction: column; min-width: 12rem; padding: 0.25rem 0; border: 1px solid var(--grey); background: white; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28), 0 4px 10px rgba(0, 0, 0, 0.18); }
-  .editor__menu button { display: block; width: 100%; padding: 0.3rem 0.8rem; border: 0; background: none; font: inherit; font-size: 0.9rem; text-align: left; color: var(--black); cursor: pointer; }
-  .editor__menu button:hover { background: #f2f2f2; }
   .callout { margin: 0 0 1rem; padding: 0.4rem 0.8rem 0.1rem; border-left: 2px solid var(--black); border-top: 2px solid var(--black); border-bottom: 2px solid var(--black); }
   .callout__head { display: flex; gap: 0.8rem; align-items: baseline; user-select: none; }
   .callout__label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.3em; text-transform: uppercase; color: var(--bad); cursor: pointer; }
@@ -276,17 +265,10 @@ let style = `
   .editor .footnote__back { text-decoration: none; }
   .editor .veil { color: var(--grey-light, #999); }
   .editor code .veil { color: inherit; opacity: 0.5; }
-  .editor [data-selected] { outline: 2px solid var(--bad); outline-offset: 2px; }
-  .editor [data-selected]:not(.display)::selection, .editor [data-selected]:not(.display) ::selection { background: transparent; }
-  .editor .display[data-selected] { outline: none; box-shadow: inset 3px 0 0 var(--bad); caret-color: transparent; }
-  .editor__edit { right: calc(100% + 1.5rem); display: flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; margin-top: 0.4rem; padding: 0; border: 1px solid var(--bad); border-radius: 50%; background: white; color: var(--bad); cursor: pointer; }
-  .editor__edit:hover, .editor__edit[aria-pressed="true"] { background: var(--bad); color: white; }
-  .editor td[data-selected], .editor th[data-selected] { outline: none; background: #fbdcd9; box-shadow: inset 0 0 0 1px var(--bad); }
-  .editor .table--cells ::selection { background: transparent; }
   .atom__missing, .atom__invalid { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; color: var(--bad); }
   .source { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; }
-  .box { z-index: 10; background: #fff; border: 2px solid var(--black); box-shadow: 0 4px 16px rgba(0,0,0,0.12); padding: 0.4rem; }
-  .box__source { display: block; max-width: 80vw; font-family: "IBM Plex Mono", monospace; font-size: 0.85rem; border: none; outline: none; resize: vertical; }
+  .box { border: 2px solid var(--black); }
+  .box__source { font-family: "IBM Plex Mono", monospace; font-size: 0.85rem; }
   .widget { z-index: 10; background: #fff; border: 2px solid var(--bad); box-shadow: 0 4px 16px rgba(0,0,0,0.12); padding: 0.4rem; }
   .widget__source { display: block; width: 24rem; font-family: "IBM Plex Mono", monospace; font-size: 0.85rem; border: none; outline: none; }
   .conflict-pill { margin: 0 0 0.75rem; padding: 0.15rem 0.7rem; border: 1px solid var(--bad); border-radius: 1rem; background: #fff; color: var(--bad); font: inherit; font-size: 0.8rem; cursor: pointer; }
@@ -319,7 +301,9 @@ let style = `
 
 let sheet = createElement("style")
 sheet->textContent(style)
-head->append(sheet)
+if !bare {
+  head->append(sheet)
+}
 
 @send external attachShadow: (Dom.element, {"mode": string}) => Dom.element = "attachShadow"
 @send external appendChild: (Dom.element, Dom.element) => unit = "appendChild"

@@ -1,0 +1,198 @@
+/* The default look of the parts that the editor draws around the text.
+   Import it once: import "@epure/editor/editor.css"
+
+   A rule of the host that is in no layer wins over each rule here. Two
+   variables give the colors: --editor-accent, the color of the text by
+   default, and --editor-surface, the ground of what floats over the text. */
+
+@layer epure.editor {
+  /* The editor reads this mark in development, and warns without it. */
+  .editor { --epure-editor: 1; }
+
+  /* The grips stand in the margin, which the host gives: 1.5rem on the
+     left, or 3.25rem with the edit button. */
+  .editor__gutter { right: 100%; width: 1.5rem; }
+  .editor__grip,
+  .editor__column-grip {
+    text-align: center;
+    opacity: 0.6;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .editor__grip { right: 100%; width: 1.5rem; line-height: 1.5; cursor: grab; }
+  .editor__column-grip { transform: translateY(-100%); line-height: 1; cursor: pointer; }
+  .editor__grip:hover,
+  .editor__column-grip:hover { opacity: 1; }
+
+  .editor__edit {
+    right: calc(100% + 1.5rem);
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    margin-top: 0.4rem;
+    padding: 0;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    background: var(--editor-surface, Canvas);
+    color: var(--editor-accent, inherit);
+    cursor: pointer;
+  }
+  .editor__edit:hover,
+  .editor__edit[aria-pressed="true"] { background: currentColor; }
+  .editor__edit:hover svg,
+  .editor__edit[aria-pressed="true"] svg { color: var(--editor-surface, Canvas); }
+
+  .editor__menu {
+    z-index: 1000;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    min-width: 12rem;
+    padding: 0.25rem 0;
+    border: 1px solid color-mix(in srgb, currentColor 60%, transparent);
+    background: var(--editor-surface, Canvas);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28), 0 4px 10px rgba(0, 0, 0, 0.18);
+  }
+  .editor__menu button {
+    display: block;
+    width: 100%;
+    padding: 0.3rem 0.8rem;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 0.9rem;
+    text-align: left;
+    color: inherit;
+    cursor: pointer;
+  }
+  .editor__menu button:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+
+  /* A drag: the line where the block lands, the ghost and the block that
+     stays faded in its place. The ghost shows three lines. Its room above
+     and below the text is its border, since the text that it cuts would
+     show in a padding. */
+  .editor__line {
+    left: 0;
+    right: 0;
+    z-index: 3;
+    height: 3px;
+    margin-top: -1px;
+    background: var(--editor-accent, currentColor);
+    pointer-events: none;
+  }
+  .editor__ghost {
+    z-index: 1000;
+    max-height: 3lh;
+    margin: 0;
+    padding: 0 1rem;
+    border: 0 solid var(--editor-surface, Canvas);
+    border-width: 0.5rem 0;
+    overflow: hidden;
+    background: var(--editor-surface, Canvas);
+    opacity: 0.92;
+    transform: rotate(-1.2deg) scale(1.02);
+    transform-origin: left top;
+    box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 60%, transparent), 0 18px 40px rgba(0, 0, 0, 0.28), 0 4px 10px rgba(0, 0, 0, 0.18);
+  }
+  .editor__ghost--row {
+    max-height: none;
+    margin: -0.4rem 0 0 -0.4rem;
+    padding: 0.4rem;
+    border: 0;
+    overflow: visible;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28), 0 4px 10px rgba(0, 0, 0, 0.18);
+  }
+  .editor [data-carried] { opacity: 0.3; }
+
+  /* What is selected: an atom, a display or cells. */
+  .editor [data-selected] { outline: 2px solid var(--editor-accent, currentColor); outline-offset: 2px; }
+  .editor [data-selected]:not(.display)::selection,
+  .editor [data-selected]:not(.display) ::selection,
+  .editor .table--cells ::selection { background: transparent; }
+  .editor .display[data-selected] {
+    outline: none;
+    box-shadow: inset 3px 0 0 var(--editor-accent, currentColor);
+    caret-color: transparent;
+  }
+  .editor :is(td, th)[data-selected] {
+    outline: none;
+    background: color-mix(in srgb, var(--editor-accent, currentColor) 16%, transparent);
+    box-shadow: inset 0 0 0 1px var(--editor-accent, currentColor);
+  }
+
+  /* What floats by an atom or a link: the box of a source, the pane and the
+     card of a link. */
+  .box,
+  .pane,
+  .link-card {
+    z-index: 10;
+    padding: 0.4rem;
+    border: 1px solid color-mix(in srgb, currentColor 60%, transparent);
+    background: var(--editor-surface, Canvas);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  }
+  .box__source {
+    display: block;
+    max-width: 80vw;
+    border: 0;
+    outline: none;
+    background: none;
+    color: inherit;
+    resize: vertical;
+  }
+  .link-card { display: flex; align-items: center; gap: 0.75rem; padding: 0.3rem 0.6rem; font-size: 0.85rem; }
+  .link-card__address { white-space: nowrap; opacity: 0.7; }
+  .link-card__field {
+    width: 20rem;
+    max-width: 60vw;
+    padding: 0.1rem 0;
+    border: 0;
+    border-bottom: 1px solid currentColor;
+    outline: none;
+    background: none;
+    font: inherit;
+    color: inherit;
+  }
+  .link-card__button {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+  .link-card__button:hover { opacity: 0.7; }
+
+  /* The place of an image, and the widget that sets it. */
+  .image { max-width: 100%; }
+  .image--left { float: left; margin: 0 1rem 0.5rem 0; }
+  .image--right { float: right; margin: 0 0 0.5rem 1rem; }
+  .placement { display: flex; flex-wrap: wrap; gap: 0.75rem; outline: none; }
+  .placement__group { display: flex; gap: 0.25rem; }
+  .placement button {
+    padding: 0.1rem 0.5rem;
+    border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+    background: none;
+    font: inherit;
+    font-size: 0.85rem;
+    color: inherit;
+    cursor: pointer;
+  }
+  .placement button[aria-pressed="true"] { border-color: var(--editor-accent, currentColor); color: var(--editor-accent, inherit); }
+
+  /* Each step of a nested list is a list of its own, beside the others. */
+  .editor [data-depth="1"] { margin-left: 1.6em; }
+  .editor [data-depth="2"] { margin-left: 3.2em; }
+  .editor [data-depth="3"] { margin-left: 4.8em; }
+  .editor [data-depth="4"] { margin-left: 6.4em; }
+  .editor [data-depth="5"] { margin-left: 8em; }
+  .editor :is(ul, ol):has(+ [data-depth]),
+  .editor [data-depth]:has(+ :is(ul, ol)) { margin-bottom: 0; }
+  .editor [data-depth],
+  .editor [data-depth] + :is(ul, ol) { margin-top: 0; }
+}

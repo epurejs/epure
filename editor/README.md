@@ -12,6 +12,15 @@ npm install @epure/editor @epure/text tilia @tilia/react react react-dom @rescri
 
 ReScript projects also need `@rescript/react`.
 
+Import the stylesheet once, in the entry of the app:
+
+```js
+import "@epure/editor/editor.css";
+```
+
+It draws the grips, the drag, the menus and the cards, and leaves the text to
+your own styles.
+
 ## ReScript
 
 Add `@epure/editor` and `@epure/text` to the `dependencies` of

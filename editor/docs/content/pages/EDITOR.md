@@ -429,6 +429,8 @@ empty strip, `editor__gutter`, fills the margin under the grip, so a move
 there reaches the view. In the margin, on the grip and in a gap between
 blocks, the block level with the mouse counts.
 Typing hides it until the mouse moves or the caret goes to another block.
+A ghost of the block follows the pointer. It shows three lines at most, so a
+long block or many blocks do not hide the page.
 A drag of the grip listens to pointer events on the document, so a mouse, a
 pen and a finger take one path. The block level with the pointer counts,
 wherever the pointer is across the page, so a drag along the margin works.

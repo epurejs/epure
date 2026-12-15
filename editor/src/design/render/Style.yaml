@@ -1,0 +1,194 @@
+feature: Style
+background:
+  given: a bare page
+examples:
+  - scenario: a drag draws a line where the block lands
+    before: |
+      @a A topology on X is a collection of open sets.
+      @b Any union of open sets is open.
+      @c Any finite intersection of open sets is open.
+    when: drag(c, above b)
+    looks:
+      .editor__line: {height: 3px, background-color: 'rgb(0, 0, 0)'}
+
+  - scenario: a drag shows the block on an opaque ground under the pointer
+    before: |
+      @a A topology on X is a collection of open sets.
+      @b Any union of open sets is open.
+      @c Any finite intersection of open sets is open.
+    when: drag(c, above b)
+    looks:
+      .editor__ghost: {background-color: 'rgb(255, 255, 255)', opacity: '0.92'}
+
+  - scenario: the ghost of one line is one line high, whatever height the host gives the editor
+    host: |
+      body { line-height: 20px; }
+      .editor { min-height: 400px; }
+    before: |
+      @a A topology on X is a collection of open sets.
+      @b Any union of open sets is open.
+    when: drag(b, above a)
+    looks:
+      .editor__ghost: {height: 20px}
+
+  - scenario: the ghost of a long paragraph shows its first three lines
+    host: |
+      body { line-height: 20px; width: 200px; }
+    before: |
+      @a Any union of open sets is open.
+      @b A space is compact when every open cover of it has a finite subcover, and a closed subset of a compact space is compact.
+    when: drag(b, above a)
+    looks:
+      .editor__ghost: {height: 60px, overflow-y: hidden}
+
+  - scenario: the ghost of many blocks shows three lines
+    host: |
+      body { line-height: 20px; }
+      p { margin: 16px 0; }
+    before: |
+      @a A topology on X is a collection of open sets.
+      @b {Any union of open sets is open.
+      @c Any finite intersection of open sets is open.
+      @d The empty set is open.
+      @e The whole space is open.
+      @f A closed set is the complement of an open set.}
+    when: drag(b, above a)
+    looks:
+      .editor__ghost: {height: 60px}
+
+  - scenario: a drag fades the block it carries
+    before: |
+      @a A topology on X is a collection of open sets.
+      @b Any union of open sets is open.
+      @c Any finite intersection of open sets is open.
+    when: drag(c, above b)
+    looks:
+      '#block-c': {opacity: '0.3'}
+      '#block-b': {opacity: '1'}
+
+  - scenario: the grip of a block shows the hand that grabs
+    before: |
+      @a A topology on X is a collection of open sets.
+      @b Any union of open sets is open.
+    when: hover(b)
+    looks:
+      .editor__grip: {cursor: grab, user-select: none}
+
+  - scenario: the menu of a row opens on an opaque ground
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ [0, 1] ¦ yes ¦
+    when: menu(row 1)
+    looks:
+      .editor__menu: {background-color: 'rgb(255, 255, 255)', flex-direction: column}
+
+  - scenario: the grip of a column shows the hand that points
+    before: |
+      ¦= Space ¦= Compact ¦
+      ¦ [0, 1] ¦ yes ¦
+    when: hover(column 1)
+    looks:
+      .editor__column-grip: {cursor: pointer, user-select: none}
+
+  - scenario: the edit button of a selected display is round
+    before: |
+      @a The intervals (1/n, 1) cover (0, 1).
+      @b :: {{a8f1}}
+    atoms:
+      a8f1: {format: latex, value: '\bigcup_{n} (1/n, 1) = (0, 1)'}
+    when: click(a8f1)
+    looks:
+      .editor__edit: {width: 28px, height: 28px, border-top-left-radius: 50%}
+
+  - scenario: an image placed on the left lets the text run on its right
+    before: |
+      @a :: {{e1}}
+      @b Any union of open sets is open.
+    atoms:
+      e1: {format: image, value: '', placement: {float: left}}
+    looks:
+      .image--left: {float: left}
+
+  - scenario: the pane of an image opens on an opaque ground
+    before: |
+      @a :: {{e1}}
+      @b Any union of open sets is open.
+    atoms:
+      e1: {format: image, value: ''}
+    when: [click(e1), edit]
+    looks:
+      .pane: {background-color: 'rgb(255, 255, 255)', z-index: '10'}
+
+  - scenario: the box of a formula opens on an opaque ground
+    before: |
+      The set {{a8f1}} is open.
+    atoms:
+      a8f1: {format: latex, value: '(0, 1)'}
+    when: click(a8f1)
+    looks:
+      .box: {background-color: 'rgb(255, 255, 255)', z-index: '10'}
+
+  - scenario: the card of a link opens on an opaque ground
+    before: |
+      A closed subset of a {compact} space is compact.
+    when: link
+    looks:
+      .link-card: {background-color: 'rgb(255, 255, 255)', z-index: '10'}
+
+  - scenario: a selected display shows a bar on its left
+    before: |
+      @a The intervals (1/n, 1) cover (0, 1).
+      @b :: {{a8f1}}
+    atoms:
+      a8f1: {format: latex, value: '\bigcup_{n} (1/n, 1) = (0, 1)'}
+    when: click(a8f1)
+    looks:
+      '#block-b': {box-shadow: 'rgb(0, 0, 0) 3px 0px 0px 0px inset'}
+
+  - scenario: each step of a nested list is indented
+    before: |
+      - Open sets
+        - The open ball
+          - Its radius
+    looks:
+      '[data-depth="1"]': {margin-left: 25.6px}
+      '[data-depth="2"]': {margin-left: 51.2px}
+
+  - scenario: a rule of the host wins, even before the stylesheet
+    host: |
+      .editor__line { height: 1px; }
+    before: |
+      @a A topology on X is a collection of open sets.
+      @b Any union of open sets is open.
+    when: drag(b, above a)
+    looks:
+      .editor__line: {height: 1px, background-color: 'rgb(0, 0, 0)'}
+
+  - scenario: the host's accent colors the line
+    host: |
+      :root { --editor-accent: rgb(226, 35, 26); }
+    before: |
+      @a A topology on X is a collection of open sets.
+      @b Any union of open sets is open.
+    when: drag(b, above a)
+    looks:
+      .editor__line: {background-color: 'rgb(226, 35, 26)'}
+
+  - scenario: the host's surface is the ground of the ghost
+    host: |
+      :root { --editor-surface: rgb(23, 23, 26); }
+    before: |
+      @a A topology on X is a collection of open sets.
+      @b Any union of open sets is open.
+    when: drag(b, above a)
+    looks:
+      .editor__ghost: {background-color: 'rgb(23, 23, 26)'}
+
+  - scenario: the text keeps the font and the margins of the page
+    host: |
+      p { margin: 7px 0; font-family: Georgia; }
+    before: |
+      @a A topology on X is a collection of open sets.
+      @b Any union of open sets is open.
+    looks:
+      '#block-a': {margin-top: 7px, margin-bottom: 7px, font-family: Georgia}

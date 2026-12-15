@@ -7,6 +7,7 @@
     "!src/design",
     "!src/app",
     "dist",
+    "editor.css",
     "rescript.json",
     "CHANGELOG.md",
     "llms.txt"

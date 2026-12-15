@@ -419,3 +419,117 @@ All six steps are built. Found at the build, and changed:
 
 Known and older: three scenarios of `callout.yaml` fail in the browser suite,
 since the dev page does not declare the host's block `tikz`.
+
+## Intention (2026-12-15): a default stylesheet for the editor
+
+In vs/admin, a drag shows nothing: no line, no ghost, no faded block. The
+editor ships no stylesheet, and its look is only in the docs site, under
+`.prose`. Accepted on 2026-12-15 (maia note "A default stylesheet for the
+editor").
+
+**What changes, and for whom.** The developer who puts the editor in an app
+imports one file, and each operation shows.
+
+- The package ships `editor.css`. The host writes
+  `import "@epure/editor/editor.css"` once.
+- All its rules are in `@layer epure.editor`. A host rule in no layer wins.
+- It holds the gutter, the grip, the edit button, the column grip, the line,
+  the ghost, the carried block, the menu, the pane and the placement of an
+  image. It sets no font of the text.
+- Added by Anna on 2026-12-15: the card of a link, the box, what is selected
+  and the indent of a nested list.
+- Two variables give the colors: `--editor-accent`, else `currentColor`, and
+  `--editor-surface`, else `Canvas`.
+- In development, an editor that finds no stylesheet warns once.
+
+**The fixture:**
+- `src/design/render/Style.yaml` (20 scenarios), in the browser suite.
+- `src/design/Style.feature` (5 scenarios): the warning.
+
+### Technical (2026-12-15)
+
+**The file** (`editor/editor.css`)
+- It stands at the root of the package, and `files` names it. The package
+  has no `exports`, so the path resolves as it is. Changed from the note: no
+  copy in `esbuild.js`, and a linked host needs no build.
+- `.editor { --epure-editor: 1 }` is the mark that the warning reads.
+- The grip stays in the left margin, at `right: 100%`. The host gives the
+  margin: 1.5rem for the grip, 3.25rem with the edit button. Refused: a
+  padding on `editor__frame`, which would move the text of each host.
+- `Canvas` follows the host's `color-scheme`. A dark host with no
+  `color-scheme` sets `--editor-surface`.
+
+**The ghost** (`src/view/View.res`, `src/view/Browser.res`)
+- Anna saw on 2026-12-15 that the ghost is too high. On the try page it is
+  420px for a task of 26px: the ghost has the class `editor`, and the page
+  gives `.editor` a `min-height`, which wins over the `max-height`.
+- The ghost shows three lines at most, as they wrap. Agreed by Anna on
+  2026-12-15. Refused: one line for each block, cut with an ellipsis.
+- `min-height: 0` and `box-sizing: content-box` are styles of the element, as
+  `position` is, since a host rule wins over the layer. `Browser.copyInto`
+  gets three blocks at most, and sets `margin-block: 0` on each copy.
+- The room above and below the text is a border of the color of the surface.
+  In a padding, the fourth line would show.
+- The ghost keeps the class `editor`, so the host's text styles reach it.
+
+**The limits of a layer**
+- A host whose own rules are in layers, as with Tailwind, gives the order:
+  `@layer base, epure, components, utilities;`. Else the later layer wins.
+
+**The warning** (`src/view/View.res`)
+- The layout effect that sets `data-editor` reads `--epure-editor` with
+  `getComputedStyle`, when the view is a section and `editable`.
+- It runs only when `process.env.NODE_ENV` is `"development"`. React's own
+  build reads the same variable, so each bundler of a host replaces it. In
+  the tests it is `"test"`, and the other features stay silent.
+- A flag of the module keeps it to one warning for each page.
+- A block editor does not warn: its root is the host's element, with no
+  class `editor`.
+
+**The runners**
+- jsdom reads no `@layer` (tested with the version here: a rule in a layer
+  gives no value). So the looks run in Playwright, and only the warning runs
+  in vitest, with `.editor { --epure-editor: 1 }` as the stylesheet.
+  Changed from the note, which put the drag in `Style.feature`.
+- `style.spec.mjs` is new. It opens `/?bare`: the dev page with `editor.css`
+  and without its own styles, and a body margin of 4rem for the grips. The
+  bare page declares a rule for the format `image`.
+- `host` is a `<style>` put before `editor.css`. `looks` is the computed
+  style of each selector after the acts.
+- The acts: `hover(b)`, `hover(column 1)`, `menu(row 1)`, `click(id)`, and
+  `drag(c, above b)`, which holds the pointer down and drops nothing.
+- One more test: each class `editor__*` in `View.res` and `Browser.res`,
+  except `editor__frame`, has a rule in `editor.css`.
+
+**The hosts**
+- The docs site copies `editor.css` beside `style.css`, in the shell and in
+  the try page. `style.css` sets the two variables, and keeps its greys and
+  its 900 px layout. The duplicates go away.
+- `DevPage.res` imports `editor.css` and drops its duplicates too.
+- vs/admin imports it in `src/notes.tsx`. It is another repository, so this
+  is the last step.
+
+## Steps (2026-12-15): the stylesheet
+
+1. `/?bare`, `style.spec.mjs` and `StyleSteps.res`: the scenarios fail for
+   the right reason.
+2. `editor.css`, `files` and the ghost. `Style.yaml` passes.
+3. The warning. `Style.feature` passes.
+4. `DevPage.res` and the docs site load the file and drop the duplicates.
+5. README, `START.md`, `EDITOR.md`, `llms.txt` and the changelog say:
+   import it once.
+6. All the tests, the browser suite and the docs check.
+7. vs/admin imports it, and a drag there shows the line and the ghost.
+
+### Built (2026-12-15)
+
+Found at the build:
+- esbuild writes its own `NODE_ENV` in a browser bundle, so `dist` would warn
+  in production. `esbuild.js` keeps the variable for the host's bundler.
+- A host's `.editor { outline: none }` also hits the ghost, so its edge is a
+  shadow.
+- A host that sets the margins of `ul` loses the indent of a nested list. The
+  docs site keeps its own rules for `[data-depth]`. vs/admin has its own
+  too.
+- vs/admin imports the file. A drag there shows the line, the ghost and the
+  faded block, tested on a page with a note of its own.

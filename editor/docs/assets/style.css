@@ -10,6 +10,8 @@
   --grey-light: #d9d9d9;
   --grey-faint: #f1f1f1;
   --bad: #e2231a;
+  --editor-accent: var(--bad);
+  --editor-surface: var(--strong);
   --sans: Jost, Futura, "Century Gothic", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --mono: "IBM Plex Mono", "SFMono-Regular", Menlo, Consolas, monospace;
   --contents: 17rem;
@@ -804,25 +806,9 @@ body {
 
 .prose .editor p { margin: 0 0 1.1rem; min-height: 1.5em; }
 
-/* The grip of a block sits in the left margin, and a drag of it draws a
-   red line where the block lands. The grip of a column sits above its
-   header cell. A click on the grip of a row or a column opens its menu. */
+/* The parts around the text take their look from the package, in
+   `editor.css`. A narrow page keeps the grips inside its edge. */
 
-.prose .editor__grip { right: 100%; width: 1.5rem; line-height: 1.5; text-align: center; color: var(--grey); cursor: grab; user-select: none; -webkit-user-select: none; }
-.prose .editor__grip:hover { color: var(--black); }
-.prose .editor__gutter { right: 100%; width: 1.5rem; }
-.prose .editor__line { left: 0; right: 0; z-index: 3; height: 3px; margin-top: -1px; background: var(--bad); pointer-events: none; }
-.prose .editor.editor__ghost { z-index: 1000; margin: 0; padding: 0.5rem 1rem; border: 1px solid var(--grey); background: white; opacity: 0.92; transform: rotate(-1.2deg) scale(1.02); transform-origin: left top; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28), 0 4px 10px rgba(0, 0, 0, 0.18); max-height: 40vh; overflow: hidden; }
-.prose .editor__ghost > * { margin-top: 0; }
-.prose .editor__ghost > :last-child { margin-bottom: 0; }
-.prose .editor [data-carried] { opacity: 0.3; }
-.prose .editor.editor__ghost--row { box-sizing: content-box; padding: 0.4rem; margin: -0.4rem 0 0 -0.4rem; border: none; overflow: visible; }
-.prose .editor.editor__ghost .table { margin: 0; }
-.prose .editor__column-grip { transform: translateY(-100%); line-height: 1; text-align: center; color: var(--grey); cursor: pointer; user-select: none; -webkit-user-select: none; }
-.prose .editor__column-grip:hover { color: var(--black); }
-.prose .editor__menu { z-index: 1000; left: 0; display: flex; flex-direction: column; min-width: 12rem; padding: 0.25rem 0; border: 1px solid var(--grey); background: white; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28), 0 4px 10px rgba(0, 0, 0, 0.18); }
-.prose .editor__menu button { display: block; width: 100%; padding: 0.3rem 0.8rem; border: 0; background: none; font: inherit; font-size: 0.9rem; text-align: left; color: var(--black); cursor: pointer; }
-.prose .editor__menu button:hover { background: #f2f2f2; }
 @media (max-width: 900px) { .prose .editor__grip, .prose .editor__gutter { right: auto; left: -1rem; width: 1rem; } .prose .editor__edit { right: auto; left: -2.9rem; } }
 
 .prose .editor h1, .prose .editor h2, .prose .editor h3, .prose .editor h4, .prose .editor li { min-height: 1em; }
@@ -850,16 +836,7 @@ body {
 .prose .editor .footnote__number { font-weight: 600; }
 .prose .editor .footnote__back { text-decoration: none; }
 .prose .editor code .veil { opacity: 0.5; }
-.prose .editor [data-selected] { outline: 2px solid var(--bad); outline-offset: 2px; }
-.prose .editor [data-selected]:not(.display)::selection, .prose .editor [data-selected]:not(.display) ::selection { background: transparent; }
 
-/* A selected display draws a bar on its left. The person's own selection
-   inside its drawing shows, and its edit button sits left of the grip. */
-.prose .editor .display[data-selected] { outline: none; box-shadow: inset 3px 0 0 var(--bad); caret-color: transparent; }
-.prose .editor__edit { right: calc(100% + 1.5rem); display: flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; margin-top: 0.4rem; padding: 0; border: 1px solid var(--bad); border-radius: 50%; background: white; color: var(--bad); cursor: pointer; }
-.prose .editor__edit:hover, .prose .editor__edit[aria-pressed="true"] { background: var(--bad); color: white; }
-.prose .editor td[data-selected], .prose .editor th[data-selected] { outline: none; background: #fbdcd9; box-shadow: inset 0 0 0 1px var(--bad); }
-.prose .editor .table--cells ::selection { background: transparent; }
 .prose .editor .atom__missing, .prose .editor .atom__invalid { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; color: var(--bad); }
 .prose .editor .source { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; }
 
@@ -872,16 +849,9 @@ body {
 .prose .editor .code[data-highlighted] .code__language { color: var(--black); }
 .prose .editor .code__layer { position: absolute; inset: 0; padding: inherit; font: inherit; white-space: inherit; overflow-wrap: inherit; tab-size: inherit; color: var(--black); pointer-events: none; }
 
-.box { z-index: 10; background: #fff; border: 2px solid var(--black); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); padding: 0.4rem; }
-.box__source { display: block; max-width: 80vw; font-family: "IBM Plex Mono", monospace; font-size: 0.85rem; border: none; outline: none; resize: vertical; }
-
-/* The card of the link that holds the caret. */
-
-.link-card { z-index: 10; display: flex; align-items: center; gap: 0.75rem; padding: 0.3rem 0.6rem; background: #fff; border: 1px solid var(--grey); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); font-size: 0.85rem; }
-.link-card__address { font-family: var(--mono); color: var(--grey); white-space: nowrap; }
-.link-card__field { width: 20rem; max-width: 60vw; padding: 0.1rem 0; font-family: var(--mono); font-size: 0.85rem; border: 0; border-bottom: 1px solid var(--black); outline: none; }
-.link-card__button { padding: 0; border: 0; background: none; font: inherit; color: var(--black); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.link-card__button:hover { color: var(--grey); }
+.box { border: 2px solid var(--black); }
+.box__source { font-family: var(--mono); font-size: 0.85rem; }
+.link-card__address, .link-card__field { font-family: var(--mono); }
 
 @media (max-width: 58rem) {
   .contents {

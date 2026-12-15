@@ -275,6 +275,9 @@ let floated = (anchor: Browser.box, ~width, ~height, ~beside) => {
   }
 }
 
+// Whether the page was told that it has no stylesheet: once is enough.
+let warned = ref(false)
+
 // A floater: whatever it holds, placed by the box of an atom, of a link or
 // of selected words. It measures itself at
 // the origin first, since a transformed ancestor moves what `fixed` means.
@@ -2781,7 +2784,7 @@ let make = (
       ->Nullable.toOption
       ->Option.forEach(node => {
         if node->Browser.children->Browser.listed->Array.length == 0 {
-          node->Browser.copyInto(faint.current)
+          node->Browser.copyInto(faint.current->Array.slice(~start=0, ~end=3))
         }
         node->Browser.placeAt(x -. grabX, y -. grabY, width)
       })
@@ -3324,6 +3327,24 @@ let make = (
     None
   })
 
+  // A block editor draws in the element of its host, which has no class of
+  // the stylesheet, so a section alone can tell that it is missing.
+  React.useEffect0(() => {
+    if editable && lone == None && !warned.contents && Browser.inDevelopment() {
+      root.current
+      ->Nullable.toOption
+      ->Option.forEach(root =>
+        if !(root->Browser.hasStylesheet) {
+          warned := true
+          Console.warn(
+            `@epure/editor finds no stylesheet, so a drag and the menus do not show. Add: import "@epure/editor/editor.css"`,
+          )
+        }
+      )
+    }
+    None
+  })
+
   // `pre-wrap` keeps every space as typed: without it Chrome drops a space it
   // deems collapsed while editing, and the model's diff sees a replacement
   // where a letter was inserted.
@@ -3671,7 +3692,13 @@ let make = (
             ~props=Obj.magic({
               "key": id,
               "className": "editor editor__ghost",
-              "style": {"position": "fixed", "pointerEvents": "none"},
+              // The host may give `.editor` a height, which is not the ghost's.
+              "style": {
+                "position": "fixed",
+                "pointerEvents": "none",
+                "boxSizing": "content-box",
+                "minHeight": "0",
+              },
               "ref": ReactDOM.Ref.domRef(ghost),
               "data-ghost": "",
             }),

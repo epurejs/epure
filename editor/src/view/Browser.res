@@ -221,7 +221,8 @@ let placeAt: (node, float, float, float) => unit = %raw(`(element, left, top, wi
 
 // Copies of the elements a drag carries, with no ids, so the page keeps one
 // element for each id. A row stays in a table and an item in a list, so the
-// copy keeps its look.
+// copy keeps its look. The margins of the host above and below a block
+// would push the next one out of the ghost.
 let copyInto: (node, array<node>) => unit = %raw(`(ghost, sources) => {
   ghost.replaceChildren()
   for (const source of sources) {
@@ -251,9 +252,24 @@ let copyInto: (node, array<node>) => unit = %raw(`(ghost, sources) => {
       list.append(copy)
       wrapped = list
     }
+    for (const drawn of new Set([copy, wrapped])) drawn.style.marginBlock = "0"
     ghost.append(wrapped)
   }
 }`)
+
+// Whether the host runs in development. A bundler puts the mode in place of
+// the variable, and a page with no bundler has no `process`.
+let inDevelopment: unit => bool = %raw(`() => {
+  try {
+    return process.env.NODE_ENV === "development"
+  } catch {
+    return false
+  }
+}`)
+
+// Whether the rules of `editor.css` reach an element.
+let hasStylesheet: node => bool = %raw(`element =>
+  getComputedStyle(element).getPropertyValue("--epure-editor") !== ""`)
 
 // The cursor of the whole page, while a drag runs.
 let pageCursor: string => unit = %raw(`cursor => { document.documentElement.style.cursor = cursor }`)

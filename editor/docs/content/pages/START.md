@@ -118,9 +118,49 @@ them.
 
 ## Styles
 
-`@epure/editor` ships no stylesheet. The host styles its class names, such as
-`editor`, `callout`, `table` and `atom`. The stylesheet of this site is one
-example: `docs/assets/style.css` in the repository.
+Import the stylesheet of the editor once, in the entry of the app:
+
+```js
+import "@epure/editor/editor.css";
+```
+
+It draws what the editor adds around the text: the grips, the line and the
+ghost of a drag, the menus, the edit button, the box, the pane, the card of a
+link, what is selected, the place of an image and the indent of a nested list.
+In development, an editor that finds no stylesheet warns once in the console.
+
+Two variables give its colors:
+
+```css
+:root {
+  --editor-accent: #e2231a; /* the line, the edit button, the selection */
+  --editor-surface: #ffffff; /* the ground of the ghost, a menu and a card */
+}
+```
+
+Without them, the accent is the color of the text, and the surface follows the
+`color-scheme` of the page. A dark page that sets no `color-scheme` sets
+`--editor-surface`.
+
+All the rules are in the layer `epure.editor`, so a rule of yours that is in no
+layer wins. When your own rules are in layers, as with Tailwind, give the
+order before the imports:
+
+```css
+@layer theme, base, epure, components, utilities;
+```
+
+The grips stand in the left margin of the editor. Leave 1.5rem there for the
+grip, or 3.25rem with the edit button.
+
+A rule of yours on the margins of `ul` and `ol` also wins over the indent of a
+nested list. Then indent `[data-depth]` in your own styles.
+
+The stylesheet sets no font and no size of the text. The host styles the class
+names of the text, such as `callout`, `table` and `atom`. The stylesheet of
+this site is one example: `docs/assets/style.css` in the repository.
+
+In a shadow root, put the stylesheet inside that root.
 
 `@epure/pen` ships `src/view/pen.css`. Its rules hold inside `.scribble`. The
 host gives the tokens `--bg`, `--panel`, `--muted`, `--faint`, `--line`,
