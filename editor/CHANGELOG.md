@@ -2,11 +2,11 @@
 
 @epure/editor.
 
-- Unreleased
+- 2026-12-15 **0.2.0**
   - Add `editor.css`, the default look of the grips, the drag, the menus and the cards. Import it once: `import "@epure/editor/editor.css"`. An editor that finds no stylesheet warns in development.
   - Add `since`, an earlier text such as the last commit: each block that changed since has the class `editor__changed`, with a bar on its right in `editor.css`.
   - Change the ghost of a drag: it shows three lines at most, whatever height the host gives the editor.
-  - Add nested lists: Tab and Shift-Tab change the step of an item. Each step draws as a list of its own, with `data-depth`, which `editor.css` indents.
+  - Add nested lists: Tab and Shift-Tab change the step of an item. Each step draws as a list of its own, with `data-depth`, which `editor.css` indents by `--editor-step`, whatever the host's margins on its lists.
   - Add Cmd+K, which makes a link of the selected words or opens the address of a link.
   - Add headings of level four, drawn as `h4`.
   - Fix the caret inside a shadow root, which went to the start of the block after a letter.

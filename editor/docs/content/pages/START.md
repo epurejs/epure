@@ -155,8 +155,9 @@ order before the imports:
 The grips stand in the left margin of the editor. Leave 1.5rem there for the
 grip, or 3.25rem with the edit button.
 
-A rule of yours on the margins of `ul` and `ol` also wins over the indent of a
-nested list. Then indent `[data-depth]` in your own styles.
+The indent of a nested list is the exception: it wins over your margins on `ul`
+and `ol`. Set `--editor-step` to change the indent of one step, `1.6em` by
+default.
 
 The stylesheet sets no font and no size of the text. The host styles the class
 names of the text, such as `callout`, `table` and `atom`. The stylesheet of

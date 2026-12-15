@@ -13,6 +13,10 @@ Feature: Style
   in no layer wins over them, whatever its selector. Two variables give
   the colors: `--editor-accent` and `--editor-surface`.
 
+  The steps of a nested list are the exception: their margins are
+  important, since a host's margin on its lists would draw each step flat.
+  The host sets the indent of a step with `--editor-step`.
+
   In development, an editor that finds no stylesheet says so once in the
   console. The cards of `render/Style.yaml` hold how each part looks.
 

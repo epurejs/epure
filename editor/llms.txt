@@ -98,7 +98,8 @@ Peer dependencies: `react`, `react-dom`, `tilia`, `@tilia/react`,
   over words links them, and so does a typed `[words](address)`.
 - Each step of a nested list is a `ul` or an `ol` of its own, side by side
   and not one in the other. From the second step it has `data-depth`, from
-  1. `editor.css` indents it, unless the host sets the margins of its lists.
+  1. `editor.css` indents it, whatever margins the host gives its lists. Set
+  `--editor-step` for the indent of one step, `1.6em` by default.
 - A heading draws as `h1` to `h4`.
 - Each block that the earlier text of `since` does not hold has the class
   `editor__changed`, and `editor.css` draws a bar on its
@@ -109,8 +110,8 @@ Peer dependencies: `react`, `react-dom`, `tilia`, `@tilia/react`,
 - `editable={false}` is for a person who may only read.
 - Import `@epure/editor/editor.css` once. Without it, a drag, the menus and the
   cards do not show, and the editor warns in development. Its rules are in
-  `@layer epure.editor`, so a host rule in no layer wins. A host with its own
-  layers names `epure` in their order.
+  `@layer epure.editor`, so a host rule in no layer wins, but over the steps of
+  a nested list. A host with its own layers names `epure` in their order.
 - Set `--editor-accent`, `--editor-surface` and `--editor-changed` for its
   colors. Leave 3.25rem on
   the left of the editor for the grip and the edit button.

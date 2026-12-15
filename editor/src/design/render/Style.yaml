@@ -154,6 +154,29 @@ examples:
       '[data-depth="1"]': {margin-left: 25.6px}
       '[data-depth="2"]': {margin-left: 51.2px}
 
+  - scenario: the host's margins on its lists leave the steps of a nested list in place
+    host: |
+      .editor ul { margin: 0 0 20px; }
+    before: |
+      - Open sets
+        - The open ball
+          - Its radius
+    looks:
+      '.editor ul': {margin-bottom: 0px}
+      '[data-depth="1"]': {margin-left: 25.6px, margin-top: 0px, margin-bottom: 0px}
+      '[data-depth="2"]': {margin-left: 51.2px, margin-top: 0px, margin-bottom: 20px}
+
+  - scenario: the host's step is the indent of a nested list
+    host: |
+      :root { --editor-step: 10px; }
+    before: |
+      - Open sets
+        - The open ball
+          - Its radius
+    looks:
+      '[data-depth="1"]': {margin-left: 10px}
+      '[data-depth="2"]': {margin-left: 20px}
+
   - scenario: a rule of the host wins, even before the stylesheet
     host: |
       .editor__line { height: 1px; }

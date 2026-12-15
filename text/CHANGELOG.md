@@ -2,7 +2,7 @@
 
 @epure/text.
 
-- Unreleased
+- 2026-12-15 **0.2.0**
   - Add nested lists: an item, a task and a numbered item have a step, in the model, the rows, the notation and a file. A file's nested list was one opaque block.
   - Add headings of level four.
   - Add `Since`: the blocks that changed since an earlier section, by their content.
