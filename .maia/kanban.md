@@ -227,6 +227,29 @@ Anna's request and drawings (2026-12-06, `editor/.maia/sent/2026-12-06-15-08-27.
 
 ## Current
 
+### Release minidoc with nested lists #release #minidoc #editor
+
+**Intention.** minidoc gets the nested lists and the `editor.css` fix. Asked by Anna on 2026-12-15.
+
+**Settled by Anna (2026-12-15).**
+- minidoc loads the `editor.css` of `@epure/editor`. Refused: a copy of its rules in minidoc's own `editor.css`.
+- The `editor.css` of epure forces the indent of a nested list, with `!important`. A template's margin on its lists made each step flat. A host sets the indent with `--editor-step`, `1.6em` by default. (Her answer came through the minidoc session.)
+- text 0.2.0, editor 0.2.0, live 0.2.1 (its peers change), cli 0.2.2. blocks stays at 0.2.0. Refused: patches of text and editor, since cli 0.2.1 accepts them and its nested lists go flat.
+
+**Status.**
+- epure: the versions, the changelogs and the forced indent are committed. The scenarios are in `editor/src/design/render/Style.yaml`. The unit tests and the style tests of the editor pass.
+- minidoc: the minidoc session (`minidoc-9a`) builds the sheet, live and cli. Its `pnpm check` is awaited.
+
+**Order.** The minidoc session is ready. Then Anna asks for the commits. Then text, editor, live, cli go to npm.
+
+**Before the publication.**
+- npm is not logged in on this machine.
+- `~/git/minidoc` has uncommitted work (`CONTRIBUTING.md`, `SESSION.md` removed), and its publish script needs a clean tree.
+
+**Found, not for this release.**
+- 3 browser tests of the editor fail, in "Callout": the dev page does not declare the key `tikz` of the fixture. The tests of the model pass.
+- The deploy of minidoc's docs fails: the CI does not find `@epure/text` and `@epure/editor`, which the workspace links to `../epure`.
+
 ## Done
 
 ### A well holds a color, an opacity and a line, each alone #anna
@@ -321,7 +344,8 @@ The scenarios of the highlighter and of the three wells with a line stay as they
 
 **Settled by Anna (2026-12-15).**
 - The rules: a moved or a deleted block has no mark, and the marks follow the typing.
-- The default look is a green bar at the right of the block, and a tint on a row of a table. `--editor-changed` sets its color, `#2da44e66` by default. Refused: the tint on every block, "way too invasive" (tried on 2026-12-15).
+- The default look is a green bar at the right of the block. `--editor-changed` sets its color, `#2da44e66` by default. Refused: the tint on every block, "way too invasive" (tried on 2026-12-15).
+- A row of a table has its bar at the right edge of the table. This replaces the tint on a row: "all green is not okay". Refused: a dot in the changed cell, a colored line under the row, a bar in the margin. The drawing is `editor/.maia/drawings/2026-12-15-changed-table.png`. Built in `editor.css` and committed. It goes in the release of the editor 0.2.0.
 - minidoc shows the marks only while the page is edited. The pen hides them.
 - A drawing that reads a file is marked when that file changed. The mark is on the whole drawing.
 

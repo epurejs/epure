@@ -103,7 +103,7 @@ Peer dependencies: `react`, `react-dom`, `tilia`, `@tilia/react`,
 - A heading draws as `h1` to `h4`.
 - Each block that the earlier text of `since` does not hold has the class
   `editor__changed`, and `editor.css` draws a bar on its
-  right, or tints a row of a table. A block that only moved has no
+  right, at the edge of the table for a row. A block that only moved has no
   mark. A host with sections sets `state.since` to the earlier section, and
   `state.touched` to a function that says which atoms changed though their
   values did not.

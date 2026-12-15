@@ -126,9 +126,10 @@
   }
 
   /* A block that changed since the earlier text the host gave: a bar in the
-     margin on its right, which moves no text. A row of a table cannot hold
-     the bar, so it has a tint. A code block that scrolls would cut the bar,
-     so it has one against its edge. */
+     margin on its right, which moves no text. A table or a code block that
+     scrolls would cut the bar, so it is at the right edge of a row, in its
+     last cell, and against the edge of a code block. The bars of two rows
+     meet over the line between them. */
   .editor .editor__changed:not(tr, pre) { position: relative; }
   .editor .editor__changed:not(tr, pre)::after {
     content: "";
@@ -141,7 +142,18 @@
     pointer-events: none;
   }
   .editor pre.editor__changed { box-shadow: 3px 0 0 var(--editor-changed, #2da44e66); }
-  .editor tr.editor__changed { background: color-mix(in srgb, var(--editor-changed, #2da44e66) 40%, transparent); }
+  .editor tr.editor__changed > :last-child { position: relative; }
+  .editor tr.editor__changed > :last-child::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: 3px;
+    background: var(--editor-changed, #2da44e66);
+    pointer-events: none;
+  }
+  .editor tr.editor__changed:not(:last-child) > :last-child::after { bottom: -1px; }
 
   /* What floats by an atom or a link: the box of a source, the pane and the
      card of a link. */

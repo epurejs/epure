@@ -170,8 +170,8 @@ the merged text after the pause.
 A host can show what is new in its text. It gives an earlier text through
 `since`: the last commit, the last save or the published version. Each block
 that the earlier text does not hold has the class `editor__changed`, and
-`editor.css` draws a bar on its right, or tints a row of a table. The marks follow the typing, and the text that
-the host receives does not change.
+`editor.css` draws a bar on its right, at the edge of the table for a row. The
+marks follow the typing, and the text that the host receives does not change.
 
 `MarkdownField` draws its own engine, or one the host made. With its fields
 on, it shows `FrontFields` above the text: one field for each key, by the kind

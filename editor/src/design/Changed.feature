@@ -5,9 +5,9 @@ Feature: Changed blocks
 
   The host gives an earlier text. Each block of the page that the earlier
   text does not hold draws with the class `editor__changed`, and
-  `editor.css` gives it a bar in the margin on its right, or a tint for a
-  row of a table. A block is the same when it has the same
-  form, words, marks and atoms, so a block that only moved has no mark. The
+  `editor.css` gives it a bar in the margin on its right. The bar of a
+  row is at the right edge of its table. A block is the same when it has the
+  same form, words, marks and atoms, so a block that only moved has no mark. The
   marks follow the typing: a block that gets its earlier words back loses
   its mark. They never change the text that the host receives. With no
   earlier text, no block is marked.
@@ -21,9 +21,13 @@ Feature: Changed blocks
   Refused: a comparison by ids, since a text read from a file holds none. A
   store that keeps ids compares with `Typed.changes`. Refused: a class with
   no prefix, such as `changed`, which a host can have for its own use.
-  Refused: a tint behind each block, which disturbs the reading.
+  Refused: a tint behind each block, which disturbs the reading, and behind
+  each row, which makes a new table all green. Refused: a dot in each changed
+  cell, since a new table is full of dots, and a colored line under each row.
+  Refused: the bar of a row in the margin, since the editor must measure it.
   Cost: of two equal blocks where the earlier text held one, the second has
-  the mark, even when the person added the first.
+  the mark, even when the person added the first. In a table wider than the
+  page, the bar shows only after a scroll.
 
   # ── What has a mark ────────────────────────────────────────────────────
 
