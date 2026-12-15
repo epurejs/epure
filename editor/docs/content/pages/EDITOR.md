@@ -34,13 +34,14 @@ it.
 A **block** is one element of the first field: an id and a content. It is the
 smallest thing the editor renders, and the thing the Operations page draws one
 line for. A block has a form. A **paragraph** holds prose. A **heading** holds
-a title at one of three levels. An **item** is one line of a list. A
+a title at one of four levels. An **item** is one line of a list, and may be
+under the item above it, one **step** deeper. A
 **task** is an item with a box, open or done. A **numbered item** is one
 line of a numbered list, and holds its number. A **display** holds one reference alone and draws it as a block: a formula on
 its own line, a video, a quiz. Paragraph is the everyday word for the common
 block. The model says block. The form is the line's prefix on the port, `# `,
-`- `, `- [ ] `, `- [x] ` or `1. `, and is not text in the model: offsets count from
-the first letter.
+`- `, `- [ ] `, `- [x] ` or `1. `, with two spaces before it for each step of
+an item. It is not text in the model: offsets count from the first letter.
 
 The content of a block is **runs**: plain text and a list of **marks**. A
 mark is a kind, such as bold, italic, code or link, over a span of the plain
@@ -558,6 +559,10 @@ join nothing. A pasted atom takes a new id. Into a code block a paste is
 its text, and into a callout's start its lines join with a space. A table
 pasted in a cell fills the cells from there, as the Tables section says,
 and other lines pasted in a cell join with a space.
+An address alone, `https://…`, `http://…` or `mailto:…`, pasted over words
+of one block links them, and the caret goes after them. Pasted over an
+address, it replaces it, and at a caret it is text. Refused: a path such as
+`/compactness` as an address, since it can be plain text.
 The reader takes the host's blocks, as a file's does, so a paste reads
 their kinds, their `:::` blocks and their notations. Reading `text/html`
 from other apps is still to come.
@@ -582,13 +587,15 @@ that inserted text at a caret tries them. A deletion, a replacement over a
 selection and a paste try none. The first shortcut that answers wins, and
 one fires per input.
 
-`# `, `## ` and `### ` at the start of a paragraph make a heading, `- `
+One to four hashes and a space at the start of a paragraph make a heading, `- `
 or `* ` an item, and a number and a dot a numbered item. `[] `, `[ ] ` or
 `[x] ` at the start of a paragraph, an item or a numbered item make a task. A closing `**` or `__` makes bold, `*` or `_` italic, and
 a backtick code, when the two runs flank as the reader's do: the shortcut
 and the reader share one test, so what typing makes, reading keeps. A dead
 key arrives with the key that ended it, so one character may follow the
-closing run, and it stays after the span. Refused: a case for composition
+closing run, and it stays after the span. The parenthesis that closes
+`[words](address)` makes a link: the address holds no space, and its own
+parentheses pair. `![words](address)` stays text. Refused: a case for composition
 in the view, since the shortcuts see every input alike. Enter reaches the shortcuts as
 a typed newline: three backticks and a language, the whole text of a
 paragraph, then Enter, make a code block. The other shortcuts let a newline
@@ -621,7 +628,7 @@ input layer, the same composition and selection. A block editor takes no
 form and no atom, so the form keys and the formula key change nothing,
 `# `, `- ` and `:: ` at its start are text, and so is a reference,
 `{{`id`}}`. A paste joins its blocks with a space. Its shortcuts are bold,
-italic and code. `Storage.readBlock` and `Storage.writeBlock` carry it as
+italic, code and the link. `Storage.readBlock` and `Storage.writeBlock` carry it as
 its markdown alone.
 
 `Editor.Block` takes `markdown` and gives each edit back through
@@ -988,8 +995,11 @@ content is fields of its class.
 
 ## Open
 
-Bullet points. Where a list is one paragraph block and where each item is its
-own block. The previous answer was to split into blocks past ten items.
+Bullet points. Each item is its own block today, at any step. A long list
+makes many blocks: where a list should be one block is open.
+
+A move and a drag take only the blocks they take in a flat list. The items
+under a moved item stay, and take the step their new place allows.
 
 ## Where it stands
 
@@ -1041,8 +1051,8 @@ numbered item holds its number, and every edit renumbers the items under
 the first of its list. `Blocks` merges the blocks of several packages, and
 `Page.read` and the clipboard take them. A footnote's definition is a form
 with its label, `[^label]: ` on the port, typed or read from a file with
-its indented lines. A reference, `[^label]`, stays text. Nine hundred and
-fifty-two scenarios pass with no browser.
+its indented lines. A reference, `[^label]`, stays text. One thousand
+and fifty-two scenarios pass with no browser.
 
 `@epure/editor` exists as an experiment in this workspace, to move to tilia's
 own once its shape has settled. It renders one section, headings and lists
@@ -1073,7 +1083,13 @@ the link, with the address, Open, Edit and Remove. A click on a link puts
 the caret in it, so the click shows the card; ⌘-click is gone. Open gives
 the address to the host's `onFollow`, or with none opens an address on the
 same site in the same tab and any other in a new tab. Escape closes the
-card. A person who may only read follows a link with a click and sees no
+card. Cmd+K, or Ctrl+K off a Mac, on a selection inside one block opens the
+card under the words, with an empty address: Enter links them, and Escape or
+an empty address changes nothing. In a link it opens the address. Anywhere
+else the key is the host's. The browser draws no selection while the address
+has the focus. An item draws in a list of its step: the `ul` or the `ol`
+takes `data-depth`, 1 for the second step, and the host's CSS indents it. In
+a list, Tab and Shift-Tab never take the focus away. A person who may only read follows a link with a click and sees no
 card. A person
 who may only read sees the pane of an atom in a sentence on one click, and
 selects a display with a click, whose edit button shows the pane or the
@@ -1117,7 +1133,7 @@ numbers footnotes by their first reference, in one tilia object, and draws
 a reference as its number and a definition with its number and a link
 back. A host's blocks may name a prefix that marks a code span. A
 reference and the prefix of a marked code span draw folded while no caret
-touches them. Three hundred and fifty-three scenarios of its own pass in
+touches them. Four hundred and fifteen scenarios of its own pass in
 jsdom. The Demo page of this site is that editor over the
 page itself, with what the port received under it and a simulated
 collaborator whose rows land through the core. Five hundred and two runs
@@ -1179,7 +1195,9 @@ format, and keeps a conflict as three rows on the device.
 | Callouts: a start and its blocks, edited in place | done; a removable kind, such as a comment, goes on a click of its × |
 | Code blocks: the language and the code, edited in place | done; a host colours them through `highlight` |
 | Tables: a header and its rows, edited in place | done in the core and in Chrome; cells selected with Alt, cleared, copied and pasted over; rows and columns added and removed from a grip's menu; a file's table still reads as an atom until minidoc hands it over |
-| Shortcuts: typed markdown and a host's own | done; links and math to come |
+| Shortcuts: typed markdown and a host's own | done; math to come |
+| Links: typed, pasted over words, and Cmd+K | done |
+| Nested lists: steps, Tab and Shift-Tab, the file | done; a drag of an item with the items under it to come |
 | A block editor: one paragraph for a host's short texts | done, and inside an atom's editor |
 | Formulas and embeds | formulas done; the placement, `embed` and `place` done; rules as data and view, with editors in place and panes, done; images bound to radif, with upload and download progress, and placed by a widget |
 | Typed text and a landed row | done in the core and the view |

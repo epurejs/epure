@@ -43,8 +43,8 @@ type kept = {
   atoms: array<string>,
 }
 
-/** A block found in the file, as a range of its lines. */
-type found = {start: int, end: int, kind: kind, text: string, inside: bool}
+/** A block found in the file, as a range of its lines. An item holds its step in its list. */
+type found = {start: int, end: int, kind: kind, text: string, inside: bool, depth: int}
 
 type t = {
   /** The frontmatter, with its fences and the line break after them. */
@@ -309,7 +309,7 @@ type shape =
   | Indented
   | Unknown
 
-let titleLine = /^#{1,3} +\S/
+let titleLine = /^#{1,4} +\S/
 let colonOpen = /^:{3,}\s*\S/
 let colonClose = /^:{3,}\s*$/
 let ruleLine = /^(?:-{3,}|\*{3,}|_{3,})\s*$/
@@ -712,42 +712,99 @@ let listEnd = (lines, ~from, ~to, ~item) => {
   go(from + 1)
 }
 
-let nestedItem = /^\s+([-*+]|\d+[.)])(\s|$)/
+// An item under another, with a marker the model does not hold, or after a tab.
+let foreignItem = /^\s+(?:[*+]|\d+\))(?:\s|$)|^ *\t\s*(?:-|\d{1,9}\.)(?:\s|$)/
 
-/** The marker of an item: its dash, or its number and its dot. */
-let itemMarker = /^(?:-|\d{1,9}\.)/
+/** An open item of a list: the spaces before its marker, the column of its text, and whether a number marks it. */
+type openItem = {indent: int, column: int, numbered: bool}
+
+let itemLine = /^( *)(-|\d{1,9}\.)(?:( +)\S|\s*$)/
+
+/** The item that a line starts, and its marker. Its text starts after one to four spaces. */
+let itemOf = (line): option<(openItem, string)> =>
+  itemLine
+  ->RegExp.exec(line)
+  ->Option.map(found => {
+    let groups = found->RegExp.Result.matches
+    let group = index => groups->Array.get(index)->Option.flatMap(x => x)->Option.getOr("")
+    let (indent, marker, spaces) = (group(0)->String.length, group(1), group(2)->String.length)
+    let gap = spaces >= 1 && spaces <= 4 ? spaces : 1
+    ({indent, column: indent + marker->String.length + gap, numbered: marker != "-"}, marker)
+  })
+
+/** The open items that an item at `indent` is under: the ones whose text starts at or before it. */
+let over = (open_: array<openItem>, indent) => open_->Array.filter(item => item.column <= indent)
 
 /**
- The items of a list whose items are of the shape `item`, as ranges, the
- markers that start them and their texts, or nothing when the reader does
- not hold the list.
+ Whether an item reads as an item under the `open_` ones. Four spaces or more
+ past the text of the item above are text. At the first step, only an item
+ of the kind of the list's first may have spaces before it.
 */
-let items = (lines, ~from, ~end, ~item) => {
+let reads = (open_, {indent, numbered}) =>
+  switch (over(open_, indent)->Array.at(-1), open_->Array.get(0)) {
+  | (Some({column}), _) => indent - column < 4
+  | (None, _) if indent == 0 => true
+  | (None, Some(first)) => indent < 4 && first.numbered == numbered
+  | (None, None) => false
+  }
+
+/** The open items once `item` follows them. */
+let opened = (open_, item) => [...over(open_, item.indent), item]
+
+/**
+ The items of a list whose items are of the shape `item`, as ranges, their
+ steps, and their markers with their texts, or nothing when the reader does
+ not hold the list. An item is under the item above when it starts at or
+ past the column of its text. A nested numbered list starts at one and with
+ text, or after a blank line, since it is text of the item above otherwise. In a file, two blank
+ lines hold an empty paragraph, which ends the steps.
+*/
+let items = (lines, ~from, ~end, ~item, ~single) => {
   let out = []
   let good = ref(true)
+  let open_ = ref([])
+  let blank = index => index >= from && shape(at(lines, index)) == Blank
+  let start = (index, line, (found, marker)) => {
+    let depth = over(open_.contents, found.indent)->Array.length
+    open_ := opened(open_.contents, found)
+    let text = line->String.slice(~start=found.indent + marker->String.length)
+    out->Array.push((index, index + 1, depth, marker, [text]))
+  }
   for index in from to end - 1 {
     let line = at(lines, index)
-    switch (shape(line), out->Array.at(-1)) {
-    | (Blank, _) => ()
-    | (found, _) if found == item =>
-      let marker = RegExp.exec(itemMarker, line)->Option.mapOr("", RegExp.Result.fullMatch)
-      out->Array.push((
-        index,
-        index + 1,
-        marker,
-        [line->String.slice(~start=marker->String.length)],
-      ))
-    | (Plain | Bar | Indented | Numbered, Some((start, _, marker, text)))
+    switch (shape(line), itemOf(line), out->Array.at(-1)) {
+    | (Blank, _, _) => ()
+    | (found, Some(top), _) if found == item => start(index, line, top)
+    | (Indented, Some((found, _) as nested), Some(_)) =>
+      let depth = over(open_.contents, found.indent)->Array.length
+      let sibling = open_.contents->Array.get(depth)
+      let goes = sibling->Option.mapOr(false, sibling => sibling.numbered)
+      let counts = !found.numbered || goes || interrupts(line->String.trimStart) || blank(index - 1)
+      let parted = !single && blank(index - 1) && blank(index - 2)
+      if reads(open_.contents, found) && counts && !parted {
+        start(index, line, nested)
+      } else {
+        good := false
+      }
+    | (Plain | Bar | Indented | Numbered, _, Some((start, _, depth, marker, text)))
       if (shape(line) != Numbered || lazy_(line, ~item)) &&
-      !RegExp.test(nestedItem, line) &&
-      shape(at(lines, index - 1)) != Blank =>
-      out->Array.setUnsafe(out->Array.length - 1, (start, index + 1, marker, [...text, line]))
+      !RegExp.test(foreignItem, line) &&
+      !blank(index - 1) =>
+      out->Array.setUnsafe(
+        out->Array.length - 1,
+        (start, index + 1, depth, marker, [...text, line]),
+      )
     | _ => good := false
     }
   }
   good.contents
     ? Some(
-        out->Array.map(((start, end, marker, text)) => (start, end, marker ++ " " ++ lined(text))),
+        out->Array.map(((start, end, depth, marker, text)) => (
+          start,
+          end,
+          depth,
+          marker ++ " " ++ lined(text),
+        )),
       )
     : None
 }
@@ -756,20 +813,40 @@ let starItem = /^\*( |$)/
 let starRule = /^\*\s*(\*\s*){2,}$/
 let starred = line => RegExp.test(starItem, line) && !RegExp.test(starRule, line)
 
-// In a paste, a star marks an item as a dash does. A file keeps a list
-// written with stars as it is, so a save does not change its spelling.
+// In a paste, a star marks an item as a dash does, at any step. A file keeps
+// a list written with stars as it is, so a save does not change its
+// spelling.
 let dashes = (lines, ~from, ~to) => {
   let rec go = index =>
     if index < to {
       let line = at(lines, index)
-      if starred(line) {
-        lines->Array.setUnsafe(index, "-" ++ line->String.slice(~start=1))
+      let text = line->String.trimStart
+      if starred(text) {
+        let indent = line->String.slice(~start=0, ~end=line->String.length - text->String.length)
+        lines->Array.setUnsafe(index, indent ++ "-" ++ text->String.slice(~start=1))
         go(index + 1)
       } else {
         switch shape(line) {
-        | Blank | Item | Plain | Indented | Bar => go(index + 1)
+        | Blank | Item | Numbered | Plain | Indented | Bar => go(index + 1)
         | _ => ()
         }
+      }
+    }
+  go(from)
+}
+
+// In a paste, the spaces before the first item of a list are no indent: they
+// go from the lines under it too.
+let dedent = (lines, ~from, ~to, ~by) => {
+  let spaces = " "->String.repeat(by)
+  let rec go = index =>
+    if index < to {
+      let line = at(lines, index)
+      if line->String.startsWith(spaces) {
+        lines->Array.setUnsafe(index, line->String.slice(~start=by))
+        go(index + 1)
+      } else if shape(line) == Blank {
+        go(index + 1)
       }
     }
   go(from)
@@ -788,7 +865,8 @@ let colonKey = line =>
 */
 let rec cut = (lines, ~from, ~to, ~kinds, ~blocks, ~notations, ~single=false): array<found> => {
   let out = []
-  let push = (start, end, kind, text) => out->Array.push({start, end, kind, text, inside: false})
+  let push = (start, end, ~depth=0, kind, text) =>
+    out->Array.push({start, end, kind, text, inside: false, depth})
   let dark = (start, end) => push(start, trimmed(lines, ~start, ~end), Opaque(format), "")
   let rec go = index =>
     if index < to {
@@ -893,15 +971,15 @@ let rec cut = (lines, ~from, ~to, ~kinds, ~blocks, ~notations, ~single=false): a
         go(end)
       }
     | (Item | Numbered) as item =>
-      if single && item == Item {
+      if single {
         dashes(lines, ~from=index, ~to)
       }
       let end = listEnd(lines, ~from=index, ~to, ~item)
-      switch items(lines, ~from=index, ~end, ~item) {
+      switch items(lines, ~from=index, ~end, ~item, ~single) {
       | Some(found) =>
-        found->Array.forEach(((start, end, line)) => {
+        found->Array.forEach(((start, end, depth, line)) => {
           let (form, text) = Form.read(line)
-          push(start, end, Text(form), text)
+          push(start, end, ~depth, Text(form), text)
         })
       | None => dark(index, end)
       }
@@ -928,8 +1006,13 @@ let rec cut = (lines, ~from, ~to, ~kinds, ~blocks, ~notations, ~single=false): a
     // reads as the shape after them. A file keeps them, as the source of an
     // atom.
     | Indented if single && RegExp.test(/^ {1,3}\S/, line) =>
+      let by = line->String.length
       let line = line->String.trimStart
+      let by = by - line->String.length
       lines->Array.setUnsafe(index, line)
+      if itemOf(line) != None || starred(line) {
+        dedent(lines, ~from=index + 1, ~to, ~by)
+      }
       plain(index, line, shape(line))
     | Unknown if single && starred(line) =>
       dashes(lines, ~from=index, ~to)
@@ -958,7 +1041,14 @@ and callout = (lines, ~start, ~end, ~kinds, ~blocks, ~notations, ~single) =>
       let close = lines->Array.slice(~start=last, ~end=end + 1)
       Some(
         [
-          {start, end: start + 1, kind: Start({close, upto: end + 1}), text: "", inside: false},
+          {
+            start,
+            end: start + 1,
+            kind: Start({close, upto: end + 1}),
+            text: "",
+            inside: false,
+            depth: 0,
+          },
           ...blocks->Array.map(block => {...block, inside: true}),
         ],
       )
@@ -1102,7 +1192,7 @@ let read = (
       inside ? Storage.quoted("") : "",
     ))
   let blanks = lines => !single && lines->Array.every(line => shape(line) == Blank)
-  found->Array.forEach(({start, end, kind, text, inside}) => {
+  found->Array.forEach(({start, end, kind, text, inside, depth}) => {
     if !inside {
       leave()
     }
@@ -1131,7 +1221,8 @@ let read = (
       | Table(_) | Row => escape(text)
       | _ => Form.write(form, escape(text))
       }
-      let row = swap(marked, name => "{{" ++ idOf(name) ++ "}}")
+      let row =
+        Form.step->String.repeat(depth) ++ swap(marked, name => "{{" ++ idOf(name) ++ "}}")
       let refs =
         lines
         ->Array.slice(~start, ~end)
@@ -1184,7 +1275,7 @@ let matched = (a: array<string>, b: array<string>) => {
 let capture = (found, index) =>
   found->RegExp.Result.matches->Array.get(index)->Option.flatMap(x => x)->Option.getOr("")
 
-let leadMarked = /^(\s*(?:#{1,3}|\[\^[^\]\s]+\]:|(?:-|\d{1,9}\.)(?:\s+\[[ xX]\](?=\s|$))?)?\s*)(.*)$/
+let leadMarked = /^(\s*(?:#{1,4}|\[\^[^\]\s]+\]:|(?:-|\d{1,9}\.)(?:\s+\[[ xX]\](?=\s|$))?)?\s*)(.*)$/
 let leadPlain = /^(\s*)(.*)$/
 
 /** A line's start, its indent or its marker, and its words. */
@@ -1335,6 +1426,55 @@ let rebroken = (before: array<string>, text: string, ~form: Doc.form) => {
   out
 }
 
+/** Whether two blocks may stand with no blank line where the other did: both prose, both items of one kind, or of one other form. */
+let alike = (a: Doc.form, b: Doc.form) =>
+  switch (a, b) {
+  | (Item | Task(_), Item | Task(_)) | (Numbered(_), Numbered(_)) | (Heading(_), Heading(_)) => true
+  | _ => a == b
+  }
+
+// The start of a line that would read as an item of its own.
+let itemStart = /^(?:[-*+]|\d{1,9}[.)])(?=\s|$)/
+
+/**
+ The lines of an item at the step `depth`, under the `open_` items written
+ before it. An item whose indent reads at its step keeps it. Another takes
+ the indent of the item before it at its step, or else the column of the
+ text of the item it is under, and its other lines move with it.
+*/
+let stepped = (lines: array<string>, ~open_, ~depth) => {
+  let item =
+    lines
+    ->Array.get(0)
+    ->Option.flatMap(line => itemOf(clean(line)))
+    ->Option.mapOr({indent: 0, column: 0, numbered: false}, Pair.first)
+  let own = item.indent
+  if reads(open_, item) && over(open_, own)->Array.length == depth {
+    lines
+  } else {
+    let indent = switch (open_->Array.get(depth), open_->Array.get(depth - 1)) {
+    | (Some(sibling), _) if depth > 0 || sibling.numbered == item.numbered => sibling.indent
+    | (None, Some(parent)) => parent.column
+    | _ => 0
+    }
+    lines->Array.mapWithIndex((line, index) =>
+      if isBlank(line) {
+        line
+      } else {
+        let text = line->String.trimStart
+        let spaces = line->String.length - text->String.length
+        let text = switch itemStart->RegExp.exec(text) {
+        | Some(found) if index > 0 =>
+          let at = found->RegExp.Result.fullMatch->String.length - 1
+          text->String.slice(~start=0, ~end=at) ++ "\\" ++ text->String.slice(~start=at)
+        | _ => text
+        }
+        " "->String.repeat(Math.Int.max(0, spaces + indent - own)) ++ text
+      }
+    )
+  }
+}
+
 /** The id of the atom that a row shows as a block. */
 let shown = (row: string) => {
   let lead = Form.lead(Display)
@@ -1440,6 +1580,11 @@ let write = (page: t, section: Section.t): string => {
     ->Option.forEach(((before, _)) => follows->Dict.set(id, before))
   )
   let last = ref(None)
+  // Whether the last block has the form it had in the file.
+  let formed = ref(true)
+  // The items of the list that the next item may go under.
+  let items = ref([])
+  let listing = ref(false)
   // The blank line at the top of the body that is no empty paragraph, which
   // the first block takes.
   let top =
@@ -1467,22 +1612,32 @@ let write = (page: t, section: Section.t): string => {
     }
     let first = started.contents
     let own = inside ? Storage.inside(row)->Option.getOr(row) : row
-    let text = Form.read(own)->Pair.second
+    let text = Form.read(Form.indented(own)->Pair.second)->Pair.second
+    let depth = Doc.depthOf(block)
+    let above = () => doc.blocks->Array.slice(~start=0, ~end=index)
     // Spaces before a paragraph would indent its line, and the reader would
     // keep the line as an opaque atom.
     let text = form == Paragraph ? text->String.replaceRegExp(/^ +/, "") : text
     let atom = start ? None : shown(own)
     let empty = form == Paragraph && text == "" && atom->Option.isNone
     let kept = page.blocks->Dict.get(id)
+    // A block that takes another form may need a blank line where it had none.
+    let asWas = switch kept {
+    | Some({kind: Text(was)}) => alike(was, form)
+    | _ => true
+    }
     // The gap of a block that is new, or that moved.
     let made = () =>
       switch (previous.contents, form) {
       | _ if first => []
       | (None, _) => []
+      | (Some(was), _) if Doc.isListed(was) && depth > 0 => []
       | (Some(was), form)
         if Doc.isListed(was) &&
         Doc.isListed(form) &&
-        Doc.isNumbered(was) == Doc.isNumbered(form) => []
+        Nesting.sibling(above(), block)->Option.mapOr(false, item =>
+          Doc.isNumbered(item.form) == Doc.isNumbered(form)
+        ) => []
       | (Some(Table(_) | Row), Row) => []
       | _ => [""]
       }
@@ -1502,7 +1657,12 @@ let write = (page: t, section: Section.t): string => {
       | _ => [""]
       }
     | _ if out->Array.length == 0 => top
-    | Some(kept) if stays(kept) && !after && !hollow(kept) => kept.gap
+    | Some(kept)
+      if stays(kept) &&
+      !after &&
+      !hollow(kept) &&
+      (kept.gap != [] || (formed.contents && asWas)) =>
+      kept.gap
     | _ => made()
     }
     let lines = switch (kept, atom) {
@@ -1539,6 +1699,30 @@ let write = (page: t, section: Section.t): string => {
       }
     | (None, None) => plainLines(form, own)->Option.getOr(expand(fresh(form, spell(text))))
     }
+    // A numbered list that starts at another number than one, or with no text,
+    // is text of the item above, unless a blank line parts them.
+    let gap = switch (form, previous.contents) {
+    | (Numbered({number, box}), Some(was))
+      if gap == [] &&
+      Doc.isListed(was) &&
+      (number != 1 || (box == None && isBlank(text))) &&
+      Numbering.after(above(), block) == None => [""]
+    | _ => gap
+    }
+    let lines = if Doc.isListed(form) && atom->Option.isNone {
+      let open_ = listing.contents == inside ? items.contents : []
+      let lines = stepped(lines, ~open_, ~depth)
+      items :=
+        lines
+        ->Array.get(0)
+        ->Option.flatMap(line => itemOf(clean(line)))
+        ->Option.mapOr([], ((item, _)) => opened(open_, item))
+      lines
+    } else {
+      items := []
+      lines
+    }
+    listing := inside
     // Dashes on the first line of a file would open a frontmatter.
     let lines =
       form == Rule && page.front == "" && out->Array.length == 0 && lines == fresh(Rule, "")
@@ -1550,6 +1734,7 @@ let write = (page: t, section: Section.t): string => {
     blank := empty
     held := held.contents || !empty
     last := Some(id)
+    formed := asWas
     started := start
     if start {
       open_ :=

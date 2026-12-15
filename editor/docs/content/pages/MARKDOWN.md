@@ -35,10 +35,11 @@ site does.
 | Markdown | In the model |
 | --- | --- |
 | a paragraph, over several lines | a paragraph, its lines joined by a space |
-| `#`, `##` or `###` and a title | a heading at that level |
+| one to four `#` and a title | a heading at that level |
 | `- ` and its text, over several lines | an item |
 | `- [ ] ` or `- [x] ` and its text | a task, open or done |
 | a number, a dot and its text | a numbered item, which keeps its number |
+| one of these items, indented to the text of the item above or past it | an item one step under that item |
 | `---`, `***` or `___` alone | a rule |
 | `[^label]: ` and its text | the definition of a footnote |
 | a fence that closes | a code block |
@@ -53,9 +54,16 @@ site does.
 | any other lines | an atom of type markdown, in a display |
 
 The last row keeps the editor honest. Lines of a shape that the reader does not
-know stay whole, as the source of an atom. A quote, a nested list, a
-`####` title, HTML, a `$$` block and a link definition are such lines. Nothing
+know stay whole, as the source of an atom. A quote, a `#####` title, HTML, a `$$` block and a link definition are such lines. Nothing
 in a file is lost or rewritten because the editor does not know it.
+
+A nested item starts at or past the column of the text of the item above it,
+by less than four spaces. A nested numbered list starts at one, or after a
+blank line, since CommonMark reads another number as text of the item above.
+A list with a marker that the model does not hold, `*`, `+` or `1)`, stays
+whole, at any step. So does one with a second paragraph, or two blank lines,
+before a nested item. An empty nested item is an item here, where
+CommonMark can read its dash as the line under a title.
 
 A paragraph of one line that holds only an image is an atom of format
 `image`, which the host draws. An image inside a sentence stays text.
@@ -204,7 +212,7 @@ It needs two small, general additions.
 ## Not yet
 
 - Editing the frontmatter in minidoc's page editor.
-- Quotes and nested lists as blocks the editor edits.
+- Quotes as blocks the editor edits.
 - A merge with a file that changed on disk while the page was open, in
   minidoc's page editor. The `Markdown` engine merges a new text now. The
   page editor does not use it yet.

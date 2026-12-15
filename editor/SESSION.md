@@ -181,3 +181,241 @@ the selection, and the browser caret is at the end of block "a".
    drag or click still pass.
 6. Add one sentence to `docs/content/pages/EDITOR.md`, under the input
    layer.
+
+## Intention (2026-12-14): nested lists that the editor edits
+
+Anna writes tasks with sub-tasks in maia's kanban cards. A card shows them
+through this editor. Today a nested list is one opaque block: it shows its
+source, and the person cannot tick a sub-task or edit an item in place.
+Accepted on 2026-12-14 (maia note "Nested tasks in a card", proposal A).
+
+**What changes, and for whom.** The person who writes a list in a card, a
+note or a page.
+
+- An item, a task and a numbered item have a step: 0, 1, 2 and on. An
+  item is at most one step under the item above it.
+- The reader reads an item indented under the text of the item above as
+  one step under it. The writer writes an unchanged list with its bytes,
+  and a new or moved item with its marker under the text of its parent.
+- Tab puts an item one step deeper, Shift-Tab one step up. The items under
+  it move with it.
+- Enter opens an item at the same step. Enter on an empty nested item and
+  backspace at the start of a nested item put it one step up.
+- A numbered list counts at each step on its own.
+- The view draws each run of items at one step as its own list, marked
+  with its step. The host's CSS indents it.
+- The notation writes two spaces for each step, before the marker.
+
+**The fixture:**
+- `text/src/design/operations/nest.yaml` (21 scenarios).
+- `text/src/design/storage/Page.yaml`: 12 scenarios in place of "a nested
+  list is one opaque block".
+- `editor/src/design/render/Nest.yaml` (5 scenarios).
+
+### Technical (2026-12-15): the depth of an item
+
+**The model** (`text/src/domain/api/Doc.res`)
+- A block takes `depth?: int`, beside `inCallout`. Absent is the first
+  step. Refused: the depth inside `Item`, `Task` and `Numbered`, since each
+  match on a form would then carry it.
+- `Nesting.res` is new. `Nesting.settle` reads the depths as indents, with
+  a stack: an item deeper than the one above is one step under it, and two
+  items of one depth stay at one step. A block that is no item has no
+  depth, and it ends the list. So does the edge of a callout.
+- `Edit.settle` and `Storage.read` call it before `Numbering.renumber`.
+- `Numbering` counts at each step. A deeper item does not end a list. An
+  item of another kind at the same step does, and so does a shallower one.
+  `Notation.read` checks its numbers with the same count.
+
+**The row and the notation** (`Form.res`, `Storage.res`, `Notation.res`)
+- Two spaces for each step stand before the marker, after the `> ` of a
+  callout.
+- A paragraph whose text starts with spaces and a marker takes a
+  backslash, or it would read as a nested item.
+
+**The acts** (`Edit.res`)
+- `Edit.nest` moves each item the selection holds, and the items under it,
+  by one step. `Edit.tab` and `Edit.shiftTab` call it on an item.
+- A numbered item that starts a list at its new step takes the number 1.
+- Enter on an empty item and Backspace at the start of an item call it
+  when the item has a depth. At the first step they do what they do today.
+- `Edit.form` keeps the depth from one kind of item to another.
+
+**The file** (`Page.res`)
+- `items` keeps the indent of each marker and the column of its text. An
+  indent at or past the text of an open item is under that item.
+- The writer keeps the same stack for the lines it writes. A new or moved
+  item takes the indent of the item before it at its step, or else the
+  column of its parent's text.
+- A kept item is written again when its indent no longer reads at its
+  step: the parent went from 9 to 10, for example.
+- No blank line parts two items of one nested list.
+- In a file, a nested `*`, `+` or `1)` keeps the list opaque, as at the
+  first step. A paste reads a nested `*` as a dash.
+
+**The view** (`editor/src/view/View.res`)
+- `grouped` parts the items by their depth too. The `ul` or the `ol` takes
+  `data-depth` from the second step on.
+- In a list, Tab and Shift-Tab belong to the editor, even when they change
+  nothing: the focus must not jump out of a list.
+- `editor/docs/assets/style.css` and `DevPage.res` indent `data-depth`.
+
+**Limits**
+- A move and a drop take only the blocks they take today. The items under
+  a moved item stay, and `settle` gives them their step.
+- Pasted items keep their own steps, counted from the step of the item that
+  holds the caret. They do not go under it.
+
+## Intention (2026-12-15): a heading of level four
+
+Anna asks for h4. Today `#### ` stays text when typed, and a `####` title
+of a file is an opaque block.
+
+- `#### ` at the start of a paragraph makes a heading of level four.
+- A `####` title of a file is a heading, and an edit keeps its hashes.
+- The view draws it as `h4`. The host's CSS gives it its size.
+- `#####` and `######` stay as today: text when typed, opaque in a file.
+- The `tag` of a block editor stays `span`, `p`, `li` or `h3`.
+
+- h4 has no key. The display keeps Cmd+Alt+4. Refused by Anna on
+  2026-12-15: h4 on Cmd+Alt+4, with the display on Cmd+Alt+5.
+
+**The fixture:**
+- `text/src/design/operations/heading.yaml`: 1 scenario more.
+- `text/src/design/operations/markdown.yaml`: four hashes make a heading,
+  five stay text.
+- `text/src/design/storage/Page.yaml`: 3 scenarios in place of "a title of
+  level four is opaque".
+- `editor/src/design/render/Heading.yaml` (1 scenario).
+
+### Technical (2026-12-15)
+
+- `Form.prefix`, `Page.titleLine` and `Page.leadMarked` read one to four
+  hashes. `Shortcut.heading` takes the level 4.
+- `View.res` draws `Heading(4)` as `h4`. The key map stays.
+- `operations.spec.mjs` turns `heading(n)` into Cmd+Alt and the digit. It
+  skips `heading(4)`, which would press the key of the display.
+- A stored paragraph that starts with `#### ` and no backslash now reads as
+  a heading. The old writer put no backslash there. The same holds for a
+  stored paragraph that starts with spaces and a dash.
+
+## Steps (2026-12-15): h4, then the nested lists
+
+1. h4: run its scenarios, which fail. Then `Form`, `Page`, `Shortcut` and
+   `View`.
+2. `depth`, `Nesting.res`, `Numbering`, `Form`, `Storage`, `Notation`: the
+   notation of `nest.yaml` reads and writes.
+3. `Edit`: Tab, Shift-Tab, Enter, Backspace, the forms. `nest.yaml` passes.
+4. `Page`: the reader, then the writer. `Page.yaml` passes.
+5. `View`: the groups, `data-depth`, Tab. `Nest.yaml` passes.
+6. The site: a section "Nested items" with `{{nestOps}}` on the Operations
+   page and in `config.yaml`, the Markdown and Editor pages, the CSS.
+7. `index.d.ts`, `llms.txt` and the changelogs of `text` and `editor`.
+8. All the tests of `text` and `editor`, the browser tests, the docs check.
+
+## Intention (2026-12-15): the caret stays in a shadow root
+
+In a block editor inside a shadow root, the caret jumps to the start of the
+block. "abcd" typed in an empty block gives "cdab". Seen on the dev page
+(`/?block&shadow`), in Chromium 140 to 159. Not tested in maia.
+
+**The fixture:** in the browser suite, inside and outside a shadow root:
+- "abcd" typed letter by letter in an empty block gives "abcd", with the
+  caret at the end.
+- "abcd" typed letter by letter at the end of a text goes at its end.
+- After Enter in the address of a link, a letter goes where the caret was.
+
+### Technical (2026-12-15)
+
+- In a shadow root, `selectionchange` comes after `readBack` and before the
+  redraw. `read` sets `lastRead` to the model's selection. The redraw then
+  replaces the text node, the DOM caret falls to 0, and `reveal` places
+  nothing, since `lastRead` equals the model's selection.
+- A block that is rebuilt lost the caret that the DOM showed. `rebuilt`
+  counts the rebuilt blocks, and the layout effect clears `lastRead` when the
+  count changed. `reveal` then places the caret, unless the DOM shows it.
+- Refused at the build: to ignore the `selectionchange` before the redraw.
+  After a new address, `lastRead` is right before the redraw, and the caret
+  was lost all the same.
+- The check `shows` stays: it guards the text, and not the time.
+- No jsdom scenario: jsdom holds no selection inside a shadow root.
+
+## Intention (2026-12-15): a person makes a link
+
+Today a person can change a link and remove it, but cannot make one.
+Accepted on 2026-12-15 (maia note "How a person makes a link").
+
+- Cmd+K on a selection opens the link card with an empty address. Enter
+  makes the link. In a link, Cmd+K opens its address.
+- An address pasted over a selection links the words.
+- A typed `[compactness](/compactness)` becomes a link at the parenthesis
+  that closes it. A backspace right after gives back the text.
+
+**The fixture:**
+- `editor/src/design/Links.feature`: 8 scenarios more, under "Cmd+K".
+- `text/src/design/operations/clipboard.yaml`: 6 scenarios more.
+- `text/src/design/operations/markdown.yaml`: 8 scenarios more.
+
+### Technical (2026-12-15)
+
+**The typed link** (`text/src/domain/feature/Shortcut.res`)
+- `Shortcut.link` answers when the insertion ends with `)`. It is in the
+  lists `markdown` and `block`.
+- The address holds no space, and its parentheses pair. So the first `)` of
+  `compact(topology)` fires nothing.
+- The words are not empty, hold no link, and keep their marks. Nothing
+  fires in a code span, or after a `!`, which starts an image.
+- The caret lands after the link, with no link pending.
+
+**The paste** (`text/src/domain/feature/Clipboard.res`)
+- `Clipboard.paste` makes a link when the text, trimmed, is one address that
+  starts with `http://`, `https://` or `mailto:`, and the selection is a
+  range inside one block that holds marks.
+- It calls `Edit.link`, then puts the caret after the words.
+- Selected words that are an address themselves are replaced, as today. So
+  are selected cells and a range across blocks. A caret takes the address
+  as text.
+- `/compactness` pasted over words replaces them: it can be plain text.
+
+**Cmd+K** (`editor/src/view/View.res`)
+- The state takes `linking`: the block and the span that the card is for.
+  It is the view's, as `dismissed` is, and the document does not change.
+- `LinkCard` opens on its field when `linking` is set. For a new link it
+  shows the field alone, with no Open, Edit or Remove.
+- The card stands under the selection. `Floater` then takes the box of a
+  range, and not only of an element.
+- Enter calls `Edit.link` on the span, or `Edit.relink` in a link. The
+  selection stays on the words. Escape, a blur and an empty address clear
+  `linking`.
+- The editor prevents the browser's Cmd+K and stops the event only when it
+  opens the card. Else the host can use the key.
+- The browser does not draw the selection while the field has the focus. The
+  card under the words shows where the link goes.
+
+## Steps (2026-12-15): all four
+
+1. The caret in a shadow root: the browser scenarios fail, then the fix.
+2. h4.
+3. The links: the typed link, the paste, then Cmd+K and its steps.
+4. The nested lists, in the order of the steps above.
+5. The docs: the Editor page ("Marks", the link card), the Operations page,
+   `llms.txt` and the changelogs of `text` and `editor`.
+6. All the tests of `text` and `editor`, the browser suite, the docs check.
+
+### Built (2026-12-15)
+
+All six steps are built. Found at the build, and changed:
+- `Page.write` kept a gap of no line when a block changed its form: an item
+  that became a paragraph then read as text of the item above. This is older
+  than nested lists. Such a block now takes a blank line.
+- A nested number that is not one, or an empty one, right under an item is
+  text of that item in CommonMark. The reader keeps such a list whole. The
+  writer puts a blank line before it.
+- `editor/src/design/render/` has no runner. `render.spec.mjs` runs
+  `Heading.yaml` and `Nest.yaml` in the browser suite. `Mark.yaml` and
+  `Footnote.yaml` still do not run.
+- The page of block editors gives a loaded document a caret alone, so the
+  browser suite selects the range itself (`browser.mjs`).
+
+Known and older: three scenarios of `callout.yaml` fail in the browser suite,
+since the dev page does not declare the host's block `tikz`.

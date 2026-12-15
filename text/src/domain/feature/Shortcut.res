@@ -53,7 +53,7 @@ let first = (shortcuts: array<t>): t =>
   typed => shortcuts->Array.findMap(shortcut => shortcut(typed))
 
 let heading = first(
-  [1, 2, 3]->Array.map(level =>
+  [1, 2, 3, 4]->Array.map(level =>
     prefix(~marker="#"->String.repeat(level) ++ " ", ~form=Heading(level))
   ),
 )
@@ -253,6 +253,67 @@ let italic = first([
 
 let code: t = typed => span(typed, ~char="`", ~size=1, ~kind=Code)
 
+// The offset of the bracket that opens the pair closed at `close`, on one
+// line of the text.
+let rec openerOf = (text: string, ~opens, ~closes, ~from, ~depth=0) => {
+  let at = text->String.charAt(from)
+  if from < 0 || at == "\n" {
+    None
+  } else if at == opens && depth == 0 {
+    Some(from)
+  } else {
+    let depth = at == closes ? depth + 1 : at == opens ? depth - 1 : depth
+    openerOf(text, ~opens, ~closes, ~from=from - 1, ~depth)
+  }
+}
+
+// The parenthesis that closes `[words](address)` links the words. An
+// address holds no space, and its own parentheses pair. The words keep
+// their marks. A link, a code span and an image start no link.
+let link: t = typed =>
+  switch Doc.block(typed.doc, typed.block) {
+  | Some({content}) if typed.inserted->String.endsWith(")") =>
+    let text = content.text
+    let close = typed.caret - 1
+    let at = offset => text->String.charAt(offset)
+    let parts =
+      openerOf(text, ~opens="(", ~closes=")", ~from=close - 1)
+      ->Option.filter(paren => paren > 0 && at(paren - 1) == "]")
+      ->Option.flatMap(paren =>
+        openerOf(text, ~opens="[", ~closes="]", ~from=paren - 2)->Option.map(start => (start, paren))
+      )
+    switch parts {
+    | Some((start, paren)) =>
+      let href = text->String.slice(~start=paren + 1, ~end=close)
+      let words = text->String.slice(~start=start + 1, ~end=paren - 1)
+      let linked =
+        content.marks->Array.some(mark =>
+          Runs.isLink(mark.kind) && mark.start < typed.caret && mark.stop > start
+        )
+      let coded = [start, paren - 1, paren, close]->Array.some(offset =>
+        Runs.has(Runs.at(content, offset), Code)
+      )
+      let image = start > 0 && at(start - 1) == "!"
+      if (
+        href == "" || /\s/->RegExp.test(href) || words->String.trim == "" || linked || coded || image
+      ) {
+        None
+      } else {
+        let pending = Runs.at(content, start)
+        let content = Runs.splice(content, ~from=paren - 1, ~to=typed.caret, ~inserted=none)
+        let content = Runs.splice(content, ~from=start, ~to=start + 1, ~inserted=none)
+        let stop = start + words->String.length
+        let content = Runs.normalize({
+          ...content,
+          marks: content.marks->Array.concat([{kind: Link(href), start, stop}]),
+        })
+        Some(placed(typed, content, ~caret=stop, ~pending))
+      }
+    | None => None
+    }
+  | _ => None
+  }
+
 // Three colons, one of the host's `kinds` and a space, at the start of a
 // paragraph outside a callout, make the paragraph a callout's start: its
 // author and its date are empty, the caret goes into the author, and the
@@ -426,10 +487,11 @@ let markdown = [
   bold,
   italic,
   code,
+  link,
 ]
 
 // A block editor's own: a block editor takes no form.
-let block = [closing, bold, italic, code]
+let block = [closing, bold, italic, code, link]
 
 // The browser's input, as `Edit.input` takes it, then the shortcuts in
 // order, when the input inserted text at a caret: a deletion, a

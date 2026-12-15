@@ -61,8 +61,11 @@ type form =
   | Footnote(string)
 
 // A block marked `inCallout` sits in the callout whose start is the
-// nearest one above it, with only marked blocks between.
-type block = {id: id, form: form, content: text, inCallout?: bool}
+// nearest one above it, with only marked blocks between. The `depth` of an
+// item is its step in a nested list: absent at the first step, and one more
+// for each item it is under. On the port it is two spaces for each step
+// before the marker.
+type block = {id: id, form: form, content: text, inCallout?: bool, depth?: int}
 
 // A place in the document: a plain-text offset inside a block.
 type point = {block: id, offset: int}
@@ -131,6 +134,8 @@ let isCode = (block: block) =>
 let isPlain = (block: block) => isStart(block) || isCode(block)
 
 let isIn = (block: block) => block.inCallout == Some(true)
+
+let depthOf = (block: block) => block.depth->Option.getOr(0)
 
 let isHeader = (block: block) =>
   switch block.form {

@@ -17,6 +17,11 @@ Feature: Links
 
   Escape closes the card, and so does a caret that leaves the link.
 
+  Cmd+K on a selection inside one block opens the card with an empty
+  address. Enter makes the words a link, and Escape or an empty address
+  changes nothing. In a link, with a caret or a selection, Cmd+K opens the
+  address of that link. With no selection and no link, Cmd+K is the host's.
+
   In a section the person may only read, a click follows the link, as on
   any page, and no card shows.
 
@@ -24,8 +29,8 @@ Feature: Links
   that the host never saw. Refused: `location.assign` for the same tab,
   which jsdom does not implement, so no scenario could see it. Refused: a
   card held in the document, since the card is the view's, and opening it
-  should not change the document. Refused: a card for a range, since a
-  selection over a link is for marking text.
+  should not change the document. Refused: a card for a range with no
+  Cmd+K, since a selection over a link is for marking text.
 
   # ── The card ───────────────────────────────────────────────────────────
 
@@ -130,6 +135,70 @@ Feature: Links
       | a     | A closed subset of a [comp║act](/compactness) space is compact. |
     When the person presses "Remove" in the card
     Then block "a" reads "A closed subset of a compact space is compact."
+
+  # ── Cmd+K ──────────────────────────────────────────────────────────────
+
+  Scenario: Cmd+K on a selection opens an empty address
+    Given a section
+      | block | text                                              |
+      | a     | A closed subset of a {compact} space is compact. |
+    When the person presses Cmd+K
+    Then the address to write is ""
+
+  Scenario: Enter makes the selected words a link
+    Given a section
+      | block | text                                              |
+      | a     | A closed subset of a {compact} space is compact. |
+    When the person presses Cmd+K
+    And the person writes "/compactness" in the address and presses Enter
+    Then block "a" reads "A closed subset of a [compact](/compactness) space is compact."
+
+  Scenario: Escape in the address makes no link
+    Given a section
+      | block | text                                              |
+      | a     | A closed subset of a {compact} space is compact. |
+    When the person presses Cmd+K
+    And the person writes "/compactness" in the address and presses Escape
+    Then block "a" reads "A closed subset of a compact space is compact."
+    And no card shows
+
+  Scenario: An empty address makes no link
+    Given a section
+      | block | text                                              |
+      | a     | A closed subset of a {compact} space is compact. |
+    When the person presses Cmd+K
+    And the person writes "" in the address and presses Enter
+    Then block "a" reads "A closed subset of a compact space is compact."
+    And no card shows
+
+  Scenario: Cmd+K with the caret in a link opens its address
+    Given a section
+      | block | text                                                            |
+      | a     | A closed subset of a [comp║act](/compactness) space is compact. |
+    When the person presses Cmd+K
+    Then the address to write is "/compactness"
+
+  Scenario: Cmd+K on a selection inside a link opens its address
+    Given a section
+      | block | text                                                              |
+      | a     | A closed subset of a {[compact](/compactness)} space is compact. |
+    When the person presses Cmd+K
+    Then the address to write is "/compactness"
+
+  Scenario: Cmd+K with no selection and no link opens nothing
+    Given a section
+      | block | text                                             |
+      | a     | A closed subset of a compact space is compact.║ |
+    When the person presses Cmd+K
+    Then no card shows
+
+  Scenario: Cmd+K on a selection across blocks opens nothing
+    Given a section
+      | block | text                                  |
+      | a     | Every {compact subset is closed.     |
+      | b     | Every finite} subset is compact.     |
+    When the person presses Cmd+K
+    Then no card shows
 
   # ── Closing the card ───────────────────────────────────────────────────
 

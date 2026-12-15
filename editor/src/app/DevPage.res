@@ -218,6 +218,13 @@ let style = `
   h1::after { content: ""; display: block; width: 5rem; height: 0.5rem; margin-top: 1rem; background: var(--bad); }
   .editor { outline: none; caret-color: var(--bad); border-top: 2px solid var(--black); padding-top: 1rem; }
   .editor p { margin: 0 0 1rem; min-height: 1.5em; }
+  .editor [data-depth="1"] { margin-left: 1.6em; }
+  .editor [data-depth="2"] { margin-left: 3.2em; }
+  .editor [data-depth="3"] { margin-left: 4.8em; }
+  .editor [data-depth="4"] { margin-left: 6.4em; }
+  .editor [data-depth="5"] { margin-left: 8.0em; }
+  .editor :is(ul, ol):has(+ [data-depth]), .editor [data-depth]:has(+ :is(ul, ol)) { margin-bottom: 0; }
+  .editor [data-depth], .editor [data-depth] + :is(ul, ol) { margin-top: 0; }
   .editor__grip { right: 100%; width: 1.5rem; line-height: 1.5; text-align: center; color: var(--grey); cursor: grab; user-select: none; -webkit-user-select: none; }
   .editor__grip:hover { color: var(--black); }
   .editor__gutter { right: 100%; width: 1.5rem; }
@@ -293,7 +300,7 @@ let style = `
   .versions__version[data-which="local"] { border-left-color: var(--bad); }
   .versions__label, .versions__equals, .versions__current { font-size: 0.75em; letter-spacing: 0.1em; text-transform: uppercase; }
   .versions__equals { margin-left: 0.5rem; }
-  .versions__content p, .versions__content h1, .versions__content h2, .versions__content h3, .versions__content li { margin: 0; font-size: 1em; }
+  .versions__content p, .versions__content h1, .versions__content h2, .versions__content h3, .versions__content h4, .versions__content li { margin: 0; font-size: 1em; }
   .versions__removed, .removed { font-style: italic; color: var(--grey); }
   .versions__merge { margin-top: 0.2rem; font: inherit; font-size: 0.8em; padding: 0 0.5rem; border: 1px solid var(--bad); background: #fff; color: var(--bad); cursor: pointer; }
   .versions__current { margin: 0.2rem 0 0; }

@@ -8,6 +8,12 @@ open World
 @val @scope("document")
 external queryDocument: string => Nullable.t<Dom.element> = "querySelector"
 
+@new
+external commandKeyEvent: (
+  string,
+  {"key": string, "bubbles": bool, "cancelable": bool, "metaKey": bool, "ctrlKey": bool},
+) => Dom.event = "KeyboardEvent"
+
 let section = (on: given, table: array<array<string>>, ~follows) => {
   let given = sectionOf(table)
   let editable = ref(true)
@@ -82,11 +88,13 @@ let section = (on: given, table: array<array<string>>, ~follows) => {
         keyboardEvent("keydown", {"key": key, "bubbles": true, "cancelable": true}),
       )
     )
-  let write = (address: string, ~pressing) => {
-    let field = switch shownCard()->querySelector("input")->Nullable.toOption {
+  let field = () =>
+    switch shownCard()->querySelector("input")->Nullable.toOption {
     | Some(field) => field
     | None => panic("The card shows no address to write")
     }
+  let write = (address: string, ~pressing) => {
+    let field = field()
     act(() => {
       field->writeValue(address)
       field->dispatchEvent(event("input", {"bubbles": true}))
@@ -125,6 +133,18 @@ let section = (on: given, table: array<array<string>>, ~follows) => {
     write(address, ~pressing="Escape")
   )
   on.step("the person presses Escape", () => key(root(), "Escape"))
+  on.step("the person presses Cmd+K", () => {
+    let mac = Browser.isMac()
+    let root = root()
+    act(() =>
+      root->dispatchEvent(
+        commandKeyEvent(
+          "keydown",
+          {"key": "k", "bubbles": true, "cancelable": true, "metaKey": mac, "ctrlKey": !mac},
+        ),
+      )
+    )
+  })
   on.step("the person moves the caret to the end of block {string}", (id: string) => {
     let (state, _) = ensure()
     let point = Doc.block(View.doc(state), id)->Option.map(block => {
@@ -144,6 +164,9 @@ let section = (on: given, table: array<array<string>>, ~follows) => {
       ->Nullable.toOption
       ->Option.map(textContent),
     ).toEqual(Some(address))
+  )
+  on.step("the address to write is {string}", (address: string) =>
+    expect(field()->View.valueOf).toEqual(address)
   )
   on.step("no card shows", () => expect(card()->Option.isSome).toBe(false))
   on.step("the host follows {string}", (href: string) => expect(followed.contents).toEqual([href]))

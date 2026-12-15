@@ -223,6 +223,8 @@ body {
   text-transform: lowercase;
 }
 
+.prose h4 { margin: 1.6rem 0 0.4rem; font-size: 1rem; font-weight: 500; }
+
 .heading-anchor {
   margin-left: 0.5em;
   font-size: 0.5em;
@@ -253,6 +255,14 @@ body {
 .prose ol > li::marker { font-weight: 500; }
 
 .prose li { margin: 0.3rem 0; }
+
+/* The editor draws each step of a nested list as a list of its own. */
+.prose [data-depth="1"] { margin-left: 1.6em; }
+.prose [data-depth="2"] { margin-left: 3.2em; }
+.prose [data-depth="3"] { margin-left: 4.8em; }
+.prose [data-depth="4"] { margin-left: 6.4em; }
+.prose [data-depth="5"] { margin-left: 8.0em; }
+.prose :is(ul, ol):has(+ [data-depth]), .prose [data-depth]:has(+ :is(ul, ol)) { margin-bottom: 0; }
 
 .prose a { color: var(--black); text-decoration: underline; text-decoration-color: var(--bad); text-decoration-thickness: 2px; text-underline-offset: 0.15em; }
 .prose a:hover { color: var(--bad); }
@@ -815,7 +825,7 @@ body {
 .prose .editor__menu button:hover { background: #f2f2f2; }
 @media (max-width: 900px) { .prose .editor__grip, .prose .editor__gutter { right: auto; left: -1rem; width: 1rem; } .prose .editor__edit { right: auto; left: -2.9rem; } }
 
-.prose .editor h1, .prose .editor h2, .prose .editor h3, .prose .editor li { min-height: 1em; }
+.prose .editor h1, .prose .editor h2, .prose .editor h3, .prose .editor h4, .prose .editor li { min-height: 1em; }
 
 /* A task draws its box in place of the dash of an item. */
 

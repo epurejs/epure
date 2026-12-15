@@ -1,0 +1,18 @@
+feature: Heading
+background:
+  given: a drawn page
+examples:
+  - scenario: each level draws as its own element
+    page: |
+      # Topology
+
+      ## Open sets
+
+      ### Open balls
+
+      #### The unit ball
+    draws:
+      - <h1>Topology</h1>
+      - <h2>Open sets</h2>
+      - <h3>Open balls</h3>
+      - <h4>The unit ball</h4>

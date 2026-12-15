@@ -13,7 +13,8 @@
 // each side of its text, and a header's bars take
 // `=`, with a colon on the side the column aligns to. Selected cells hold
 // `«` right after the bar of their first cell and `»` right before the bar
-// that closes their last.
+// that closes their last. An item takes two spaces before its marker for
+// each step it is under the first.
 
 type read = {doc: Doc.t, labeled: bool}
 
@@ -177,7 +178,8 @@ let readLine = (entry, ~plain, ~block) =>
     (label, Doc.Rule, text, markers, false)
   | Line(raw) =>
     let (label, rest) = labelOf(raw)
-    let (form, text) = plain || block ? (Doc.Paragraph, rest) : Form.read(rest)
+    let (form, text) =
+      plain || block ? (Doc.Paragraph, rest) : Form.read(Form.indented(rest)->Pair.second)
     // A backslash keeps a number and a dot at the start of a paragraph as
     // text: no markdown escape keeps a digit.
     let text =
@@ -249,7 +251,7 @@ let read = (source: string, ~plain=false, ~block as oneBlock=false): read => {
   let labeled = ref(false)
   let open_ = ref(false)
   let count = ref(0)
-  let above = ref(None)
+  let above: array<Doc.block> = []
   let callouts = !plain && !oneBlock
   let all = lines->String.split("\n")
   let blockOf = (entry, line) => {
@@ -271,13 +273,27 @@ let read = (source: string, ~plain=false, ~block as oneBlock=false): read => {
     | None => letter(count.contents)
     }
     count := count.contents + 1
-    let made = {Doc.id, form, content, inCallout: ?(inCallout ? Some(true) : None)}
-    switch (Numbering.after(above.contents, made), form) {
+    let spaces = switch entry {
+    | Line(raw) if callouts => Form.indented(labelOf(raw)->Pair.second)->Pair.first
+    | _ => 0
+    }
+    let step = Form.step->String.length
+    let made = {
+      Doc.id,
+      form,
+      content,
+      inCallout: ?(inCallout ? Some(true) : None),
+      depth: ?(spaces == 0 ? None : Some(spaces / step)),
+    }
+    if mod(spaces, step) != 0 || Nesting.settle([...above, made])->Array.at(-1) != Some(made) {
+      raise(line, "an item that is not one step under the item above")
+    }
+    switch (Numbering.after(above, made), form) {
     | (Some(next), Numbered({number})) if number != next =>
       raise(line, `the number ${Int.toString(number)} where the list holds ${Int.toString(next)}`)
     | _ => ()
     }
-    above := Some(made)
+    above->Array.push(made)
     markers->Array.forEach(({marker, offset, kinds}) =>
       switch marker {
       | Caret =>
@@ -484,7 +500,8 @@ let write = (doc: Doc.t, ~labels=false): string => {
       let line =
         lone || (block.form == Paragraph && inline->String.startsWith("|"))
           ? inline
-          : Form.write(block.form, inline, ~notation=true)
+          : Form.step->String.repeat(Doc.depthOf(block)) ++
+            Form.write(block.form, inline, ~notation=true)
       broken(line)
     }
     let text = text->String.startsWith("@") ? "\\" ++ text : text

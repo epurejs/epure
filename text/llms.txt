@@ -54,6 +54,10 @@ Published contracts:
   block is `[id, row]`, and the row is canonical markdown.
 - Each line of the row of a block in a callout starts with `> `, or is `>`
   alone.
+- The row of an item, a task or a numbered item starts with two spaces for
+  each item it is under: `  - The open ball`. An item is at most one step
+  under the item above it. In the model the step is `depth`.
+- A heading has one to four hashes.
 - `atoms` are sorted by id. Each atom has `id`, `format`, `value` and
   `placement`. The core reads no value but a string and no key of a
   placement.
@@ -66,6 +70,8 @@ Published contracts:
 - `Page.read(text, blocks?, single?, base?, mint?)` reads a markdown file.
   `page.section` is the section to edit, and `page.front` is the
   frontmatter.
+- A nested list reads as one block for each item. A list with `*`, `+` or
+  `1)`, at any step, stays one atom.
 - `Page.write(page, section)` writes the file back. A block that nobody
   edited writes back with the same bytes.
 - Lines of a shape the reader does not know stay one atom of format

@@ -108,7 +108,9 @@ let atCaret = (sim: t, doc: Doc.t): option<(Doc.id, int)> =>
           stop: shift(mark.stop),
         }),
       }
-      let marked = Form.write(block.form, Inline.write(content, ~notation=false))
+      let marked =
+        Form.step->String.repeat(Doc.depthOf(block)) ++
+        Form.write(block.form, Inline.write(content, ~notation=false))
       let at = marked->String.indexOf(sentinel)
       let shown = marked->String.replace(sentinel, "")
       Some((focus.block, Typed.mapped(at, ~old=shown, ~new=line)))
@@ -150,8 +152,10 @@ let splitAt = (sim: t, id: Doc.id, at: int): (Section.t, string) => {
   let blocks = sim.row.blocks
   let index = blocks->Array.findIndex(((other, _)) => other == id)
   let (_, line) = blocks->Array.getUnsafe(index)
-  let (form, _) = Form.read(line)
-  let lead = Form.lead(form)->String.length
+  let (spaces, own) = Form.indented(line)
+  let (form, _) = Form.read(own)
+  let lead = spaces + Form.lead(form)->String.length
+  let step = " "->String.repeat(spaces)
   let back = at > 0 ? line->String.lastIndexOfFrom(" ", at - 1) : -1
   let space = back >= lead ? back : line->String.indexOfFrom(" ", Math.Int.max(at, lead))
   if space <= lead || space >= line->String.length - 1 {
@@ -169,10 +173,12 @@ let splitAt = (sim: t, id: Doc.id, at: int): (Section.t, string) => {
         (
           fresh,
           switch form {
-          | Item => Form.lead(Item) ++ rest
-          | Task(_) => Form.lead(Task(false)) ++ rest
+          | Item => step ++ Form.lead(Item) ++ rest
+          | Task(_) => step ++ Form.lead(Task(false)) ++ rest
           | Numbered(numbered) =>
-            Form.lead(Numbered({...numbered, box: numbered.box->Option.map(_ => false)})) ++ rest
+            step ++
+            Form.lead(Numbered({...numbered, box: numbered.box->Option.map(_ => false)})) ++
+            rest
           | _ => rest
           },
         ),
@@ -202,7 +208,7 @@ let joinAt = (sim: t, id: Doc.id, at: int): (Section.t, string) => {
     joined->Array.splice(
       ~start,
       ~remove=2,
-      ~insert=[(kept, first ++ " " ++ Pair.second(Form.read(second)))],
+      ~insert=[(kept, first ++ " " ++ Pair.second(Form.read(Form.indented(second)->Pair.second)))],
     )
     ({...sim.row, blocks: joined}, `joined block ${gone} into block ${kept} at the caret`)
   }

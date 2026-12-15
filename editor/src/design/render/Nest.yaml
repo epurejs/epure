@@ -1,0 +1,46 @@
+feature: Nest
+background:
+  given: a drawn page
+examples:
+  - scenario: a list at the first step draws no step
+    page: |
+      - Open sets
+    draws:
+      - <ul><li>Open sets</li></ul>
+
+  - scenario: a nested item draws in a list at its step
+    page: |
+      - Open sets
+        - The open ball
+      - Closed sets
+    draws:
+      - <ul><li>Open sets</li></ul>
+      - <ul data-depth="1"><li>The open ball</li></ul>
+      - <ul><li>Closed sets</li></ul>
+
+  - scenario: a nested task draws its box at its step
+    page: |
+      - [ ] Chapter 2, compact sets:
+        - [x] Prove that [0, 1] is compact.
+    draws:
+      - <ul><li class="task"><span class="task__box"></span>Chapter 2, compact sets:</li></ul>
+      - <ul data-depth="1"><li class="task task--done"><span class="task__box task__box--done"></span>Prove that [0, 1] is compact.</li></ul>
+
+  - scenario: a numbered list goes on with its number after a nested list
+    page: |
+      1. Open sets
+         1. The open ball
+      2. Closed sets
+    draws:
+      - <ol start="1"><li>Open sets</li></ol>
+      - <ol data-depth="1" start="1"><li>The open ball</li></ol>
+      - <ol start="2"><li>Closed sets</li></ol>
+
+  - scenario: a numbered list under an item draws its numbers at its step
+    page: |
+      - A topology has three axioms:
+        1. The empty set and X are open.
+        2. A union of open sets is open.
+    draws:
+      - <ul><li>A topology has three axioms:</li></ul>
+      - <ol data-depth="1" start="1"><li>The empty set and X are open.</li><li>A union of open sets is open.</li></ol>

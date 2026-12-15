@@ -152,7 +152,20 @@ let pasteBlocks = (
   Edit.paste(doc, ~blocks, ~ids=mint(blocks->Array.length + 1), ~atomIds, ~atoms)
 }
 
-// Pastes markdown at the caret, read with the host's `blocks`. Into a code
+// An address alone, as a browser copies it.
+let address = /^(?:https?:\/\/|mailto:)\S+$/i
+
+// The end of the words that a pasted address links. Words that are an
+// address themselves are replaced.
+let linkable = (doc: Doc.t): option<Doc.point> =>
+  Edit.words(doc)->Option.flatMap(((start, stop)) => {
+    let text = Edit.blockOf(doc, start.block).content.text
+    let words = text->String.slice(~start=start.offset, ~end=stop.offset)->String.trim
+    address->RegExp.test(words) ? None : Some(stop)
+  })
+
+// Pastes markdown at the caret, read with the host's `blocks`. An address
+// pasted over words links them, and the caret goes after them. Into a code
 // block it goes as text, and a block editor reads each line as its inline
 // marks only. `mint` and
 // `mintAtoms` give that many new ids of blocks and of atoms.
@@ -164,16 +177,17 @@ let paste = (
   ~mintAtoms: int => array<Doc.id>,
 ): Doc.t => {
   let text = text->String.replaceAll("\r\n", "\n")
+  let href = text->String.trim
   let inCode = doc.selection->Option.mapOr(false, ({focus}) => Edit.codeHolds(doc, focus))
-  if inCode {
-    Edit.paste(doc, ~blocks=[Edit.loose(Edit.plain(text))], ~ids=[])
-  } else if Doc.isBlock(doc) {
+  switch address->RegExp.test(href) ? linkable(doc) : None {
+  | Some(stop) => Edit.link(doc, ~href)->Edit.select(~anchor=stop, ~focus=stop)
+  | None if inCode => Edit.paste(doc, ~blocks=[Edit.loose(Edit.plain(text))], ~ids=[])
+  | None if Doc.isBlock(doc) =>
     let blocks =
       text
       ->String.split("\n")
       ->Array.map(line => Edit.loose(Inline.read(line, ~notation=false, ~references=false).text))
     Edit.paste(doc, ~blocks, ~ids=[])
-  } else {
-    pasteBlocks(doc, read(text, ~blocks), ~mint, ~mintAtoms)
+  | None => pasteBlocks(doc, read(text, ~blocks), ~mint, ~mintAtoms)
   }
 }

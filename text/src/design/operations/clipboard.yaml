@@ -429,3 +429,47 @@ examples:
     after: |
       ¦= Space ¦= Compact ¦
       ¦ The unit circle| ¦ yes ¦
+
+  - scenario: an address pasted over a selection links the words
+    before: |
+      Every {compact} subset of a Hausdorff space is closed.
+    when: pasteText(https://example.org/compactness)
+    after: |
+      Every [compact](https://example.org/compactness)| subset of a Hausdorff space is closed.
+
+  - scenario: an address pasted over the words of a link takes the place of its address
+    before: |
+      Every {[compact](/compactness)} subset of a Hausdorff space is closed.
+    when: pasteText(https://example.org/compactness)
+    after: |
+      Every [compact](https://example.org/compactness)| subset of a Hausdorff space is closed.
+
+  - scenario: an address pasted over an address replaces it
+    before: |
+      See {https://example.org/compact}.
+    when: pasteText(https://example.org/compactness)
+    after: |
+      See https://example.org/compactness|.
+
+  - scenario: an address pasted over a selection across blocks replaces it
+    before: |
+      Every {compact subset is closed.
+      Every finite} subset is compact.
+    when: pasteText(https://example.org/compactness)
+    after: |
+      Every https://example.org/compactness| subset is compact.
+
+  - scenario: an address pasted at a caret stays text
+    before: |
+      See |
+    when: pasteText(https://example.org/compactness)
+    after: |
+      See https://example.org/compactness|
+
+  - scenario: an address pasted over a selection links the words in a block editor
+    block: true
+    before: |
+      Every {compact} subset of a Hausdorff space is closed.
+    when: pasteText(https://example.org/compactness)
+    after: |
+      Every [compact](https://example.org/compactness)| subset of a Hausdorff space is closed.

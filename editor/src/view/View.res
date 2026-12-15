@@ -20,6 +20,8 @@ type state = {
   // Bumped for a block whose content changed, so React rebuilds its DOM
   // instead of patching what the browser already touched.
   mutable revisions: dict<int>,
+  // How many blocks were rebuilt: the DOM caret of a rebuilt block is lost.
+  mutable rebuilt: int,
   mutable composing: bool,
   // The selected atom, whose rule's pane shows. The box is the model's
   // state; the pane is the view's.
@@ -36,6 +38,9 @@ type state = {
   // The link whose card Escape closed, by its block and the start of its
   // mark. A caret that leaves that link clears it.
   mutable dismissed: option<(Doc.id, int)>,
+  // The link whose address Cmd+K asks for. Selected words that are no link
+  // yet have an empty address.
+  mutable linking: option<Edit.linked>,
   // The host's blocks, merged.
   blocks: ViewBlocks.t,
   // What typed markdown, or a host's own markers, turn into: tried in
@@ -56,6 +61,7 @@ let prepare = (
   Tilia.tilia({
     live: Live.make(~row=section, ~doc, ~rules=ViewBlocks.rules(blocks)),
     revisions: Dict.make(),
+    rebuilt: 0,
     composing: false,
     selected: None,
     conflicts: [],
@@ -64,6 +70,7 @@ let prepare = (
     version: None,
     focusing: false,
     dismissed: None,
+    linking: None,
     blocks,
     shortcuts: Doc.isBlock(doc)
       ? blocks.shortcuts->Option.getOr([])
@@ -73,8 +80,10 @@ let prepare = (
 
 let doc = (state: state) => state.live.typed.doc
 
-let bump = (state: state, id: Doc.id) =>
+let bump = (state: state, id: Doc.id) => {
   state.revisions->Dict.set(id, state.revisions->Dict.get(id)->Option.getOr(0) + 1)
+  state.rebuilt = state.rebuilt + 1
+}
 
 let linkKey = (link: Edit.linked) => (link.block, link.start)
 
@@ -97,6 +106,7 @@ let load = (state: state, loaded: Doc.t) => {
   loaded.blocks->Array.forEach(block => bump(state, block.id))
   state.selected = None
   state.dismissed = None
+  state.linking = None
   state.live.typed = Typed.make(
     ~row=Storage.write(loaded, ~id=state.live.typed.row.id),
     ~doc=loaded,
@@ -118,7 +128,8 @@ let rebuild = (state: state, ~before: Doc.t, ~after: Doc.t) => {
     if (
       drawn->Array.some(doc =>
         switch Doc.block(doc, block.id) {
-        | Some(old) => old.content != block.content || old.form != block.form
+        | Some(old) =>
+          old.content != block.content || old.form != block.form || old.depth != block.depth
         | None => true
         }
       )
@@ -264,12 +275,13 @@ let floated = (anchor: Browser.box, ~width, ~height, ~beside) => {
   }
 }
 
-// A floater: whatever it holds, placed by an atom. It measures itself at
+// A floater: whatever it holds, placed by the box of an atom, of a link or
+// of selected words. It measures itself at
 // the origin first, since a transformed ancestor moves what `fixed` means.
 module Floater = {
   @react.component
   let make = (
-    ~anchor: unit => option<Dom.element>,
+    ~anchor: unit => option<Browser.box>,
     ~className: string,
     ~beside=false,
     ~onKeyDown: option<ReactEvent.Keyboard.t => unit>=?,
@@ -278,11 +290,11 @@ module Floater = {
     let floating = React.useRef(Nullable.null)
     React.useLayoutEffectOnEveryRender(() => {
       switch (anchor(), floating.current->Nullable.toOption) {
-      | (Some(atom), Some(node)) =>
+      | (Some(anchor), Some(node)) =>
         node->Browser.placeLeft(0.)
         node->Browser.placeTop(0.)
         let origin = node->Browser.box
-        let (x, y) = floated(atom->Browser.box, ~width=origin.width, ~height=origin.height, ~beside)
+        let (x, y) = floated(anchor, ~width=origin.width, ~height=origin.height, ~beside)
         node->Browser.placeLeft(x -. origin.left)
         node->Browser.placeTop(y -. origin.top)
         node->Browser.reveal
@@ -316,11 +328,15 @@ let shortened = (href: string) =>
 
 @get external valueOf: Dom.element => string = "value"
 @get external relatedTarget: ReactEvent.Focus.t => Nullable.t<Browser.node> = "relatedTarget"
+@get external blurred: ReactEvent.Focus.t => Browser.node = "currentTarget"
 
 // The card of the link that holds the caret: its address, and Open, Edit
 // and Remove. Edit swaps the address for a field. Enter writes the field,
 // and Escape gives the old address back; either way `onBack` returns the
 // focus to the text. The buttons keep the focus and the caret in the text.
+// When the person asks for the address, the card opens on the field, and a
+// field that loses the focus calls `onLeave`. Words with no link yet show
+// the field alone.
 module LinkCard = {
   @react.component
   let make = (
@@ -329,8 +345,10 @@ module LinkCard = {
     ~onWrite: string => unit,
     ~onRemove: unit => unit,
     ~onBack: unit => unit,
+    ~asked=false,
+    ~onLeave: unit => unit=() => (),
   ) => {
-    let (editing, setEditing) = React.useState(() => false)
+    let (editing, setEditing) = React.useState(() => asked)
     let (draft, setDraft) = React.useState(() => href)
     let button = (label, onPress) =>
       <button
@@ -365,14 +383,22 @@ module LinkCard = {
                 onBack()
               | _ => ()
               }}
+            onBlur={event =>
+              if !(event->blurred->Browser.keepsFocus) {
+                onLeave()
+              }}
           />
         : <span className="link-card__address" title=href> {React.string(shortened(href))} </span>}
-      {button("Open", onOpen)}
-      {button("Edit", () => {
-        setDraft(_ => href)
-        setEditing(_ => true)
-      })}
-      {button("Remove", onRemove)}
+      {href == ""
+        ? React.null
+        : <>
+            {button("Open", onOpen)}
+            {button("Edit", () => {
+              setDraft(_ => href)
+              setEditing(_ => true)
+            })}
+            {button("Remove", onRemove)}
+          </>}
     </>
   }
 }
@@ -1174,7 +1200,8 @@ module Block = {
     | Paragraph => <p id> {inner} </p>
     | Heading(1) => <h1 id> {inner} </h1>
     | Heading(2) => <h2 id> {inner} </h2>
-    | Heading(_) => <h3 id> {inner} </h3>
+    | Heading(3) => <h3 id> {inner} </h3>
+    | Heading(_) => <h4 id> {inner} </h4>
     | Item => <li id> {inner} </li>
     | Task(done) | Numbered({box: Some(done)}) =>
       <li id className={done ? "task task--done" : "task"}>
@@ -1271,23 +1298,45 @@ let overAtom = (doc: Doc.t) =>
   | _ => false
   }
 
-// The blocks in order, consecutive items and tasks gathered into one list,
-// consecutive numbered items into another, and a header gathered with its
-// rows.
+// The blocks in order, consecutive items and tasks at one step gathered into
+// one list, consecutive numbered items at one step into another, and a
+// header gathered with its rows.
 let grouped = (blocks: array<Doc.block>): array<array<Doc.block>> => {
   let out: array<array<Doc.block>> = []
   blocks->Array.forEach(block => {
     switch (block.form, out->Array.get(out->Array.length - 1)) {
     | (form, Some(group))
-      if Doc.isListed(form) &&
-      Doc.isListed((group->Array.getUnsafe(0)).form) &&
-      Doc.isNumbered(form) == Doc.isNumbered((group->Array.getUnsafe(0)).form) =>
+      if {
+        let head = group->Array.getUnsafe(0)
+        Doc.isListed(form) &&
+        Doc.isListed(head.form) &&
+        Doc.isNumbered(form) == Doc.isNumbered(head.form) &&
+        Doc.depthOf(block) == Doc.depthOf(head)
+      } =>
       group->Array.push(block)
     | (Row, Some(group)) if Doc.isTable(group->Array.getUnsafe(0)) => group->Array.push(block)
     | _ => out->Array.push([block])
     }
   })
   out
+}
+
+// The list of a group of items, and its step from the second on, for the
+// host's CSS to indent.
+let listOf = (head: Doc.block, drawn) => {
+  let depth = switch Doc.depthOf(head) {
+  | 0 => None
+  | depth => Some(Int.toString(depth))
+  }
+  let (tag, start) = switch head.form {
+  | Numbered({number}) => ("ol", Some(number))
+  | _ => ("ul", None)
+  }
+  ReactDOM.createElement(
+    tag,
+    ~props=Obj.magic({"key": "list-" ++ head.id, "data-depth": depth, "start": start}),
+    [drawn],
+  )
 }
 
 // The blocks in order, each callout's start gathered with its blocks.
@@ -1585,6 +1634,7 @@ let make = (
   // The selection the DOM last showed, as the view read or wrote it, or
   // None when an end sat inside an atom.
   let lastRead = React.useRef(None)
+  let drawnAt = React.useRef(state.rebuilt)
   let enters = entersOf(state.live.rules)
   let apply = (~shows=?, edit) => {
     act(state, storage, edit, ~shows?)
@@ -2149,8 +2199,10 @@ let make = (
     | "Enter" if command && (inCode(doc(state)) || inTable(doc(state))) =>
       event->ReactEvent.Keyboard.preventDefault
       apply(doc => Edit.below(doc, ~id=mint()))
+    // In a list, Tab never takes the focus away, even where no item moves.
     | "Tab"
       if inCallout(doc(state)) ||
+      Edit.inList(doc(state)) ||
       inCode(doc(state)) ||
       inTable(doc(state)) ||
       (unfinishedLine(doc(state)) && !(event->ReactEvent.Keyboard.shiftKey)) =>
@@ -2196,6 +2248,20 @@ let make = (
     | "e" if command =>
       event->ReactEvent.Keyboard.preventDefault
       apply(doc => Edit.toggle(doc, ~mark="code"))
+    // Cmd+K asks for the address of a link. Where there is nothing to link,
+    // the key is the host's. On a Mac, Ctrl+K is the system's.
+    | "k"
+      if editable &&
+      !(event->ReactEvent.Keyboard.shiftKey) &&
+      !(event->ReactEvent.Keyboard.altKey) &&
+      (Browser.isMac()
+        ? event->ReactEvent.Keyboard.metaKey
+        : event->ReactEvent.Keyboard.ctrlKey) =>
+      Edit.toLink(doc(state))->Option.forEach(link => {
+        event->ReactEvent.Keyboard.preventDefault
+        event->ReactEvent.Keyboard.stopPropagation
+        state.linking = Some(link)
+      })
     // Cmd+M inserts a formula at the caret and opens its box.
     | "m" if command =>
       event->ReactEvent.Keyboard.preventDefault
@@ -2925,9 +2991,16 @@ let make = (
     }
   })
 
-  // After every render the DOM selection follows the model.
+  // After every render the DOM selection follows the model. A block that
+  // was rebuilt lost the caret the DOM showed, even when the view read it
+  // after the act: inside a shadow root, Chrome fires `selectionchange`
+  // between an input and the redraw.
   let focusing = state.focusing
   React.useLayoutEffectOnEveryRender(() => {
+    if drawnAt.current != state.rebuilt {
+      drawnAt.current = state.rebuilt
+      lastRead.current = None
+    }
     if focusing {
       state.focusing = false
       focusRoot()
@@ -2947,6 +3020,7 @@ let make = (
         | None => root->Browser.query(`[data-ref="${id}"]`)->Nullable.toOption
         }
       )
+      ->Option.map(Browser.box)
 
   let box = switch doc(state).editing {
   | Some({atom: id, offset}) =>
@@ -3028,41 +3102,63 @@ let make = (
   | None => React.null
   }
 
-  // The card of the link that holds the caret: in the host's slot when it
-  // gives one, under the link otherwise. A reader's view has no card.
-  let card = switch (editable, carded(state)) {
+  // The card of the link that Cmd+K asks for, or of the link that holds the
+  // caret: in the host's slot when it gives one, under the link or the words
+  // otherwise. A reader's view has no card.
+  let asked = state.linking != None
+  let card = switch (editable, state.linking->Option.orElse(carded(state))) {
   | (true, Some(link)) =>
+    let back = () => {
+      state.linking = None
+      focusRoot()
+    }
     let edit = change => {
       apply(change)
-      focusRoot()
+      back()
     }
     let drawn =
       <LinkCard
-        key={link.block ++ ":" ++ Int.toString(link.start)}
+        key={link.block ++ ":" ++ Int.toString(link.start) ++ (asked ? ":asked" : "")}
         href=link.href
+        asked
         onOpen={() =>
           switch onFollow {
           | Some(onFollow) => onFollow(link.href)
           | None => Browser.follow(link.href)
           }}
         onWrite={href =>
-          edit(doc =>
-            href == ""
-              ? Edit.unlink(doc, ~block=link.block, ~start=link.start, ~stop=link.stop)
-              : Edit.relink(doc, ~block=link.block, ~start=link.start, ~stop=link.stop, ~href)
-          )}
+          switch (link.href, href) {
+          | ("", "") => back()
+          | ("", _) => edit(doc => Edit.link(doc, ~href))
+          | (_, "") =>
+            edit(doc => Edit.unlink(doc, ~block=link.block, ~start=link.start, ~stop=link.stop))
+          | _ =>
+            edit(doc =>
+              Edit.relink(doc, ~block=link.block, ~start=link.start, ~stop=link.stop, ~href)
+            )
+          }}
         onRemove={() =>
           edit(doc => Edit.unlink(doc, ~block=link.block, ~start=link.start, ~stop=link.stop))}
-        onBack=focusRoot
+        onBack=back
+        onLeave={() => state.linking = None}
       />
     let anchor = () =>
       root.current
       ->Nullable.toOption
       ->Option.flatMap(root =>
-        root
-        ->Browser.queryAll(`a[data-link="${Int.toString(link.start)}"]`)
-        ->Browser.listed
-        ->Array.find(found => blockId(found)->Option.map(((_, id)) => id) == Some(link.block))
+        if link.href == "" {
+          blockElement(root, link.block, ~prefix)->Option.map(block => {
+            let (from, at) = Browser.pointAt(block, link.start)
+            let (to, until) = Browser.pointAt(block, link.stop)
+            Browser.spanBox(from, at, to, until)->Nullable.getOr(Browser.box(block))
+          })
+        } else {
+          root
+          ->Browser.queryAll(`a[data-link="${Int.toString(link.start)}"]`)
+          ->Browser.listed
+          ->Array.find(found => blockId(found)->Option.map(((_, id)) => id) == Some(link.block))
+          ->Option.map(Browser.box)
+        }
       )
     switch paneAt {
     | Some(slot) => ReactDOM.createPortal(<div className="link-card"> {drawn} </div>, slot)
@@ -3085,6 +3181,7 @@ let make = (
           root
           ->Browser.query(`[data-version="${Conflict.key(which)}"][data-version-ref="${id}"]`)
           ->Nullable.toOption
+          ->Option.map(Browser.box)
         )
       let atom = live.atoms->Dict.get(id)
       let rule = atom->Option.flatMap(atom => live.rules->Dict.get(atom.format))
@@ -3374,8 +3471,7 @@ let make = (
                   )
                   ->React.array
                 switch head.form {
-                | Numbered({number}) => <ol key={"list-" ++ head.id} start=number> {drawn} </ol>
-                | _ if list => <ul key={"list-" ++ head.id}> {drawn} </ul>
+                | _ if list => listOf(head, drawn)
                 | _ if Doc.isHeader(head) =>
                   let holds = group->Array.some(block => cellsOf(block) != None)
                   <table

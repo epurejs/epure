@@ -93,6 +93,13 @@ Peer dependencies: `react`, `react-dom`, `tilia`, `@tilia/react`,
   labeled and it returns an option. Keep the same function between renders.
 - Cmd+M inserts an atom of format `latex`. The host gives its rule, and
   installs `katex` if the rule uses it.
+- Cmd+K (Ctrl+K off a Mac) opens the card of a link on the selected words or
+  in a link. Anywhere else the event goes on to the host. An address pasted
+  over words links them, and so does a typed `[words](address)`.
+- Each step of a nested list is a `ul` or an `ol` of its own, side by side
+  and not one in the other. From the second step it has `data-depth`, from
+  1. The host's CSS indents it.
+- A heading draws as `h1` to `h4`.
 - `editable={false}` is for a person who may only read.
 - The package ships no stylesheet. The host styles its class names, such as
   `editor`, `editor__frame` and `editor__gutter`.

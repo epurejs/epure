@@ -23,6 +23,13 @@ examples:
     after: |
       ## Open |sets
 
+  - scenario: heading takes the level four
+    before: |
+      ### The open ball|
+    when: heading(4)
+    after: |
+      #### The open ball|
+
   - scenario: paragraph turns a heading into prose
     before: |
       ## Open |sets

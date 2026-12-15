@@ -169,6 +169,7 @@ build:
       headingOps: { value: heading, transform: operations }
       itemOps: { value: item, transform: operations }
       taskOps: { value: task, transform: operations }
+      nestOps: { value: nest, transform: operations }
       numberedOps: { value: numbered, transform: operations }
       referenceOps: { value: reference, transform: operations }
       displayOps: { value: display, transform: operations }

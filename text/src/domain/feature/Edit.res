@@ -25,8 +25,9 @@ let caret = (block: Doc.id, offset, pending): option<Doc.selection> => Some({
 
 // A display holds one reference alone. A block that no longer does, after
 // any edit, is prose again. A block marked in a callout with no start above
-// it is an ordinary block again. Each numbered item under the first of its
-// list takes the next number.
+// it is an ordinary block again. An item is at most one step under the item
+// above it, and each numbered item under the first of its list takes the
+// next number.
 let settle = (doc: Doc.t): Doc.t => {
   let open_ = ref(false)
   {
@@ -45,6 +46,7 @@ let settle = (doc: Doc.t): Doc.t => {
         block
       }
     })
+    ->Nesting.settle
     ->Numbering.renumber,
   }
 }
@@ -604,10 +606,59 @@ let undoes = (doc: Doc.t) =>
   | None => false
   }
 
+// Puts each item the selection holds one step deeper, or with `up` one step
+// up, and the items under it with it. A numbered item that starts a list at
+// its new step takes the number one, and so does one that its list leaves
+// behind. The document stays the same when no item can move.
+let nest = (doc: Doc.t, ~up): Doc.t =>
+  switch doc.selection {
+  | None => doc
+  | Some(selection) =>
+    let (from, to) = reach(doc, selection)
+    let moving = Set.make()
+    for index in from to to {
+      let block = blockAt(doc, index)
+      if Doc.isListed(block.form) && (!up || Doc.depthOf(block) > 0) {
+        for under in index to Nesting.after(doc.blocks, index) - 1 {
+          moving->Set.add(under)
+        }
+      }
+    }
+    let nested =
+      doc.blocks
+      ->Array.mapWithIndex((block, index) =>
+        moving->Set.has(index)
+          ? {...block, depth: Doc.depthOf(block) + (up ? -1 : 1)}
+          : block
+      )
+      ->Nesting.settle
+    let moved = index =>
+      Doc.depthOf(nested->Array.getUnsafe(index)) != Doc.depthOf(blockAt(doc, index))
+    if nested->Array.everyWithIndex((_, index) => !moved(index)) {
+      doc
+    } else {
+      let above = (blocks, index) => blocks->Array.slice(~start=0, ~end=index)
+      let blocks = nested->Array.mapWithIndex((block, index) =>
+        switch block.form {
+        | Numbered(numbered)
+          if Numbering.after(above(nested, index), block) == None &&
+            ((index >= from && index <= to && moved(index)) ||
+              Numbering.after(above(doc.blocks, index), blockAt(doc, index)) != None) => {
+            ...block,
+            form: Numbered({...numbered, number: 1}),
+          }
+        | _ => block
+        }
+      )
+      settle({...doc, blocks})
+    }
+  }
+
 // Backspace at the start of a block of prose. Right after a callout's start
 // it goes back into the start, and the only block of a callout, empty,
-// takes the callout with it and stays as an empty paragraph. A form turns
-// back into prose before the block joins, and a display joins at once.
+// takes the callout with it and stays as an empty paragraph. A nested item
+// goes one step up. A form turns back into prose before the block joins, and
+// a display joins at once.
 // Under a rule it selects the rule. A paragraph joins no block with fields:
 // the caret goes to its end, and an empty paragraph goes. Otherwise the
 // block joins the one before.
@@ -618,6 +669,7 @@ let backStart = (doc: Doc.t, index, prose: Behavior.prose) => {
   | Some(_) if afterStart && Doc.isIn(here) && here.content.text == "" && !inAt(doc, index + 1) =>
     let paragraph = {...here, form: Paragraph, inCallout: ?None}
     {...splice(doc, ~from=index - 1, ~to=index + 1, [paragraph]), selection: caret(here.id, 0, [])}
+  | _ if Doc.depthOf(here) > 0 => nest(doc, ~up=true)
   | _ if prose.unforms => update(doc, index, here => {...here, form: Paragraph})
   | Some(start) if afterStart => caretOn(doc, start.id, start.content.text->String.length)
   | Some(previous) if bare(previous) => caretOn(doc, previous.id, 0)
@@ -847,13 +899,27 @@ let intoCallout = (doc: Doc.t, index, ~id: Doc.id) =>
     {...splice(doc, ~from=index + 1, ~to=index + 1, [first]), selection: caret(id, 0, [])}
   }
 
+// Whether the selection holds an item, with no end in a block with fields.
+let inList = (doc: Doc.t) =>
+  switch doc.selection {
+  | Some(selection) if !Doc.isBlock(doc) =>
+    let (from, to) = reach(doc, selection)
+    let held = doc.blocks->Array.slice(~start=from, ~end=to + 1)
+    held->Array.some(block => Doc.isListed(block.form)) &&
+    fieldsOf(blockAt(doc, from)) == None &&
+    fieldsOf(blockAt(doc, to)) == None
+  | _ => false
+  }
+
 // Tab goes to the next field, and in the last field does what the form
 // says: it goes into the callout under `id`, indents the code, adds a
 // column, or goes to the next row, adding one under `id` after the last.
 // Over a range it changes nothing, but in the code it indents every line the
-// range touches. Anywhere else Tab changes nothing.
+// range touches. It puts the items the selection holds one step deeper.
+// Anywhere else Tab changes nothing.
 let tab = (doc: Doc.t, ~id: Doc.id): Doc.t =>
   switch doc.selection {
+  | Some(_) if inList(doc) => nest(doc, ~up=false)
   | Some({anchor, focus} as selection) if anchor.block == focus.block =>
     let index = indexOf(doc, focus.block)
     let here = blockAt(doc, index)
@@ -880,13 +946,16 @@ let tab = (doc: Doc.t, ~id: Doc.id): Doc.t =>
   | _ => doc
   }
 
-// Shift-Tab goes to the end of the field before. Where Tab indents it takes
+// Shift-Tab puts the items the selection holds one step up. In a block with
+// fields it goes to the end of the field before. Where Tab indents it takes
 // the indent off the lines, but from the start of the last field it goes
 // back to the field before. From the first cell of a row it goes to the end
 // of the row above, or of the header. In a block of a callout it goes to the
 // end of the callout's start. Anywhere else it changes nothing.
-let shiftTab = (doc: Doc.t): Doc.t =>
+let shiftTab = (doc: Doc.t): Doc.t => {
+  let nested = inList(doc) ? nest(doc, ~up=true) : doc
   switch doc.selection {
+  | _ if nested !== doc => nested
   | Some({anchor, focus} as selection) if anchor.block == focus.block =>
     let index = indexOf(doc, focus.block)
     let here = blockAt(doc, index)
@@ -916,6 +985,7 @@ let shiftTab = (doc: Doc.t): Doc.t =>
     }
   | _ => doc
   }
+}
 
 let kindAt = (doc: Doc.t, index, ~kind) =>
   switch blockAt(doc, index).form {
@@ -1036,15 +1106,18 @@ let enterCell = (doc: Doc.t, index, ~cell: Table.cell, ~id: Doc.id) => {
   }
 }
 
-// Enter in prose. An empty item or task leaves the list: it turns into prose
-// and nothing splits. An empty last block of a callout leaves the callout,
+// Enter in prose. An empty nested item goes one step up. An empty item or
+// task at the first step leaves the list: it turns into prose and nothing
+// splits. An empty last block of a callout leaves the callout,
 // and so does a last block from its start when another block stays in the
 // callout. Otherwise the block splits: the first half keeps its id, the
 // second takes `id`, and the spaces at the seam go.
 let splitProse = (doc: Doc.t, index, ~offset, ~id: Doc.id) => {
   let here = blockAt(doc, index)
   let content = here.content
-  if Doc.isListed(here.form) && content.text == "" {
+  if Doc.depthOf(here) > 0 && content.text == "" {
+    nest(doc, ~up=true)
+  } else if Doc.isListed(here.form) && content.text == "" {
     update(doc, index, here => {...here, form: Paragraph})
   } else if (
     Doc.isIn(here) &&
@@ -1312,6 +1385,44 @@ let linkAt = (doc: Doc.t): option<linked> =>
       )
     )
   | _ => None
+  }
+
+// The words a link can hold: a range inside one block of prose or one cell,
+// and not spaces alone.
+let words = (doc: Doc.t): option<(Doc.point, Doc.point)> =>
+  switch doc.selection {
+  | Some({anchor, focus} as selection)
+    if anchor.block == focus.block && anchor != focus && !crossesCells(doc) =>
+    let {form, content} = blockOf(doc, focus.block)
+    let (start, stop) = ordered(doc, selection)
+    let text = content.text->String.slice(~start=start.offset, ~end=stop.offset)
+    Behavior.marks(form) && !Behavior.whole(form) && text->String.trim != ""
+      ? Some((start, stop))
+      : None
+  | _ => None
+  }
+
+// The link a person asks for: the one that holds the caret or the whole
+// selection, or else the selected words, with no address yet.
+let toLink = (doc: Doc.t): option<linked> =>
+  switch words(doc) {
+  | Some((start, stop)) =>
+    let held = blockOf(doc, start.block).content.marks->Array.findMap(mark =>
+      switch mark.kind {
+      | Link(href) if mark.start <= start.offset && mark.stop >= stop.offset =>
+        Some({block: start.block, start: mark.start, stop: mark.stop, href})
+      | _ => None
+      }
+    )
+    Some(
+      held->Option.getOr({
+        block: start.block,
+        start: start.offset,
+        stop: stop.offset,
+        href: "",
+      }),
+    )
+  | None => linkAt(doc)
   }
 
 let holdsLink = (doc: Doc.t, ~block, ~start, ~stop) =>
@@ -1762,7 +1873,7 @@ let cmdShiftLeft = (doc: Doc.t): Doc.t => shiftCell(doc, ~by=-1)
 let cmdShiftRight = (doc: Doc.t): Doc.t => shiftCell(doc, ~by=1)
 
 // A numbered item that moves takes the number of the place it moves to,
-// when a numbered item stood there.
+// when a numbered item stood there at its step.
 let moveBlocks = (doc: Doc.t, ~from, ~to, ~by): Doc.t => {
   let moved = doc.blocks->Array.slice(~start=from, ~end=to + 1)
   let rest = doc.blocks->Array.toSpliced(~start=from, ~remove=to + 1 - from, ~insert=[])
@@ -1771,7 +1882,8 @@ let moveBlocks = (doc: Doc.t, ~from, ~to, ~by): Doc.t => {
     ->Array.toSpliced(~start=from + by, ~remove=0, ~insert=moved)
     ->Array.mapWithIndex((block, index) =>
       switch (block.form, blockAt(doc, index).form) {
-      | (Numbered(numbered), Numbered({number})) => {
+      | (Numbered(numbered), Numbered({number}))
+        if Doc.depthOf(block) == Doc.depthOf(blockAt(doc, index)) => {
           ...block,
           form: Numbered({...numbered, number}),
         }
@@ -2083,12 +2195,14 @@ let fillCells = (doc: Doc.t, index, ~offset, ~blocks: array<Doc.block>, ~ids) =>
 }
 
 // A pasted block among the blocks of the document, under `id`, in the
-// callout of the block it lands in unless it brings its own.
+// callout of the block it lands in unless it brings its own. Its step counts
+// from the step of the item it lands in.
 let placed = (pasted: Doc.block, ~id, ~among: Doc.block): Doc.block => {
   id,
   form: pasted.form,
   content: pasted.content,
   inCallout: ?(Doc.isIn(pasted) ? Some(true) : among.inCallout),
+  depth: Doc.depthOf(pasted) + Doc.depthOf(among),
 }
 
 // The first block of a split paste and the pasted blocks after it. The

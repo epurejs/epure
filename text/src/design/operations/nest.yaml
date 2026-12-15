@@ -1,0 +1,217 @@
+feature: Nest
+background:
+  given: an editor
+examples:
+  - scenario: tab on an item puts it one step under the item above
+    before: |
+      - Open sets
+      - The open ball|
+    when: tab
+    after: |
+      - Open sets
+        - The open ball|
+
+  - scenario: tab keeps the caret in the text
+    before: |
+      - Open sets
+      - The open| ball
+    when: tab
+    after: |
+      - Open sets
+        - The open| ball
+
+  - scenario: tab on the first item of a list changes nothing
+    before: |
+      A topology holds open sets:
+      - The open ball|
+    when: tab
+    after: |
+      A topology holds open sets:
+      - The open ball|
+
+  - scenario: tab on an item one step under the item above changes nothing
+    before: |
+      - Open sets
+        - The open ball|
+    when: tab
+    after: |
+      - Open sets
+        - The open ball|
+
+  - scenario: tab on an item takes the items under it along
+    before: |
+      - Open sets
+      - Closed sets|
+        - The closed ball
+      - Compact sets
+    when: tab
+    after: |
+      - Open sets
+        - Closed sets|
+          - The closed ball
+      - Compact sets
+
+  - scenario: tab on a task puts it under the task above
+    before: |
+      - [ ] Chapter 2, compact sets:
+      - [x] Prove that [0, 1] is compact.|
+    when: tab
+    after: |
+      - [ ] Chapter 2, compact sets:
+        - [x] Prove that [0, 1] is compact.|
+
+  - scenario: tab on a numbered item starts a list at one under the item above
+    before: |
+      1. Open sets
+      2. Open balls|
+      3. Closed sets
+    when: tab
+    after: |
+      1. Open sets
+        1. Open balls|
+      2. Closed sets
+
+  - scenario: tab over a selection puts every item it holds one step deeper
+    before: |
+      - Open sets
+      - {The open ball
+      - The whole space}
+    when: tab
+    after: |
+      - Open sets
+        - {The open ball
+        - The whole space}
+
+  - scenario: tab on a paragraph changes nothing
+    before: |
+      Every open ball is open.|
+    when: tab
+    after: |
+      Every open ball is open.|
+
+  - scenario: shift tab on a nested item puts it one step up
+    before: |
+      - Open sets
+        - The open ball|
+    when: shiftTab
+    after: |
+      - Open sets
+      - The open ball|
+
+  - scenario: shift tab on an item at the first step changes nothing
+    before: |
+      - Open sets|
+    when: shiftTab
+    after: |
+      - Open sets|
+
+  - scenario: shift tab on an item takes the items under it along
+    before: |
+      - Open sets
+        - Closed sets|
+          - The closed ball
+    when: shiftTab
+    after: |
+      - Open sets
+      - Closed sets|
+        - The closed ball
+
+  - scenario: shift tab on an item puts the items after it at its step under it
+    before: |
+      - Open sets
+        - The open ball|
+        - The whole space
+    when: shiftTab
+    after: |
+      - Open sets
+      - The open ball|
+        - The whole space
+
+  - scenario: shift tab on a numbered item gives it the number after the item above
+    before: |
+      1. Open sets
+        1. Open balls|
+      2. Closed sets
+    when: shiftTab
+    after: |
+      1. Open sets
+      2. Open balls|
+      3. Closed sets
+
+  - scenario: enter at the end of a nested item opens an item at its step
+    before: |
+      - Open sets
+        - The open ball|
+    when: enter
+    after: |
+      - Open sets
+        - The open ball
+        - |
+
+  - scenario: enter at the end of a nested task opens an open task at its step
+    before: |
+      - [ ] Chapter 2, compact sets:
+        - [x] Prove that [0, 1] is compact.|
+    when: enter
+    after: |
+      - [ ] Chapter 2, compact sets:
+        - [x] Prove that [0, 1] is compact.
+        - [ ] |
+
+  - scenario: enter on an empty nested item puts it one step up
+    before: |
+      - Open sets
+        - The open ball
+        - |
+    when: enter
+    after: |
+      - Open sets
+        - The open ball
+      - |
+
+  - scenario: backspace at the start of a nested item puts it one step up
+    before: |
+      - Open sets
+        - |The open ball
+    when: backspace
+    after: |
+      - Open sets
+      - |The open ball
+
+  - scenario: item on a nested item turns it into prose and brings the items under it to the first step
+    before: |
+      - Open sets
+        - The open ball|
+          - Its center
+    when: item
+    after: |
+      - Open sets
+      The open ball|
+      - Its center
+
+  - scenario: a pasted nested list keeps its steps
+    before: |
+      |
+    when: |-
+      pasteText(- Open sets
+        - The open ball
+      - Closed sets)
+    after: |
+      - Open sets
+        - The open ball
+      - Closed sets|
+
+  - scenario: copy of a nested list writes the indent of each item
+    before: |
+      - {Open sets
+        - The open ball
+      - Closed sets}
+    when: copy
+    after: |
+      - {Open sets
+        - The open ball
+      - Closed sets}
+    copied: |-
+      - Open sets
+        - The open ball
+      - Closed sets

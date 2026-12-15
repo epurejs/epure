@@ -572,20 +572,147 @@ examples:
       - "1. The empty set is open."
       - "- X is open."
 
-  - scenario: a nested list is one opaque block
+  - scenario: an item indented under the text of the item above is one step under it
     file: |
       - Open sets
         - The open ball
       - Closed sets
     blocks:
+      - "- Open sets"
+      - "  - The open ball"
+      - "- Closed sets"
+
+  - scenario: an item indented less than the text of the item above is at its step
+    file: |
+      - Open sets
+       - Closed sets
+    blocks:
+      - "- Open sets"
+      - "- Closed sets"
+
+  - scenario: an item indented past the text of the item above is one step under it
+    file: |
+      - Open sets
+          - The open ball
+    blocks:
+      - "- Open sets"
+      - "  - The open ball"
+
+  - scenario: a nested list goes three steps deep
+    file: |
+      - Topology
+        - Open sets
+          - The open ball
+    blocks:
+      - "- Topology"
+      - "  - Open sets"
+      - "    - The open ball"
+
+  - scenario: a nested task is a block
+    file: |
+      - [ ] Chapter 2, compact sets:
+        - [x] Prove that [0, 1] is compact.
+        - [ ] Prove that a closed subset of a compact space is compact.
+    blocks:
+      - "- [ ] Chapter 2, compact sets:"
+      - "  - [x] Prove that [0, 1] is compact."
+      - "  - [ ] Prove that a closed subset of a compact space is compact."
+
+  - scenario: a numbered list under an item is one step under it
+    file: |
+      - A topology has three axioms:
+        1. The empty set and X are open.
+        2. A union of open sets is open.
+    blocks:
+      - "- A topology has three axioms:"
+      - "  1. The empty set and X are open."
+      - "  2. A union of open sets is open."
+
+  - scenario: a numbered list under a numbered item counts from its own start
+    file: |
+      1. Open sets
+         1. The open ball
+         2. The whole space
+      2. Closed sets
+    blocks:
+      - "1. Open sets"
+      - "  1. The open ball"
+      - "  2. The whole space"
+      - "2. Closed sets"
+
+  - scenario: a line indented under a nested item belongs to it
+    file: |
+      - Open sets
+        - The open ball
+          is open.
+    blocks:
+      - "- Open sets"
+      - "  - The open ball is open."
+
+  - scenario: a nested list with no edit writes back the same bytes
+    file: |
+      - Open sets
+          - The open ball
+      1. Closed sets
+         1. The closed ball
+
+  - scenario: a new nested item writes its marker under the text of the item above
+    file: "- Open sets\n"
+    edits:
+      - after: Open sets
+        add: "  - The open ball"
+    written: "- Open sets\n  - The open ball\n"
+
+  - scenario: a new item under a numbered item writes its marker under the text of the item
+    file: "1. Open sets\n"
+    edits:
+      - after: Open sets
+        add: "  1. The open ball"
+    written: "1. Open sets\n   1. The open ball\n"
+
+  - scenario: a nested item moved one step up writes its marker at the start of the line
+    file: "- Open sets\n  - The open ball\n"
+    edits:
+      - replace: "  - The open ball"
+        with: "- The open ball"
+    written: "- Open sets\n- The open ball\n"
+
+  - scenario: an item that becomes a paragraph takes a blank line before it
+    file: "- Open sets\n- Closed sets\n"
+    edits:
+      - replace: "- Closed sets"
+        with: "Closed sets"
+    written: "- Open sets\n\nClosed sets\n"
+
+  - scenario: a title that becomes a paragraph takes a blank line after it
+    file: "# Open sets\nA set is open when it holds a ball around each point.\n"
+    edits:
+      - replace: "# Open sets"
+        with: "Open sets"
+    written: "Open sets\n\nA set is open when it holds a ball around each point.\n"
+
+  - scenario: a nested item keeps its step when the number above it gets longer
+    file: "9. Open sets\n   - The open ball\n"
+    edits:
+      - replace: "9. Open sets"
+        with: "10. Open sets"
+    written: "10. Open sets\n    - The open ball\n"
+
+  - scenario: a nested numbered list that does not start at one takes a blank line before it
+    file: "- Open sets\n"
+    edits:
+      - after: Open sets
+        add: "  2. The open ball"
+    written: "- Open sets\n\n  2. The open ball\n"
+
+  - scenario: a nested number that does not start at one right under an item is opaque
+    file: |
+      - Open sets
+        2. The open ball
+    blocks:
       - ":: {{a1}}"
     atoms:
-      a1:
-        format: markdown
-        value: |-
-          - Open sets
-            - The open ball
-          - Closed sets
+      a1: {format: markdown, value: "- Open sets\n  2. The open ball"}
 
   - scenario: a list with a second paragraph in an item is one opaque block
     file: |
@@ -617,13 +744,26 @@ examples:
           * The empty set is open.
           * X is open.
 
-  - scenario: a title of level four is opaque
+  - scenario: a title of level four is a heading
     file: |
       #### The open ball
     blocks:
+      - "#### The open ball"
+
+  - scenario: an edited title of level four keeps its hashes
+    file: "#### The open ball\n"
+    edits:
+      - replace: "#### The open ball"
+        with: "#### The closed ball"
+    written: "#### The closed ball\n"
+
+  - scenario: a title of level five is opaque
+    file: |
+      ##### The open ball
+    blocks:
       - ":: {{a1}}"
     atoms:
-      a1: {format: markdown, value: "#### The open ball"}
+      a1: {format: markdown, value: "##### The open ball"}
 
   - scenario: a title with spaces before it is opaque
     file: "   # Compactness\n"

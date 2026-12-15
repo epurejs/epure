@@ -35,7 +35,9 @@ let quoted = (row: string) =>
   row->String.split("\n")->Array.map(line => line == "" ? ">" : "> " ++ line)->Array.join("\n")
 
 // A numbered list on the port may write any numbers, such as one before
-// every item: each item under the first takes the next number.
+// every item: each item under the first takes the next number. Any more
+// spaces before a nested item than before the one above put it one step
+// under it.
 let read = (section: Section.t): Doc.t => {
   let open_ = ref(false)
   // The open table: its number of columns, and whether it is in a callout.
@@ -46,6 +48,7 @@ let read = (section: Section.t): Doc.t => {
       | Some(rest) => (true, rest)
       | None => (false, line)
       }
+      let (spaces, line) = Form.indented(line)
       let (form, text) = Form.read(line)
       let row = switch (table.contents, form) {
       | (Some((columns, inside)), Paragraph) if inside == marked && Table.isRow(line) => Some(columns)
@@ -72,8 +75,9 @@ let read = (section: Section.t): Doc.t => {
         open_ := open_.contents && marked
         open_.contents
       }
-      {Doc.id, form, content, inCallout: ?(inCallout ? Some(true) : None)}
+      {Doc.id, form, content, inCallout: ?(inCallout ? Some(true) : None), depth: spaces}
     })
+    ->Nesting.settle
     ->Numbering.renumber,
     selection: None,
     atoms: readAtoms(section.atoms),
@@ -88,7 +92,9 @@ let row = (block: Doc.block) => {
   let line = switch block.form {
   | Callout(_) | Code(_) => Form.write(block.form, block.content.text)
   | Table(_) | Row => Table.write(block.form, block.content)
-  | form => Form.write(form, Inline.write(block.content, ~notation=false))
+  | form =>
+    Form.step->String.repeat(Doc.depthOf(block)) ++
+    Form.write(form, Inline.write(block.content, ~notation=false))
   }
   Doc.isIn(block)
     ? quoted(line)

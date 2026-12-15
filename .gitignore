@@ -12,6 +12,7 @@ text/src/**/*.mjs
 pen/src/**/*.mjs
 editor/src/**/*.mjs
 !editor/src/design/*.spec.mjs
+!editor/src/design/browser.mjs
 
 # Their bundles and the editor's site.
 text/dist/

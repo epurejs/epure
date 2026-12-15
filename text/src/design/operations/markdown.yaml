@@ -23,12 +23,19 @@ examples:
     after: |
       ### |
 
-  - scenario: four hashes and a space stay text
+  - scenario: four hashes and a space make a heading of level four
     before: |
       ####|
     when: input(#### |)
     after: |
-      \#### |
+      #### |
+
+  - scenario: five hashes and a space stay text
+    before: |
+      #####|
+    when: input(##### |)
+    after: |
+      ##### |
 
   - scenario: a dash and a space at the start of a paragraph make an item
     before: |
@@ -120,6 +127,67 @@ examples:
     when: input(The sets `U`s|)
     after: |
       The sets `U`s|
+
+  - scenario: a closing parenthesis after an address makes a link
+    before: |
+      See \[compactness\](/compactness|
+    when: input(See [compactness](/compactness)|)
+    after: |
+      See [compactness](/compactness)|
+
+  - scenario: the marks in the words of a typed link stay
+    before: |
+      See \[**compact** sets\](/compactness|
+    when: input(See [compact sets](/compactness)|)
+    after: |
+      See [**compact** sets](/compactness)|
+
+  - scenario: a typed address that holds parentheses ends at the one that closes the link
+    before: |
+      See \[compactness\](https://example.org/compact(topology|
+    when:
+      - input(See [compactness](https://example.org/compact(topology)|)
+      - input(See [compactness](https://example.org/compact(topology))|)
+    after: |
+      See [compactness](https://example.org/compact(topology\))|
+
+  - scenario: brackets and parentheses that hold a space stay text
+    before: |
+      The interval \[0, 1\](see above|
+    when: input(The interval [0, 1](see above)|)
+    after: |
+      The interval \[0, 1\](see above)|
+
+  - scenario: a typed link with no words stays text
+    before: |
+      See \[\](/compactness|
+    when: input(See [](/compactness)|)
+    after: |
+      See \[\](/compactness)|
+
+  - scenario: a typed image stays text
+    before: |
+      !\[A compact set\](/compact.svg|
+    when: input(![A compact set](/compact.svg)|)
+    after: |
+      !\[A compact set\](/compact.svg)|
+
+  - scenario: backspace right after a typed link gives back the text
+    before: |
+      See \[compactness\](/compactness|
+    when:
+      - input(See [compactness](/compactness)|)
+      - backspace
+    after: |
+      See \[compactness\](/compactness)|
+
+  - scenario: a closing parenthesis after an address makes a link in a block editor
+    block: true
+    before: |
+      See \[compactness\](/compactness|
+    when: input(See [compactness](/compactness)|)
+    after: |
+      See [compactness](/compactness)|
 
   - scenario: a letter typed after a rule is plain
     before: |

@@ -22,6 +22,10 @@ let selectionIn = (root: node) => {
 
 // The focused element of the tree a root sits in.
 let activeIn = (root: node) => root->rootOf->activeOf
+
+// Whether an element keeps the focus of its page: the blur of a window that
+// the person leaves takes it from no element.
+let keepsFocus = (element: node) => activeIn(element)->Nullable.toOption == Some(element)
 @val @scope("document") external listen: (string, event => unit) => unit = "addEventListener"
 @val @scope("document") external unlisten: (string, event => unit) => unit = "removeEventListener"
 
@@ -171,6 +175,14 @@ let pointed: event => Nullable.t<node> = %raw(`event => event.composedPath()[0] 
 
 type box = {top: float, bottom: float, height: float, left: float, width: float}
 @send external box: node => box = "getBoundingClientRect"
+
+// The box of the text between two DOM positions. jsdom lays out no range.
+let spanBox: (node, int, node, int) => Nullable.t<box> = %raw(`(from, at, to, until) => {
+  const range = document.createRange()
+  range.setStart(from, at)
+  range.setEnd(to, until)
+  return range.getBoundingClientRect?.()
+}`)
 
 let placeTop: (node, float) => unit = %raw(`(element, top) => { element.style.top = top + "px" }`)
 let placeLeft: (node, float) => unit = %raw(`(element, left) => {

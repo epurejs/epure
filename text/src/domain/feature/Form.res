@@ -6,13 +6,33 @@
 // and a colon for a footnote's definition, nothing for prose. A line that
 // must start with a literal prefix escapes it.
 
-let prefix = /^(#{1,3}) |^- |^:: /
+let prefix = /^(#{1,4}) |^- |^:: /
 
 // The number of a numbered item, as CommonMark reads it: up to nine digits.
 let number = /^(\d{1,9})\. /
 
 // A paragraph that starts with a number and a dot would read as a list.
 let numberLike = /^\d{1,9}\.(?:\s|$)/
+
+// The spaces before the marker of a nested item.
+let nested = /^ +(?=- |\d{1,9}\. )/
+
+// What stands before the dash or the dot of a paragraph that would read as
+// a nested item.
+let nestedLike = /^ +(?:(?=- )|\d{1,9}(?=\. ))/
+
+// What a nested item takes before its marker for each step.
+let step = "  "
+
+// The number of spaces before the marker of a nested item, and the line
+// after them. Any other line keeps its spaces.
+let indented = (line: string) =>
+  switch nested->RegExp.exec(line) {
+  | Some(found) =>
+    let spaces = found->RegExp.Result.fullMatch->String.length
+    (spaces, line->String.slice(~start=spaces))
+  | None => (0, line)
+  }
 
 // The box of a task, after its dash: `[ ]` or `[x]`, then a space or the
 // end of the line, as GitHub reads it.
@@ -124,7 +144,9 @@ let lead = (form: Doc.form) =>
 // starts with a footnote's prefix is no definition, and an item that starts
 // with a box is no task. A paragraph that starts with a number and a
 // dot is no numbered item: CommonMark escapes its dot, `1\. `, and the
-// notation puts its backslash first, `\1. `, as for any other prefix.
+// notation puts its backslash first, `\1. `, as for any other prefix. A
+// paragraph that starts with spaces and a marker is no nested item: the
+// backslash stands before its dash or its dot.
 let write = (form: Doc.form, text: string, ~notation=false) => {
   let unboxed = switch form {
   | Item | Numbered({box: None}) => true
@@ -136,6 +158,11 @@ let write = (form: Doc.form, text: string, ~notation=false) => {
   | Paragraph if !notation && numberLike->RegExp.test(text) =>
     let dot = text->String.indexOf(".")
     text->String.slice(~start=0, ~end=dot) ++ "\\" ++ text->String.slice(~start=dot)
+  | Paragraph if nestedLike->RegExp.test(text) =>
+    let at = nestedLike->RegExp.exec(text)->Option.mapOr(0, found =>
+      found->RegExp.Result.fullMatch->String.length
+    )
+    text->String.slice(~start=0, ~end=at) ++ "\\" ++ text->String.slice(~start=at)
   | _ =>
     let literal =
       prefix->RegExp.test(text) ||

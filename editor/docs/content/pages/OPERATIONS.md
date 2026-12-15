@@ -30,8 +30,8 @@ Hello world
   prefix, even in an item: `- Every open ball is open.\` then
   `It is a neighbourhood of its center.` A line that ends in `\\` ends
   with a backslash and does not go on.
-- An empty line is an empty block. A line that starts with `# `, `## ` or
-  `### ` is a heading block, and one that starts with `- ` is an item of a
+- An empty line is an empty block. A line that starts with one to four
+  hashes and a space is a heading block, and one that starts with `- ` is an item of a
   list. The prefix is the block's form, not part of its text. A line that
   must begin with such a prefix as text takes a backslash.
 - Marks are inline markdown, read as CommonMark reads them and written in
@@ -89,6 +89,11 @@ Hello world
   shows as `"|"` for the author and a lone `|` for the date. A card draws
   a callout as a frame over the rows of its start and its blocks.
 - A line that starts with `- [ ] ` or `- [x] ` is a task, open or done.
+- Two spaces before the marker of an item, a task or a numbered item put it
+  one step under the item above, and four spaces two steps. The reader
+  refuses an item more than one step under the item above. A paragraph that
+  starts with spaces and a marker takes a backslash before the dash or the
+  dot: `  \- `.
 - A line `---` alone is a rule, a block with no text. `---|` is a rule
   with the caret, which selects it. A paragraph that starts with three
   dashes takes a backslash: `\---`.
@@ -286,7 +291,10 @@ before the caret, the first pasted block brings its form. A code block, a
 table and a display join nothing. The caret lands at the end of what was
 pasted. Over a selection, the selection goes first. Into a code block a
 paste is text. A table pasted in a cell fills the cells from there, and
-other lines pasted in a cell join with a space.
+other lines pasted in a cell join with a space. An address alone pasted over
+words of one block links them. Over an address or several blocks it
+replaces the selection. A pasted list keeps its steps, counted from the step
+of the item it lands in.
 
 `paste(…)` pastes blocks given in the notation, `pasteText(…)` pastes the
 markdown the browser hands over, and `paste` alone pastes what `copy` left.
@@ -432,7 +440,8 @@ text in the model. Setting a form a block already has turns it back into
 prose, so one key toggles. On a split the form follows the text: the half
 that holds the title stays a heading, and an empty half is prose. Backspace
 at the start of a heading turns it into prose and does not join; the next
-backspace joins.
+backspace joins. A heading has one of four levels. The level four has no key:
+Cmd+Alt+4 is the display's.
 
 {{headingOps}}
 
@@ -471,8 +480,8 @@ and a paste fire none. A client's blocks bring their own shortcuts, tried
 before the markdown ones; without any, the list is the markdown shortcuts.
 A scenario names its list in `shortcuts`.
 
-At the start of a paragraph, a marker and a space change the form: `# `,
-`## ` and `### ` make a heading of that level, and `- ` or `* ` makes an
+At the start of a paragraph, a marker and a space change the form: one to
+four hashes make a heading of that level, and `- ` or `* ` makes an
 item, and a number and a dot make a numbered item. The marker goes, and the text
 after the caret stays. In a heading or
 an item, the same characters stay text.
@@ -483,6 +492,11 @@ it: it is not empty and neither starts nor ends with a space, an `_` after
 a letter opens nothing, and nothing fires inside a code span. Marks inside
 the span stay. The caret then sits after the mark with no marks pending,
 so the next letter is plain.
+
+The parenthesis that closes `[words](address)` links the words, which keep
+their marks. The address holds no space, and its own parentheses pair, so
+the first `)` of `(/compact(topology))` makes nothing. A link with no words, a
+link in a link, an image and a code span stay text.
 
 A backspace right after a shortcut gives back the text as typed, markers
 included, whichever shortcut fired. Any other act forgets it, and a
@@ -519,13 +533,34 @@ block's grip moves it, as Drop shows.
 
 {{moveOps}}
 
+## Nested items
+
+An item, a task and a numbered item have a step. An item is at most one step
+under the item above it, and a block that is no item ends the list. Tab puts
+the items that the selection holds one step deeper, and Shift-Tab one step
+up. The items under them move too. An item that cannot move stays. An item
+moved up takes the items after it at its old step under it.
+
+Enter opens an item at the same step. Enter on an empty nested item and
+Backspace at the start of a nested item put it one step up. At the first
+step they leave the list, as Item shows.
+
+A numbered list counts at each step on its own, and the items under an item
+do not end its list. An item that starts a list at its new step takes the
+number one.
+
+Refused: the step inside the form, since each rule on a form would then
+carry it.
+
+{{nestOps}}
+
 ## Numbered list
 
 A numbered list holds steps in order, such as the axioms of a topology. Each
 item is its own block, and it holds its number. The list starts at the
 number of its first item, as in markdown, and each item under it takes the
-next number. Any other block ends a list, and so does the edge of a
-callout. An edit that adds, removes or moves an item renumbers the items
+next number. Any other block ends a list, and so do the edge of a callout
+and an item of a step above. An edit that adds, removes or moves an item renumbers the items
 under it.
 
 A number, a dot and a space at the start of a paragraph make a numbered

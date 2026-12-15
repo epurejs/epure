@@ -144,10 +144,12 @@ function painted(content, {caret, pending, range}, context) {
 // A block's form, drawn as the prefix the notation writes for it.
 function lead(block) {
   const form = block.form
-  if (form === "Item") return '<span class="tree__form">- </span>'
+  const step = "&nbsp;&nbsp;".repeat(block.depth ?? 0)
+  if (form === "Item") return `<span class="tree__form">${step}- </span>`
   if (form === "Display") return '<span class="tree__form">:: </span>'
   if (form?.TAG === "Heading") return `<span class="tree__form">${"#".repeat(form._0)} </span>`
-  if (form?.TAG === "Numbered") return `<span class="tree__form">${form._0.number}. </span>`
+  if (form?.TAG === "Numbered") return `<span class="tree__form">${step}${form._0.number}. </span>`
+  if (form?.TAG === "Task" && step) return `<span class="tree__form">${step}</span>`
   if (form?.TAG === "Footnote") return `<span class="tree__form">[^${escape(form._0)}]: </span>`
   return ""
 }
