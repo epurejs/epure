@@ -83,25 +83,6 @@ the domain, and the domain reads no view. In `@epure/editor`, `src/app/`
 holds the dev page and the demo. It is a dev source, and it is not in the npm
 package. Lower layers never depend on the test runner or views.
 
-## Session order
-
-One session handles one bounded goal.
-
-1. Write `SESSION.md`: what will change, why, and who it serves.
-2. Write the fixture with its scenarios.
-3. Add the implementation approach and rejected alternatives to `SESSION.md`.
-4. Bind the scenarios in the steps file.
-5. Build until the scenarios and standing checks pass.
-
-Stop after each stage and wait for agreement. Do not present several stages
-as finished together. Do not write steps or build before the fixture is
-agreed.
-
-When the session is green, write its lasting refusals into the descriptions
-of their features, bring the "Where it stands" section of `EDITOR.md` level
-with the code, and clear `SESSION.md` back to its header. The scenarios
-remain.
-
 ## Writing
 
 Write plain, natural English. Use common words, short sentences, active

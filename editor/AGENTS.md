@@ -31,10 +31,6 @@ the code and types cannot express. Do not comment fixtures. Put a lasting
 refusal in the description of its feature, or of its design page when it
 has no feature. Delete stale comments after changing code.
 
-A session follows the order in `CONTRIBUTING.md` and keeps its state in
-`SESSION.md`. Stop after each stage. Show the completed stage and wait for
-agreement. Do not write steps or build before the fixture is agreed.
-
 Agents commit only when asked. A commit message is one affirmative line,
 with no body. Never run `git push`, `git merge`,
 `git rebase`, or `git reset`. Otherwise leave changes in the working tree.

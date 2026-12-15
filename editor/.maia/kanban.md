@@ -1,5 +1,19 @@
 ## Backlog
 
+### Editor: three callout scenarios fail in the browser suite #editor
+
+Three scenarios of `callout.yaml` on the host's block fail in `operations.spec.mjs`: the dev page does not declare the block `tikz`.
+
+### Editor: run the Mark and Footnote cards #editor #docs
+
+`src/design/render/Mark.yaml` (15 scenarios) and `Footnote.yaml` (9) were agreed on 2026-11-29. They have no runner.
+
+- Run them as `render.spec.mjs` runs `Heading.yaml` and `Nest.yaml`.
+- Draw them as cards on the Operations page.
+- Then `Mark.feature`, `Footnote.feature` and their steps go away.
+
+The design, and the list of the other `.feature` files that can move to YAML, are in `editor/SESSION.md` of commit `522ed91`.
+
 ### Pen: rotation tracking for calligraphy #pen
 
 Track the rotation of the pen (barrel roll, `PointerEvent.twist`, with the Apple Pencil Pro), so that a nib draws true calligraphy: the width of the line follows the angle between the nib and the direction of the stroke.

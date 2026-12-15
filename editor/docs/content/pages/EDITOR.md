@@ -669,7 +669,9 @@ the document's serves. Safari gives a shadow root no selection of its
 own, and is untested there. Inside a shadow root, Chrome fires
 `selectionchange` after an input is read back and before the redraw, so
 the view ignores a selection read from a block whose DOM text the model
-no longer holds. Refused: `getComposedRanges`, which reads a selection
+no longer holds. A block that is rebuilt gets its caret placed again.
+Refused: to ignore each `selectionchange` before the redraw, since a new
+address of a link still lost the caret. Refused: `getComposedRanges`, which reads a selection
 and cannot place one. Refused: a jsdom scenario, since jsdom holds no
 selection inside a shadow root. The browser suite runs every block editor
 example again inside a shadow root.
@@ -1090,7 +1092,7 @@ card under the words, with an empty address: Enter links them, and Escape or
 an empty address changes nothing. In a link it opens the address. Anywhere
 else the key is the host's. The browser draws no selection while the address
 has the focus. An item draws in a list of its step: the `ul` or the `ol`
-takes `data-depth`, 1 for the second step, and the host's CSS indents it. In
+takes `data-depth`, 1 for the second step, and `editor.css` indents it. In
 a list, Tab and Shift-Tab never take the focus away. A person who may only read follows a link with a click and sees no
 card. A person
 who may only read sees the pane of an atom in a sentence on one click, and
@@ -1199,6 +1201,7 @@ format, and keeps a conflict as three rows on the device.
 | Tables: a header and its rows, edited in place | done in the core and in Chrome; cells selected with Alt, cleared, copied and pasted over; rows and columns added and removed from a grip's menu; a file's table still reads as an atom until minidoc hands it over |
 | Shortcuts: typed markdown and a host's own | done; math to come |
 | Links: typed, pasted over words, and Cmd+K | done |
+| The stylesheet, `editor.css` | done; the rules are in `Style.feature` |
 | Changed blocks: the marks over an earlier text | done; the rules are in `Changed.feature` |
 | Nested lists: steps, Tab and Shift-Tab, the file | done; a drag of an item with the items under it to come |
 | A block editor: one paragraph for a host's short texts | done, and inside an atom's editor |
