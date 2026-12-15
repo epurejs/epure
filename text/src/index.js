@@ -9,3 +9,4 @@ export * as Shortcut from "./domain/feature/Shortcut.mjs";
 export * as Storage from "./domain/feature/Storage.mjs";
 export * as Merger from "./domain/feature/Merger.mjs";
 export * as Typed from "./domain/feature/Typed.mjs";
+export * as Since from "./domain/feature/Since.mjs";

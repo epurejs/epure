@@ -66,11 +66,11 @@ Peer dependencies: `react`, `react-dom`, `tilia`, `@tilia/react`,
   `markdown` and `onChange`, or give an `engine` from `Markdown.make`.
   `onChange` fires `pause` milliseconds after the last edit (300 by
   default). The frontmatter shows as fields above the text; `fields={false}`
-  hides them.
+  hides them. `since` is an earlier text, such as the last save.
 - `Markdown.make(markdown, onChange, options?, pause?, encoder?, front?,
-  defaultValue?)` is the engine with no drawing. It has `json`,
-  `front.value`, `text()`, `land(markdown, base?)`, `unsaved()`, `flush()`,
-  `start()` and `close()`. `Yaml.encoder` is the default frontmatter encoder.
+  defaultValue?, since?)` is the engine with no drawing. It has `json`,
+  `front.value`, `text()`, `land(markdown, base?)`, `since(markdown?)`, `unsaved()`,
+  `flush()`, `start()` and `close()`. `Yaml.encoder` is the default frontmatter encoder.
 - `Block.make` edits one line of inline markdown in place. Props:
   `markdown`, `onChange`, `onEnter`, `onBackspaceAtStart`, `onLeave`,
   `shortcuts`, `blocks`, `tag` (`"span" | "p" | "li" | "h3"`, `"span"` by
@@ -100,12 +100,19 @@ Peer dependencies: `react`, `react-dom`, `tilia`, `@tilia/react`,
   and not one in the other. From the second step it has `data-depth`, from
   1. `editor.css` indents it, unless the host sets the margins of its lists.
 - A heading draws as `h1` to `h4`.
+- Each block that the earlier text of `since` does not hold has the class
+  `editor__changed`, and `editor.css` draws a bar on its
+  right, or tints a row of a table. A block that only moved has no
+  mark. A host with sections sets `state.since` to the earlier section, and
+  `state.touched` to a function that says which atoms changed though their
+  values did not.
 - `editable={false}` is for a person who may only read.
 - Import `@epure/editor/editor.css` once. Without it, a drag, the menus and the
   cards do not show, and the editor warns in development. Its rules are in
   `@layer epure.editor`, so a host rule in no layer wins. A host with its own
   layers names `epure` in their order.
-- Set `--editor-accent` and `--editor-surface` for its colors. Leave 3.25rem on
+- Set `--editor-accent`, `--editor-surface` and `--editor-changed` for its
+  colors. Leave 3.25rem on
   the left of the editor for the grip and the edit button.
 - The host styles the text: `callout`, `table`, `atom`, `code` and the prose.
 

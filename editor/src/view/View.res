@@ -41,6 +41,12 @@ type state = {
   // The link whose address Cmd+K asks for. Selected words that are no link
   // yet have an empty address.
   mutable linking: option<Edit.linked>,
+  // An earlier text of the section, such as the last commit or the version
+  // readers see: a block it does not hold draws with `editor__changed`.
+  mutable since: option<Section.t>,
+  // The atoms the host says have changed though their values have not, such
+  // as a drawing of a file that changed.
+  mutable touched: option<Doc.atom => bool>,
   // The host's blocks, merged.
   blocks: ViewBlocks.t,
   // What typed markdown, or a host's own markers, turn into: tried in
@@ -71,6 +77,8 @@ let prepare = (
     focusing: false,
     dismissed: None,
     linking: None,
+    since: None,
+    touched: None,
     blocks,
     shortcuts: Doc.isBlock(doc)
       ? blocks.shortcuts->Option.getOr([])
@@ -444,7 +452,8 @@ module Box = {
       None
     })
     let lines = text->String.split("\n")
-    let longest = lines->Array.reduce(0, (widest, line) => Math.Int.max(widest, line->String.length))
+    let longest =
+      lines->Array.reduce(0, (widest, line) => Math.Int.max(widest, line->String.length))
     <textarea
       className="box__source"
       ref={ReactDOM.Ref.domRef(source)}
@@ -893,6 +902,7 @@ module CodeBlock = {
     ~highlight: option<highlight>=?,
     ~before: option<string>=?,
     ~after: option<string>=?,
+    ~changed=false,
   ) => {
     let {language, code} = Code.parts(text)
     let answer =
@@ -912,7 +922,7 @@ module CodeBlock = {
       switch attributes->Dict.get("class") {
       | Some(added) if added != "" => "code " ++ added
       | _ => "code"
-      },
+      } ++ (changed ? " editor__changed" : ""),
     )
     let language = <Field className="code__language" text=language />
     let coloured = html =>
@@ -982,8 +992,17 @@ module FootnoteNumber = {
 // over its code, or a row of a table. The id on the element is what the
 // selection resolves to. A bare block is a plain span. A whole block the
 // selection holds carries `data-selected`, and so does each selected cell
-// of a row: `cells` holds their first and last column.
-type carrying = {id: Doc.id, ids: array<Doc.id>, x: float, y: float, grabX: float, grabY: float, width: float}
+// of a row: `cells` holds their first and last column. A block that changed
+// since the host's earlier text has the class `editor__changed`.
+type carrying = {
+  id: Doc.id,
+  ids: array<Doc.id>,
+  x: float,
+  y: float,
+  grabX: float,
+  grabY: float,
+  width: float,
+}
 
 // The menu a click on a grip opens: a row's, or a column's with the row its
 // cell is in.
@@ -1009,7 +1028,10 @@ module Block = {
     ~around: option<(option<string>, option<string>)>=?,
     ~carets: array<int>=[],
     ~marks: array<ViewBlocks.mark>=[],
+    ~changed=false,
   ) => {
+    let className = changed ? Some("editor__changed") : None
+    let marked = name => changed ? name ++ " editor__changed" : name
     let id = switch version {
     | Some(which) => `version-${Conflict.key(which)}-${block.id}`
     | None => "block-" ++ prefix ++ block.id
@@ -1176,9 +1198,7 @@ module Block = {
           let align = alignStyle(aligns->Array.get(index))
           // A host's white space, such as `nowrap`, would drop the spaces
           // the person types.
-          let style = editable
-            ? Some({...align->Option.getOr({}), whiteSpace: "pre-wrap"})
-            : align
+          let style = editable ? Some({...align->Option.getOr({}), whiteSpace: "pre-wrap"}) : align
           let body =
             <>
               {index > 0 ? <CellEdge /> : React.null}
@@ -1189,34 +1209,34 @@ module Block = {
           Doc.isHeader(block) ? <th key ?style ref> {body} </th> : <td key ?style ref> {body} </td>
         })
         ->React.array
-      <tr id> {cells} </tr>
+      <tr id ?className> {cells} </tr>
     | Callout(_) =>
       let {author, date} = Callout.parts(block.content.text)
-      <p id className="callout__byline">
+      <p id className={marked("callout__byline")}>
         <Field className="callout__author" text=author />
         <Separator />
         <Field className="callout__date" text=date />
       </p>
     | Code(_) =>
       let (before, after) = around->Option.getOr((None, None))
-      <CodeBlock id text=block.content.text editable ?highlight ?before ?after />
-    | Paragraph => <p id> {inner} </p>
-    | Heading(1) => <h1 id> {inner} </h1>
-    | Heading(2) => <h2 id> {inner} </h2>
-    | Heading(3) => <h3 id> {inner} </h3>
-    | Heading(_) => <h4 id> {inner} </h4>
-    | Item => <li id> {inner} </li>
+      <CodeBlock id text=block.content.text editable ?highlight ?before ?after changed />
+    | Paragraph => <p id ?className> {inner} </p>
+    | Heading(1) => <h1 id ?className> {inner} </h1>
+    | Heading(2) => <h2 id ?className> {inner} </h2>
+    | Heading(3) => <h3 id ?className> {inner} </h3>
+    | Heading(_) => <h4 id ?className> {inner} </h4>
+    | Item => <li id ?className> {inner} </li>
     | Task(done) | Numbered({box: Some(done)}) =>
-      <li id className={done ? "task task--done" : "task"}>
+      <li id className={marked(done ? "task task--done" : "task")}>
         <TaskBox done onTick=?{onTick->Option.map(tick => () => tick(block.id))} />
         {inner}
       </li>
-    | Numbered({box: None}) => <li id> {inner} </li>
+    | Numbered({box: None}) => <li id ?className> {inner} </li>
     // A definition draws its number before its text and a link back to its
     // first reference after it, when a reference names it.
     | Footnote(label) =>
       let numbered = footnotes->Dict.has(label)
-      <div id>
+      <div id ?className>
         <div className="footnote" id={"fn-" ++ prefix ++ label}>
           {numbered
             ? chrome(
@@ -1250,13 +1270,13 @@ module Block = {
       </div>
     // A display block holds a drawing, which may hold a list or a callout:
     // a paragraph cannot.
-    | Display => <div id className="display" ref={selected(held)}> {inner} </div>
+    | Display => <div id className={marked("display")} ref={selected(held)}> {inner} </div>
     // A rule holds no text. The line break gives the browser a place for
     // the caret, which an empty element does not have.
     | Rule =>
       <div
         id
-        className="rule"
+        className={marked("rule")}
         ref={selected(held)}
         onMouseDown=?{onHold->Option.map(hold =>
           event => {
@@ -1593,6 +1613,8 @@ let make = (
 ) => {
   TiliaReact.useTilia()
   let kinds = state.blocks.kinds->Option.getOr([])
+  let since = state.since
+  let earlier = React.useMemo1(() => since->Option.map(Since.make), [since])
   // The start whose label shows the host's kinds to choose from.
   let (choosing, setChoosing) = React.useState(() => None)
   let own = React.useMemo0(() =>
@@ -2256,10 +2278,9 @@ let make = (
     | "k"
       if editable &&
       !(event->ReactEvent.Keyboard.shiftKey) &&
-      !(event->ReactEvent.Keyboard.altKey) &&
-      (Browser.isMac()
-        ? event->ReactEvent.Keyboard.metaKey
-        : event->ReactEvent.Keyboard.ctrlKey) =>
+      !(event->ReactEvent.Keyboard.altKey) && (
+        Browser.isMac() ? event->ReactEvent.Keyboard.metaKey : event->ReactEvent.Keyboard.ctrlKey
+      ) =>
       Edit.toLink(doc(state))->Option.forEach(link => {
         event->ReactEvent.Keyboard.preventDefault
         event->ReactEvent.Keyboard.stopPropagation
@@ -2814,8 +2835,11 @@ let make = (
       }
     if carrying == None {
       gripped->Option.forEach(id =>
-        alongRow(grip.current, id, ~at=(node, box, frame) =>
-          node->Browser.placeLeft(box.left -. frame.left -. node->Browser.width)
+        alongRow(
+          grip.current,
+          id,
+          ~at=(node, box, frame) =>
+            node->Browser.placeLeft(box.left -. frame.left -. node->Browser.width),
         )
       )
     }
@@ -3336,9 +3360,7 @@ let make = (
       ->Option.forEach(root =>
         if !(root->Browser.hasStylesheet) {
           warned := true
-          Console.warn(
-            `@epure/editor finds no stylesheet, so a drag and the menus do not show. Add: import "@epure/editor/editor.css"`,
-          )
+          Console.warn(`@epure/editor finds no stylesheet, so a drag and the menus do not show. Add: import "@epure/editor/editor.css"`)
         }
       )
     }
@@ -3374,6 +3396,8 @@ let make = (
     | _ => []
     }
   let marks = state.blocks.marks->Option.getOr([])
+  // The blocks that changed since the host's earlier text.
+  let changed = Since.changed(earlier, doc(state), ~touched=?state.touched)->Set.fromArray
   let intoCard = (event: ReactEvent.Focus.t) =>
     relatedTarget(event)
     ->Nullable.toOption
@@ -3486,6 +3510,7 @@ let make = (
                           around=?{around->Dict.get(block.id)}
                           carets={caretsOf(block)}
                           marks
+                          changed={changed->Set.has(block.id)}
                         />
                         {lacking(Some(block.id), ~list)}
                       </React.Fragment>,

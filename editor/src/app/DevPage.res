@@ -22,10 +22,12 @@ let kinds: array<Text.Blocks.kind> = [
 
 // The bare page also draws images, each with no file.
 let rules = bare
-  ? Dict.fromArray([
-      ...rules->Dict.toArray,
-      ("image", Rule.make(Image.rule(~image=row => Missing(row), ~hold=_ => () => ()))),
-    ])
+  ? Dict.fromArray(
+      [
+        ...rules->Dict.toArray,
+        ("image", Rule.make(Image.rule(~image=row => Missing(row), ~hold=_ => () => ()))),
+      ],
+    )
   : rules
 let state = View.prepare(section, ~blocks=[{kinds, rules}])
 let mint = mint(state)
@@ -40,6 +42,8 @@ type given = {format: string, value: JSON.t, placement?: dict<JSON.t>}
 // atoms, read it back in the notation, and read its atoms.
 type hook = {
   load: (string, Nullable.t<dict<given>>, Nullable.t<Doc.editing>) => unit,
+  // The earlier section the blocks are compared with, in the notation.
+  since: string => unit,
   notation: bool => string,
   atoms: unit => dict<Doc.atom>,
   editing: unit => Nullable.t<Doc.editing>,
@@ -64,6 +68,7 @@ window->expose({
         editing: editing->Nullable.toOption,
       },
     ),
+  since: source => state.since = Some(Storage.write(Notation.read(source).doc, ~id=section.id)),
   notation: labels => Notation.write(View.doc(state), ~labels),
   atoms: () => View.doc(state).atoms,
   editing: () => View.doc(state).editing->Nullable.fromOption,
@@ -141,6 +146,7 @@ module BlockPage = {
             )
           change(_ => entries)
         },
+        since: _ => (),
         notation: labels => {
           let roots: array<Browser.node> = scope->Browser.queryAll("[data-editor]")->Browser.listed
           let blocks =

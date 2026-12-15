@@ -41,6 +41,10 @@ type t<'front> = {
   // the new text was made over, by default the text last given or
   // received. A block that stays keeps its id.
   land: (string, ~base: string=?) => unit,
+  // An earlier text, such as the last commit: each block it does not hold
+  // draws with `editor__changed`. None marks nothing. The text itself does
+  // not change.
+  since: option<string> => unit,
   // Whether the text holds a change the host has not received.
   unsaved: unit => bool,
   // Gives the host the text now.
@@ -95,6 +99,7 @@ let make = (
   ~encoder: Frontmatter.encoder=Yaml.encoder,
   ~front as parser: option<JSON.t => option<'front>>=?,
   ~default: option<'front>=?,
+  ~since as earlier: option<string>=?,
 ): t<'front> => {
   let blocks = ViewBlocks.merge(options.blocks->Option.getOr([]))
   let prepared = ref(None)
@@ -117,6 +122,8 @@ let make = (
   let rewritten = (page: Page.t) => Storage.write(Storage.read(page.section), ~id=page.section.id)
   let state = View.prepare(page.section, ~blocks=[blocks])
   prepared := Some(state)
+  let since = text => state.since = text->Option.map(text => read(text).section)
+  since(earlier)
   let storage = Port.silent(~blocks=state.blocks)
   let held = {
     page,
@@ -303,6 +310,7 @@ let make = (
       text()
     },
     land,
+    since,
     unsaved: () => {
       changes()
       text() != held.written

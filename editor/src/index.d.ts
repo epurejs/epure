@@ -160,6 +160,10 @@ export type MarkdownEngine<Front = Record<string, unknown>> = {
    * saved: name it when the host received a text it did not save, or the
    * merge drops that text's changes. */
   land: (markdown: string, base?: string) => void;
+  /** An earlier text, such as the last commit, the last save or the
+   * published version. Each block it does not hold has the class
+   * `editor__changed`. With none, no block has it. */
+  since: (markdown?: string) => void;
   /** Whether the text holds a change the host has not received. */
   unsaved: () => boolean;
   /** Gives the host the text now. */
@@ -188,6 +192,7 @@ export declare const Markdown: {
     encoder?: FrontmatterEncoder,
     front?: (json: unknown) => Front | undefined,
     defaultValue?: Front,
+    since?: string,
   ) => MarkdownEngine<Front>;
   [name: string]: any;
 };
@@ -197,7 +202,8 @@ export declare const Markdown: {
  * `markdown` and `onChange`, and the field makes its own engine: a new
  * `markdown` replaces the content, and `onChange` gives the whole text
  * after `pause` milliseconds without an edit (300 by default). Or the host
- * gives the `engine` it made with `Markdown.make`. `fields: false` draws
+ * gives the `engine` it made with `Markdown.make`. `since` is an earlier
+ * text: each block that changed since has the class `editor__changed`. `fields: false` draws
  * no field of the frontmatter. `editable: false` is for a person who may
  * only read. `highlight` colours the code blocks. `onFollow` receives the
  * address of a link the person opens from its card; with none, an address
@@ -208,6 +214,7 @@ export type MarkdownFieldProps = {
   options?: MarkdownOptions;
   pause?: number;
   engine?: MarkdownEngine<any>;
+  since?: string;
   fields?: boolean;
   editable?: boolean;
   highlight?: Highlight;

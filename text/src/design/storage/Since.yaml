@@ -1,0 +1,103 @@
+feature: Since
+background:
+  given: a section over its earlier text
+examples:
+  - scenario: a block with other words is changed
+    base: |
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+    next: |
+      @a The empty set and X itself are open.
+      @b Any union of open sets is again open.
+    changed: [b]
+
+  - scenario: a block that moved is not changed
+    base: |
+      @a The empty set and X itself are open.
+      @b Any union of open sets is open.
+    next: |
+      @b Any union of open sets is open.
+      @a The empty set and X itself are open.
+    changed: []
+
+  - scenario: a block with another id and the same words is not changed
+    base: "@a Any union of open sets is open."
+    next: "@n Any union of open sets is open."
+    changed: []
+
+  - scenario: a block that takes another form is changed
+    base: "@a Compactness"
+    next: "@a ## Compactness"
+    changed: [a]
+
+  - scenario: a mark added to a word changes the block
+    base: "@a Any union of open sets is open."
+    next: "@a Any union of open sets is **open**."
+    changed: [a]
+
+  - scenario: the second of two equal blocks is changed
+    base: "@a The circle is compact."
+    next: |
+      @a The circle is compact.
+      @b The circle is compact.
+    changed: [b]
+
+  - scenario: an item added at the top of a numbered list leaves the items under it as they are
+    base: |
+      @a 1. Any union of open sets is open.
+      @b 2. Any finite intersection of open sets is open.
+    next: |
+      @n 1. The empty set is open.
+      @a 2. Any union of open sets is open.
+      @b 3. Any finite intersection of open sets is open.
+    changed: [n]
+
+  - scenario: an empty paragraph is never changed
+    base: "@a The circle is compact."
+    next: |
+      @a The circle is compact.
+      @b
+    changed: []
+
+  - scenario: a formula with another id and the same source is not changed
+    base: "@a The unit circle is {{f}}."
+    next: "@a The unit circle is {{g}}."
+    was:
+      atoms: {f: {format: latex, value: 'S^1'}}
+    now:
+      atoms: {g: {format: latex, value: 'S^1'}}
+    changed: []
+
+  - scenario: a formula with another source changes its block
+    base: "@a The unit circle is {{f}}."
+    next: "@a The unit circle is {{f}}."
+    was:
+      atoms: {f: {format: latex, value: 'S^1'}}
+    now:
+      atoms: {f: {format: latex, value: '\mathbb{S}^1'}}
+    changed: [a]
+
+  - scenario: an atom that shows another row changes its block
+    base: "@a :: {{f}}"
+    next: "@a :: {{f}}"
+    was:
+      atoms: {f: {format: image, value: ''}}
+      uses: {f.src: circle}
+    now:
+      atoms: {f: {format: image, value: ''}}
+      uses: {f.src: torus}
+    changed: [a]
+
+  - scenario: an atom that the host says has changed changes its block
+    base: |
+      @a The unit circle is {{f}}.
+      @b The line is {{g}}.
+    next: |
+      @a The unit circle is {{f}}.
+      @b The line is {{g}}.
+    was:
+      atoms: {f: {format: latex, value: 'S^1'}, g: {format: latex, value: '\mathbb{R}'}}
+    now:
+      atoms: {f: {format: latex, value: 'S^1'}, g: {format: latex, value: '\mathbb{R}'}}
+    touched: S^1
+    changed: [a]

@@ -126,19 +126,21 @@ import "@epure/editor/editor.css";
 
 It draws what the editor adds around the text: the grips, the line and the
 ghost of a drag, the menus, the edit button, the box, the pane, the card of a
-link, what is selected, the place of an image and the indent of a nested list.
+link, what is selected, the place of an image, the indent of a nested list and
+the bar of a block that changed.
 In development, an editor that finds no stylesheet warns once in the console.
 
-Two variables give its colors:
+Three variables give its colors:
 
 ```css
 :root {
   --editor-accent: #e2231a; /* the line, the edit button, the selection */
   --editor-surface: #ffffff; /* the ground of the ghost, a menu and a card */
+  --editor-changed: #2da44e66; /* the bar of a block that changed */
 }
 ```
 
-Without them, the accent is the color of the text, and the surface follows the
+Without them, the bar is green, the accent is the color of the text, and the surface follows the
 `color-scheme` of the page. A dark page that sets no `color-scheme` sets
 `--editor-surface`.
 

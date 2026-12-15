@@ -5,6 +5,7 @@
 - Unreleased
   - Add nested lists: an item, a task and a numbered item have a step, in the model, the rows, the notation and a file. A file's nested list was one opaque block.
   - Add headings of level four.
+  - Add `Since`: the blocks that changed since an earlier section, by their content.
   - Add links from a typed `[words](address)` and from an address pasted over words.
   - Fix a paragraph that a file read as text of the item or the title above, after the item or the title changed its form.
 - 2026-12-03 **0.1.1**

@@ -102,16 +102,17 @@ peers are `react`, `react-dom`, `tilia`, `@tilia/react`,
 gives the whole text to `onChange` `pause` milliseconds after the last
 edit, 300 by default. A new `markdown` replaces the content. The
 frontmatter shows as fields above the text, and `fields={false}` hides
-them. Its other props are `options` (the host's `blocks`), `editable`,
-`highlight` and `onFollow`.
+them. Its other props are `options` (the host's `blocks`), `since`,
+`editable`, `highlight` and `onFollow`.
 
 `Markdown.make(markdown, onChange, options?, pause?, encoder?, front?,
-defaultValue?)` makes the engine. It has:
+defaultValue?, since?)` makes the engine. It has:
 
 | Member | What it does |
 | --- | --- |
 | `text()` | the whole text as it stands |
 | `land(markdown, base?)` | a new text from the host, merged with the changes the host has not received |
+| `since(markdown?)` | an earlier text, such as the last commit: each block it does not hold has the class `editor__changed` |
 | `unsaved()` | whether the text holds a change the host has not received |
 | `flush()` | gives the host the text now |
 | `start()`, `close()` | watch the edits, and stop after giving a waiting text |
@@ -132,6 +133,10 @@ section, with the host's blocks merged. `View.make` takes `state` and
 Typed text reaches `storage.update` when the host calls
 `View.save(state, storage)`. `View.land(state, storage, section)` merges a
 section that landed, and returns the ids of the blocks it rebuilt.
+
+`state.since` is an earlier section: each block it does not hold has the
+class `editor__changed`. `state.touched` is a function of an atom, for a
+drawing that changed while its value did not.
 
 ### SectionEditor and Sync
 

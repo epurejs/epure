@@ -1,6 +1,6 @@
 // The looks of `editor.css`, on a page with no other style than the margin
 // the grips stand in. `host` is the style of a host, put before the
-// package's, and `looks` the computed style of each element after the acts.
+// package's, `since` an earlier section, and `looks` the computed style of each element after the acts.
 
 import {readFileSync} from "node:fs"
 import {expect, test} from "@playwright/test"
@@ -59,19 +59,21 @@ test.describe(`${fixture.feature}, on a bare page`, () => {
         Object.entries(example.atoms ?? {}).map(([id, atom]) => [id, {placement: {}, ...atom}]),
       )
       await page.evaluate(([source, atoms]) => window.editor.load(source, atoms, null), [example.before, atoms])
+      if (example.since !== undefined) await page.evaluate(source => window.editor.since(source), example.since)
       await settle(page)
       for (const act of [example.when ?? []].flat()) {
         const [, name, argument] = /^(\w+)(?:\((.*)\))?$/.exec(act)
         await acts[name](page, argument)
         await settle(page)
       }
-      for (const [selector, looks] of Object.entries(example.looks)) {
+      for (const [named, looks] of Object.entries(example.looks)) {
+        const [selector, part] = named.split("::")
         const found = await page.locator(selector).first().evaluate(
-          (element, names) =>
-            Object.fromEntries(names.map(name => [name, getComputedStyle(element).getPropertyValue(name)])),
-          Object.keys(looks),
+          (element, [names, part]) =>
+            Object.fromEntries(names.map(name => [name, getComputedStyle(element, part).getPropertyValue(name)])),
+          [Object.keys(looks), part && `::${part}`],
         )
-        expect(found, selector).toEqual(looks)
+        expect(found, named).toEqual(looks)
       }
     })
   }

@@ -3,7 +3,8 @@
 // `markdown` and receives each edit through `onChange` as the whole text.
 // `Markdown` holds what it does; this draws it, with the frontmatter as
 // fields above the text. A host that made the engine gives it as `engine`,
-// and `markdown`, `onChange`, `options` and `pause` are then the engine's.
+// and `markdown`, `onChange`, `options`, `pause` and `since` are then the
+// engine's.
 
 type options = Markdown.options
 
@@ -14,6 +15,7 @@ let make = (
   ~options: option<options>=?,
   ~pause: option<int>=?,
   ~engine: option<Markdown.t<'front>>=?,
+  ~since: option<string>=?,
   ~fields: bool=true,
   ~editable: bool=true,
   ~highlight: option<View.highlight>=?,
@@ -33,6 +35,7 @@ let make = (
           ~onChange=text => callback.current->Option.forEach(tell => tell(text)),
           ~options?,
           ~pause?,
+          ~since?,
         ),
       )
     }
@@ -58,6 +61,15 @@ let make = (
     }
     None
   }, (markdown, composing))
+  // A new earlier text marks the blocks again. The engine read the first.
+  let marked = React.useRef(since)
+  React.useEffect1(() => {
+    if marked.current != since {
+      marked.current = since
+      own->Option.forEach(own => own.since(since))
+    }
+    None
+  }, [since])
 
   <>
     {fields ? <FrontFields engine editable /> : React.null}

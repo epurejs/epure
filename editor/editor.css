@@ -1,9 +1,10 @@
 /* The default look of the parts that the editor draws around the text.
    Import it once: import "@epure/editor/editor.css"
 
-   A rule of the host that is in no layer wins over each rule here. Two
+   A rule of the host that is in no layer wins over each rule here. Three
    variables give the colors: --editor-accent, the color of the text by
-   default, and --editor-surface, the ground of what floats over the text. */
+   default, --editor-surface, the ground of what floats over the text, and
+   --editor-changed, the mark of a block that changed. */
 
 @layer epure.editor {
   /* The editor reads this mark in development, and warns without it. */
@@ -122,6 +123,24 @@
     background: color-mix(in srgb, var(--editor-accent, currentColor) 16%, transparent);
     box-shadow: inset 0 0 0 1px var(--editor-accent, currentColor);
   }
+
+  /* A block that changed since the earlier text the host gave: a bar in the
+     margin on its right, which moves no text. A row of a table cannot hold
+     the bar, so it has a tint. A code block that scrolls would cut the bar,
+     so it has one against its edge. */
+  .editor .editor__changed:not(tr, pre) { position: relative; }
+  .editor .editor__changed:not(tr, pre)::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: -0.75rem;
+    width: 3px;
+    background: var(--editor-changed, #2da44e66);
+    pointer-events: none;
+  }
+  .editor pre.editor__changed { box-shadow: 3px 0 0 var(--editor-changed, #2da44e66); }
+  .editor tr.editor__changed { background: color-mix(in srgb, var(--editor-changed, #2da44e66) 40%, transparent); }
 
   /* What floats by an atom or a link: the box of a source, the pane and the
      card of a link. */

@@ -192,3 +192,52 @@ examples:
       @b Any union of open sets is open.
     looks:
       '#block-a': {margin-top: 7px, margin-bottom: 7px, font-family: Georgia}
+
+  - scenario: a changed block has a bar on its right, and its neighbour has none
+    since: |
+      @a A topology on X is a collection of open sets.
+      @b Any union of open sets is open.
+    before: |
+      @a A topology on X is a collection of open sets.
+      @b Any union of open sets is open in X.
+    looks:
+      '#block-a::after': {content: none}
+      '#block-b::after': {width: 3px, right: -12px, background-color: 'rgba(45, 164, 78, 0.4)'}
+      '#block-b': {background-color: 'rgba(0, 0, 0, 0)', margin-right: 0px, padding-right: 0px}
+
+  - scenario: a changed code block has its bar against its edge
+    since: |
+      ```js
+      cover(line)
+      ```
+    before: |
+      ```js
+      cover(circle)
+      ```
+    looks:
+      '#block-a': {box-shadow: 'rgba(45, 164, 78, 0.4) 3px 0px 0px 0px'}
+      '#block-a::after': {content: none}
+
+  - scenario: a changed row of a table has a tint, and the row above has none
+    since: |
+      @a ¦= Space ¦= Compact ¦
+      @b ¦ [0, 1] ¦ yes ¦
+      @c ¦ (0, 1) ¦ yes ¦
+    before: |
+      @a ¦= Space ¦= Compact ¦
+      @b ¦ [0, 1] ¦ yes ¦
+      @c ¦ (0, 1) ¦ no ¦
+    looks:
+      '#block-b': {background-color: 'rgba(0, 0, 0, 0)'}
+      '#block-c': {background-color: 'color(srgb 0.176471 0.643137 0.305882 / 0.16)'}
+      '#block-c::after': {content: none}
+
+  - scenario: the host's color is the bar of a changed block
+    host: |
+      :root { --editor-changed: rgb(255, 0, 0); }
+    since: |
+      @a Any union of open sets is open.
+    before: |
+      @a Any union of open sets is open in X.
+    looks:
+      '#block-a::after': {background-color: 'rgb(255, 0, 0)'}

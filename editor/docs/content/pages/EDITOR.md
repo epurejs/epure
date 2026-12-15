@@ -1199,6 +1199,7 @@ format, and keeps a conflict as three rows on the device.
 | Tables: a header and its rows, edited in place | done in the core and in Chrome; cells selected with Alt, cleared, copied and pasted over; rows and columns added and removed from a grip's menu; a file's table still reads as an atom until minidoc hands it over |
 | Shortcuts: typed markdown and a host's own | done; math to come |
 | Links: typed, pasted over words, and Cmd+K | done |
+| Changed blocks: the marks over an earlier text | done; the rules are in `Changed.feature` |
 | Nested lists: steps, Tab and Shift-Tab, the file | done; a drag of an item with the items under it to come |
 | A block editor: one paragraph for a host's short texts | done, and inside an atom's editor |
 | Formulas and embeds | formulas done; the placement, `embed` and `place` done; rules as data and view, with editors in place and panes, done; images bound to radif, with upload and download progress, and placed by a widget |

@@ -231,7 +231,12 @@ Anna's request and drawings (2026-12-06, `editor/.maia/sent/2026-12-06-15-08-27.
 
 Anna's request (2026-12-13): "Today, setting opacity sets width but we want the 3 things to be independant and a well can have any of these settings: color, opacity, line (pressure, wet)."
 
-**Status.** Design only. No code is written. Three notes are open for Anna.
+**Status.** The design is accepted (2026-12-15). The build is in progress.
+
+**Settled by Anna (2026-12-15).**
+- A line always has a width. The pressure and the drop are its options, and a width of 0 clears all three.
+- The picker of a well, then a touch on a well with no color, clears the color of the well. The pen keeps its color.
+- A well writes its opacity at the top left, at 100% too. The white dot goes. An opacity alone shows its percent in the middle, `35%`. A color shows its square at that opacity, and a line its grey line, with `35` small at the top left. The pen cell writes it too. With no opacity, no number.
 
 **Problem.** The opacity belongs to the brush of a well: a width and an opacity. An opacity set on a color well gives the well the pen's width too. A tap on a width with no opacity gives the pen 100%. An opacity of 0 clears the color of the well.
 
@@ -255,11 +260,6 @@ A well with two or three things gives them all.
 - The pen cell holds the three things, always.
 - The first tray stays: five colors, three wells with a line and 100%, and the highlighter with the three things.
 
-**Open, each in a note.**
-1. The line always has a width (proposed), or a well can hold the pressure alone, as today.
-2. What clears the color of a well, now that an opacity of 0 clears the opacity.
-3. How a well shows an opacity: alone, and at 100%.
-
 **Technical decisions.**
 - `Ink.well` keeps its flat shape: `{color?, opacity?, width?, pressure?, drop?}`. The saved JSON and the hosts do not change. lea uses `Pad.readTray`, `Pad.saving` and `Tray.first()` only.
 - `Tray.readWell` keeps an opacity with no width. Saved trays read as before: each well with a width that the pen saved holds its opacity.
@@ -282,14 +282,16 @@ New:
 - A tap on a width with no opacity keeps the opacity of the selected line.
 - A tap on a color with an opacity gives the two to the selected line.
 - A saved well with an opacity and no width keeps its opacity.
-- A color with an opacity under 100% shows the sign of the opacity.
+- The picker of a well, then a touch on a well with no color, clears the color of the well. The pen keeps its color.
+- A well with an opacity alone shows "35%" in the middle.
+- A well with a line or a color and an opacity of 100% writes "100" at the top left.
 
 Changed:
 - "The width of a color well starts from the pen's brush": the well then holds the width 3 and no opacity.
 - "An opacity of 0 clears the color of the well" becomes "An opacity of 0 clears the opacity of the well". The well keeps its color and its width.
 - "A width of 0 clears the width of the well": the pressure and the drop go too.
-- "A well can hold only the pressure" and "A tap on a well with only the pressure turns the pen's pressure on": they wait for note 1.
-- The head of the feature: the first paragraphs, and the paragraph of the dials.
+- "A well can hold only the pressure" and "A tap on a well with only the pressure turns the pen's pressure on" go. In their place: pressure set on a well with no line gives it the pen's width, and a saved well with the pressure and no width reads with no pressure.
+- The head of the feature: the first paragraphs, the paragraph of the dials, and the white dot of the opacity, which goes.
 
 The scenarios of the highlighter and of the three wells with a line stay as they are: those wells hold an opacity.
 
@@ -303,9 +305,29 @@ The scenarios of the highlighter and of the three wells with a line stay as they
 
 ## Done
 
+### Show the blocks that changed since an earlier text #anna #editor #minidoc
+
+**Built and committed (2026-12-15).** It is in epure (`text/`, `editor/`) and in `~/git/minidoc`. The rules are in `editor/src/design/Changed.feature`, and the minidoc part on its page "minidoc live".
+
+**What it does.** A host gives an earlier text: `since` of `MarkdownField` and `Markdown`, or `state.since` for a section. Each block that the earlier text does not hold has the class `editor__changed`. In `minidoc live`, the earlier text is the last commit.
+
+**Settled by Anna (2026-12-15).**
+- The rules: a moved or a deleted block has no mark, and the marks follow the typing.
+- The default look is a green bar at the right of the block, and a tint on a row of a table. `--editor-changed` sets its color, `#2da44e66` by default. Refused: the tint on every block, "way too invasive" (tried on 2026-12-15).
+- minidoc shows the marks only while the page is edited. The pen hides them.
+- A drawing that reads a file is marked when that file changed. The mark is on the whole drawing.
+
+**Changed at the build.**
+- The blocks compare by their content, not by their ids: `Since` in `text/`. It needs no match of ids, and a block that moved has no mark.
+- The number of an item does not count: a new first item does not mark the items under it.
+- A file that git ignores has no mark, since it is never committed.
+- minidoc does not load the `editor.css` of the editor. It has its own copy of the rule.
+
+**For a release.** minidoc needs the next `@epure/text` and `@epure/editor`: publish them first, then raise the two versions in `packages/core/package.json`.
+
 ### Nested lists and a heading of level four #anna #editor
 
-**Built (2026-12-15).** The editor edits nested lists and tasks in place, and it knows `####` titles. The decisions are in `editor/SESSION.md`, and the rules on the Operations page, "Nested items".
+**Built (2026-12-15).** The editor edits nested lists and tasks in place, and it knows `####` titles. The decisions are in `editor/SESSION.md` of commit `522ed91`, and the rules on the Operations page, "Nested items".
 
 **Settled by Anna (2026-12-15).** h4 has no key. The display keeps Cmd+Alt+4.
 
@@ -317,7 +339,7 @@ The scenarios of the highlighter and of the three wells with a line stay as they
 
 ### Make a link, and keep the caret in a shadow root #anna #editor
 
-**Built (2026-12-15).** The decisions are in `editor/SESSION.md`.
+**Built (2026-12-15).** The decisions are in `editor/SESSION.md` of commit `522ed91`.
 
 - The caret stays in a shadow root. `caret.spec.mjs` types letter by letter in a section, in a block editor, and in a block editor inside a shadow root.
 - Three ways to make a link: Cmd+K on a selection, an address pasted over a selection, and a typed `[compactness](/compactness)`.

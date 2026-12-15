@@ -19,13 +19,14 @@ type changed = {
   removedUses?: array<string>,
 }
 
+let section = (blocks, held: option<held>): Section.t => {
+  id: "s",
+  blocks: IdentitySteps.lines(blocks)->Array.map(IdentitySteps.block),
+  atoms: StorageSteps.pairs(held->Option.flatMap(held => held.atoms)),
+  uses: Steps.usesOf(held->Option.flatMap(held => held.uses)),
+}
+
 given1("a section changed from a base", (_on, example: changed) => {
-  let section = (blocks, held: option<held>): Section.t => {
-    id: "s",
-    blocks: IdentitySteps.lines(blocks)->Array.map(IdentitySteps.block),
-    atoms: StorageSteps.pairs(held->Option.flatMap(held => held.atoms)),
-    uses: Steps.usesOf(held->Option.flatMap(held => held.uses)),
-  }
   let changes = Typed.changes(
     ~base=section(example.base, example.was),
     section(example.next, example.now),

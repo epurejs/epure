@@ -31,8 +31,9 @@ Published contracts:
 
 ## Two surfaces
 
-- JavaScript sees eleven modules: `Doc`, `Section`, `Identity`, `Notation`,
-  `Page`, `Frontmatter`, `Blocks`, `Shortcut`, `Storage`, `Merger`, `Typed`.
+- JavaScript sees twelve modules: `Doc`, `Section`, `Identity`, `Notation`,
+  `Page`, `Frontmatter`, `Blocks`, `Shortcut`, `Storage`, `Merger`, `Typed`,
+  `Since`.
 - `index.d.ts` types a few functions of each module. Each module but
   `Section` also has `[name: string]: any`, so its other members are
   untyped.
@@ -113,6 +114,8 @@ Published contracts:
   the frontmatter with a new value.
 - `Typed.changes(base, next)` gives the entries that changed, for a store
   that keeps a section entry by entry.
+- `Since.changed(Since.make(earlier), doc)` gives the ids of the blocks that
+  an earlier section does not hold, by their content and not by their ids.
 - In ReScript, `Typed.make(~row, ~doc)` starts the editor state.
   `Typed.act(state, storage, edit)` saves only when the block ids or their
   order change. Call `Typed.save(state, storage)` to save typed text.

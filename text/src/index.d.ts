@@ -228,6 +228,23 @@ export declare const Typed: {
   [name: string]: any;
 };
 
+/** The contents of an earlier section, as `Since.make` reads them. */
+export type Earlier = Record<string, number>;
+
+/** What changed since an earlier section, by content and not by id. */
+export declare const Since: {
+  make: (section: Section) => Earlier;
+  /** The ids of the blocks that the earlier section does not hold, and of
+   * those that hold an atom `touched` answers for. A block that only moved
+   * is not among them. */
+  changed: (
+    since: Earlier | undefined,
+    doc: Doc,
+    touched?: (atom: { format: string; value: unknown; placement: Record<string, unknown> }) => boolean,
+  ) => Array<Id>;
+  [name: string]: any;
+};
+
 /** What reads and writes the text between the two `---` lines of a
  * frontmatter. `over` is the text as it was, so an encoder can keep what
  * the value does not say, such as a comment. */
