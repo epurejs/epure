@@ -7,7 +7,7 @@ The inputs are built in `@epure/pen`.
 ## Demo
 
 This is `@epure/pen` itself. Its palette is the tray of
-[Wells](#wells-w-a-tray-of-tools): tap a well to take its color or its brush, and hold the pen
+[Wells](#wells-w-a-tray-of-tools): tap a well to take its color, its opacity or its line, and hold the pen
 on a well to open its ring. A hold on the page opens nothing, and the pen draws its dot at the
 press. The mouse counts as the pen. A finger drags the tray, and the pen drags it by its grip.
 A new pad starts with the tray hidden. A finger tap on the page shows it two rows above the finger, with the pen cell over it, and the next one hides it. A left hand mirrors the tray: the grip is on the left, and the pen cell and undo are on the right. A reload keeps it hidden or shown.
@@ -45,7 +45,7 @@ a reload and a reopened file keep them. A file from an older pen opens with the 
 asks for, white, no guides and a normal margin, on the theme's ground.
 
 Wet paper is in the pen: the play page lays paint in cells of one pad unit, under the ink. A tap
-on a well with a drop makes the paper wet, and a tap on a brush with no drop makes it dry.
+on a well with a drop makes the paper wet, and a tap on a line with no drop makes it dry.
 Not in the pen yet: the rest of Compass and the mixing surface. The first ring
 with its lanes, the ring of tools, the ring of settings and Turns left the pen on 2026-11-16.
 The sections below keep them as prototypes.
@@ -1076,23 +1076,37 @@ switch is on. An empty cell shows one small dot.
 
 ### The wells
 
-The fifteen wells all work the same. A well holds a color, a brush, or the
-two. One rule says what a well gives: **a well gives what it shows.**
+The fifteen wells all work the same. A well holds any of three things: a
+color, an opacity and a line. Each thing stands alone. A line is a width with
+its options: the pressure, and the drop on wet paper. One rule says what a
+well gives: **a well gives what it shows.**
 
-| The well holds | It shows | A tap |
-| --- | --- | --- |
-| a color | a square of the color | the pen takes the color and keeps its brush |
-| a brush | a grey horizontal line, with its opacity, and the width in small numbers | the pen takes the brush and keeps its color |
-| a color and a brush | a diagonal line in the color, and the width in small numbers | the pen takes the color and the brush |
-| nothing | one small dot | the well takes the pen's color |
+| The well holds | It shows | A tap gives the pen | The pen keeps |
+| --- | --- | --- | --- |
+| a color | a square of the color | the color | its opacity and its line |
+| an opacity | its percent in the middle, as `35%` | the opacity | its color and its line |
+| a line | a grey horizontal line, and the width in small numbers | the width, the pressure on or off, wet or dry paper | its color and its opacity |
+| a color and a line | the color over the width | the color and the line | its opacity |
+| nothing | one small dot | nothing: the well takes the pen's color | all it holds |
+
+**The opacity.** A well that holds an opacity with a color or a line shows
+them at that opacity, and writes it in small numbers at the top left: `35`.
+At 100%, it writes nothing, since most wells are opaque. A well with no
+opacity writes none.
+
+Refused: a brush, a width and an opacity in one thing. An opacity set on a
+color then gave the well a width too. Refused: a white dot for an opacity
+under 100%. It did not say the opacity. Refused: `100` at the top left. Cost:
+a red well with no opacity and a red well at 100% look the same, and only the
+second makes the pen opaque. Refused: a diagonal line in the color, which hid a thin or pale color.
 
 **The line is a sign of the width.** Its thickness grows with the logarithm
 of the width: 1 px up to a width of 0.5, 14 px for a width of 1600 and for
 each wider one. So the thinnest line shows, and the widest still looks like
-a line, diagonal or horizontal.
+a line.
 
-A well with a brush writes the width at its bottom right, in few
-characters: `.0625`, `1.25`, `32`, `800`, `1.6k`. The number has no
+A well with a line writes the width at its bottom right, or under its color,
+in few characters: `.0625`, `1.25`, `32`, `800`, `1.6k`. The number has no
 background. It is dark on the light tray and white on the dark tray.
 
 The eye sees the difference before the tap. A well has an outline only
@@ -1101,8 +1115,8 @@ while the eyedropper picks for it. The pen cell shows what the pen holds.
 Refused: the outline on the well whose look the pen holds. A tap on a well
 outlined it, and it was hard to see what had happened.
 
-The tray starts with the five colors of the lanes, three grey brushes and
-one highlighter: a wide amber line at 35%.
+The tray starts with the five colors of the lanes, three grey lines at 100%
+and one highlighter: a wide amber line at 35%.
 
 ### The ring of a well
 
@@ -1116,8 +1130,8 @@ window has no room below. So no first move chooses a direction.
 
 A move along the band changes the hue, and the well shows it at once. A
 crossing of the outer edge opens the square of lightness and strength, as
-under [Ring](#ring-one-band-and-a-square). An empty well and a grey brush
-start from a middle green. The lift sets the well and the pen.
+under [Ring](#ring-one-band-and-a-square). A well with no color
+starts from a middle green. The lift sets the well and the pen.
 
 **The ring of the pen.** The pen cell, the first cell of the second row, is a
 well that holds the pen: it follows whatever the pen takes. A hold of the pen
@@ -1134,11 +1148,13 @@ selected lines.
 on the picker of a well or a swatch starts it for that well. The cell it
 picks for is on while it waits. The next touch of the pen picks:
 
-- **On a well**, the color that the well holds. A well with no color gives
-  nothing, and the well picked from keeps what it holds.
+- **On a well**, the color that the well holds. A well with no color clears
+  the color of the well that picks, and the pen keeps its color. The pen
+  cell, a swatch and a selection lose nothing. The well picked from keeps
+  what it holds.
 - **On a line**, the topmost one under the pen, the line's whole look: its
-  color, its width, its opacity and its pressure, as a well with a color
-  and a brush gives them. A highlighter line gives amber, 16 at 35%.
+  color, its width, its opacity and its pressure, as a well with the three
+  things gives them. A highlighter line gives amber, 16 at 35%.
 - **Elsewhere on the page**, the color that the screen shows under the pen:
   the paint of wet paper, the PDF or the page. With no color read, the lift
   changes nothing.
@@ -1189,7 +1205,7 @@ reaches best. A left hand puts them at the top right.
   of the pen picks a color for it.
 - **Square** opens the square with the pen on the color before the hold.
   A move up or down then changes only the lightness.
-- **Width** and **opacity** set the brush of the well.
+- **Width** and **opacity** set each its own thing in the well.
 - **Options** open the pressure around them, and the drop with wet paper.
 
 A lift in the center, on the palette or on the options changes nothing. A
@@ -1205,13 +1221,14 @@ it. When the pen goes up and right, or down and left, the two moves add up:
 right, only the height counts. A left hand mirrors it: a move left raises
 the value. Each 9 px is one step. Four steps double or halve the width, with
 no widest line. A step of opacity is 10%, so ten steps go from 0% to 100%.
-The width of the eraser moves the same way. The brush starts from the well's brush, or from the
-pen's when the well has none. The hexagon that the pen entered first holds
+The width of the eraser moves the same way. The width and the opacity start
+each from the well's value, or from the pen's when the well has none. The hexagon that the pen entered first holds
 until the lift: a move over another hexagon changes nothing. So the width
 never changes the opacity, and the opacity never changes the width. The lift
-sets the well and the pen.
+sets that one value in the well and in the pen. An opacity set on a color
+gives the well no width, and a width gives it no opacity.
 
-The line of the brush shows above the pen, in the well's color, and follows
+The line shows above the pen, in the well's color, and follows
 the pen, so the pen never hides it. The line shows at the zoom of the page:
 what shows is what the stroke will be on the screen. A width of 3 at zoom 2
 shows 6 px wide, and a thin line shows thin. The width that the well keeps is
@@ -1220,9 +1237,9 @@ zoom. With no room above, the line shows on the side away from the hand.
 
 **The ends.** Every dial goes down to 0. Under the thinnest step, 0.0625,
 the width is 0, and one step under 10% the opacity is 0. A width of 0 clears
-the width of the well, and the well keeps its color. The opacity stops at
-100%. An opacity of 0 clears the color of the well, and the well keeps its
-brush. When the value reaches an end, the start slides with the pen. So a
+the line of the well: its width, its pressure and its drop. The opacity stops
+at 100%. An opacity of 0 clears the opacity of the well. The well keeps the
+other things. When the value reaches an end, the start slides with the pen. So a
 move back changes the value at once: one step up from 0 gives 0.0625 or 10%,
 and one step down from 100% gives 90%.
 
@@ -1233,13 +1250,15 @@ red: the number written, and the line in the box above the pen. The red is
 gives the lowest value allowed: 0.0625 for a width, 10% for an opacity.
 While the pen is at that 0, the selected lines show that lowest value.
 
-Refused: steps of 5% for the opacity, which made the way from 0% to 100%
+Refused: a dial that clears the color, since the dial then has two meanings.
+The picker clears it. Refused: steps of 5% for the opacity, which made the way from 0% to 100%
 too long. Refused: a pen, a selection or an eraser that stopped at 0.0625
 and at 10%: the dial stopped and did not say why.
 
-**Pressure.** A well's pressure is on, or the well has none: there is no
+**Pressure.** A line's pressure is on, or the line has none: there is no
 pressure off. The lift on Pressure turns the well's pressure on, or removes
-it, and the pen takes the same. In the ring of the pen, it turns the pen's
+it, and the pen takes the same. A well with no line takes the pen's width
+too, since the pressure is an option of a line. A drop does the same. In the ring of the pen, it turns the pen's
 pressure on or off.
 
 **The drop.** When the host allows wet paper, the options also hold the
@@ -1250,21 +1269,21 @@ the ring of the pen, a drop makes the pen paint on wet paper, or draw ink
 when the pen had that drop. Without the host's wet paper, no drop shows.
 
 **A tap gives the options.** A tap on a well with the pressure turns the
-pen's pressure on. A tap on a brush with no pressure turns it off. A tap on
+pen's pressure on. A tap on a line with no pressure turns it off. A tap on
 a well with a drop makes the pen paint on wet paper with that drop. A tap on
-a brush with no drop makes the pen draw ink. A tap on a color alone keeps
+a line with no drop makes the pen draw ink. A tap on a well with no line keeps
 the pen's pressure and what the pen does. Saved settings with wet paper and
-no drop in a well read as dry.
+no drop in a well read as dry. A saved well with the pressure or a drop and
+no width reads without them.
 
-**The well shows its options.** A well can hold the pressure and the drop,
-with or without a color and a brush. A brush that is not opaque shows a
-white dot at 50% at the top left. The pressure is a small triangle at 50%
-at the top right. The drop is a small sign at the bottom left,
-empty, half or full.
+**The well shows its options.** The pressure is a small triangle at 50% at
+the top right. The drop is a small sign at the bottom left, empty, half or
+full.
 
+Refused: the pressure alone in a well, since it is an option of the line.
 Refused: the pressure tool and the pressure off, since the pressure belongs
-to the brush of a well. Refused: the water and the drop in the row of
-Settings, since wet paper belongs to the brush of a well, as the pressure.
+to the line of a well. Refused: the water and the drop in the row of
+Settings, since wet paper belongs to the line of a well, as the pressure.
 
 Refused: the double tap on a well, which opened its tools: wider, thinner,
 more, less, pressure and clear. The double tap was hard to do, and it hid
@@ -1275,8 +1294,9 @@ the width and the opacity.
 While lines are selected, a change of color or width goes to the selected
 lines. The pen takes the new color too, at the lift, so the pen cell shows
 the color just chosen. The pen keeps its own width and opacity, and the wells
-keep what they hold. A tap on a well gives the selected lines its color, its
-brush, or both. A move on the ring, on the square, on the hexagons, or in
+keep what they hold. A tap on a well gives the selected lines the color, the
+opacity and the width that it holds. They keep the rest: a width with no
+opacity keeps the opacity of each line. A move on the ring, on the square, on the hexagons, or in
 the width or the opacity redraws the selected lines as the pen moves, and
 the lift
 keeps the last look as one step of the history. A cancel of the pen gives
@@ -1284,8 +1304,9 @@ the lines back their look.
 
 The tray shows the look of the selected lines. When they share one color,
 width and opacity, the width and the opacity start from it. When the
-selected lines differ, the change starts from the pen's width and opacity
-and goes to all of them. The ring
+selected lines differ, the change starts from the pen's width or opacity
+and goes to all of them. A new width keeps the opacity of each line, and a
+new opacity keeps its width. The ring
 still opens on the well's color. A line keeps a width and an opacity: with a
 selection, a 0 shows in red, and its lift gives 0.0625 or 10%.
 
@@ -1326,7 +1347,7 @@ Refused: All colors (P), a palette of the picker. It opened hexagons, and
 the wells could not reach their width and opacity. A saved P reads as R.
 
 **The pen cell.** It opens the second row of wells. It shows what the pen
-holds, with the signs of a well: the white dot when the pen is not opaque,
+holds, with the signs of a well: its opacity in small numbers when it is under 100%,
 the pressure, and the drop on wet paper. A hold opens the ring of the pen, and a tap starts the eyedropper for
 the pen.
 
@@ -1372,10 +1393,10 @@ that the person puts in order.
 
 ### Not built
 
-- Undo does not change the tray: a well that a width or an opacity of 0
-  emptied does not come back.
-- A full well cannot take the pen's color in one gesture: a width of 0 and
-  an opacity of 0 empty it, then a tap fills it.
+- Undo does not change the tray: what a width of 0, an opacity of 0 or the
+  picker cleared does not come back.
+- A full well cannot be emptied in one gesture: a width of 0, an opacity of
+  0 and the picker on a well with no color each clear one thing.
 - A hold on a switch does not show its choices.
 - Mix (M) and Steps (N) have no cell on the tray.
 - The lanes, the rings of tools and the palette selector stay under the

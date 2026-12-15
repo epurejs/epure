@@ -57,10 +57,12 @@ it from ReScript, as `Pen.<Module>`.
   `Tilia.watch`.
 - The pad keeps no storage. `onSettings` hears each change as JSON: the
   settings, the wells, the place of the tray and the board. Give that JSON
-  back as `~settings` on the next `make`.
+  back as `~settings` on the next `make`. A saved well is
+  `{color?, opacity?, width?, pressure?, drop?}`. The color, the opacity and
+  the width stand alone. A pressure or a drop with no width reads as none.
 - `onTheme` shows the Theme switch, and hears `"light"` or `"dark"`.
 - `onTap` hears a tap at a pad point. It returns `true` to take the tap.
-- `wet=true` allows wet paper: a well of the tray can then hold a drop, and
+- `wet=true` allows wet paper: a well with a width can then hold a drop, and
   a tap on it makes the paper wet.
 - `pad.page` is a `Pen.Pages.t`: the desk color, the pages on or off, the
   page color, the guides, their spacing in mm (5, 7 or 8), the margin and

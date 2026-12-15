@@ -8,7 +8,7 @@ open EpureVitest
 let names = [("red", 2), ("blue", 3), ("brush 3", 9)]
 
 /** The well that holds the drop of wet paper, and the well that a step
- * gives a drop. */
+ * gives a drop. A drop needs a line, so the two hold the pen's width. */
 let wetting = 5
 let dropping = 6
 
@@ -32,7 +32,7 @@ let points = (text: string) => Fixture.points(text->String.replaceRegExp(/[()]/g
 given("a blank pad with wet paper", ({step}) => {
   let host = Fixture.host()
   let wells = Tray.first()
-  wells->Array.setUnsafe(wetting, Some({drop: "half"}))
+  wells->Array.setUnsafe(wetting, Some({width: Ink.defaults.width, drop: "half"}))
   host.saved = Some(Pad.saving({...Ink.defaults, paper: "wet"}, wells, None))
   let make = (~paint=?) =>
     Pad.make(
@@ -89,7 +89,7 @@ given("a blank pad with wet paper", ({step}) => {
   step("the pen taps the tool {string}", tapsTool)
   step("the pen tapped the tool {string}", tapsTool)
   step("the pen taps a well with the drop {string}", drop => {
-    pad.contents.wells->Array.setUnsafe(dropping, Some({drop: drop}))
+    pad.contents.wells->Array.setUnsafe(dropping, Some({width: Ink.defaults.width, drop}))
     tapsIndex(dropping)
   })
   step("the pen draws through {string}", draws)

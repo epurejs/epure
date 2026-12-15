@@ -1,9 +1,10 @@
 // The tray: the pen's palette, as a pure state machine. Fifteen wells in two
 // rows and one row of tools float over the page. The second row starts with
 // the pen cell, which shows what the pen holds. Under the Board, a board of
-// paint sits above the wells. A well holds a color, a brush, or the two, and
-// it can hold options. A tap gives the pen what the well holds. A hold opens
-// the ring of the well. The pen cell is a well that holds the pen: a hold of
+// paint sits above the wells. A well holds any of three things: a color, an
+// opacity and a line. A line is a width with its options, the pressure and
+// the drop. A tap gives the pen what the well holds. A hold opens the ring
+// of the well. The pen cell is a well that holds the pen: a hold of
 // the pen on it opens the ring of the pen, and a tap starts the eyedropper.
 // The ring closes at the lift. The ring is one band: the angle of the pen
 // around its center gives the hue. A crossing of its outer edge opens the
@@ -12,8 +13,9 @@
 // the opacity and the options. The picker starts the eyedropper for the
 // well: the next touch of the pen picks a color from a well or the page. In
 // the width and the opacity, a move up
-// or right raises the value, and down or left lowers it. The options hold the
-// pressure of a well, and its drop on wet paper: a tap gives them to the pen.
+// or right raises the value, and down or left lowers it. Each changes only its
+// own thing. The options hold the pressure of a line, and its drop on wet
+// paper: a tap gives them to the pen.
 // The Picker cell opens a hexagon for each palette around the pen, and they
 // stay open until the next touch. Every choice but the ring and the square
 // has the one form of `Around`. Settings opens a row of switches, and Page in
@@ -25,9 +27,10 @@
 type spot = Gesture.spot
 
 /** A color is "#rrggbbaa", `text` for the text color of the theme, or a
- * place of the Teacher colors. A well with a width holds a brush: its opacity
- * is 1 when it gives none. A well's pressure is `true`, or the well has none.
- * Its drop is "empty", "half" or "full", or none. */
+ * place of the Teacher colors. The color, the opacity and the width stand
+ * alone: a well holds any of them. The pressure and the drop are options of
+ * the width, so a well with no width has none. The pressure is `true` or
+ * none, and the drop "empty", "half", "full" or none. */
 type well = Ink.well = {
   color?: string,
   width?: float,
@@ -50,7 +53,7 @@ type extra = Hand | Theme | Page | Sheets | Guides | Spacing | Margin | MarginWi
  * there, and the pad sends it. */
 type cell = Well(int) | Tool(tool) | Extra(extra) | Grip | Palette(string) | Board | PenCell | Page
 
-/** An option of the drop that a well can hold. */
+/** An option of the drop that a line can hold. */
 type opt = Empty | Half | Full
 
 /** A hexagon of the center of the ring: the fixed colors, the eyedropper,
@@ -251,18 +254,18 @@ let paneCells: array<cell> = [
 ]
 
 /** The first tray: the text color, the accent, red, blue and amber, then
- * three brushes and a highlighter in the second row. */
+ * three lines and a highlighter in the second row. */
 let first = (): array<option<well>> => {
   let red = "#e5484dff"
   let blue = "#3e8ef7ff"
   let amber = "#f5a524ff"
   let colors = [text, Ink.accent, red, blue, amber]->Array.map(color => Some({color: color}))
-  let brushes = [1.5, 3., 8.]->Array.map(width => Some({width, opacity: 1.}))
+  let lines = [1.5, 3., 8.]->Array.map(width => Some({width, opacity: 1.}))
   Array.fromInitializer(~length=wells, index =>
     if index < 5 {
       colors->Array.getUnsafe(index)
     } else if index >= cols && index < cols + 3 {
-      brushes->Array.getUnsafe(index - cols)
+      lines->Array.getUnsafe(index - cols)
     } else if index == cols + 3 {
       Some({color: amber, width: 16., opacity: 0.35})
     } else {
@@ -271,47 +274,61 @@ let first = (): array<option<well>> => {
   )
 }
 
-let isEmpty = (well: well) =>
-  well.color == None && well.width == None && well.pressure == None && well.drop == None
+let isEmpty = (well: well) => well.color == None && well.opacity == None && well.width == None
 
-/** After a tap on a well, the pen's pressure: on when the well has it, off
- * when the well has a brush without it, and the pen's own for a color
- * alone. */
-let pressureAfter = (well: well, ~pressure) => well.pressure == Some(true) || (well.width == None && pressure)
+/** After a tap on a well, the pen's pressure: the one of the well's line, and
+ * the pen's own for a well with no line. */
+let pressureAfter = (well: well, ~pressure) => well.width == None ? pressure : well.pressure == Some(true)
 
 /** After a tap on a well, the pen's drop on wet paper, or none on dry paper:
- * the well's drop, none for a brush without a drop, and the pen's own for a
- * color alone. */
-let dropAfter = (well: well, ~drop: option<string>) =>
-  well.drop != None ? well.drop : well.width != None ? None : drop
+ * the one of the well's line, and the pen's own for a well with no line. */
+let dropAfter = (well: well, ~drop: option<string>) => well.width == None ? drop : well.drop
 
-/** A well with nothing left in it is empty. */
-let kept = (well: well) => isEmpty(well) ? None : Some(well)
+/** A well as the tray keeps it. With no width, its pressure and its drop go.
+ * With nothing left in it, it is empty. */
+let kept = (well: well) =>
+  if isEmpty(well) {
+    None
+  } else if well.width == None {
+    Some({...well, pressure: ?None, drop: ?None})
+  } else {
+    Some(well)
+  }
 
+/** The opacity to draw a well with. The rules read `well.opacity`, since a
+ * well with no opacity changes none. */
 let opacityOf = (well: well) => well.opacity->Option.getOr(1.)
 
 // What a well shows.
 
 /** `Split` is a color over a width: the color at its opacity in the top
  * half, and the width written in the bottom half. The pen cell shows the pen
- * this way too. */
-type picture = Dot | Square(string) | Split(string) | Horizontal
+ * this way too. `Percent` is an opacity alone, as "35%". */
+type picture = Dot | Square(string) | Split(string) | Horizontal | Percent(string)
+
+let percent = (opacity: float) => Math.round(opacity *. 100.)->Float.toString
 
 let picture = (well: option<well>) =>
   switch well {
   | Some({color, width: _}) => Split(color)
   | Some({width: _}) => Horizontal
   | Some({color}) => Square(color)
+  | Some({opacity}) => Percent(`${percent(opacity)}%`)
   | _ => Dot
   }
 
-/** The signs in the corners of a well: a white dot at the top left when its
- * brush is not opaque, its pressure at the top right, and its drop at the
- * bottom left, shown only when the host allows wet paper. */
-type marks = {clear: bool, drop: option<string>, pressure: bool}
+/** The signs in the corners of a well: its opacity in percent at the top
+ * left when it is under 100%, its pressure at the top right, and its drop at
+ * the bottom left, shown only when the host allows wet paper. An opacity alone
+ * is the picture of its well, so no corner writes it again. */
+type marks = {opacity: option<string>, drop: option<string>, pressure: bool}
 
 let marksOf = (well: option<well>, ~wet) => {
-  clear: well->Option.mapOr(false, well => well.width != None && opacityOf(well) < 1.),
+  opacity: well->Option.flatMap(well =>
+    well.color == None && well.width == None
+      ? None
+      : well.opacity->Option.filter(opacity => opacity < 1.)->Option.map(percent)
+  ),
   drop: wet ? well->Option.flatMap(well => well.drop) : None,
   pressure: well->Option.flatMap(well => well.pressure) == Some(true),
 }
@@ -321,7 +338,7 @@ let thick = 14.
 let finest = 0.5
 let widest = 1600.
 
-/** The thickness of the line that a brush shows, in pixels. It grows with
+/** The thickness of the line that a width shows, in pixels. It grows with
  * the logarithm of the width, so the thinnest line shows and the widest
  * still looks like a line. */
 let thickness = (width: float) =>
@@ -382,8 +399,9 @@ let steps = (distance, size) => Math.trunc(distance /. size)->Float.toInt
 
 /** The line of a width or of an opacity: `sets` is `Width` or `Opacity`. The
  * value is `base` while the pen is at `from`, and each step from there
- * changes it. `right` is 1 when a move right raises the value, and -1 for a
- * left hand. The value goes down to 0, which clears a well. `floor` is the
+ * changes it. The other of the two only shows. `right` is 1 when a move right
+ * raises the value, and -1 for a left hand. The value goes down to 0, which
+ * clears the line or the opacity of a well. `floor` is the
  * lowest value the lift gives: 0 for a well, and the thinnest width or 10%
  * for the pen, the selected lines and the eraser, which need a line. */
 type line = {
@@ -503,7 +521,7 @@ type context = {
    * when they share one. */
   pen: pen,
   /** Strokes are selected: a change of width or opacity starts from `pen`,
-   * not from the well's brush. */
+   * not from the well's. */
   selected: bool,
   /** The width of the eraser. */
   eraser: float,
@@ -583,15 +601,14 @@ let choicesOf = (menu: menu) =>
   | _ => None
   }
 
-/** The width and the opacity start from the brush of the well, or from the
+/** The width and the opacity start each from the well's, or else from the
  * pen's. With a selection, they start from the look the tray shows. Only a
  * well takes a 0: the pen and the selected lines keep a width and an
  * opacity. */
 let lining = (menu: menu, sets, p: spot, context: context) => {
-  let (width, opacity) = switch wellAt(context, menu.well) {
-  | Some({width} as well) if !context.selected => (width, opacityOf(well))
-  | _ => (context.pen.width, context.pen.opacity)
-  }
+  let held = context.selected ? None : wellAt(context, menu.well)
+  let width = held->Option.flatMap(well => well.width)->Option.getOr(context.pen.width)
+  let opacity = held->Option.flatMap(well => well.opacity)->Option.getOr(context.pen.opacity)
   let clears = !context.selected && menu.well != penWell
   Lining({
     sets,
@@ -734,7 +751,8 @@ type state =
    * well that takes the color, a swatch, or `penWell` for the pen alone.
    * `disc` is where the pen hovers over the page. */
   | Dropping({target: int, disc: option<spot>})
-  /** The pen of the eyedropper touches a well: the lift copies its color. */
+  /** The pen of the eyedropper touches a well: the lift copies its color. A
+   * well with no color clears the color of the target. */
   | Copying({id: int, target: int, from: int})
   /** The pen of the eyedropper touches the page, and is at `at`: the lift
    * takes what the page shows there. */
@@ -749,18 +767,22 @@ type action =
   | Takes(int)
   /** The well and the pen take a color. */
   | Colors(int, Color.t)
-  /** The well and the pen take a brush: a width and an opacity. */
-  | Brushes(int, float, float)
-  /** A width of 0: the well loses its brush. */
-  | ClearsWidth(int)
-  /** An opacity of 0: the well loses its color. */
+  /** The well and the pen take a width. */
+  | Widths(int, float)
+  /** The well and the pen take an opacity. */
+  | Opacities(int, float)
+  /** A width of 0: the well loses its line, the width with its options. */
+  | ClearsLine(int)
+  /** An opacity of 0: the well loses its opacity. */
+  | ClearsOpacity(int)
+  /** The eyedropper on a well with no color: the well loses its color. */
   | ClearsColor(int)
   /** The eraser takes this width and is chosen. */
   | Erases(float)
-  /** The well and the pen take this drop, or lose theirs: the pen then draws
-   * ink. */
+  /** The line of the well and the pen take this drop, or lose theirs: the
+   * pen then draws ink. */
   | Wets(int, option<string>)
-  /** The well and the pen take the pressure, or lose it. */
+  /** The line of the well and the pen take the pressure, or lose it. */
   | Pressures(int, bool)
   | Acts(tool)
   | Flips(extra)
@@ -810,9 +832,8 @@ let lifts = (menu: menu, context: context) => {
   | Choosing(_) => []
   | Lining(line) =>
     switch given(line) {
-    | {sets: Width, width} if width <= 0. => [ClearsWidth(menu.well)]
-    | {sets: Opacity, opacity} if opacity <= 0. => [ClearsColor(menu.well)]
-    | {width, opacity} => [Brushes(menu.well, width, opacity)]
+    | {sets: Opacity, opacity} => opacity <= 0. ? [ClearsOpacity(menu.well)] : [Opacities(menu.well, opacity)]
+    | {width} => width <= 0. ? [ClearsLine(menu.well)] : [Widths(menu.well, width)]
     }
   }
 }
@@ -863,9 +884,15 @@ let rec step = (state: state, event: event, context: context): (state, array<act
   | (Sampling({id, target}), Up(pointer)) if pointer.id == id => (Idle, [Samples(target, spotOf(pointer))])
   | (Dipping({id, target}), Move(pointer)) if pointer.id == id => (Dipping({id, target, at: spotOf(pointer)}), [])
   | (Dipping({id, target}), Up(pointer)) if pointer.id == id => (Idle, [Dips(target, spotOf(pointer))])
+  // The pen, a swatch and the selected lines always have a color, so a well
+  // with none gives them nothing.
   | (Copying({id, target, from}), Up(pointer)) if pointer.id == id => (
       Idle,
-      colorAt(context, from)->Option.mapOr([], color => [Copies(target, color)]),
+      switch colorAt(context, from) {
+      | Some(color) => [Copies(target, color)]
+      | None if target == penWell || isSwatch(target) || context.selected => []
+      | None => [ClearsColor(target)]
+      },
     )
   | (Sampling({id, target}) | Copying({id, target}) | Dipping({id, target}), Cancel(pointer)) if pointer.id == id => (
       Dropping({target, disc: None}),
@@ -1010,9 +1037,9 @@ let lineOf = (state: state) =>
   | _ => None
   }
 
-/** What the lift gives a well while the pen moves: a color, or a width and
- * an opacity. */
-type reach = Tint(Color.t) | Width(float, float)
+/** What the lift gives a well while the pen moves: a color, a width or an
+ * opacity. */
+type reach = Tint(Color.t) | Wide(float) | Clear(float)
 
 /** What the lift would give now, if the pen moved on the ring, the square,
  * the hexagons, the width or the opacity: at a refused 0, the floor. */
@@ -1025,8 +1052,8 @@ let reached = (state: state) =>
     }) =>
     Some(Tint(color))
   | Open({menu: {phase: Lining(line)}}) => {
-      let {width, opacity} = given(line)
-      Some(Width(width, opacity))
+      let {sets, width, opacity} = given(line)
+      Some(sets == Opacity ? Clear(opacity) : Wide(width))
     }
   | _ => None
   }
@@ -1109,7 +1136,8 @@ let teacherOf = (color: string) =>
 /** A color as a well or the pen holds one. */
 let isColor = (value: string) => value == text || Ink.hex(value) || teacherOf(value) != None
 
-/** A saved well, of any shape: a wrong part reads as none. */
+/** A saved well, of any shape: a wrong part reads as none, and so do a
+ * pressure and a drop with no width. */
 let readWell = (value: JSON.t): option<well> =>
   switch value {
   | Object(fields) => {
@@ -1136,7 +1164,7 @@ let readWell = (value: JSON.t): option<well> =>
         ?color,
         ?width,
         // A well keeps its opacity in whole percents, above 0.
-        opacity: ?(width == None ? None : number("opacity", 0.01, 1.)),
+        opacity: ?number("opacity", 0.01, 1.),
         ?pressure,
         ?drop,
       })

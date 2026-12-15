@@ -1,7 +1,7 @@
 Feature: Wet paper
 
   A tap on a well with a drop makes the paper wet, and the pen takes the
-  drop. A tap on a brush with no drop makes the paper dry. On wet paper,
+  drop. A tap on a line with no drop makes the paper dry. On wet paper,
   the pen lays paint, not strokes. The paint lies under the ink, in square
   cells of one pad unit. At zoom 1 a cell is about one pixel of the
   screen, and a zoom shows the cells as larger squares. The cells come in

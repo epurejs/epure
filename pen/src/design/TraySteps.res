@@ -303,6 +303,10 @@ given("a blank pad with its first tray", ({step}) => {
   )
   step("the {string} well is given the pressure", name => gives(name, well => {...well, pressure: true}))
   step("the {string} well is given the drop {string}", (name, drop) => gives(name, well => {...well, drop}))
+  step("the {string} well is given the opacity {number}%", (name, percent) =>
+    gives(name, well => {...well, opacity: percent /. 100.})
+  )
+  step("the {string} well is given the width {number}", (name, width) => gives(name, well => {...well, width}))
   step("the pen paints on wet paper", () => pad.contents.sets({...pad.contents.settings, paper: "wet"}))
   step("the pen paints on wet paper with the drop {string}", drop =>
     pad.contents.sets({...pad.contents.settings, paper: "wet", drop})
@@ -370,6 +374,12 @@ given("a blank pad with its first tray", ({step}) => {
   )
   step("the host saved the {string} well with the pressure off", name =>
     savesWell(name, Pad.json({...first->Array.getUnsafe(indexOf(name))->Option.getOr({}), pressure: false}))
+  )
+  step("the host saved the {string} well with the pressure on", name =>
+    savesWell(name, Pad.json({...first->Array.getUnsafe(indexOf(name))->Option.getOr({}), pressure: true}))
+  )
+  step("the host saved the {string} well with the opacity {number}%", (name, percent) =>
+    savesWell(name, Pad.json({...first->Array.getUnsafe(indexOf(name))->Option.getOr({}), opacity: percent /. 100.}))
   )
   step("the wells are watched", () =>
     drew->Array.forEachWithIndex((_, index) => {
@@ -670,19 +680,28 @@ given("a blank pad with its first tray", ({step}) => {
   step("the {string} well holds the color of the {string} well", (name, other) =>
     expect(well(name)->Option.flatMap(well => well.color)).toEqual(Some(colorOf(other)))
   )
-  step("the {string} well holds no brush", name =>
+  step("the {string} well holds no line", name =>
     expect(well(name)->Option.flatMap(well => well.width)).toEqual(None)
+  )
+  step("the {string} well holds no opacity", name =>
+    expect(well(name)->Option.flatMap(well => well.opacity)).toEqual(None)
+  )
+  step("the {string} well holds the opacity {number}%", (name, percent) =>
+    expect(well(name)->Option.flatMap(well => well.opacity)).toEqual(Some(percent /. 100.))
+  )
+  step("the {string} well holds the width {number}", (name, width) =>
+    expect(well(name)->Option.flatMap(well => well.width)).toEqual(Some(width))
   )
   step("the {string} well holds no color", name =>
     expect(well(name)->Option.flatMap(well => well.color)).toEqual(None)
   )
   step("the {string} well holds the width {number} at {number}%", (name, width, percent) =>
-    expect(well(name)->Option.map(well => (well.width, Tray.opacityOf(well)))).toEqual(
-      Some((Some(width), percent /. 100.)),
+    expect(well(name)->Option.map(well => (well.width, well.opacity))).toEqual(
+      Some((Some(width), Some(percent /. 100.))),
     )
   )
   step("the {string} well holds the width {number} at less than {number}%", (name, width, percent) =>
-    expect(well(name)->Option.map(well => (well.width, Tray.opacityOf(well) < percent /. 100.))).toEqual(
+    expect(well(name)->Option.map(well => (well.width, well.opacity->Option.getOr(1.) < percent /. 100.))).toEqual(
       Some((Some(width), true)),
     )
   )
@@ -1011,20 +1030,26 @@ given("a blank pad with its first tray", ({step}) => {
       | Square(_) => "a square"
       | Split(_) => "a color over a width"
       | Horizontal => "a horizontal line"
+      | Percent(percent) => percent
       },
     ).toBe(picture)
   )
   let marks = name => Tray.marksOf(well(name), ~wet=pad.contents.wet)
   step("the {string} well shows the pressure at the top right", name => expect(marks(name).pressure).toBe(true))
-  step("the {string} well shows a white dot at the top left", name => expect(marks(name).clear).toBe(true))
-  step("the {string} well shows no white dot", name => expect(marks(name).clear).toBe(false))
+  step("the {string} well writes {string} at the top left", (name, text) =>
+    expect(marks(name).opacity).toEqual(Some(text))
+  )
+  step("the {string} well writes nothing at the top left", name => expect(marks(name).opacity).toEqual(None))
+  step("the {string} well shows at {number}%", (name, percent) =>
+    expect(well(name)->Option.map(Tray.opacityOf)).toEqual(Some(percent /. 100.))
+  )
   step("the {string} well shows the drop {string} at the bottom left", (name, drop) =>
     expect(marks(name).drop).toEqual(Some(drop))
   )
   step("the {string} well shows no drop", name => expect(marks(name).drop).toEqual(None))
   let penMarks = () => Pad.penMarks(pad.contents)
-  step("the pen cell shows a white dot at the top left", () => expect(penMarks().clear).toBe(true))
-  step("the pen cell shows no white dot", () => expect(penMarks().clear).toBe(false))
+  step("the pen cell writes {string} at the top left", text => expect(penMarks().opacity).toEqual(Some(text)))
+  step("the pen cell writes nothing at the top left", () => expect(penMarks().opacity).toEqual(None))
   step("the pen cell shows the pressure at the top right", () => expect(penMarks().pressure).toBe(true))
   step("the pen cell shows no pressure", () => expect(penMarks().pressure).toBe(false))
   step("the pen cell shows the drop {string} at the bottom left", drop =>
@@ -1067,14 +1092,9 @@ given("a blank pad with its first tray", ({step}) => {
     expect((Tray.wellColumn(number - 1) + 1, Tray.wellRow(number - 1) + 1)).toEqual((column, row))
   )
   step("the tray has {number} wells", (count: int) => expect(pad.contents.wells->Array.length).toBe(count))
-  step("every well holds the width {number} at {number}%", (width, percent) =>
+  step("every well holds the width {number}", width =>
     expect(
-      pad.contents.wells->Array.every(well =>
-        switch well {
-        | Some({width: shown, ?opacity}) => shown == width && opacity->Option.getOr(1.) == percent /. 100.
-        | _ => false
-        }
-      ),
+      pad.contents.wells->Array.every(well => well->Option.flatMap(well => well.width) == Some(width)),
     ).toBe(true)
   )
   step("the pen cell shows the color of the {string} well at {number}%", (name, percent) => {
@@ -1212,13 +1232,13 @@ given("a blank pad with its first tray", ({step}) => {
       ->Array.length,
     ).toBe(1)
   )
-  step("the wells {number} to {number} hold a color and no brush", (from: int, to: int) =>
+  step("the wells {number} to {number} hold only a color", (from: int, to: int) =>
     expect(
       pad.contents.wells
       ->Array.slice(~start=from - 1, ~end=to)
       ->Array.every(well =>
         switch well {
-        | Some({color: _, width: ?None}) => true
+        | Some({color: _, width: ?None, opacity: ?None}) => true
         | _ => false
         }
       ),

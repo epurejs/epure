@@ -10,8 +10,8 @@
 // Automatically Fitting Digitized Curves", 1990).
 
 /** A well of the tray. A color is "#rrggbbaa", or "text" for the text color
- * of the theme. A well with a width holds a brush: its opacity is 1 when it
- * gives none. */
+ * of the theme. The color, the opacity and the width stand alone, and the
+ * pressure and the drop are options of the width. */
 type well = {color?: string, width?: float, opacity?: float, pressure?: bool, drop?: string}
 
 /** A place in the window, in CSS pixels. */

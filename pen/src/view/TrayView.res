@@ -180,7 +180,10 @@ let split = (~color, ~width, ~opacity) =>
 /** The signs in the corners of a well or of the pen cell. */
 let marks = (marks: Tray.marks) =>
   <>
-    {marks.clear ? <i className="tray__mark tray__mark--clear" /> : React.null}
+    {switch marks.opacity {
+    | Some(percent) => <b className="tray__opacity"> {React.string(percent)} </b>
+    | None => React.null
+    }}
     {switch marks.drop {
     | Some(drop) => <span className="tray__drop"> {sign(~size=12, drop)} </span>
     | None => React.null
@@ -204,7 +207,11 @@ module Well = {
     | Some(color) => <i className="tray__square" style={{backgroundColor: Ink.opaque(color)}} />
     | None =>
       switch (Tray.picture(well), well) {
-      | (Square(color), _) => <i className="tray__square" style={{backgroundColor: cssOf(pad, color)}} />
+      | (Square(color), Some(well)) =>
+        <i
+          className="tray__square"
+          style={{backgroundColor: cssOf(pad, color), opacity: number(Tray.opacityOf(well))}}
+        />
       | (Split(color), Some({width} as well)) =>
         split(~color=cssOf(pad, color), ~width, ~opacity=Tray.opacityOf(well))
       | (Horizontal, Some({width} as well)) => {
@@ -226,6 +233,7 @@ module Well = {
             <b className="tray__number"> {React.string(Tray.short(width))} </b>
           </>
         }
+      | (Percent(percent), _) => <b className="tray__percent"> {React.string(percent)} </b>
       | _ => <i className="tray__dot" />
       }
     }
@@ -285,8 +293,9 @@ module Tool = {
   })
 }
 
-/** The pen cell: what the pen holds, as a well with a color and a brush
- * shows it, with the signs of a well. It is on while the eyedropper picks for the pen. */
+/** The pen cell: what the pen holds, as a well with the three things shows
+ * it, with the signs of a well. It is on while the eyedropper picks for the
+ * pen. */
 module PenCell = {
   @react.component
   let make = leaf((~pad: Pad.t) => {

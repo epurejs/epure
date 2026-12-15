@@ -227,16 +227,26 @@ Anna's request and drawings (2026-12-06, `editor/.maia/sent/2026-12-06-15-08-27.
 
 ## Current
 
+## Done
+
 ### A well holds a color, an opacity and a line, each alone #anna
 
 Anna's request (2026-12-13): "Today, setting opacity sets width but we want the 3 things to be independant and a well can have any of these settings: color, opacity, line (pressure, wet)."
 
-**Status.** The design is accepted (2026-12-15). The build is in progress.
+**Status.** Built and committed on 2026-12-15. lea is built with it. The rules are in `pen/src/design/Tray.feature`, and on the Pen page, "The wells".
+
+**To check by Anna.** The wells with the pencil on the iPad: the three dials, the options, and the picker of a well on a well with no color.
+
+**Found at the build.**
+- With an opacity, the color is smaller and lower, so the number has its place. A well with no opacity looks as before.
+- Selected lines that differ keep their own opacity under a new width, and their own width under a new opacity.
+- A saved well with a pressure or a drop and no width loses it at the next load. If that was the only drop, the pen opens dry.
+- The pen and the swatches of the page row take nothing from a well with no color.
 
 **Settled by Anna (2026-12-15).**
 - A line always has a width. The pressure and the drop are its options, and a width of 0 clears all three.
 - The picker of a well, then a touch on a well with no color, clears the color of the well. The pen keeps its color.
-- A well writes its opacity at the top left, at 100% too. The white dot goes. An opacity alone shows its percent in the middle, `35%`. A color shows its square at that opacity, and a line its grey line, with `35` small at the top left. The pen cell writes it too. With no opacity, no number.
+- A well writes its opacity at the top left, only under 100% (changed after the build). The white dot goes. An opacity alone shows its percent in the middle, `35%`. A color shows its square at that opacity, and a line its grey line, with `35` small at the top left. The pen cell writes it too. With no opacity, no number.
 
 **Problem.** The opacity belongs to the brush of a well: a width and an opacity. An opacity set on a color well gives the well the pen's width too. A tap on a width with no opacity gives the pen 100%. An opacity of 0 clears the color of the well.
 
@@ -284,7 +294,7 @@ New:
 - A saved well with an opacity and no width keeps its opacity.
 - The picker of a well, then a touch on a well with no color, clears the color of the well. The pen keeps its color.
 - A well with an opacity alone shows "35%" in the middle.
-- A well with a line or a color and an opacity of 100% writes "100" at the top left.
+- A well with a line or a color and an opacity of 100% writes nothing at the top left.
 
 Changed:
 - "The width of a color well starts from the pen's brush": the well then holds the width 3 and no opacity.
@@ -302,8 +312,6 @@ The scenarios of the highlighter and of the three wells with a line stay as they
 4. `TrayView.res` and `pen.css`: the well with an opacity.
 5. The docs: the Pen page ("The wells"), `pen/CHANGELOG.md`, `pen/llms.txt`.
 6. `pnpm test` in the pen. Then the build of lea, and its settings scenarios.
-
-## Done
 
 ### Show the blocks that changed since an earlier text #anna #editor #minidoc
 

@@ -978,21 +978,26 @@ let inkNow = (pad: t): Ink.ink => inkOf(pad)->Ink.faded(pad.settings.opacity)
 
 let brushNow = (_pad: t) => Brush.pen
 
-/** A stroke with a color as a well holds one, a brush (a width and an
- * opacity), or both. Under a new color it keeps its own opacity, and under a
- * new brush its own color. A paint area takes only the color. The stroke is
- * the same when nothing changes. */
-let restyled = (pad: t, stroke: stroke, ~color: option<string>, ~brush: option<(float, float)>) => {
-  let brush = isArea(stroke) ? None : brush
-  let opacity = switch brush {
-  | Some((_, opacity)) => opacity
-  | None => stroke.ink->Option.mapOr(1., ink => Ink.alphaOf(ink, ~theme=pad.theme))
+/** A stroke with the things of a well: a color as a well holds one, a width
+ * and an opacity. It keeps its own where none is given. A paint area takes
+ * only the color. The stroke is the same when nothing changes. */
+let restyled = (
+  pad: t,
+  stroke: stroke,
+  ~color: option<string>,
+  ~width: option<float>,
+  ~opacity: option<float>,
+) => {
+  let area = isArea(stroke)
+  let opacity = switch opacity {
+  | Some(opacity) if !area => opacity
+  | _ => stroke.ink->Option.mapOr(1., ink => Ink.alphaOf(ink, ~theme=pad.theme))
   }
   let ink = switch color->Option.map(inkOfColor)->Option.orElse(stroke.ink) {
   | None if opacity == 1. => None
   | ink => Some(ink->Option.getOr(Ink.textInk)->Ink.withOpacity(opacity))
   }
-  let width = brush->Option.mapOr(stroke.width, ((width, _)) => Some(width))
+  let width = width == None || area ? stroke.width : width
   ink == stroke.ink && width == stroke.width ? stroke : {...stroke, ?ink, ?width}
 }
 
@@ -1023,8 +1028,8 @@ let selectionLookOf = (pad: t) =>
 
 let selects = (pad: t) => pad.selection->Array.length > 0
 
-/** The whole look of a stroke, as a well with a color and a brush holds it:
- * its color, its width, its opacity and its pressure. */
+/** The whole look of a stroke, as a well with the three things holds it: its
+ * color, its opacity, and its line, the width and the pressure. */
 let lookWell = (pad: t, stroke: stroke): Tray.well => {
   let {color, width, opacity} = lookOf(pad, stroke)
   {color, width, opacity, pressure: ?(stroke.pressure == Some(true) ? Some(true) : None)}
@@ -2001,24 +2006,27 @@ let make = (
     pad.wells->Array.setUnsafe(index, well)
     tells(pad)
   }
-  let restyling = (pad: t, ~color, ~brush) =>
-    Pile.replacing(owned(pad).pile, selected(pad), stroke => [restyled(pad, stroke, ~color, ~brush)])
+  let restyling = (pad: t, well: Tray.well) =>
+    Pile.replacing(owned(pad).pile, selected(pad), stroke => [
+      restyled(pad, stroke, ~color=well.color, ~width=well.width, ~opacity=well.opacity),
+    ])
   // The selected strokes are as they were before the pen moved on the tray.
   let settles = (pad: t) => {
     pending.contents->Option.forEach(changes => changing(pad, Pile.reversed(changes)))
     pending := None
     showing := None
   }
-  let partsOf = (reach: Tray.reach) =>
+  let partOf = (reach: Tray.reach): Tray.well =>
     switch reach {
-    | Tint(color) => (Some(Color.hex(color)), None)
-    | Width(width, opacity) => (None, Some((width, opacity)))
+    | Tint(color) => {color: Color.hex(color)}
+    | Wide(width) => {width: width}
+    | Clear(opacity) => {opacity: opacity}
     }
-  // The selected strokes take a color, a brush, or both, as one step of the
-  // history, from where they were before the pen moved.
-  let restyles = (pad: t, ~color, ~brush) => {
+  // The selected strokes take the color, the width and the opacity of a well,
+  // as one step of the history, from where they were before the pen moved.
+  let restyles = (pad: t, well: Tray.well) => {
     settles(pad)
-    let changes = restyling(pad, ~color, ~brush)
+    let changes = restyling(pad, well)
     changing(pad, changes)
     if changes != [] {
       remembers(pad, changes)
@@ -2030,8 +2038,7 @@ let make = (
     switch (Tray.reached(pad.tray), selects(pad) && !swatchOpen(pad)) {
     | (Some(reach), true) if showing.contents != Some(reach) => {
         settles(pad)
-        let (color, brush) = partsOf(reach)
-        let changes = restyling(pad, ~color, ~brush)
+        let changes = restyling(pad, partOf(reach))
         changing(pad, changes)
         pending := Some(changes)
         showing := Some(reach)
@@ -2048,7 +2055,7 @@ let make = (
     | None => {...settings, paper: "strokes"}
     }
   // The pen takes what a well holds, and keeps the rest. A tap also gives
-  // the pen the well's pressure and drop.
+  // the pen the pressure and the drop of the well's line.
   let loads = (pad: t, well: Tray.well, ~tap=false) => {
     let settings = pad.settings
     let taken = {
@@ -2056,7 +2063,7 @@ let make = (
       color: well.color->Option.getOr(settings.color),
       tool: well.color != None && settings.tool == "eraser" ? "ink" : settings.tool,
       width: well.width->Option.getOr(settings.width),
-      opacity: well.width == None ? settings.opacity : Tray.opacityOf(well),
+      opacity: well.opacity->Option.getOr(settings.opacity),
     }
     let drop = settings.paper == "wet" ? Some(settings.drop) : None
     setting(
@@ -2073,11 +2080,11 @@ let make = (
       pad.brush = Some({color: Some(Color.ofHex(shownColor(pad, color))), load: 1.})
     )
   }
-  // With a selection, the selected strokes take the color and the brush of a
-  // well, and the pen takes only the color.
+  // With a selection, the selected strokes take the color, the width and the
+  // opacity of a well, and the pen takes only the color.
   let takesWell = (pad: t, well: Tray.well, ~tap=false) =>
-    if selects(pad) && (well.color != None || well.width != None) {
-      restyles(pad, ~color=well.color, ~brush=well.width->Option.map(width => (width, Tray.opacityOf(well))))
+    if selects(pad) && !Tray.isEmpty(well) {
+      restyles(pad, well)
       well.color->Option.forEach(color => loads(pad, {color: color}))
     } else {
       loads(pad, well, ~tap)
@@ -2093,7 +2100,7 @@ let make = (
   let swatches = (pad: t, index, color: string) =>
     paging(pad, index == Tray.deskSwatch ? {...pad.page, desk: color} : {...pad.page, color})
   // The eyedropper gives its target a color, or the whole look of a line, as
-  // a well with a color and a brush gives it. A swatch takes only the color
+  // a well with the three things gives it. A swatch takes only the color
   // as it shows. A well takes it, and the pen takes it too, as after its ring.
   // With a selection, the well keeps its own, and the selected lines take it:
   // the pen then takes only the color.
@@ -2115,6 +2122,14 @@ let make = (
       }
       takesWell(pad, look, ~tap=look.width != None)
     }
+  // A well changes: with nothing left, it is empty.
+  let changesWell = (pad: t, index, change: Tray.well => Tray.well) =>
+    setsWell(pad, index, Tray.kept(change(wellOf(pad, index)->Option.getOr({}))))
+  // An option needs a line, so a well with no line takes the pen's width.
+  let lined = (pad: t, well: Tray.well): Tray.well => {
+    ...well,
+    width: well.width->Option.getOr(pad.settings.width),
+  }
   let appliesTray = (pad: t, action: Tray.action) =>
     switch action {
     | Copies(target, color) => picks(pad, target, {color: color})
@@ -2150,30 +2165,35 @@ let make = (
     | Colors(index, color) => {
         let color = Color.hex(color)
         if !selects(pad) && index != Tray.penWell {
-          setsWell(pad, index, Some({...wellOf(pad, index)->Option.getOr({}), color}))
+          changesWell(pad, index, well => {...well, color})
         }
         takesWell(pad, {color: color})
       }
-    | Brushes(index, width, opacity) => {
+    | Widths(index, width) => {
         if !selects(pad) && index != Tray.penWell {
-          setsWell(pad, index, Some({...wellOf(pad, index)->Option.getOr({}), width, opacity}))
+          changesWell(pad, index, well => {...well, width})
         }
-        takesWell(pad, {width, opacity})
+        takesWell(pad, {width: width})
       }
-    | ClearsWidth(index) =>
-      setsWell(pad, index, wellOf(pad, index)->Option.flatMap(well => Tray.kept({...well, width: ?None, opacity: ?None})))
-    | ClearsColor(index) =>
-      setsWell(pad, index, wellOf(pad, index)->Option.flatMap(well => Tray.kept({...well, color: ?None})))
+    | Opacities(index, opacity) => {
+        if !selects(pad) && index != Tray.penWell {
+          changesWell(pad, index, well => {...well, opacity})
+        }
+        takesWell(pad, {opacity: opacity})
+      }
+    | ClearsLine(index) => changesWell(pad, index, well => {...well, width: ?None})
+    | ClearsOpacity(index) => changesWell(pad, index, well => {...well, opacity: ?None})
+    | ClearsColor(index) => changesWell(pad, index, well => {...well, color: ?None})
     | Erases(eraser) => setting(pad, {...pad.settings, eraser, tool: "eraser"})
     | Wets(index, drop) => {
         if index != Tray.penWell {
-          setsWell(pad, index, Tray.kept({...wellOf(pad, index)->Option.getOr({}), ?drop}))
+          changesWell(pad, index, well => drop == None ? {...well, drop: ?None} : {...lined(pad, well), ?drop})
         }
         setting(pad, wetted(pad, pad.settings, drop))
       }
     | Pressures(index, on) => {
         if index != Tray.penWell {
-          setsWell(pad, index, Tray.kept({...wellOf(pad, index)->Option.getOr({}), pressure: ?(on ? Some(true) : None)}))
+          changesWell(pad, index, well => on ? {...lined(pad, well), pressure: true} : {...well, pressure: ?None})
         }
         setting(pad, {...pad.settings, pressure: on})
       }
