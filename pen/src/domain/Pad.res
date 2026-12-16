@@ -393,9 +393,10 @@ let isArea = (stroke: stroke) => stroke.area != None
 
 @val external freeze: 'a => 'a = "Object.freeze"
 
-/** How the ink meets a backdrop with the glaze: the strokes are laid
- * together, then the whole ink multiplies a light page or screens a dark
- * one, once. None when the ink is drawn straight on the canvas. */
+/** How the ink meets the pages of a backdrop with the glaze: the strokes are
+ * laid together, then the whole ink multiplies a light page or screens a
+ * dark one, once. Around the pages it covers: see `pagesIn`. None when the
+ * ink is drawn straight on the canvas. */
 let glazes = (pad: t): option<Effect.blend> =>
   switch (pad.backdrop, pad.glaze, pad.theme) {
   | (Some(_), true, "dark") => Some(Screen)
@@ -1179,6 +1180,24 @@ let groundOf = (pad: t, ~view: Ink.bounds) =>
     : {
         Some(Pages.groundOf({...pad.page, desk: deskOf(pad)}, ~pages=pad.pages, ~view))
       }
+
+/** The pages that meet this rectangle of the pad, where the ink glazes: the
+ * host's images, or the pad's own pages. Around them, the ink covers. */
+let pagesIn = (pad: t, ~view: Ink.bounds): array<EpureSurface.Model.rect> => {
+  let meets = ({x, y, width, height}: EpureSurface.Model.rect) =>
+    Rtree.touches(view, {left: x, top: y, right: x +. width, bottom: y +. height})
+  let rects = switch groundOf(pad, ~view) {
+  | Some({rects}) => rects->Array.map(({x, y, width, height}): EpureSurface.Model.rect => {x, y, width, height})
+  | None =>
+    pad.backdrop->Option.mapOr([], ({tiles, ?ground}) =>
+      ground
+      ->Option.getOr([])
+      ->Array.concat(tiles)
+      ->Array.map(({x, y, width, height}): EpureSurface.Model.rect => {x, y, width, height})
+    )
+  }
+  rects->Array.filter(meets)
+}
 
 /** The well shows its outline only while the eyedropper picks for it. */
 let outlines = (pad: t, index: int) => Tray.picksFor(pad.tray, index)

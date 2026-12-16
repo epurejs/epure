@@ -317,9 +317,15 @@ pad.lays(Some({
   levels. It lets go of the images whose keys are neither in `tiles` nor in
   `kept`.
 - The paper fills the canvas, so the canvas is opaque.
-- In glaze mode, the ink multiplies the backdrop in the canvas, and the CSS
+- In glaze mode, the ink multiplies the pages in the canvas, and the CSS
   blend is off. Black print stays black under a highlight. On a dark theme,
-  the ink screens the backdrop.
+  the ink screens the pages. The pages are the `ground` and the `tiles`, or
+  the pad's own pages.
+- Around the pages, the ink covers: white ink stays white on the paper. A
+  stroke that crosses the edge of a page can change color there. The pen
+  draws the ink once, and a mask in the stencil separates the two blends.
+  Refused: a brush that covers, since it needs the ink drawn twice and one
+  more texture, and the pen file must keep the choice.
 - `pad.lays(None)` takes the backdrop away, and its images go.
 
 The playground lays a printed page with `?backdrop`.
@@ -1748,7 +1754,7 @@ laid at its opacity. Watercolor is 45% opaque, so two strokes that cross get dee
 `cover`, the default, the ink hides what is under it. With `glaze`, the page shows through:
 the whole layer multiplies a light page and screens a dark one, so a color over a PDF's
 black print keeps the print black. lea uses `glaze` to highlight a PDF. The mode is the
-same for every stroke.
+same for every stroke. Over a backdrop, the ink glazes only the pages, and covers around them.
 
 **Each pixel of a stroke is drawn once,** so watercolor stays even where a stroke crosses
 itself. Each stroke has a depth, the newest nearest, and the depth test lets one stroke

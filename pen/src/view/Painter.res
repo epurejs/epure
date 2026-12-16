@@ -1179,27 +1179,61 @@ let drawsLayer = (painter: t, context: context, ~frame, ~w, ~h) => {
   copies(gl, copy, ~w, ~h)
 }
 
-/** The ink layer laid once over the page, with the glaze's blend. */
-let laysLayer = (painter: t, context: context, blend: Effect.blend) =>
+/** The bit of the stencil that marks the pages, while the layer is laid. */
+let paged = 1
+
+/** Marks the pages in the stencil. No color is written. */
+let marksPages = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
+  let gl = painter.gl
+  let back = context.back
+  Gl.enable(gl, Gl.stencilTest)
+  Gl.stencilMask(gl, paged)
+  Gl.clearStencil(gl, 0)
+  Gl.clear(gl, Gl.stencilBit)
+  Gl.stencilFunc(gl, Gl.always, paged, paged)
+  Gl.stencilOp(gl, Gl.keep, Gl.keep, Gl.replace)
+  Gl.colorMask(gl, false, false, false, false)
+  Gl.useProgram(gl, back.program)
+  Gl.uniform2f(gl, back.at("u_origin"), frame.x, frame.y)
+  Gl.uniform1f(gl, back.at("u_k"), frame.k)
+  Gl.uniform2f(gl, back.at("u_size"), Int.toFloat(w), Int.toFloat(h))
+  Gl.uniform1i(gl, back.at("u_image"), 0)
+  Pad.pagesIn(painter.pad, ~view=viewOf(frame, ~w, ~h))->Array.forEach(({x, y, width, height}) => {
+    Gl.uniform4f(gl, back.at("u_rect"), x, y, width, height)
+    Gl.drawArrays(gl, Gl.triangleStrip, 0, 4)
+  })
+  Gl.colorMask(gl, true, true, true, true)
+  Gl.stencilMask(gl, 255)
+  Gl.stencilOp(gl, Gl.keep, Gl.keep, Gl.keep)
+}
+
+/** The ink layer laid over the page: with the glaze's blend on the pages,
+ * and with the normal blend around them. Each sample takes one of the two,
+ * so the edge of a page has no seam. */
+let laysLayer = (painter: t, context: context, blend: Effect.blend, ~frame, ~w, ~h) =>
   context.layer.copy->Option.forEach(copy => {
     let gl = painter.gl
-    Gl.useProgram(gl, context.layer.program)
-    Gl.uniform1i(gl, context.layer.image, 0)
     Gl.disable(gl, Gl.depthTest)
-    Gl.disable(gl, Gl.stencilTest)
-    Gl.enable(gl, Gl.blend)
-    blends(gl, Some(blend))
     Gl.activeTexture(gl, Gl.textureUnit0)
     Gl.bindTexture(gl, Gl.texture2d, copy.texture)
     Gl.bindVertexArray(gl, context.fx.empty)
-    Gl.drawArrays(gl, Gl.triangles, 0, 3)
+    marksPages(painter, context, ~frame, ~w, ~h)
+    Gl.useProgram(gl, context.layer.program)
+    Gl.uniform1i(gl, context.layer.image, 0)
+    Gl.enable(gl, Gl.blend)
+    [(paged, blend), (0, Effect.Over)]->Array.forEach(((bits, blend)) => {
+      Gl.stencilFunc(gl, Gl.equal, bits, paged)
+      blends(gl, Some(blend))
+      Gl.drawArrays(gl, Gl.triangles, 0, 3)
+    })
+    Gl.disable(gl, Gl.stencilTest)
   })
 
 /** The pen's ink on the page: its layer with the glaze on a backdrop, or
  * the strokes straight on the canvas. */
 let inks = (painter: t, context: context, ~frame, ~w, ~h) =>
   switch Pad.glazes(painter.pad) {
-  | Some(blend) => laysLayer(painter, context, blend)
+  | Some(blend) => laysLayer(painter, context, blend, ~frame, ~w, ~h)
   | None => drawsInk(painter, context, ~frame, ~w, ~h)
   }
 

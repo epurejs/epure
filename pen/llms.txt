@@ -84,6 +84,8 @@ it from ReScript, as `Pen.<Module>`.
   sends the pointer events to the pad. Its other props are `theme`, `mode`
   (`#cover` or `#glaze`), `effect`, `onEvent`, `onPoint`, `tools`, `meter`
   and `painter`. `theme` is `"light"` or `"dark"`.
+- With `mode=#glaze` over a backdrop, the ink multiplies (light) or screens
+  (dark) the pages only, and covers around them.
 - With no `theme` prop, the view reads `--bg` on the surface and watches the
   `data-theme` and `class` attributes of the document element.
 - The pen and the mouse draw. A finger never draws: it selects with a loop,

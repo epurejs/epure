@@ -55,8 +55,13 @@ Feature: Painting
   On a backdrop with the glaze, the painter first draws the ink alone over
   a clear ground, with the normal blend, so an opaque stroke covers the
   strokes under it. Then it lays the whole ink once over the page: it
-  multiplies a light page and screens a dark one. Without the glaze, or
+  multiplies a light page and screens a dark one. Around the pages, the
+  ink covers, so white ink stays white on the host's paper. The pages are
+  the images of the backdrop, or the pad's own pages. A stroke that crosses
+  the edge of a page can change color there. Without the glaze, or
   without a backdrop, the painter draws the ink straight on the canvas.
+  Refused: a brush that covers, since the two kinds of ink need the ink
+  drawn twice and one more texture, and the file must keep the kind.
   The host chooses the glaze for the whole layer. Refused: a blend for
   each stroke, since the layer is isolated, so a stroke can blend only
   with older ink, never with the PDF. Refused: a rule in the host's CSS on
@@ -344,6 +349,26 @@ Feature: Painting
     And the theme is dark
     When the host turns the glaze on
     Then the ink is laid once and screens the page
+
+  Scenario: With the glaze, the ink multiplies the page and covers around it
+    Given the host lays a page of 200 by 300 at (100,50)
+    When the host turns the glaze on
+    Then the ink multiplies at (150,100)
+    And the ink covers at (50,100)
+    And the ink covers at (150,400)
+
+  Scenario: On a dark page, the ink screens the page and covers around it
+    Given the host lays a page of 200 by 300 at (100,50)
+    And the theme is dark
+    When the host turns the glaze on
+    Then the ink screens at (150,100)
+    And the ink covers at (50,100)
+
+  Scenario: The paper of a page glazes as its images do
+    Given the host lays a page of 200 by 300 at (100,50) as the ground
+    When the host turns the glaze on
+    Then the ink multiplies at (150,100)
+    And the ink covers at (50,100)
 
   Scenario: Without the glaze, the ink is drawn straight over the backdrop
     When the host lays a backdrop

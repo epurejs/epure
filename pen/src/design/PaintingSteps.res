@@ -46,6 +46,18 @@ given("a blank pad", ({step}) => {
   step("the theme is dark", () => pad.theme = "dark")
   step("the host lays a backdrop", () => pad.lays(Some({paper: "white", tiles: [], kept: []})))
   step("the host turns the glaze on", () => pad.glaze = true)
+  let page = (x, y, width, height): Backdrop.tile => {key: "page", image: Backdrop.image("page"), x, y, width, height}
+  step("the host lays a page of {number} by {number} at ({number},{number})", (width, height, x, y) =>
+    pad.lays(Some({paper: "#e9e6df", tiles: [page(x, y, width, height)], kept: []}))
+  )
+  step("the host lays a page of {number} by {number} at ({number},{number}) as the ground", (width, height, x, y) =>
+    pad.lays(Some({paper: "#e9e6df", ground: [page(x, y, width, height)], tiles: [], kept: []}))
+  )
+  let blendAt = (x, y) =>
+    Pad.pagesIn(pad, ~view={left: x, top: y, right: x, bottom: y}) == [] ? Some(Effect.Over) : Pad.glazes(pad)
+  step("the ink multiplies at ({number},{number})", (x, y) => expect(blendAt(x, y)).toEqual(Some(Effect.Multiply)))
+  step("the ink screens at ({number},{number})", (x, y) => expect(blendAt(x, y)).toEqual(Some(Effect.Screen)))
+  step("the ink covers at ({number},{number})", (x, y) => expect(blendAt(x, y)).toEqual(Some(Effect.Over)))
   step("the ink is laid once and multiplies the page", () => expect(Pad.glazes(pad)).toEqual(Some(Effect.Multiply)))
   step("the ink is laid once and screens the page", () => expect(Pad.glazes(pad)).toEqual(Some(Effect.Screen)))
   step("the ink is drawn straight on the canvas", () => expect(Pad.glazes(pad)).toEqual(None))
