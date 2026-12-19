@@ -14,12 +14,19 @@ external image: 'a => image = "%identity"
  * image: the pen sends it to the GPU once for each key. */
 type tile = {key: string, image: image, x: float, y: float, width: float, height: float}
 
+/** A rectangle of the pad, of any size, whose theme may differ from the
+ * pad's: "light" or "dark". */
+type page = {x: float, y: float, width: float, height: float, theme: string}
+
 /** `paper` is a CSS color that fills the canvas: with a backdrop, the
  * canvas is opaque. The tiles are drawn in order, the later ones on top.
  * The GPU keeps the images of the tiles and of the keys in `kept`, and
  * lets the others go.
  * `ground` is drawn before the tiles, and never breaks in a game: the paper
  * of the pages. The pieces of a game fall over it, and behind the tiles.
+ * `pages` gives the theme of the ink on parts of the pad, such as a light
+ * picture on a dark pad. It draws nothing. Around the pages, and with none,
+ * the ink keeps the theme of the pad.
  * `items` is what the ink follows: the parts of the host's content, each with
  * a stable id. The pad reads them when the array is a new one. With none, the
  * items stay as they are. After the first layout, `pad.changes` gives only
@@ -29,6 +36,7 @@ type t = {
   ground?: array<tile>,
   tiles: array<tile>,
   kept: array<string>,
+  pages?: array<page>,
   items?: Model.layout,
 }
 
@@ -39,3 +47,17 @@ let keeps = (backdrop: t) => {
   backdrop.ground->Option.forEach(tiles => tiles->Array.forEach(tile => keys->Set.add(tile.key)))
   keys
 }
+
+/** The page under the middle of the points, the last one where two meet. */
+let pageUnder = (backdrop: t, points: array<Shape.point>): option<page> =>
+  switch (backdrop.pages, points) {
+  | (None | Some([]), _) | (_, []) => None
+  | (Some(pages), points) => {
+      let box = Shape.bounds(points)
+      let atX = (box.left +. box.right) /. 2.
+      let atY = (box.top +. box.bottom) /. 2.
+      pages->Array.findLast(({x, y, width, height}) =>
+        atX >= x && atX <= x +. width && atY >= y && atY <= y +. height
+      )
+    }
+  }
