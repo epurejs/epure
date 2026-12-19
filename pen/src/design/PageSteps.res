@@ -103,14 +103,25 @@ given("a blank pad with pages", ({step}) => {
   let turnsOff = () => changes(page => {...page, on: false})
   step("the pages are turned off", turnsOff)
   step("the pages were turned off", turnsOff)
+  let pdf: Backdrop.tile = {key: "pdf-1", image: Backdrop.image(0), x: 0., y: 0., width: 800., height: 1131.}
   step("the host lays the images of a PDF", () =>
+    pad.contents.lays(Some({paper: "#ffffffff", tiles: [pdf], kept: []}))
+  )
+  let keyBefore = ref("")
+  step("the host declares a {string} page of {number} by {number} at ({number},{number})", (
+    theme,
+    width,
+    height,
+    x,
+    y,
+  ) => {
+    keyBefore := Pad.inkKey(pad.contents)
     pad.contents.lays(
-      Some({
-        paper: "#ffffffff",
-        tiles: [{key: "pdf-1", image: Backdrop.image(0), x: 0., y: 0., width: 800., height: 1131.}],
-        kept: [],
-      }),
+      Some({paper: "#232030ff", tiles: [pdf], kept: [], pages: [{x, y, width, height, theme}]}),
     )
+  })
+  step("the ink takes its look again", () =>
+    expect(Pad.inkKey(pad.contents) == keyBefore.contents).toBe(false)
   )
   step("the host lays the paper {string}", paper =>
     pad.contents.lays(Some({paper, tiles: [], kept: []}))

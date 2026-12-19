@@ -159,6 +159,20 @@ Refused: the 15 % rule for these tiles. The letters of a word got wider with the
 - **The latest wins.** Marks stand in two follow zones, one above the other, and then text is written between them. The text goes with the last mark: down, up, then text gives up.
 :::
 
+## HTML under the ink
+
+The croquis has a second content, an HTML text: "show html text", or `#text` in the address (`pen/src/playground/Flow.res`). The browser lays the blocks, and each block is an item. "random edit" adds or deletes a phrase, or inserts or removes a block.
+
+::: technical
+**Choices of the croquis** 2026-12-16
+
+- The canvas is clear and lies over the HTML, with the glaze. `pad.lays` is not called: the host gives its items with `pad.changes` alone.
+- The pad holds the view, and the HTML takes it as a CSS transform. A native scroll moves the text before the canvas hears of it.
+- The boxes are read after each render, before the browser paints. The text and its ink move in the same frame.
+- Measured in headless Chrome during a fast scroll: the ink and the text stay within 1.5 pixels, and mostly within 0.5. Not measured on the iPad.
+- An item is a whole block. When a phrase comes or goes before a ring, the ring stays at its place in the block, and leaves its word.
+:::
+
 ## Pages and PDFs
 
 ::: settled

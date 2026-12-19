@@ -1,7 +1,8 @@
 // The diagram page: the croquis of the ink tiles under the real pen. A class
 // diagram is the host. Its classes are the items of the backdrop, and the ink
 // follows them. A change of the diagram gives the pad only the classes that
-// changed. The panel shows what that change cost.
+// changed. The panel shows what that change cost, and opens the other croquis,
+// the HTML text (`Flow`).
 
 open TiliaReact
 
@@ -233,28 +234,10 @@ pad.lays(Some({...backdrop(), items: items.contents}))
 
 /** The diagram is laid again. The pad gets only the classes that changed. */
 let relays = () => {
-  let before = Map.fromArray(items.contents->Array.map(item => (item.id, item)))
+  let before = items.contents
   let next = layout()
-  let set = next->Array.filter(item =>
-    switch before->Map.get(item.id) {
-    | Some(old) => old.rect != item.rect || old.zone != item.zone
-    | None => true
-    }
-  )
-  next->Array.forEach(item => ignore(before->Map.delete(item.id)))
-  let removed = before->Map.keys->Array.fromIterator
   items := next
-  let read = EpureSurface.Log.count(ink.log)
-  let start = Painter.clock()
-  pad.changes({set, removed})
-  let took = Painter.clock() -. start
-  let news = ink.log->EpureSurface.Log.news(~since=read)->Option.getOr([])
-  let sum = count => news->Array.reduce(0, (sum, one: Tiles.news) => sum + count(one))->Int.toString
-  diagram.cost = `${Int.toString(set->Array.length)} classes changed: ${sum(one =>
-      one.tiles->Array.length
-    )} tiles and ${sum(one => one.strokes->Array.length)} of ${Int.toString(
-      pad.strokes->Array.length,
-    )} strokes, ${took->Float.toFixed(~digits=2)} ms`
+  diagram.cost = Croquis.gives(pad, ~before, ~next, ~noun="classes")
   pad.lays(Some(backdrop()))
 }
 
@@ -461,82 +444,20 @@ let plays = () =>
     stop := pad.plays(game)
   }
 
-/** The box around all the ink of a made tile, where it is now. */
-let inkBox = (tile: Tiles.tile): Surface.rect => {
-  let box =
-    ink.members
-    ->Tiles.listed(tile.id)
-    ->Array.filterMap(id => pad.box.kept.pile->Pile.find(id))
-    ->Array.flatMap(stroke => {
-      let place = Pad.placeOf(pad, stroke)
-      stroke.raw->Array.map(point => Pad.movedPoint(point, place))
-    })
-    ->Ink.bounds
-  {x: box.left, y: box.top, width: box.right -. box.left, height: box.bottom -. box.top}
-}
-
-/** The follow tiles are dashed. A made tile is solid, around all its ink,
- * with the name of its item. The dots show where ink joins it at any time. */
-module Guides = {
-  @react.component
-  let make = leaf(() => {
-    // The guides draw again when the ink or the diagram changes.
-    let key = `${Int.toString(pad.strokes->Array.length)} ${Int.toString(pad.placed)} ${diagram.cost}`
-    let {x: left, y: top, zoom} = pad.view
-    let n = Ink.number
-    let rect = (r: Surface.rect, ~className, ~key) =>
-      <rect
-        key
-        className
-        x={n((r.x -. left) *. zoom)}
-        y={n((r.y -. top) *. zoom)}
-        width={n(r.width *. zoom)}
-        height={n(r.height *. zoom)}
-      />
-    let z = Tiles.tunedZoom /. zoom
-    let tune: Tiles.tune = {
-      out: diagram.out,
-      seconds: diagram.seconds,
-      near: diagram.near,
-      margin: diagram.margin,
-      around: diagram.around,
-    }
-    diagram.guides && !pad.playing
-      ? <svg className="diagram__guides" ariaLabel=key>
-          {items.contents
-          ->Array.map(item => 
-            rect(
-              ink->Tiles.tileBox(item),
-              ~className="follow",
-              ~key=item.id,
-            )
-          )
-          ->React.array}
-          {ink
-          ->Tiles.madeTiles
-          ->Array.map(tile => {
-            let box = Tiles.widen(inkBox(tile), 3. *. z, 3. *. z)
-            let item = Tiles.followed(tile)->Option.flatMap(id => ink.items->Map.get(id))
-            <g key=tile.id>
-              {rect(box, ~className="tile", ~key="tile")}
-              {rect(Tiles.room(tile, tune, ~z), ~className="room", ~key="room")}
-              <text
-                x={n((box.x +. box.width -. left) *. zoom +. 4.)} y={n((box.y -. top) *. zoom +. 10.)}>
-                {React.string(
-                  switch (item, tile.orphan) {
-                  | (Some({id}), _) => id
-                  | (None, true) => "orphan"
-                  | (None, false) => "free"
-                  },
-                )}
-              </text>
-            </g>
-          })
-          ->React.array}
-        </svg>
-      : React.null
-  })
-}
+let guides = () =>
+  diagram.guides
+    ? Some({
+        Croquis.items: items.contents,
+        tune: {
+          out: diagram.out,
+          seconds: diagram.seconds,
+          near: diagram.near,
+          margin: diagram.margin,
+          around: diagram.around,
+        },
+        stamp: diagram.cost,
+      })
+    : None
 
 module Slider = ScribbleView.Slider
 
@@ -547,6 +468,7 @@ module Panel = {
     let word = (label, act, ~disabled=false) =>
       <button className="word" disabled onClick={_ => act()}> {React.string(label)} </button>
     <div className="diagram">
+      {word("show html text", () => Croquis.shows(~text=true))}
       {word(pad.playing ? "stop the game" : "play", plays)}
       <Slider label="soft" value=diagram.soft min=0. max=1. step=0.1 sets={value => diagram.soft = value} />
       <span> {React.string(diagram.meter)} </span>
@@ -570,12 +492,7 @@ module Panel = {
         />
         {React.string("tiles")}
       </label>
-      <span className="diagram__group">
-        <span> {React.string("links")} </span>
-        {word("never", () => pad.links = Never, ~disabled=pad.links == Never)}
-        {word("selected", () => pad.links = Selected, ~disabled=pad.links == Selected)}
-        {word("always", () => pad.links = Always, ~disabled=pad.links == Always)}
-      </span>
+      <Croquis.Links pad />
       <Slider label="out %" value=diagram.out min=0. max=100. step=5. sets={value => diagram.out = value} />
       <Slider label="joins s" value=diagram.seconds min=0. max=10. step=0.5 sets={value => diagram.seconds = value} />
       <Slider label="near" value=diagram.near min=8. max=120. step=4. sets={value => diagram.near = value} />
@@ -592,13 +509,20 @@ module Page = {
     <ScribbleView
       pad
       tools={<>
-        <Guides />
+        <Croquis.Guides pad reads=guides />
         <Panel />
       </>}
     />
 }
 
+/** One croquis at a time. Each one has its own pad, and keeps its ink while the
+ * other one shows. */
+module Root = {
+  @react.component
+  let make = leaf(() => Croquis.shown.text ? <Flow.Page /> : <Page />)
+}
+
 switch ReactDOM.querySelector("#root") {
-| Some(root) => ReactDOM.Client.createRoot(root)->ReactDOM.Client.Root.render(<Page />)
+| Some(root) => ReactDOM.Client.createRoot(root)->ReactDOM.Client.Root.render(<Root />)
 | None => ()
 }

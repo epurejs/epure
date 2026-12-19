@@ -34,6 +34,15 @@ Feature: Page
   The page's own colors of a theme reach only the ink that keeps that
   theme. On the theme's ground, the ink keeps the theme.
 
+  A host that lays its own images can declare pages: rectangles of any size,
+  each with its theme, light or dark. A stroke whose middle is on one takes
+  the theme of that page, and around them the ink keeps the theme of the
+  pad. Where two pages meet, the last one wins. With none, all the ink keeps
+  the theme of the pad.
+  Refused: the theme from the images, since a host loads the images of a PDF
+  as the view moves, and the ink would change color with them. Cost: the
+  glaze keeps one blend, the one of the pad's theme, on every page.
+
   The page settings are saved with the pen file. A file from an older pen
   has none, and opens with the defaults: the pages the host asks for, white,
   no guides, a normal margin, on the theme's ground. An older pen skips the
@@ -225,6 +234,50 @@ Feature: Page
     And the pages were turned off
     When the pen writes on page 1
     Then the line shows the text color of the dark theme
+
+  # The pages that the host declares
+
+  Scenario: On a light page of a dark pad, the ink takes the light theme
+    Given the theme is dark
+    And the host declares a "light" page of 300 by 200 at (100,100)
+    When the pen draws a line from (150,150) up to (250,140)
+    Then the line shows the text color of the light theme
+
+  Scenario: Around the page, the ink keeps the dark theme
+    Given the theme is dark
+    And the host declares a "light" page of 300 by 200 at (100,100)
+    When the pen draws a line from (500,150) up to (600,140)
+    Then the line shows the text color of the dark theme
+
+  Scenario: On a dark page of a light pad, the ink takes the dark theme
+    Given the host declares a "dark" page of 300 by 200 at (100,100)
+    When the pen draws a line from (150,150) up to (250,140)
+    Then the line shows the text color of the dark theme
+
+  Scenario: On a light page, a Teacher color takes its light variant
+    Given the theme is dark
+    And the pen has place 0 of Teacher
+    And the host declares a "light" page of 300 by 200 at (100,100)
+    When the pen draws a line from (150,150) up to (250,140)
+    Then the line shows the light variant of place 0 of Teacher
+
+  Scenario: A stroke over the edge of a page takes the theme at its middle
+    Given the theme is dark
+    And the host declares a "light" page of 300 by 200 at (100,100)
+    When the pen draws a line from (350,150) up to (650,140)
+    Then the line shows the text color of the dark theme
+
+  Scenario: The images of the host alone leave the theme of the pad
+    Given the theme is dark
+    And the host lays the images of a PDF
+    When the pen draws a line from (150,150) up to (250,140)
+    Then the line shows the text color of the dark theme
+
+  Scenario: A page that the host declares later changes the ink
+    Given the theme is dark
+    And the host lays the images of a PDF
+    When the host declares a "light" page of 300 by 200 at (100,100)
+    Then the ink takes its look again
 
   # The file
 
