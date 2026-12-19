@@ -1679,6 +1679,17 @@ let make = (
         ~mintAtoms=count => Array.fromInitializer(~length=count, _ => mintAtom()),
       )
     )
+  let pasteHtml = (~html, ~plain) =>
+    apply(~shows=false, doc =>
+      Clipboard.pasteHtml(
+        doc,
+        ~html=Browser.htmlTree(html),
+        ~plain,
+        ~blocks=[ViewBlocks.core(state.blocks)],
+        ~mint=count => Array.fromInitializer(~length=count, _ => mint()),
+        ~mintAtoms=count => Array.fromInitializer(~length=count, _ => mintAtom()),
+      )
+    )
   let selected = root => selected(root, ~prefix)
   let place = (root, model, selection) => place(root, model, selection, ~prefix)
   let blockId = node => blockId(node, ~prefix)
@@ -2004,7 +2015,8 @@ let make = (
     }
 
   // A copy writes the selection as markdown, and the page as drawn for the
-  // apps that read rich text. A cut then removes the range. A caret copies
+  // apps that read rich text, marked as the editor's, so that a paste here
+  // reads the markdown. A cut then removes the range. A caret copies
   // nothing, and the browser does as it would.
   let onCopy = (event: Browser.event, ~cut) => {
     sync()
@@ -2026,7 +2038,7 @@ let make = (
           | Some(element) => element->Browser.html
           | None => Browser.selectedHtml(root)
           }
-          transfer->Browser.setData("text/html", drawn)
+          transfer->Browser.setData("text/html", `<div data-epure="">${drawn}</div>`)
         })
       }
       if cut && editable {
@@ -2114,14 +2126,16 @@ let make = (
     | "formatItalic" =>
       prevent()
       apply(doc => Edit.toggle(doc, ~mark="italic"))
+    // Html from another app pastes as markdown; with none, the plain text
+    // does.
     | "insertFromPaste" =>
       prevent()
-      event
-      ->Browser.transfer
-      ->Nullable.toOption
-      ->Option.map(t => t->Browser.getData("text/plain"))
-      ->Option.getOr("")
-      ->pasteText
+      let transfer = event->Browser.transfer->Nullable.toOption
+      let read = kind => transfer->Option.mapOr("", t => t->Browser.getData(kind))
+      switch read("text/html") {
+      | "" => pasteText(read("text/plain"))
+      | html => pasteHtml(~html, ~plain=read("text/plain"))
+      }
     // A longer deletion, such as a word's, stops at the edge of a cell.
     | deletion
       if deletion->String.startsWith("delete") &&

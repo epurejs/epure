@@ -1,0 +1,299 @@
+feature: Rich paste
+background:
+  given: an editor
+examples:
+  - scenario: a bold tag makes bold text
+    before: |
+      Every | subset of a Hausdorff space is closed.
+    when: pasteHtml(<b>compact</b>)
+    plain: compact
+    after: |
+      Every **compact|** subset of a Hausdorff space is closed.
+
+  - scenario: a heavy font weight makes bold text
+    before: |
+      Every | subset of a Hausdorff space is closed.
+    when: pasteHtml(<span style="font-weight:700">compact</span>)
+    plain: compact
+    after: |
+      Every **compact|** subset of a Hausdorff space is closed.
+
+  - scenario: a normal font weight undoes the bold of the tag around it
+    before: |
+      |
+    when: |-
+      pasteHtml(<b style="font-weight:normal" id="docs-internal-guid-1"><p><span>A space is </span><span style="font-weight:700">compact</span><span> when every open cover has a finite subcover.</span></p></b>)
+    plain: A space is compact when every open cover has a finite subcover.
+    after: |
+      A space is **compact** when every open cover has a finite subcover.|
+
+  - scenario: an italic tag and an italic style make italic text
+    before: |
+      |
+    when: |-
+      pasteHtml(<p>A set is <em>open</em> when it is a <span style="font-style:italic">union of balls</span>.</p>)
+    plain: A set is open when it is a union of balls.
+    after: |
+      A set is _open_ when it is a _union of balls_.|
+
+  - scenario: a code tag and a monospace font make code
+    before: |
+      |
+    when: |-
+      pasteHtml(<p>Call <code>finite(cover)</code> or <span style="font-family:Menlo, monospace">compact(X)</span>.</p>)
+    plain: Call finite(cover) or compact(X).
+    after: |
+      Call `finite(cover)` or `compact(X)`.|
+
+  - scenario: a link keeps its address
+    before: |
+      |
+    when: |-
+      pasteHtml(<p>Every <a href="https://example.org/compactness" style="color:#1a0dab">compact</a> subset is closed.</p>)
+    plain: Every compact subset is closed.
+    after: |
+      Every [compact](https://example.org/compactness) subset is closed.|
+
+  - scenario: colors, fonts and sizes go away
+    before: |
+      |
+    when: |-
+      pasteHtml(<p style="color:red;font-size:18px"><span style="font-family:Georgia;background:yellow">The closure of A is the smallest closed set that holds A.</span> <b>It is closed.</b></p>)
+    plain: The closure of A is the smallest closed set that holds A. It is closed.
+    after: |
+      The closure of A is the smallest closed set that holds A. **It is closed.|**
+
+  - scenario: headings keep their levels
+    before: |
+      |
+    when: |-
+      pasteHtml(<h1>Topology</h1><h2>Open sets</h2><h3>The open ball</h3><h4>Its radius</h4>)
+    plain: |-
+      Topology
+      Open sets
+      The open ball
+      Its radius
+    after: |
+      # Topology
+      ## Open sets
+      ### The open ball
+      #### Its radius|
+
+  - scenario: a heading deeper than four is a heading of level four
+    before: |
+      |
+    when: pasteHtml(<h6>The radius of a ball</h6>)
+    plain: The radius of a ball
+    after: |
+      #### The radius of a ball|
+
+  - scenario: each paragraph makes a block
+    before: |
+      |
+    when: |-
+      pasteHtml(<p>The empty set and X are open.</p><p><b>Any union</b> of open sets is open.</p>)
+    plain: |-
+      The empty set and X are open.
+      Any union of open sets is open.
+    after: |
+      The empty set and X are open.
+      **Any union** of open sets is open.|
+
+  - scenario: a line break is a new line in the block
+    before: |
+      |
+    when: |-
+      pasteHtml(<p><b>Axioms.</b> The empty set and X are open.<br>Every union of open sets is open.</p>)
+    plain: |-
+      Axioms. The empty set and X are open.
+      Every union of open sets is open.
+    after: |
+      **Axioms.** The empty set and X are open.\
+      Every union of open sets is open.|
+
+  - scenario: the line breaks and spaces of the source are one space
+    before: |
+      |
+    when: |-
+      pasteHtml(<p><b>A   closed
+        set</b>   holds its limit points.</p>)
+    plain: A closed set holds its limit points.
+    after: |
+      **A closed set** holds its limit points.|
+
+  - scenario: a list makes items, and a list in an item goes one step under it
+    before: |
+      |
+    when: |-
+      pasteHtml(<ul><li><b>Open sets</b><ul><li>The open ball</li></ul></li><li>Closed sets</li></ul>)
+    plain: |-
+      Open sets
+      The open ball
+      Closed sets
+    after: |
+      - **Open sets**
+        - The open ball
+      - Closed sets|
+
+  - scenario: a numbered list makes numbered items
+    before: |
+      |
+    when: |-
+      pasteHtml(<ol><li>The empty set and X are open.</li><li>Any union of open sets is <em>open</em>.</li></ol>)
+    plain: |-
+      The empty set and X are open.
+      Any union of open sets is open.
+    after: |
+      1. The empty set and X are open.
+      2. Any union of open sets is _open_.|
+
+  - scenario: a checkbox in an item makes a task
+    before: |
+      |
+    when: |-
+      pasteHtml(<ul><li><input type="checkbox" checked> Prove that <b>[0, 1]</b> is compact.</li><li><input type="checkbox"> Prove that the real line is not compact.</li></ul>)
+    plain: |-
+      Prove that [0, 1] is compact.
+      Prove that the real line is not compact.
+    after: |
+      - [x] Prove that **[0, 1]** is compact.
+      - [ ] Prove that the real line is not compact.|
+
+  - scenario: a preformatted block makes a code block with the language of its class
+    before: |
+      |
+    when: |-
+      pasteHtml(<pre><code class="language-python"><span style="color:#00f">def</span> finite(cover):
+          <span style="color:#00f">return</span> len(cover) &lt; 10</code></pre>)
+    plain: |-
+      def finite(cover):
+          return len(cover) < 10
+    after: |
+      ```python
+      def finite(cover):
+          return len(cover) < 10|
+      ```
+
+  - scenario: a table makes a table, with its first row as the header
+    before: |
+      |
+    when: |-
+      pasteHtml(<table><thead><tr><th>Space</th><th>Compact</th></tr></thead><tbody><tr><td>The circle</td><td><b>yes</b></td></tr><tr><td>The real line</td><td>no</td></tr></tbody></table>)
+    plain: |-
+      Space	Compact
+      The circle	yes
+      The real line	no
+    after: |
+      ¦= Space ¦= Compact ¦
+      ¦ The circle ¦ **yes** ¦
+      ¦ The real line ¦ no| ¦
+
+  - scenario: a horizontal rule makes a rule
+    before: |
+      |
+    when: |-
+      pasteHtml(<p><b>Open sets</b></p><hr><p>Closed sets</p>)
+    plain: |-
+      Open sets
+      Closed sets
+    after: |
+      **Open sets**
+      ---
+      Closed sets|
+
+  - scenario: a quote makes a quote callout
+    before: |
+      |
+    when: |-
+      pasteHtml(<blockquote><p>A <em>compact</em> space is one where every open cover has a finite subcover.</p></blockquote>)
+    plain: A compact space is one where every open cover has a finite subcover.
+    after: |
+      ::: quote
+      A _compact_ space is one where every open cover has a finite subcover.|
+      :::
+
+  - scenario: a markdown marker in the html's text stays text
+    before: |
+      |
+    when: |-
+      pasteHtml(<p>The product <b>X * Y</b> of two compact spaces is compact.</p>)
+    plain: The product X * Y of two compact spaces is compact.
+    after: |
+      The product **X \* Y** of two compact spaces is compact.|
+
+  - scenario: entities make their characters
+    before: |
+      |
+    when: |-
+      pasteHtml(<p><b>X&nbsp;&amp;&nbsp;Y</b> are open.</p>)
+    plain: X & Y are open.
+    after: |
+      **X & Y** are open.|
+
+  - scenario: an image goes away
+    before: |
+      |
+    when: |-
+      pasteHtml(<p>The <b>unit circle</b> is compact.</p><p><img src="https://example.org/circle.png" alt="The unit circle"></p>)
+    plain: The unit circle is compact.
+    after: |
+      The **unit circle** is compact.|
+
+  - scenario: scripts, styles and comments go away
+    before: |
+      |
+    when: |-
+      pasteHtml(<style>p { color: red }</style><!--StartFragment--><p>Every <b>closed</b> subset of a compact space is compact.</p><script>alert(1)</script><!--EndFragment-->)
+    plain: Every closed subset of a compact space is compact.
+    after: |
+      Every **closed** subset of a compact space is compact.|
+
+  - scenario: lines of a monospace font kept as they are make a code block
+    before: |
+      |
+    when: |-
+      pasteHtml(<div style="color:#000;font-family:Menlo, Monaco, monospace;white-space:pre"><div><span style="color:#00f">def</span><span> finite(cover):</span></div><div><span>    </span><span style="color:#00f">return</span><span> len(cover) &lt; 10</span></div></div>)
+    plain: |-
+      def finite(cover):
+          return len(cover) < 10
+    after: |
+      ```
+      def finite(cover):
+          return len(cover) < 10|
+      ```
+
+  - scenario: html with no mark and no form pastes the plain text as markdown
+    before: |
+      |
+    when: |-
+      pasteHtml(<div><span>* The circle is compact.</span></div><div><span>* The real line is not compact.</span></div>)
+    plain: |-
+      * The circle is compact.
+      * The real line is not compact.
+    after: |
+      - The circle is compact.
+      - The real line is not compact.|
+
+  - scenario: html pasted into a code block pastes the plain text
+    before: |
+      ```python
+      finite(|)
+      ```
+    when: pasteHtml(<p><b>cover</b></p>)
+    plain: cover
+    after: |
+      ```python
+      finite(cover|)
+      ```
+
+  - scenario: html pasted in a block editor keeps its marks on one line
+    block: true
+    before: |
+      Prove that | is compact.
+    when: |-
+      pasteHtml(<p>every <b>closed</b> subset</p><p>of a compact space</p>)
+    plain: |-
+      every closed subset
+      of a compact space
+    after: |
+      Prove that every **closed** subset of a compact space| is compact.

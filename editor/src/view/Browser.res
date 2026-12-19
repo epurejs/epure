@@ -108,6 +108,36 @@ let files = (transfer: transfer) => transfer->fileList->fromFiles
 
 let isText = (node: node) => nodeType(node) == 3
 
+// The html of a paste as the tree `Text.Html` reads, parsed by the
+// browser's `DOMParser`, which runs no script of it.
+type attribute = {name: string, value: string}
+@get external tagName: node => string = "tagName"
+@get external attributes: node => 'list = "attributes"
+@val @scope("Array") external listedAttributes: 'list => array<attribute> = "from"
+let parseHtml: string => node = %raw(`html => new DOMParser().parseFromString(html, "text/html").body`)
+
+let rec htmlNode = (node: node): option<Text.Html.node> =>
+  switch nodeType(node) {
+  | 3 => Some(Text(node->nodeValue->Nullable.toOption->Option.getOr("")))
+  | 1 =>
+    Some(
+      Element({
+        tag: node->tagName->String.toLowerCase,
+        attributes: node
+        ->attributes
+        ->listedAttributes
+        ->Array.map(({name, value}) => (name, value))
+        ->Dict.fromArray,
+        children: node->children->listed->Array.filterMap(htmlNode),
+      }),
+    )
+  | _ => None
+  }
+
+let htmlTree = (html: string): array<Text.Html.node> =>
+  html->parseHtml->children->listed->Array.filterMap(htmlNode)
+
+
 // An atom is an element the browser may not edit, standing for the
 // characters of a reference. Its `data-atom` attribute holds them, so the
 // atom counts as that text wherever text is counted, whatever it draws.

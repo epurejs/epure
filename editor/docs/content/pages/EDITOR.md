@@ -507,7 +507,7 @@ under it, with the caret in it. Down from the block
 above a display selects it, and so does Up from the block below. Up or
 Down from a selected display puts the caret in the block past it. A letter
 typed over a selected display changes nothing. Delete removes it and leaves
-an empty paragraph. The view draws a bar on the left of a selected
+an empty paragraph. The view draws a thin frame around a selected
 display. It puts the DOM caret after the display's atom, so the browser
 highlights none of the drawing, and it reads no DOM selection that stays
 inside the display. `Behavior` says which forms are whole, and `Edit.held`
@@ -566,8 +566,24 @@ of one block links them, and the caret goes after them. Pasted over an
 address, it replaces it, and at a caret it is text. Refused: a path such as
 `/compactness` as an address, since it can be plain text.
 The reader takes the host's blocks, as a file's does, so a paste reads
-their kinds, their `:::` blocks and their notations. Reading `text/html`
-from other apps is still to come.
+their kinds, their `:::` blocks and their notations.
+
+A paste from another app reads its `text/html`. The view parses it with the
+browser's `DOMParser` into the tree of `Html`, and `Clipboard.pasteHtml`
+reads the tree into blocks, writes them as markdown, and pastes that
+markdown. Bold, italic, code and links come from their tags or their
+styles: a weight of 600 and more, an italic style, a monospace font. A
+normal weight undoes the bold around it, as Google Docs wraps a copy in a
+`<b>`. Headings, paragraphs, line breaks, lists, tasks, code blocks, tables,
+rules and quotes come as blocks. Lines in a monospace font kept as they are
+make a code block, as a code editor copies them. Colors, fonts, sizes,
+classes, scripts and images go away: the clipboard holds an image's address,
+not its file. The html wins only when it holds a mark or a form; otherwise
+`text/plain` pastes, as markdown. Into a code block `text/plain` pastes. A
+copy of the editor wraps its drawing in a `div` marked `data-epure`, and a
+paste that finds the mark reads `text/plain`. Refused: a library such as
+turndown in the core, which stays pure: the host gives a tree, not a
+document. Later: math from KaTeX or MathML, and Word's lists.
 Refused: a private clipboard type with the exact blocks and atoms, so that
 a copy between two editors is the same markdown as a copy into another
 app. Cost: what markdown cannot say, such as a host's block outside its
@@ -715,6 +731,30 @@ labels, draws a frame around a start and its blocks with the label as
 chrome no caret enters, and a click on the label chooses another kind. The rules at a callout's edges are the
 cards of the Callout group on the Operations page. Enter after the kind makes
 the callout too.
+
+::: settled
+**Any word is a kind**
+
+A word after `::: ` that is no `:::` key of the host is a kind, and a typo
+makes a kind. The host's kinds give labels only. `::: note ready` gives a
+`ready` callout. Built: not yet; the shortcut still takes the host's kinds
+alone.
+
+Only `::: note` starts a callout as it is typed. Space puts the caret in the
+kind field, at the top right of the frame, with `note` selected. Typing
+replaces it. Enter leaves a plain note, with the caret in its body. Tab goes
+to the author, then the date. Refused (2026-12-18): a shortcut for each
+kind, such as `::: settled`.
+:::
+
+::: settled
+**`> ` rows are the quote callout** 2026-12-18
+
+`> ` rows with no start above them are a `::: quote` callout. Its author is
+a last row that starts with `— ` or `-- `: `> — "Bob Morane" 24.12.2026`.
+Every other row is prose, quotes included. Refused: an author guessed from
+quotes or punctuation at the end of a row. Built: not yet.
+:::
 
 A comment is a callout of the kind `comment`: a remark on the text or a
 change it proposes, often left by an agent, as

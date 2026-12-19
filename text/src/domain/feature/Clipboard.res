@@ -167,8 +167,8 @@ let linkable = (doc: Doc.t): option<Doc.point> =>
 // Pastes markdown at the caret, read with the host's `blocks`. An address
 // pasted over words links them, and the caret goes after them. Into a code
 // block it goes as text, and a block editor reads each line as its inline
-// marks only. `mint` and
-// `mintAtoms` give that many new ids of blocks and of atoms.
+// marks only, and skips the blank ones. `mint` and `mintAtoms` give that
+// many new ids of blocks and of atoms.
 let paste = (
   doc: Doc.t,
   text: string,
@@ -186,8 +186,50 @@ let paste = (
     let blocks =
       text
       ->String.split("\n")
+      ->Array.filter(line => line->String.trim != "")
       ->Array.map(line => Edit.loose(Inline.read(line, ~notation=false, ~references=false).text))
     Edit.paste(doc, ~blocks, ~ids=[])
   | None => pasteBlocks(doc, read(text, ~blocks), ~mint, ~mintAtoms)
   }
+}
+
+// The html of another app as markdown, when it says what plain text
+// cannot: a mark or a form. A copy of the editor gives none, so its own
+// markdown in `text/plain` pastes.
+let html = (nodes: array<Html.node>): option<string> =>
+  if Html.own(nodes) {
+    None
+  } else {
+    let blocks = Html.read(nodes)
+    Html.rich(blocks)
+      ? Some(
+          markdown({
+            blocks,
+            selection: None,
+            atoms: Dict.make(),
+            uses: [],
+            editing: None,
+          }),
+        )
+      : None
+  }
+
+// Pastes what the browser hands over: the html as markdown, or else the
+// plain text. Into a code block it is the plain text, and with no plain
+// text the html's text.
+let pasteHtml = (
+  doc: Doc.t,
+  ~html as nodes: array<Html.node>,
+  ~plain: string,
+  ~blocks: array<Blocks.t>=[],
+  ~mint: int => array<Doc.id>,
+  ~mintAtoms: int => array<Doc.id>,
+): Doc.t => {
+  let inCode = doc.selection->Option.mapOr(false, ({focus}) => Edit.codeHolds(doc, focus))
+  let text = switch inCode ? None : html(nodes) {
+  | Some(markdown) => markdown
+  | None if plain == "" => nodes->Array.map(Html.raw)->Array.join("")->Html.trimLines
+  | None => plain
+  }
+  paste(doc, text, ~blocks, ~mint, ~mintAtoms)
 }

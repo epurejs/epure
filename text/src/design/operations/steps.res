@@ -12,7 +12,9 @@ open EpureVitest
 // selects cells as a drag with Alt does, `resolve(c)`, `rowBelow`, `up`,
 // `input(For every ε| there is a δ.)`, `undo`, `redo`, `copy`, `cut`,
 // `paste` alone, which pastes what `copy` wrote, and `pasteText(...)`,
-// whose argument is markdown as the browser hands it over. The two
+// whose argument is markdown as the browser hands it over, and
+// `pasteHtml(...)`, whose argument is html, with the scenario's `plain`
+// beside it. The two
 // arrows, `->` and `<-`, are acts too. Several acts make a list. The
 // argument of `paste` is a document in the notation, one line per pasted
 // block. The argument of `input` is the line the caret is in as the
@@ -41,7 +43,37 @@ type example = {
   block?: bool,
   copied?: string,
   held?: array<Doc.id>,
+  plain?: string,
 }
+
+// The html of a `pasteHtml` act, parsed as a browser parses it: jsdom
+// stands for the browser's `DOMParser`.
+type dom
+type attribute = {name: string, value: string}
+@module("jsdom") @new external jsdom: string => {"window": {"document": {"body": dom}}} = "JSDOM"
+@get external nodeType: dom => int = "nodeType"
+@get external nodeValue: dom => string = "nodeValue"
+@get external tagName: dom => string = "tagName"
+@get external childNodes: dom => array<dom> = "childNodes"
+@get external attributes: dom => array<attribute> = "attributes"
+@val external from: array<'a> => array<'a> = "Array.from"
+
+let rec tree = (node: dom): option<Html.node> =>
+  switch nodeType(node) {
+  | 3 => Some(Text(nodeValue(node)))
+  | 1 =>
+    Some(
+      Element({
+        tag: tagName(node)->String.toLowerCase,
+        attributes: from(attributes(node))->Array.map(({name, value}) => (name, value))->Dict.fromArray,
+        children: from(childNodes(node))->Array.filterMap(tree),
+      }),
+    )
+  | _ => None
+  }
+
+let parsed = (html: string): array<Html.node> =>
+  from(childNodes(jsdom(html)["window"]["document"]["body"]))->Array.filterMap(tree)
 
 let actLine = /^(\w+|->|<-)(?:\((.*)\))?$/s
 
@@ -209,7 +241,13 @@ let shortcutsOf = (names: option<array<string>>): array<Shortcut.t> =>
     }
   )
 
-let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lone=false) => {
+let act = (
+  doc: Doc.t,
+  said: string,
+  ~shortcuts=Shortcut.markdown,
+  ~block as lone=false,
+  ~plain="",
+) => {
   let (name, argument) = switch actLine->RegExp.exec(said->String.trim) {
   | Some(found) =>
     let matches = found->RegExp.Result.matches
@@ -321,6 +359,15 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lon
       ~mint=count => mintMany(doc, count),
       ~mintAtoms=count => mintAtoms(doc, count),
     )
+  | ("pasteHtml", Some(html)) =>
+    Clipboard.pasteHtml(
+      doc,
+      ~html=parsed(html),
+      ~plain,
+      ~blocks=[{colons: owned, kinds: kinds->Array.map(name => {Blocks.name, label: name})}],
+      ~mint=count => mintMany(doc, count),
+      ~mintAtoms=count => mintAtoms(doc, count),
+    )
   | ("->", None) => Edit.right(doc, ~enters)
   | ("<-", None) => Edit.left(doc, ~enters)
   | ("escape", None) => Edit.leave(doc)
@@ -353,7 +400,7 @@ let act = (doc: Doc.t, said: string, ~shortcuts=Shortcut.markdown, ~block as lon
 // redo, and what the last copy wrote for a paste.
 type session = {doc: Doc.t, history: History.t, copied: string}
 
-let run = (state: session, said: string, ~shortcuts, ~block) => {
+let run = (state: session, said: string, ~shortcuts, ~block, ~plain) => {
   let changed = doc => {
     ...state,
     doc,
@@ -377,7 +424,7 @@ let run = (state: session, said: string, ~shortcuts, ~block) => {
     | None => state
     }
   | "paste" => changed(act(state.doc, `pasteText(${state.copied})`, ~shortcuts, ~block))
-  | _ => changed(act(state.doc, said, ~shortcuts, ~block))
+  | _ => changed(act(state.doc, said, ~shortcuts, ~block, ~plain))
   }
 }
 
@@ -409,7 +456,7 @@ given1("an editor", (_on, example: example) => {
     acts(example.when_)->Array.reduce({doc: start, history: History.empty, copied: ""}, (
       state,
       said,
-    ) => run(state, said, ~shortcuts, ~block=lone))
+    ) => run(state, said, ~shortcuts, ~block=lone, ~plain=example.plain->Option.getOr("")))
   let result = session.doc
   expect(Notation.write(result, ~labels)).toBe(Notation.write(after.doc, ~labels))
   switch example.copied {

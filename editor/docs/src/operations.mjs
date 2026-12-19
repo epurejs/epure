@@ -382,6 +382,7 @@ const keys = {
   copy: "⌘C",
   cut: "⌘X",
   pasteText: "⌘V",
+  pasteHtml: "⌘V",
 }
 
 function sign(name) {
@@ -405,15 +406,20 @@ function shortcuts(names) {
   return `<div class="op__argument"><kbd class="op__act-name">shortcuts</kbd>${shown}</div>`
 }
 
-function arguments_(when, atoms, uses, names) {
+// `pasteHtml` draws its html as the lines of a file, and the plain text the
+// browser hands over beside it on a row of its own.
+function arguments_(when, atoms, uses, names, plain) {
   const rows = parsed(when).map(({name, argument}) => {
     const shown =
       argument === undefined
         ? ""
-        : name === "pasteText"
+        : name === "pasteText" || name === "pasteHtml"
           ? fileLines(argument)
           : `<span class="op__argument-text">${name === "input" ? line(argument) : name === "paste" ? lines(argument, atoms, uses) : escape(argument)}</span>`
-    return `<div class="op__argument"><kbd class="op__act-name">${escape(name)}</kbd>${shown}</div>`
+    const row = `<div class="op__argument"><kbd class="op__act-name">${escape(name)}</kbd>${shown}</div>`
+    return name === "pasteHtml" && plain !== undefined
+      ? `${row}<div class="op__argument"><kbd class="op__act-name">plain</kbd>${fileLines(plain)}</div>`
+      : row
   })
   return `<div class="op__arguments">${shortcuts(names)}${rows.join("")}</div>`
 }
@@ -464,7 +470,7 @@ function card(example, feature) {
     `<div class="op__act">${acts(example.when)}</div>`,
     `<section class="op__side op__side--after"><p class="op__label">After</p>${tree(after, made.atoms, made.uses)}</section>`,
     "</div>",
-    arguments_(example.when, atoms, uses, example.shortcuts),
+    arguments_(example.when, atoms, uses, example.shortcuts, example.plain),
     example.copied === undefined ? "" : copiedRow(example.copied),
     "</figure>",
   ].join("")

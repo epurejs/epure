@@ -10,140 +10,197 @@ contract, and nothing in them is written for the site.
 
 ## The notation
 
-A fixture writes a document in a small notation. One line is one block, and
-the text of the line is the block's text.
-
-```text
-Hello world
-|Second one
-```
-
-- `|` is the caret. `{` and `}` hold a selection, and the two may sit in
-  different blocks.
-- A line may start with `@a ` to name its block. A line that names none gets
-  a letter by position: `a`, `b`, `c`. Name the ids when the rule is about
-  identity. When the `after` of a scenario names none, ids are not compared.
-- A backslash keeps the character after it literal: `\|`, `\{`, `\}`, `\\`
-  and `\@`.
-- A line that ends in a lone backslash goes on in the next line, as in
-  markdown. The block's text holds a new line there. The next line takes no
-  prefix, even in an item: `- Every open ball is open.\` then
-  `It is a neighbourhood of its center.` A line that ends in `\\` ends
-  with a backslash and does not go on.
-- An empty line is an empty block. A line that starts with one to four
-  hashes and a space is a heading block, and one that starts with `- ` is an item of a
-  list. The prefix is the block's form, not part of its text. A line that
-  must begin with such a prefix as text takes a backslash.
-- Marks are inline markdown, read as CommonMark reads them and written in
-  one canonical form: `**bold**`, `_italic_`, `` `code` `` and
-  `[text](href)`. An italic touched by a letter or a digit writes `*`. A set
-  of marks nests in one order, link outside, then bold, then italic, then
-  code. Bold and italic never open or close on a space, and two runs of one
-  of them parted by spaces alone are one run. A marker that pairs with
-  nothing is text, and only a marker that would pair takes a backslash.
-- The side of the caret at a marker says which marks are pending. `**open|**`
-  types the next letter bold and `**open**|` does not. Empty markers around
-  the caret, `**|**`, hold a pending mark in plain text.
-- The act is a word, with its argument in parentheses: `backspace`,
-  `delete`, `enter`, `bold`, `italic`, `code`, `link(/open-sets)`,
-  `heading(2)`, `paragraph`, `item`, `numbered`, `display`, `moveUp`, `moveDown`,
-  `drop(c, above b)`, which carries a block as a drag of its grip does,
-  `paste(...)`, `insert(latex, U \in \tau)`, `edit(a8f1, U \in \tau)`,
-  `embed(image, src=r42)`, `use(f2.src, r57)`,
-  `place(f2, {"width": "50%", "rotate": 90})`, `tab`, `shiftTab`,
-  `cmdEnter`, `shiftEnter`, `kind(proposed)`, `resolve(b)`, `rowBelow`, `rowAbove`, `columnRight`,
-  `columnLeft`, `deleteRow`, `deleteColumn`, `cells(b:0, c:14)`, which
-  selects cells as a drag with Alt does, from one point to another, `up`,
-  `down`, `shiftUp`, `shiftDown`, `shiftLeft`, `shiftRight`, `cmdShiftLeft`,
-  `cmdShiftRight` and
-  `input(For every ε| there is a δ.)`. Several
-  acts make a list: `[enter, enter]`. The two arrows, `->` and `<-`, are acts
-  too. The argument of `input` is plain text: the browser knows no marks, so
-  none are read in it. It is the line the caret is in, and the other lines
-  of the block stay. The argument of `paste` is a document in the notation,
-  one line per pasted block.
-- A scenario may carry `atoms`, the section's dictionary beside its
-  blocks: an id, a format and a value. A value is a string or any other
-  value, such as a dictionary. `atomsAfter` says what it holds after the
-  act, and when absent the atoms are not compared. An atom the act mints
-  takes `e1`, then `e2`. A pipe in an atom's string value is the caret of
-  the box under it, so the box is open on that atom at that offset. The
-  course writes a literal bar as `\lvert` or `\mid`.
-- An atom may carry a `placement`: a JSON object, such as
-  `{width: 50%, rotate: 90}`. An atom without one has an empty placement.
-- A scenario may carry `uses`, the rows the atoms show: each under its
-  key, the atom's id and a slot, such as `f2.src: r42`. `usesAfter` says
-  what they are after the act, and when absent the uses are not compared.
-- An id between double braces in a line, such as `{{`a8f1`}}`, is a
-  reference: characters of the plain text under a mark of its own. It is
-  read before the selection markers, so a selection may open right before
-  one and close right after it. A line that starts with `:: ` is a display
-  block, which holds one reference alone. A card draws a reference as the
-  editor does, the atom rendered by its format, and never as its characters.
-- A line that starts with `::: ` and a kind is the start of a callout:
-  `::: note "Anna" 2026-11-07`. The author is in double quotes, the date
-  follows it, and a source, a name and `annexe` after the date are kept as
-  written. The lines after the start are in the callout, up to a line
-  `:::` alone, which closes it and is no block. The caret may sit in the
-  author, `"An|na"`, or in the date, and an empty field with the caret
-  shows as `"|"` for the author and a lone `|` for the date. A card draws
-  a callout as a frame over the rows of its start and its blocks.
-- A line that starts with `- [ ] ` or `- [x] ` is a task, open or done.
-- Two spaces before the marker of an item, a task or a numbered item put it
-  one step under the item above, and four spaces two steps. The reader
-  refuses an item more than one step under the item above. A paragraph that
-  starts with spaces and a marker takes a backslash before the dash or the
-  dot: `  \- `.
-- A line `---` alone is a rule, a block with no text. `---|` is a rule
-  with the caret, which selects it. A paragraph that starts with three
-  dashes takes a backslash: `\---`.
-- A line that starts with `[^`, a label, `]:` and a space is the
-  definition of a footnote: `[^cover]: `. The label holds no space and no
-  `]`. A paragraph that starts like one takes a backslash: `\[^cover]: `.
-- A line that starts with a number, a dot and a space is an item of a
-  numbered list: `1. `. The first item of a list may hold any number, and
-  each item under it holds the number before plus one. The reader refuses
-  another number. `1. [ ] ` and `1. [x] ` are numbered tasks. A paragraph
-  that must start with a number and a dot takes a backslash: `\2. `.
-- A line that starts with three backticks or three tildes, or more, opens
-  a code block: ```` ```python ````. The word after the fence is the
-  language. The lines after it are the code, one line of the notation for
-  each line of the code, up to a line with the same fence alone. An empty
-  code is one empty line. A code line is plain text: no mark and no
-  reference is read in it, and only `\|`, `\{`, `\}`, `\\` and `\@` take a
-  backslash. The caret may sit in the language, ```` ```pyth|on ````. A
-  card draws a code block as one frame over its lines.
-- A line that starts with `¦` is a row of a table, since `|` is the caret.
-  `¦` closes each cell, and one space stands on each side of a cell's text:
-  `¦ The circle ¦ yes ¦`. An empty cell is two spaces, or the caret between
-  two spaces. The first row is the header, and an `=` follows each of its
-  bars: `¦= Example ¦= Compact ¦`. `¦:=` aligns its column to the left, `¦=:`
-  to the right, and `¦:=:` to the center. A cell reads marks and references
-  as a paragraph does. A literal `¦` takes a backslash. With the caret in a
-  table, the argument of `input` is the cell the caret is in.
-- Selected cells hold `«` right after the bar of their first cell and `»`
-  right before the bar that closes their last: `¦ The unit circle ¦« yes ¦`
-  then `¦ The real line ¦ no »¦`. The two cells are opposite corners, and
-  the selection holds every cell between them. A header's `=` comes before
-  `«`: `¦=« Space ¦`. One selected cell holds both: `¦« no »¦`. A table
-  with selected cells writes no caret and no brace.
-
-The text of every scenario comes from one course on topology. The course
-needs what the editor finds hard: inline math, LaTeX blocks, letters composed
-from several keys, callouts and schemas.
-
-A scenario is the document before, the act, and the document after:
+A fixture writes a document in a small notation. One line is one block.
 
 ```yaml
-- scenario: backspace at the start of a paragraph joins it with the previous one
+- scenario: the joined block keeps the first id
   before: |
-    Hello world.
-    |Second one
+    @a Any union of open sets is open.
+    @b |Any finite intersection of open sets is open.
   when: backspace
   after: |
-    Hello world. |Second one
+    @a Any union of open sets is open. |Any finite intersection of open sets is open.
 ```
 
+### Caret, selection and ids
+
+| Marker | Meaning |
+| --- | --- |
+| `\|` | caret |
+| `{` and `}` | selection, across blocks too |
+| `@a ` | block id |
+
+- A line without an id gets `a`, `b`, `c` by position.
+- Name ids only for rules about identity. With no id in `after`, the test
+  ignores ids.
+
+### Backslash
+
+`\|`, `\{`, `\}`, `\\` and `\@` are literal.
+
+```text
+- Every open ball is open.\
+It is a neighbourhood of its center.
+```
+
+- A lone `\` at the end of a line puts a new line in the block.
+- A line that ends in `\\` ends with a backslash.
+
+### Block forms
+
+The prefix gives the form of the block. It is not part of the text.
+
+| Line | Block |
+| --- | --- |
+| empty | empty block |
+| `#` to `####` and a space | heading |
+| `- ` | item |
+| `- [ ] `, `- [x] ` | task, open or done |
+| `1. ` | numbered item |
+| `1. [ ] `, `1. [x] ` | numbered task |
+| `:: ` | display of one reference |
+| `---` | rule |
+| `---\|` | selected rule |
+| `[^cover]: ` | footnote definition |
+| `::: ` and a kind | callout start |
+| three backticks or tildes, or more | code block start |
+| `¦` | table row |
+
+- Two spaces before a marker nest it one step. The reader refuses a jump of
+  more than one step.
+- A numbered list starts at any number and counts up by one.
+- A footnote label holds no space and no `]`.
+
+A paragraph that starts like a prefix escapes it:
+
+| Paragraph starts with | Write |
+| --- | --- |
+| spaces and a marker | `  \- ` |
+| three dashes | `\---` |
+| a footnote label | `\[^cover]: ` |
+| a number and a dot | `\2. ` |
+
+### Inline marks
+
+Marks read as in CommonMark, and write in one form:
+
+| Mark | Written |
+| --- | --- |
+| bold | `**bold**` |
+| italic | `_italic_`, or `*` next to a letter or a digit |
+| code | `` `code` `` |
+| link | `[text](href)` |
+
+- Marks nest in this order: link, bold, italic, code.
+- Bold and italic never open or close on a space.
+- Two runs of bold, or of italic, with only spaces between them merge.
+- A marker that pairs with nothing is text. Only a marker that would pair
+  takes a backslash.
+
+The caret side gives the pending marks:
+
+| Line | Next letter |
+| --- | --- |
+| `**open\|**` | bold |
+| `**open**\|` | plain |
+| `**\|**` | bold, in plain text |
+
+### Acts
+
+An act is a word, with its argument in parentheses.
+
+| Group | Acts |
+| --- | --- |
+| Keys | `backspace`, `delete`, `enter`, `tab`, `shiftTab`, `cmdEnter`, `shiftEnter` |
+| Arrows | `->`, `<-`, `up`, `down`, `shiftUp`, `shiftDown`, `shiftLeft`, `shiftRight`, `cmdShiftLeft`, `cmdShiftRight` |
+| Marks | `bold`, `italic`, `code`, `link(/open-sets)` |
+| Forms | `heading(2)`, `paragraph`, `item`, `numbered`, `display` |
+| Blocks | `moveUp`, `moveDown`, `drop(c, above b)` |
+| Text | `input(For every ε\| there is a δ.)`, `paste(...)` |
+| Atoms | `insert(latex, U \in \tau)`, `edit(a8f1, U \in \tau)`, `embed(image, src=r42)`, `use(f2.src, r57)`, `place(f2, {"width": "50%", "rotate": 90})` |
+| Callouts | `kind(proposed)`, `resolve(b)` |
+| Tables | `rowBelow`, `rowAbove`, `columnRight`, `columnLeft`, `deleteRow`, `deleteColumn`, `cells(b:0, c:14)` |
+
+- `[enter, enter]` runs several acts.
+- `drop` drags a block by its grip. `cells` selects cells as an Alt drag does.
+- `input` takes plain text: the caret line, or the caret cell.
+- `paste` takes a document in the notation.
+
+### Atoms, uses and references
+
+| Key | Holds |
+| --- | --- |
+| `atoms` | the id, format and value of each atom |
+| `atomsAfter` | the atoms after the act |
+| `uses` | the rows the atoms show: `f2.src: r42` |
+| `usesAfter` | the uses after the act |
+
+- Without an `…After` key, the test ignores that part.
+- The act mints atoms as `e1`, then `e2`.
+- A `|` in a string value is the caret of the open box. The course writes a
+  literal bar as `\lvert` or `\mid`.
+- A `placement` is a JSON object, such as `{width: 50%, rotate: 90}`, or
+  empty.
+- `{{`a8f1`}}` in a line is a reference. The reader reads it before the
+  selection markers.
+
+### Callouts
+
+| Part | Written |
+| --- | --- |
+| start | `::: note "Anna" 2026-11-07` |
+| author | in double quotes |
+| date | after the author |
+| source, name, `annexe` | after the date, as written |
+| end | `:::` alone, which is no block |
+
+| Line | Caret |
+| --- | --- |
+| `"An\|na"` | in the author |
+| `"\|"` | in an empty author |
+| a lone `\|` | in an empty date |
+
+### Code blocks
+
+- The word after the fence is the language: ```` ```python ````. The caret
+  may sit in it: ```` ```pyth|on ````.
+- Each line is one code line, up to the same fence alone. An empty code is
+  one empty line.
+- A code line reads no mark and no reference. Only `\|`, `\{`, `\}`, `\\`
+  and `\@` take a backslash.
+
+### Tables
+
+```text
+¦= Example ¦= Compact ¦
+¦ The circle ¦ yes ¦
+```
+
+| Marker | Meaning |
+| --- | --- |
+| `¦` | row start, and each cell end |
+| `¦=` | header cell |
+| `¦:=`, `¦=:`, `¦:=:` | align left, right, center |
+| `\¦` | literal `¦` |
+
+- One space stands on each side of the cell text. An empty cell holds two
+  spaces, or the caret between them.
+- A cell reads marks and references.
+
+```text
+¦ The unit circle ¦« yes ¦
+¦ The real line ¦ no »¦
+```
+
+| Marker | Place |
+| --- | --- |
+| `«` | after the bar of the first cell |
+| `»` | before the last closing bar |
+
+- The two cells are opposite corners of the selection.
+- A header puts `=` before `«`: `¦=« Space ¦`. One cell holds both:
+  `¦« no »¦`.
+- A cell selection writes no caret and no brace.
 
 ## Break
 
@@ -302,6 +359,21 @@ markdown the browser hands over, and `paste` alone pastes what `copy` left.
 {{pasteOps}}
 
 {{clipboardOps}}
+
+## Rich paste
+
+A paste from another app reads its html as markdown, then pastes that
+markdown. Bold, italic, code and links come as marks, from their tags or
+their styles. Headings, paragraphs, line breaks, lists, tasks, code blocks,
+tables and rules come as blocks. Colors, fonts, sizes, classes and images
+go away.
+The html wins only when it holds a mark or a form; otherwise the plain text
+beside it wins. A copy of the editor pastes its own markdown.
+
+`pasteHtml(…)` pastes the html the browser hands over, with the scenario's
+`plain` beside it.
+
+{{htmlOps}}
 
 ## Delete
 
@@ -680,7 +752,7 @@ typed letter changes nothing, and copy writes the display as the file
 writes it.
 
 In the editor a click on a display selects it whole and opens nothing. The
-selected display draws a bar on its left and an edit button in the margin.
+selected display has a thin frame around it and an edit button in the margin.
 The edit button opens its pane, or its box when the rule has no pane, beside
 the display's block: to its right when the window has room, else under the
 block, else over it. The button shows as pressed while it is open, and a

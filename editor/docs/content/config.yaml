@@ -167,6 +167,7 @@ build:
       undoOps: { value: undo, transform: operations }
       pasteOps: { value: paste, transform: operations }
       clipboardOps: { value: clipboard, transform: operations }
+      htmlOps: { value: html, transform: operations }
       headingOps: { value: heading, transform: operations }
       itemOps: { value: item, transform: operations }
       taskOps: { value: task, transform: operations }

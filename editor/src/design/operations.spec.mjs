@@ -46,12 +46,13 @@ const keys = {
 
 // Copy, cut and paste as the clipboard events the browser fires, with a
 // clipboard of their own, so a run never touches the system's. `copied`
-// is what the last copy or cut wrote as text.
-const clipboardActs = ["copy", "cut", "paste", "pasteText"]
+// is what the last copy or cut wrote as text. `pasteHtml` hands over its
+// html beside the scenario's `plain`.
+const clipboardActs = ["copy", "cut", "paste", "pasteText", "pasteHtml"]
 
-async function clipboard(page, {name, argument}) {
+async function clipboard(page, {name, argument}, plain = "") {
   await page.evaluate(
-    ([name, argument]) => {
+    ([name, argument, plain]) => {
       const target = document.activeElement.shadowRoot?.activeElement ?? document.activeElement
       if (name === "copy" || name === "cut") {
         const clipboardData = new DataTransfer()
@@ -59,13 +60,16 @@ async function clipboard(page, {name, argument}) {
         window.copied = clipboardData.getData("text/plain")
       } else {
         const dataTransfer = new DataTransfer()
-        dataTransfer.setData("text/plain", name === "paste" ? window.copied ?? "" : argument)
+        if (name === "pasteHtml") {
+          dataTransfer.setData("text/plain", plain)
+          dataTransfer.setData("text/html", argument)
+        } else dataTransfer.setData("text/plain", name === "paste" ? window.copied ?? "" : argument)
         target.dispatchEvent(
           new InputEvent("beforeinput", {inputType: "insertFromPaste", dataTransfer, bubbles: true, cancelable: true}),
         )
       }
     },
-    [name, argument],
+    [name, argument, plain],
   )
 }
 
@@ -229,7 +233,7 @@ for (const file of readdirSync(dir).filter(name => name.endsWith(".yaml"))) {
             else if (name === "insert" && (example.block || example.before === example.after))
               await page.keyboard.press("ControlOrMeta+m")
             else if (name === "insert") await insertAtom(page, argument)
-            else if (clipboardActs.includes(name)) await clipboard(page, act)
+            else if (clipboardActs.includes(name)) await clipboard(page, act, example.plain)
             else await page.keyboard.press(keyFor(act))
             await settle(page)
           }

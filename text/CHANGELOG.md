@@ -7,6 +7,8 @@
   - Add headings of level four.
   - Add `Since`: the blocks that changed since an earlier section, by their content.
   - Add links from a typed `[words](address)` and from an address pasted over words.
+  - Add `Html` and `Clipboard.pasteHtml`: a tree of html read into blocks and pasted as markdown.
+  - Fix a paste of several lines in a block editor: a blank line adds no second space.
   - Fix a paragraph that a file read as text of the item or the title above, after the item or the title changed its form.
 - 2026-12-03 **0.1.1**
   - Leave the design files out of the package: the features, their steps and the fixtures.
