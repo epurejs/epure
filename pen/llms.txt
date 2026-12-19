@@ -60,6 +60,12 @@ it from ReScript, as `Pen.<Module>`.
   back as `~settings` on the next `make`. A saved well is
   `{color?, opacity?, width?, pressure?, drop?}`. The color, the opacity and
   the width stand alone. A pressure or a drop with no width reads as none.
+- A host that syncs the settings sends only `Pen.Pad.sharedOf(json)` (the
+  wells, the board, the picker, the hand) and keeps `Pen.Pad.deviceOf(json)`
+  (what the pen holds, its tool, the tray) on the device.
+  `Pen.Pad.joined(~device, ~shared)` makes one JSON again. On an open pad,
+  `Pen.Pad.takesShared(pad, json)` and `Pen.Pad.takesDevice(pad, json)` take
+  one part and tell nothing back.
 - `onTheme` shows the Theme switch, and hears `"light"` or `"dark"`.
 - `onTap` hears a tap at a pad point. It returns `true` to take the tap.
 - `wet=true` allows wet paper: a well with a width can then hold a drop, and
@@ -126,6 +132,13 @@ it from ReScript, as `Pen.<Module>`.
   `ground` in the backdrop is what never breaks.
 - `pad.lays(Some(backdrop))` lays a `Pen.Backdrop.t` under the ink.
   `pad.lays(None)` takes it away. Wrap an image with `Pen.Backdrop.image`.
+- Give `pages` in the backdrop when a part of it has another theme than the
+  pad, such as a light picture on a dark pad:
+  `pages: [{x, y, width, height, theme: "light"}]`. A stroke whose middle is
+  on a page takes the theme of the page. Around the pages, the ink takes the
+  theme of the pad: give the pad the theme of the paper. With no `pages`, all
+  the ink over images takes the theme of the pad. `#glaze` keeps one blend,
+  the one of the pad's theme.
 - The ink can follow the host's content. Give `items` in the first backdrop:
   each is a part of the content with a stable id, a rect and a follow zone
   (`EpureSurface.Model.item`). Then `pad.changes({set, removed})` gives only

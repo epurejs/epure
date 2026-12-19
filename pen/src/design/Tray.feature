@@ -208,6 +208,11 @@ Feature: Tray
   beside the settings, which the host never hears. Refused: typed
   settings across the API, which would leave the host to check the colors.
 
+  A host that syncs the settings sends only the shared part: the wells, the
+  board, the picker and the hand. The device's part stays on the device:
+  what the pen holds, its tool, the place of the tray and whether it shows.
+  So a late message never changes the pen or moves the tray.
+
   Background:
     Given a blank pad with its first tray
 
@@ -2471,6 +2476,18 @@ Feature: Tray
     Given the pen tapped the tool "paint"
     When the host loads the pad again from its settings
     Then the tool is "paint"
+
+  Scenario: The wells of another device leave the pen and the tray in place
+    Given the tray is at (700,16) in a window of 1024 by 768
+    And the pen tapped the "red" well
+    When the wells of another device come, with its pen blue and its tray at (10,10)
+    Then the "empty" well holds "#123456ff"
+    And the pen has the color of the "red" well
+    And the tray is at (700,16)
+
+  Scenario: The shared part has no pen and no tray
+    When the pen taps the "red" well
+    Then the shared part of the settings has the wells, and no color, width, tool or tray
 
   Scenario: A reload ends the eraser
     Given the pen tapped the tool "eraser"

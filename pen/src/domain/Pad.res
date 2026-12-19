@@ -375,6 +375,44 @@ let saving = (settings: Ink.settings, wells, tray, ~hidden=false, ~board: option
     board->Option.map(Board.encode),
   )
 
+/** The saved fields that belong to the device: what the pen holds now, and
+ * the place of the tray. The other fields (the wells, the board, the picker,
+ * the hand) are the same on each device of a person. */
+let deviceFields = [
+  "color",
+  "width",
+  "opacity",
+  "pressure",
+  "drop",
+  "tool",
+  "paper",
+  "eraser",
+  "tray",
+  "trayHidden",
+]
+
+let fieldsWhere = (saved: JSON.t, keeps): JSON.t =>
+  switch saved {
+  | Object(fields) =>
+    Object(fields->Dict.toArray->Array.filter(((name, _)) => keeps(name))->Dict.fromArray)
+  | _ => Object(Dict.make())
+  }
+
+/** The part of what `onSettings` gives that a host keeps on the device, and
+ * does not send. */
+let deviceOf = (saved: JSON.t) => saved->fieldsWhere(name => deviceFields->Array.includes(name))
+
+/** The part that a host can send to the other devices. */
+let sharedOf = (saved: JSON.t) => saved->fieldsWhere(name => !(deviceFields->Array.includes(name)))
+
+/** The two parts as one, as `make` takes it. */
+let joined = (~device: JSON.t, ~shared: JSON.t): JSON.t =>
+  switch (deviceOf(device), sharedOf(shared)) {
+  | (Object(device), Object(shared)) =>
+    Object([...shared->Dict.toArray, ...device->Dict.toArray]->Dict.fromArray)
+  | (device, _) => device
+  }
+
 let spotOf = (point: Ink.point): Gesture.spot => {x: point.x, y: point.y}
 
 let brushOf = (stroke: stroke) => stroke.brush->Option.getOr(Brush.pen)
@@ -1148,29 +1186,42 @@ let pagesOf = (pad: t) =>
   }
 
 /** The theme and the page's colors a stroke shows with. The ink on a page
- * takes the colors of a light page, as lea gives them, and none of the
- * page's own colors of a dark theme. */
+ * that the host declares takes the theme of that page. The ink on a page of
+ * the pen takes the colors of a light page, as lea gives them, and none of
+ * the page's own colors of a dark theme. */
 let inkTheme = (pad: t, stroke: stroke) =>
-  if holdsPdf(pad) {
-    (pad.theme, pad.tokens)
-  } else if pad.page.on && Pages.onPage(stroke.raw) {
-    themed(pad, themeOfColor(pad.page.color))
-  } else {
+  switch pad.backdrop->Option.flatMap(Backdrop.pageUnder(_, stroke.raw)) {
+  | Some({theme}) => themed(pad, theme)
+  | None if holdsPdf(pad) => (pad.theme, pad.tokens)
+  | None if pad.page.on && Pages.onPage(stroke.raw) => themed(pad, themeOfColor(pad.page.color))
+  | None =>
     switch deskOf(pad) {
     | "" => (pad.theme, pad.tokens)
     | desk => themed(pad, themeOfColor(desk))
     }
   }
 
+/** The pages that the host declares, in one text. */
+let declaredKey = (pad: t) =>
+  pad.backdrop
+  ->Option.flatMap(({?pages}) => pages)
+  ->Option.getOr([])
+  ->Array.map(({x, y, width, height, theme}) =>
+    `${theme} ${[x, y, width, height]->Array.map(value => value->Float.toString)->Array.join(" ")}`
+  )
+  ->Array.join(",")
+
 /** What the theme of every stroke depends on: a change builds the ink
  * again. */
-let inkKey = (pad: t) =>
-  holdsPdf(pad)
+let inkKey = (pad: t) => {
+  let under = holdsPdf(pad)
     ? `pdf|${pad.theme}`
     : `${pad.theme}|${pad.page.on ? themeOfColor(pad.page.color) : "off"}|${switch deskOf(pad) {
         | "" => "theme"
         | desk => themeOfColor(desk)
         }}`
+  `${under}|${declaredKey(pad)}`
+}
 
 /** What the pad lays under the ink in this rectangle of the pad, when the
  * host lays no image: a paper of the host is the desk. */
@@ -1204,6 +1255,56 @@ let outlines = (pad: t, index: int) => Tray.picksFor(pad.tray, index)
 
 /** The board of paint is part of the tray while the picker is the Board. */
 let boardOn = (pad: t) => pad.settings.picker == "B"
+
+/** The pad takes the shared part that came from another device: the pen, its
+ * tool, the place of the tray and whether it shows stay as they are. The pad
+ * tells nothing back. */
+let takesShared = (pad: t, saved: JSON.t) => {
+  let (wells, _) = readTray(Some(saved))
+  let now = pad.settings
+  Tilia.batch(() => {
+    wells->Array.forEachWithIndex((well, index) => pad.wells->Array.setUnsafe(index, well))
+    pad.board = readBoard(Some(saved))
+    pad.painted = pad.painted + 1
+    pad.settings = {
+      ...read(saved),
+      color: now.color,
+      width: now.width,
+      opacity: now.opacity,
+      pressure: now.pressure,
+      drop: now.drop,
+      tool: now.tool,
+      paper: now.paper,
+      eraser: now.eraser,
+    }
+  })
+}
+
+/** The pad takes the device's part: what the pen holds, and the tray at its
+ * place, kept inside the window. The wells stay as they are. The pad tells
+ * nothing back. */
+let takesDevice = (pad: t, saved: JSON.t) => {
+  let (_, place) = readTray(Some(saved))
+  let held = read(saved)
+  Tilia.batch(() => {
+    pad.trayAt = place->Option.map(at => {
+      let inside = Tray.placed({x: at.x, y: at.y}, ~window=pad.window, ~panel=pad.panel)
+      ({x: inside.x, y: inside.y}: Ink.place)
+    })
+    pad.trayHidden = readHidden(Some(saved))
+    pad.settings = {
+      ...pad.settings,
+      color: held.color,
+      width: held.width,
+      opacity: held.opacity,
+      pressure: held.pressure,
+      drop: held.drop,
+      tool: held.tool,
+      paper: held.paper,
+      eraser: held.eraser,
+    }
+  })
+}
 
 /** The tray shows. In a game where the pen writes, it always does: the fingers
  * go to the game, so no tap can show it. */

@@ -360,6 +360,24 @@ given("a blank pad with its first tray", ({step}) => {
     fields->Dict.set(name, value)
     host.saved = Some(Object(fields))
   }
+  step("the wells of another device come, with its pen blue and its tray at ({number},{number})", (x, y) => {
+    let wells = Tray.first()
+    wells->Array.setUnsafe(indexOf("empty"), Some({color: "#123456ff"}))
+    let settings = {...Ink.defaults, color: "#0000ffff", width: 9.}
+    pad.contents->Pad.takesShared(Pad.saving(settings, wells, Some({x, y}), ~hidden=true))
+  })
+  step("the shared part of the settings has the wells, and no color, width, tool or tray", () => {
+    let has = part =>
+      switch host.saved->Option.map(part) {
+      | Some(JSON.Object(fields)) =>
+        ["wells", "picker", "color", "width", "tool", "tray"]->Array.filter(name => fields->Dict.get(name) != None)
+      | _ => []
+      }
+    expect((has(Pad.sharedOf), has(Pad.deviceOf))).toEqual((
+      ["wells", "picker"],
+      ["color", "width", "tool", "tray"],
+    ))
+  })
   step("the host saved the color {string}", color => saves("color", String(color)))
   step("the host saved the picker {string}", picker => saves("picker", String(picker)))
   step("the host saved the paper {string}", paper => saves("paper", String(paper)))
