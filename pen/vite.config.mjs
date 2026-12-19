@@ -47,8 +47,9 @@ export default defineConfig({
   plugins: [cases],
   publicDir: maiaPublic,
   server: {
-    host: '127.0.0.1',
-    port: 8080,
+    // In a container, maia gives HOST and PORT.
+    host: process.env.HOST ?? '127.0.0.1',
+    port: Number(process.env.PORT ?? 8080),
     strictPort: true,
     allowedHosts: ['ma.tail8e99c9.ts.net'],
     // maia's themes are read from the maia repository, beside this one.

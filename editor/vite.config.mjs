@@ -4,6 +4,7 @@ import {defineConfig} from "vite"
 // that esbuild writes, and a build there would empty it.
 export default defineConfig({
   build: {outDir: "dist-app"},
-  server: {port: 8090, strictPort: true},
+  // In a container, maia gives HOST and PORT.
+  server: {host: process.env.HOST, port: Number(process.env.PORT ?? 8090), strictPort: true},
   preview: {port: 8090, strictPort: true},
 })
