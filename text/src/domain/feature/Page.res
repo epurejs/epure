@@ -732,8 +732,9 @@ let itemOf = (line): option<(openItem, string)> =>
     ({indent, column: indent + marker->String.length + gap, numbered: marker != "-"}, marker)
   })
 
-/** The open items that an item at `indent` is under: the ones whose text starts at or before it. */
-let over = (open_: array<openItem>, indent) => open_->Array.filter(item => item.column <= indent)
+/** The open items that an item at `indent` is under: the ones whose text starts at or before it, or, for a numbered item, two spaces past its marker (a file writes three, the reader takes two). */
+let over = (open_: array<openItem>, indent) =>
+  open_->Array.filter(item => item.column <= indent || item.indent + 2 <= indent)
 
 /**
  Whether an item reads as an item under the `open_` ones. Four spaces or more
@@ -1449,7 +1450,10 @@ let stepped = (lines: array<string>, ~open_, ~depth) => {
     ->Option.flatMap(line => itemOf(clean(line)))
     ->Option.mapOr({indent: 0, column: 0, numbered: false}, Pair.first)
   let own = item.indent
-  if reads(open_, item) && over(open_, own)->Array.length == depth {
+  let wide = depth == 0 || open_->Array.get(depth - 1)->Option.mapOr(true, parent =>
+      own >= parent.column || own == parent.indent + 2
+    )
+  if reads(open_, item) && over(open_, own)->Array.length == depth && wide {
     lines
   } else {
     let indent = switch (open_->Array.get(depth), open_->Array.get(depth - 1)) {

@@ -621,6 +621,13 @@ A numbered list counts at each step on its own, and the items under an item
 do not end its list. An item that starts a list at its new step takes the
 number one.
 
+A nested numbered item or task reads at two spaces and writes at three, the
+width of `1. `, as CommonMark nests it: `  1. [x] a` in a file is one step
+under the numbered task above, and the file writes it back `   1. [x] a`
+unless the item stays as the file had it. A nested item or task of a bullet is two
+spaces both ways. Enter on an empty nested numbered task puts it one step
+up as a numbered item, with no box.
+
 Refused: the step inside the form, since each rule on a form would then
 carry it.
 

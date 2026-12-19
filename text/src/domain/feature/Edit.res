@@ -1116,7 +1116,13 @@ let splitProse = (doc: Doc.t, index, ~offset, ~id: Doc.id) => {
   let here = blockAt(doc, index)
   let content = here.content
   if Doc.depthOf(here) > 0 && content.text == "" {
-    nest(doc, ~up=true)
+    let up = nest(doc, ~up=true)
+    // A numbered task that steps up empty is a numbered item.
+    switch here.form {
+    | Numbered({box: Some(_)} as numbered) =>
+      update(up, index, now => {...now, form: Numbered({...numbered, box: None})})
+    | _ => up
+    }
   } else if Doc.isListed(here.form) && content.text == "" {
     update(doc, index, here => {...here, form: Paragraph})
   } else if (

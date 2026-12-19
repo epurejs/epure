@@ -215,3 +215,23 @@ examples:
       - Open sets
         - The open ball
       - Closed sets
+
+  - scenario: tab on a numbered task puts it under the numbered task above, with its box, at one
+    before: |
+      1. [ ] Open sets
+      2. [x] Open balls|
+    when: tab
+    after: |
+      1. [ ] Open sets
+        1. [x] Open balls|
+
+  - scenario: shift tab on a nested numbered task keeps its box and takes the number after the task above
+    before: |
+      1. [ ] Open sets
+        1. [x] Open balls|
+      2. [ ] Closed sets
+    when: shiftTab
+    after: |
+      1. [ ] Open sets
+      2. [x] Open balls|
+      3. [ ] Closed sets

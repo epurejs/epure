@@ -44,3 +44,11 @@ examples:
     draws:
       - <ul><li>A topology has three axioms:</li></ul>
       - <ol data-depth="1" start="1"><li>The empty set and X are open.</li><li>A union of open sets is open.</li></ol>
+
+  - scenario: a nested numbered task draws its box and its number at its step
+    page: |
+      1. [ ] Chapter 2, compact sets:
+         1. [x] Prove that [0, 1] is compact.
+    draws:
+      - <ol start="1"><li class="task"><span class="task__box"></span>Chapter 2, compact sets:</li></ol>
+      - <ol data-depth="1" start="1"><li class="task task--done"><span class="task__box task__box--done"></span>Prove that [0, 1] is compact.</li></ol>

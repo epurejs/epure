@@ -544,6 +544,62 @@ examples:
       - "1. [ ] Prove that [0, 1] is compact."
       - "2. [x] Prove that the circle is compact."
 
+  - scenario: a numbered task under a numbered task is one step under it
+    file: |
+      1. [ ] do this
+      2. [x] done that
+         1. [x] and this
+         2. [x] and that
+    blocks:
+      - "1. [ ] do this"
+      - "2. [x] done that"
+      - "  1. [x] and this"
+      - "  2. [x] and that"
+
+  - scenario: a numbered task indented by two spaces under a numbered task is one step under it
+    file: |
+      1. [ ] do this
+      2. [x] done that
+        1. [x] and this
+        2. [x] and that
+    blocks:
+      - "1. [ ] do this"
+      - "2. [x] done that"
+      - "  1. [x] and this"
+      - "  2. [x] and that"
+
+  - scenario: a numbered item indented by two spaces under a numbered item is one step under it
+    file: |
+      1. do this
+        1. and this
+    blocks:
+      - "1. do this"
+      - "  1. and this"
+
+  - scenario: a numbered task that is not the first of its list stays a task
+    file: |
+      1. [ ] do this
+      2. [x] done that
+      3. [ ] and that
+    blocks:
+      - "1. [ ] do this"
+      - "2. [x] done that"
+      - "3. [ ] and that"
+
+  - scenario: a nested numbered task with no edit writes back the same bytes
+    file: |
+      1. [ ] do this
+      2. [x] done that
+         1. [x] and this
+         2. [x] and that
+
+  - scenario: a new nested numbered task writes its marker under the text of the task above
+    file: "1. [ ] do this\n"
+    edits:
+      - after: do this
+        add: "  1. [x] and this"
+    written: "1. [ ] do this\n   1. [x] and this\n"
+
   - scenario: a number other than one directly under a paragraph stays in the paragraph
     file: |
       A topology has three axioms, and the second is

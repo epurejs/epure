@@ -121,3 +121,33 @@ examples:
     after: |
       An open cover []
       |
+
+  - scenario: enter at the end of a nested numbered task opens the next numbered task at the same step
+    before: |
+      1. [ ] Open sets
+        1. [x] Open balls|
+    when: enter
+    after: |
+      1. [ ] Open sets
+        1. [x] Open balls
+        2. [ ] |
+
+  - scenario: enter on an empty nested numbered task leaves one step
+    before: |
+      1. [ ] Open sets
+        1. [x] Open balls
+        2. [ ] |
+    when: enter
+    after: |
+      1. [ ] Open sets
+        1. [x] Open balls
+      2. |
+
+  - scenario: two brackets and a space at the start of a nested numbered item make a nested numbered task
+    before: |
+      1. Open sets
+        1. []|
+    when: 'input([] |)'
+    after: |
+      1. Open sets
+        1. [ ] |
