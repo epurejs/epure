@@ -135,7 +135,7 @@ examples:
     looks:
       .link-card: {background-color: 'rgb(255, 255, 255)', z-index: '10'}
 
-  - scenario: a selected display shows a bar on its left
+  - scenario: a selected display has a thin frame around it
     before: |
       @a The intervals (1/n, 1) cover (0, 1).
       @b :: {{a8f1}}
@@ -143,7 +143,7 @@ examples:
       a8f1: {format: latex, value: '\bigcup_{n} (1/n, 1) = (0, 1)'}
     when: click(a8f1)
     looks:
-      '#block-b': {box-shadow: 'rgb(0, 0, 0) 3px 0px 0px 0px inset'}
+      '#block-b': {outline-style: solid, outline-width: 1px, outline-offset: 6px, outline-color: 'color(srgb 0 0 0 / 0.2)', box-shadow: none}
 
   - scenario: each step of a nested list is indented
     before: |

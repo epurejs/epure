@@ -114,9 +114,11 @@
   .editor [data-selected]:not(.display)::selection,
   .editor [data-selected]:not(.display) ::selection,
   .editor .table--cells ::selection { background: transparent; }
+  /* An outline draws over what the display holds, so no card cuts it. */
   .editor .display[data-selected] {
-    outline: none;
-    box-shadow: inset 3px 0 0 var(--editor-accent, currentColor);
+    outline: 1px solid color-mix(in srgb, var(--editor-accent, currentColor) 20%, transparent);
+    outline-offset: 6px;
+    border-radius: 4px;
     caret-color: transparent;
   }
   .editor :is(td, th)[data-selected] {

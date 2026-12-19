@@ -58,7 +58,7 @@ Feature: Atoms
   The pane and the box of an atom in a sentence draw under it.
 
   A display is a whole block. A click selects it whole and opens nothing.
-  A selected display draws as a selected block, with a bar on its left. It
+  A selected display draws as a selected block, with a thin frame around it. It
   draws no highlight of its own text, and the browser's selection inside
   the drawing stays. A second click, a double click and a third click are
   the browser's: they select words and lines in the drawing, and open
@@ -74,6 +74,10 @@ Feature: Atoms
   paragraph under the display, with the caret in it. A click with Shift on
   a display extends the selection up to and including it. A display whose
   rule draws an editor in place draws it as an atom in a sentence does.
+  Refused: a bar on the left of a selected display, since a card in the
+  drawing cuts it, and it looks like a bug. Refused: a tint over it, which
+  changes its colors. Refused: no mark, since a display with no edit button
+  then shows nothing.
   Refused: a key that opens the pane or the box, since Enter already puts
   a paragraph under the display. Refused: Floating UI with a placement to
   the right, since the box landed far from its display in the hosts. A
