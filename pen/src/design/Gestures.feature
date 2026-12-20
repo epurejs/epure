@@ -23,9 +23,11 @@ Feature: Gestures
   it first. Refused: the browser's own scroll, with `touch-action: pan-y`,
   which takes the pointer before the pad can choose to circle.
 
-  With a selection, a finger tap shows a hidden tray and keeps the
-  selection, so a new color can go to it. With the tray shown, the tap
-  hides it and clears the selection. The touch of the pen on the page clears it at once,
+  A finger tap shows a hidden tray and keeps the selection, after a loop
+  too, so a new color can go to it. With the tray shown, the tap hides it
+  and clears the selection. After a scroll, a move or a resize, a tap only
+  clears the selection and leaves the tray as it is: who moved the ink does
+  not want a new color. The touch of the pen on the page clears it at once,
   and draws nothing until the next touch, with every tool.
 
   Screen points are written (x,y).
@@ -93,12 +95,40 @@ Feature: Gestures
     Then the tray shows
     And the selection is "a"
 
+  Scenario: After a move, a tap clears the selection and keeps the tray hidden
+    Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
+    And one finger dragged from (150,100) to (150,200)
+    When one finger taps (400,400)
+    Then nothing is selected
+    And the tray is hidden
+
+  Scenario: After a move, a tap clears the selection and keeps the tray shown
+    Given the tray is shown
+    And one finger circled through "50,50 250,50 250,150 50,150 50,60"
+    And one finger dragged from (150,100) to (150,200)
+    When one finger taps (400,400)
+    Then nothing is selected
+    And the tray shows
+
   Scenario: With the tray hidden, a second tap clears the selection
     Given one finger circled through "50,50 250,50 250,150 50,150 50,60"
     When one finger taps (400,400)
     And one finger taps (400,400)
     Then nothing is selected
     And the tray is hidden
+
+  Scenario: After a scroll, a tap does not hide the tray
+    Given the tray is shown
+    And one finger dragged from (100,300) to (100,100)
+    When one finger taps (400,400)
+    Then the tray shows
+
+  Scenario: The tap after a scroll is the only one that keeps the tray
+    Given the tray is shown
+    And one finger dragged from (100,300) to (100,100)
+    And one finger tapped (400,400)
+    When one finger taps (400,400)
+    Then the tray is hidden
 
   Scenario: The touch of the pen clears the selection
     Given one finger circled through "50,50 250,50 250,150 50,150 50,60"

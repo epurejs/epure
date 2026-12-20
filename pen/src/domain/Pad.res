@@ -187,6 +187,8 @@ type t = {
   mutable erasing: option<Ink.point>,
   mutable gesture: Gesture.state,
   mutable hand: hand,
+  /** The last finger gesture was a scroll, a move or a resize: the next tap only clears the selection. */
+  mutable tapClears: bool,
   /** The finger's drag so far, in pad units, while it moves or resizes the
    * selection. */
   mutable moved: Gesture.spot,
@@ -2003,17 +2005,23 @@ let make = (
         }
       })
     // The host may take a tap, at its point of the pad: the tray then stays
-    // as it is. Else a tap shows a hidden tray, and keeps the selection.
-    // With the tray shown, a tap hides it and clears the selection, wherever
-    // it lands. It selects nothing: a loop selects.
+    // as it is. After a scroll, a move or a resize, a tap only clears the
+    // selection: who moved the ink does not want a new color. Else a tap
+    // shows a hidden tray and keeps the selection, after a loop too. With the
+    // tray shown, a tap hides it and clears the selection, wherever it lands.
+    // It selects nothing: a loop selects.
     | Taps(spot) if onTap->Option.mapOr(false, takes => takes(spot)) => ()
     | Taps(spot) => {
-        if pad.trayHidden {
-          pad.trayAt = Some(shownAt(pad, spot))
-        } else if selects(pad) {
+        if pad.tapClears {
           pad.selection = []
+        } else if pad.trayHidden {
+          pad.trayAt = Some(shownAt(pad, spot))
+          pad.trayHidden = false
+        } else {
+          pad.selection = []
+          pad.trayHidden = true
         }
-        pad.trayHidden = !pad.trayHidden
+        pad.tapClears = false
         tells(pad)
       }
     // While something is selected, a drag from the handle at the top left
@@ -2055,6 +2063,7 @@ let make = (
     | Drags(_) if pad.hand == Lifted => ()
     | Drags(delta) => pad.moved = {x: pad.moved.x +. delta.x, y: pad.moved.y +. delta.y}
     | Drops(speed) if pad.hand == Scrolling => {
+        pad.tapClears = true
         pad.hand = Lifted
         pad.scrub = []
         if Math.abs(speed.y) > fastest {
@@ -2062,6 +2071,7 @@ let make = (
         }
       }
     | Drops(_) if pad.hand != Moving && pad.hand != Sizing => {
+        pad.tapClears = false
         let circled = pad.hand == Circling
         pad.hand = Lifted
         if circled && pad.scrub->Array.length > 0 {
@@ -2072,6 +2082,7 @@ let make = (
         pad.scrubTip = None
       }
     | Drops(_) => {
+        pad.tapClears = true
         let shift = shiftOf(pad)
         let sizing = pad.hand == Sizing
         pad.hand = Lifted
@@ -2668,6 +2679,7 @@ let make = (
     touchesFrozen: false,
     gesture: Idle,
     hand: Lifted,
+    tapClears: false,
     glide: None,
     moved: {x: 0., y: 0.},
     scrub: [],

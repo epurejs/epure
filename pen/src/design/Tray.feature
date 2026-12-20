@@ -177,7 +177,8 @@ Feature: Tray
   Refused: the pen's well over the finger, since the tray then showed at
   another place after each new color. A reload keeps it hidden or shown. With a
   selection, the tap that shows the tray keeps the selection, and the next
-  tap clears it and hides the tray. The tray stays inside the safe area of the window:
+  tap clears it and hides the tray. After a move, a tap only clears the
+  selection. The tray stays inside the safe area of the window:
   on the iPad, below the status bar.
 
   While lines are selected, a change of color or width goes to the selected

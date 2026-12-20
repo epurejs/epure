@@ -59,6 +59,9 @@ given("a blank pad", ({step}) => {
     Fixture.drags(pad, (x0, y0), (x1, y1))
     dragged := Date.now() -. start
   })
+  step("one finger dragged from ({number},{number}) to ({number},{number})", (x0, y0, x1, y1) =>
+    Fixture.drags(pad, (x0, y0), (x1, y1))
+  )
   step("the drag took less than {number} ms", most =>
     if dragged.contents >= most {
       JsError.throwWithMessage(`the drag took ${dragged.contents->Float.toString} ms`)
