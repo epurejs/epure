@@ -8,6 +8,7 @@ packages:
   - site/dev
   - surface
   - physics
+  - finger
 
 minimumReleaseAgeExclude:
   - "@epure/*"

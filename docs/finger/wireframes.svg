@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 700" font-family="system-ui, sans-serif" font-size="13">
+  <rect width="1020" height="700" fill="#f4f1ec"/>
+  <g fill="none" stroke="#333" stroke-width="2">
+    <rect x="20" y="50" width="300" height="620" rx="28" fill="#fff"/>
+    <rect x="360" y="50" width="300" height="620" rx="28" fill="#fff"/>
+    <rect x="700" y="50" width="300" height="620" rx="28" fill="#fff"/>
+  </g>
+  <g font-size="15" font-weight="600" fill="#333">
+    <text x="30" y="32">1. Chat: a draw button</text>
+    <text x="370" y="32">2. Sheet: draw with a finger</text>
+    <text x="710" y="32">3. Mix: the painter's palette</text>
+  </g>
+
+  <!-- Screen 1 -->
+  <g>
+    <text x="40" y="90" font-weight="600">‹  Sophie</text>
+    <line x1="20" y1="106" x2="320" y2="106" stroke="#ddd"/>
+    <rect x="40" y="124" width="170" height="38" rx="14" fill="#eee"/><text x="54" y="148" fill="#555">Look at my idea</text>
+    <rect x="130" y="176" width="170" height="150" rx="14" fill="#fff" stroke="#999"/>
+    <path d="M150 300 C170 200 200 330 220 230 S270 300 285 210" stroke="#d6453d" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M150 312 C190 290 240 320 285 300" stroke="#2f6fd0" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <text x="226" y="344" fill="#888" font-size="11">drawing, tap to open</text>
+    <rect x="40" y="360" width="150" height="38" rx="14" fill="#eee"/><text x="54" y="384" fill="#555">Nice! Redo the sky?</text>
+    <line x1="20" y1="590" x2="320" y2="590" stroke="#ddd"/>
+    <rect x="76" y="604" width="170" height="40" rx="20" fill="#f4f4f4" stroke="#bbb"/><text x="94" y="629" fill="#999">Message</text>
+    <circle cx="50" cy="624" r="20" fill="#333"/>
+    <path d="M42 632 L46 622 L58 610 L62 614 L50 626 Z" fill="#fff"/>
+    <circle cx="284" cy="624" r="20" fill="#2f6fd0"/><path d="M276 624 H292 M286 617 L293 624 L286 631" stroke="#fff" stroke-width="2.5" fill="none"/>
+    <text x="30" y="662" font-size="11" fill="#c0392b">A  draw button, left of the field</text>
+  </g>
+
+  <!-- Screen 2 -->
+  <g>
+    <text x="380" y="90" fill="#555">Cancel</text>
+    <text x="520" y="90" font-weight="600">Drawing</text>
+    <rect x="590" y="70" width="56" height="30" rx="15" fill="#2f6fd0"/><text x="602" y="90" fill="#fff" font-weight="600">Send</text>
+    <rect x="376" y="112" width="268" height="380" rx="8" fill="#fffdf7" stroke="#bbb"/>
+    <path d="M400 380 C430 220 470 400 500 260 S580 360 620 200" stroke="#2f6fd0" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M400 380 C430 220 470 400 500 260" stroke="#2f6fd0" stroke-width="9" fill="none" stroke-linecap="round" opacity=".35"/>
+    <path d="M410 450 Q520 400 630 450" stroke="#e0a21b" stroke-width="12" fill="none" stroke-linecap="round" opacity=".8"/>
+    <circle cx="560" cy="300" r="26" fill="#2f6fd0" opacity=".2" stroke="#2f6fd0" stroke-dasharray="4 3"/>
+    <text x="520" y="304" font-size="10" fill="#2f6fd0">finger</text>
+    <text x="378" y="508" font-size="11" fill="#c0392b">B  canvas, the pressure sets the width</text>
+    <!-- bottom bar -->
+    <line x1="360" y1="520" x2="660" y2="520" stroke="#ddd"/>
+    <circle cx="396" cy="562" r="22" fill="#e0a21b" stroke="#333" stroke-width="3"/>
+    <text x="378" y="602" font-size="11" fill="#555">color</text>
+    <rect x="432" y="544" width="58" height="36" rx="10" fill="#f4f4f4" stroke="#bbb"/>
+    <line x1="442" y1="562" x2="480" y2="562" stroke="#333" stroke-width="6" stroke-linecap="round"/>
+    <text x="438" y="602" font-size="11" fill="#555">brush</text>
+    <rect x="502" y="544" width="44" height="36" rx="10" fill="#f4f4f4" stroke="#bbb"/><text x="513" y="568" font-size="17">⌫</text>
+    <text x="504" y="602" font-size="11" fill="#555">eraser</text>
+    <rect x="558" y="544" width="44" height="36" rx="10" fill="#f4f4f4" stroke="#bbb"/><text x="570" y="568" font-size="17">↶</text>
+    <text x="566" y="602" font-size="11" fill="#555">undo</text>
+    <rect x="614" y="544" width="30" height="36" rx="10" fill="#f4f4f4" stroke="#bbb"/><text x="623" y="568" font-size="17">⋯</text>
+    <text x="368" y="640" font-size="11" fill="#c0392b">C  the color button opens the mix sheet</text>
+  </g>
+
+  <!-- Screen 3 -->
+  <g>
+    <rect x="716" y="112" width="268" height="150" rx="8" fill="#fffdf7" stroke="#bbb" opacity=".6"/>
+    <path d="M730 230 C760 150 800 240 830 160 S920 220 960 140" stroke="#2f6fd0" stroke-width="3" fill="none" opacity=".6"/>
+    <!-- sheet -->
+    <rect x="700" y="280" width="300" height="390" rx="28" fill="#fff" stroke="#333" stroke-width="2"/>
+    <rect x="835" y="288" width="30" height="5" rx="2.5" fill="#bbb"/>
+    <text x="722" y="322" font-weight="600">Palette</text>
+    <text x="722" y="340" font-size="11" fill="#777">Tubes: tap to fill a blob</text>
+    <g stroke="#333" stroke-width="1.5">
+      <circle cx="736" cy="364" r="13" fill="#fff"/><circle cx="770" cy="364" r="13" fill="#111"/>
+      <circle cx="804" cy="364" r="13" fill="#d6453d"/><circle cx="838" cy="364" r="13" fill="#e0a21b"/>
+      <circle cx="872" cy="364" r="13" fill="#3c9d4e"/><circle cx="906" cy="364" r="13" fill="#2f6fd0"/>
+      <circle cx="940" cy="364" r="13" fill="#b2459e"/>
+    </g>
+    <text x="722" y="404" font-size="11" fill="#777">Board: drag a color into another to mix</text>
+    <rect x="718" y="414" width="264" height="150" rx="40" fill="#efe6d6" stroke="#b9a98e" stroke-width="2"/>
+    <circle cx="780" cy="470" r="26" fill="#e0a21b"/>
+    <circle cx="860" cy="510" r="24" fill="#2f6fd0"/>
+    <path d="M796 478 C815 480 835 495 846 506" stroke="#3c9d4e" stroke-width="22" stroke-linecap="round" fill="none" opacity=".9"/>
+    <circle cx="935" cy="456" r="20" fill="#7aa96b"/>
+    <circle cx="935" cy="456" r="26" fill="none" stroke="#333" stroke-width="3"/>
+    <text x="905" y="500" font-size="10" fill="#333">in the pen</text>
+    <circle cx="820" cy="470" r="9" fill="#fff" stroke="#333" stroke-width="2"/>
+    <text x="728" y="548" font-size="10" fill="#777">a drag mixes · a tap takes the color</text>
+    <text x="722" y="590" font-size="11" fill="#777">Brush</text>
+    <rect x="722" y="598" width="258" height="8" rx="4" fill="#ddd"/><rect x="722" y="598" width="120" height="8" rx="4" fill="#333"/><circle cx="842" cy="602" r="10" fill="#fff" stroke="#333" stroke-width="2"/>
+    <text x="722" y="636" font-size="11" fill="#777">Pressure</text>
+    <rect x="930" y="622" width="50" height="22" rx="11" fill="#2f6fd0"/><circle cx="969" cy="633" r="9" fill="#fff"/>
+    <text x="710" y="662" font-size="11" fill="#c0392b">D  mix on the board, then close the sheet</text>
+  </g>
+</svg>

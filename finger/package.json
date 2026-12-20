@@ -1,0 +1,17 @@
+{
+  "name": "@epure/finger",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A croquis of the pen on a phone: a finger draws, and the width follows the tilt of the phone.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vite": "7.3.7",
+    "vitest": "^3.2.7"
+  }
+}

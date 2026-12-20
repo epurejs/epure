@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Finger: draw in a chat</title>
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<main id="chat">
+  <header><span>‹</span> Sophie</header>
+  <div id="messages">
+    <div class="bubble">Look at my idea</div>
+    <div class="bubble">Can you draw the sky?</div>
+  </div>
+  <div id="draft"><img id="draftImage" alt="The drawing: tap to draw again"><button id="drop" aria-label="Drop the drawing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"/></svg></button></div>
+  <footer>
+    <button id="draw" aria-label="Draw">✎</button>
+    <input id="message" placeholder="Message" aria-label="Message">
+    <button id="send" class="primary" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M5.5 11.5L12 5L18.5 11.5"/></svg></button>
+  </footer>
+</main>
+
+<section id="sheet" aria-label="Drawing">
+  <div id="stage">
+    <canvas id="under"></canvas>
+    <canvas id="canvas"></canvas>
+    <button id="home" aria-label="Back to the first view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15"/></svg></button>
+    <button id="done" class="primary" aria-label="Done"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5L10 17.5L19 7"/></svg></button>
+    <div id="low">
+    <nav>
+      <button id="undo" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5L4.5 9L8.5 13M4.5 9H14A5 5 0 0 1 14 19H8"/></svg></button>
+      <div class="center">
+        <button id="color" aria-label="Color"></button>
+        <button id="line" aria-label="Line: drag up for a wider line, right for a stronger one"><span id="dot"></span></button>
+      </div>
+      <button id="eraser" aria-label="Eraser"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15L13.5 5.5L19.5 11.5L12.5 18.5H7.5ZM9 10L15 16M4.5 21H20"/></svg></button>
+    </nav>
+    <div id="mix" aria-label="Tubes">
+      <div id="tubes"></div>
+      <div class="row">
+        <label class="toggle"><input id="gravity" type="checkbox" checked aria-label="Gravity"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="15" rx="2" transform="rotate(25 12 10.5)"/><path d="M4 21H20"/></svg></label>
+        <label class="toggle"><input id="wet" type="checkbox" aria-label="Wet paper"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5C15 8 17.5 11 17.5 14.5A5.5 5.5 0 0 1 6.5 14.5C6.5 11 9 8 12 3.5Z"/></svg></label>
+        <button id="paper" aria-label="Paper: tap to give it the color of the pen"></button>
+        <button id="cleanBoard" aria-label="Clean the board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7H19M10 7V4.5H14V7M7 7L8 19.5H16L17 7M10.5 10.5V16M13.5 10.5V16"/></svg></button>
+        <button id="closeMix" aria-label="Close the tubes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9L12 16L19 9"/></svg></button>
+      </div>
+    </div>
+    </div>
+  </div>
+  <div id="foot"><canvas id="board" aria-label="Board of paint"></canvas></div>
+</section>
+<div id="preview"></div>
+<div id="press"></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
