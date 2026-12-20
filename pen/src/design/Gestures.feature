@@ -30,6 +30,20 @@ Feature: Gestures
   not want a new color. The touch of the pen on the page clears it at once,
   and draws nothing until the next touch, with every tool.
 
+  A host can give the option `finger`. With it, one finger draws as the
+  pen does, and two fingers pan and zoom. A finger then never scrolls,
+  circles or drags the tray. A second finger within 250 ms of the first
+  touch takes the stroke of the first back, since it was the start of a
+  pinch. A later second finger ends the stroke, and the stroke stays. The
+  pencil still writes. Without the option, a finger never draws.
+
+  With the option `finger`, a finger that stays still for 330 ms on dry
+  paper, within 6 px, takes its dot back and picks. On a line, the
+  topmost one, it gives the pen only the color of the line: the pen keeps
+  its width and its opacity. Bare paper gives nothing. The finger then
+  draws nothing until it lifts.
+  Refused: the whole look of the line, as the eyedropper takes it.
+
   Screen points are written (x,y).
 
   Safari on the iPad can stop every touch of a page. The pencil's hover goes
@@ -194,6 +208,74 @@ Feature: Gestures
   Scenario: One finger never draws
     When one finger drags from (300,300) to (400,300)
     Then the pad has 1 stroke
+
+  # With the finger, a finger draws
+
+  Scenario: With the finger, one finger draws and does not scroll
+    Given a pad where the finger draws
+    When one finger drags from (300,300) to (300,400)
+    Then the pad has 2 strokes
+    And the view shows (0,0) at zoom 1
+
+  Scenario: With the finger, a loop draws and selects nothing
+    Given a pad where the finger draws
+    When one finger circles through "50,50 250,50 250,150 50,150 50,60"
+    Then the pad has 2 strokes
+    And nothing is selected
+
+  Scenario: With the finger, a second finger within 250 ms takes the stroke back
+    Given a pad where the finger draws
+    When one finger starts a stroke at (300,300)
+    And a second finger touches (400,300) 200 ms after the first
+    Then the pad has 1 stroke
+
+  Scenario: With the finger, a later second finger ends the stroke and keeps it
+    Given a pad where the finger draws
+    When one finger starts a stroke at (300,300)
+    And a second finger touches (400,300) 300 ms after the first
+    Then the pad has 2 strokes
+
+  Scenario: With the finger, two fingers zoom around their middle
+    Given a pad where the finger draws
+    When two fingers spread from 100 apart to 200 apart around (0,0)
+    Then the view shows (0,0) at zoom 2
+    And the pad has 1 stroke
+
+  Scenario: With the finger, the pencil still writes
+    Given a pad where the finger draws
+    When the pen draws on the screen through (300,300) and (400,300)
+    Then the pad has 2 strokes
+
+  # With the finger, a still finger picks a color
+
+  Scenario: With the finger, a still finger on a line takes only its color
+    Given a pad where the finger draws
+    And the pen drew a stroke "b" in "#c0392bff" with the width 8 at 40% through "100,200 200,200"
+    And the pen is set to the width 3 at 100%
+    When one finger stays still 330 ms at (150,200)
+    Then the pen has the color "#c0392bff"
+    And the pen has the width 3 at 100%
+    And a drop above the finger shows the color "#c0392bff"
+
+  Scenario: With the finger, a still finger draws nothing
+    Given a pad where the finger draws
+    And the pen drew a stroke "b" in "#c0392bff" with the width 8 at 40% through "100,200 200,200"
+    When one finger stays still 330 ms at (150,200) and moves to (300,200)
+    Then the pad has 2 strokes
+
+  Scenario: With the finger, a still finger on bare paper picks nothing
+    Given a pad where the finger draws
+    And the pen tapped the "blue" well
+    When one finger stays still 330 ms at (400,400)
+    Then the pen has the color of the "blue" well
+    And the pad has 1 stroke
+
+  Scenario: With the finger, a finger that moves 6 px in 330 ms draws and picks nothing
+    Given a pad where the finger draws
+    And the pen tapped the "blue" well
+    When one finger moves 6 px from (150,100) in 330 ms and lifts
+    Then the pad has 2 strokes
+    And the pen has the color of the "blue" well
 
   Scenario: Two fingers pan
     Given the view is at (100,100) with zoom 1

@@ -28,7 +28,9 @@ Feature: Painting
   each change but a new stroke on top. With 20,000 strokes, each move of the
   eraser took 80 ms. The pieces of a cut stroke keep its depth. A new color
   or width of the pen writes nothing. While the
-  pen writes, the live stroke sends again only its loose tail. Strokes that
+  pen writes, the live stroke sends again only its loose tail. A translucent
+  stroke is light as a whole, also while the pen writes: all its curves
+  have one depth, and the depth test writes each pixel once. Strokes that
   move are drawn after the others, at the finger's offset. A paint area
   covers its inside, less its cuts.
 
@@ -141,9 +143,9 @@ Feature: Painting
     When the pen draws a circle of radius 100 around (300,300)
     Then at zoom 1 every piece is within 0.25 px of the stroke's curves
 
-  Scenario: At zoom 8, the pieces of a curve stay within a quarter pixel of it
+  Scenario: At zoom 32, the pieces of a curve stay within a quarter pixel of it
     When the pen draws a circle of radius 100 around (300,300)
-    Then at zoom 8 every piece is within 0.25 px of the stroke's curves
+    Then at zoom 32 every piece is within 0.25 px of the stroke's curves
 
   Scenario: A curve takes more pieces at a larger zoom
     When the pen draws a circle of radius 100 around (300,300)
@@ -153,10 +155,10 @@ Feature: Painting
     When the pen draws through "100,100 200,100"
     Then at zoom 8 each curve of the stroke takes 1 piece
 
-  Scenario: A long curve is split so that it takes 16 pieces at most at zoom 8
+  Scenario: A long curve is split so that it takes 16 pieces at most at zoom 32
     When the pen draws a circle of radius 2000 around (3000,3000)
-    Then at zoom 8 each curve of the stroke takes 16 pieces at most
-    And at zoom 8 every piece is within 0.25 px of the stroke's curves
+    Then at zoom 32 each curve of the stroke takes 16 pieces at most
+    And at zoom 32 every piece is within 0.25 px of the stroke's curves
 
   Scenario: A zoom does not build the buffer again
     Given the pen drew a stroke "a" through "100,100 200,100"
@@ -303,6 +305,11 @@ Feature: Painting
   Scenario: The live stroke has a ribbon before the lift
     When the pen goes down at (100,100) and moves to (200,100)
     Then the live ribbon covers (150,100)
+
+  Scenario: A translucent live stroke is no darker where it crosses itself
+    Given the pen has the opacity 40%
+    When the pen writes through "100,100 200,100 150,50 150,150" without lifting
+    Then every curve of the live ribbon has the same depth
 
   Scenario: While the pen writes, a new point sends again only the loose tail
     When the pen writes through "100,100 110,105 120,100 130,105 140,100 150,105 160,100 170,105 180,100 190,105 200,100 210,105 220,100 230,105 240,100 250,105 260,100 270,105 280,100 290,105" without lifting

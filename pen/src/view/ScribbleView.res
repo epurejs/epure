@@ -87,7 +87,7 @@ module Eraser = {
             className="eraser"
             cx={number((point.x -. view.x) *. view.zoom)}
             cy={number((point.y -. view.y) *. view.zoom)}
-            r={number(Math.max(pad.settings.eraser /. 2. *. view.zoom, 3.))}
+            r={number(Math.max(pad.settings.eraser /. 2. *. Pad.shownZoom(pad), 3.))}
           />
         </svg>
       }
@@ -95,7 +95,6 @@ module Eraser = {
     }
   )
 }
-
 
 /** Another painter of the ink, for a dev page that compares painters: it
  * paints the pad on the canvas, and gives the way to let it go. */
@@ -119,7 +118,10 @@ module Layers = {
       | (Some(host), Some(canvas)) =>
         switch painter {
         | Some(paints) => paints(pad, ~host, ~canvas)
-        | None => Painter.make(pad, ~host, ~canvas, ~meter?)->Option.map(painter => () => Painter.dispose(painter))
+        | None =>
+          Painter.make(pad, ~host, ~canvas, ~meter?)->Option.map(painter =>
+            () => Painter.dispose(painter)
+          )
         }
       | _ => None
       }
@@ -217,6 +219,9 @@ let make = leaf((
     pad.glaze = mode == #glaze
     None
   }, [mode])
+  // With the gravity, the pad hears the tilt of the phone.
+  let gravity = pad.settings.gravity
+  React.useEffect1(() => gravity ? Some(Browser.tilts(beta => pad.tilts(beta))) : None, [gravity])
   // The theme: the host's, or read from the page's own background.
   React.useEffect1(() => {
     switch theme {
@@ -227,14 +232,17 @@ let make = leaf((
     | None =>
       surface.current
       ->Nullable.toOption
-      ->Option.map(element => {
-        let reads = () => {
-          let bg = Canvas.cssVar(element, "--bg")
-          pad.theme = Canvas.lightness(bg)->Option.mapOr("light", light => light < 0.5 ? "dark" : "light")
-        }
-        reads()
-        Canvas.themeChanges(reads)
-      })
+      ->Option.map(
+        element => {
+          let reads = () => {
+            let bg = Canvas.cssVar(element, "--bg")
+            pad.theme =
+              Canvas.lightness(bg)->Option.mapOr("light", light => light < 0.5 ? "dark" : "light")
+          }
+          reads()
+          Canvas.themeChanges(reads)
+        },
+      )
     }
   }, [theme])
   // The listeners are set once, so they read the host's latest callbacks.
@@ -252,11 +260,15 @@ let make = leaf((
   React.useEffect0(() =>
     surface.current
     ->Nullable.toOption
-    ->Option.map(element =>
-      Canvas.resizes(element, () => {
-        let box = element->Browser.rect
-        pad.pane = {width: box.width, height: box.height}
-      })
+    ->Option.map(
+      element =>
+        Canvas.resizes(
+          element,
+          () => {
+            let box = element->Browser.rect
+            pad.pane = {width: box.width, height: box.height}
+          },
+        ),
     )
   )
   // Native listeners: not passive, so the iPad does not scroll, zoom or
@@ -268,7 +280,10 @@ let make = leaf((
       element => {
         // One read of the surface's place for each DOM event: the coalesced
         // events share it.
-        let pointer = (~origin=element->Browser.rect, event: Browser.pointerEvent): Gesture.pointer => {
+        let pointer = (
+          ~origin=element->Browser.rect,
+          event: Browser.pointerEvent,
+        ): Gesture.pointer => {
           pad.paneAt = {x: origin.left, y: origin.top}
           let tilted = Brush.asksForTilt(Pad.brushNow(pad))
           {
@@ -322,27 +337,44 @@ let make = leaf((
             let at = pointer(event)
             onPoint("down", event, at)
             // A hold on the page opens nothing: the tray holds the tools, so
-            // no timer says that the pen was held.
+            // no timer says that the pen was held. With `finger`, a timer
+            // tells the pad, frame by frame, how long a finger stays still.
             pad.takes(Down(at))
+            if pad.finger && at.kind == Touch {
+              let id = at.id
+              let start = Browser.now()
+              let rec rests = () =>
+                Browser.frame(
+                  now =>
+                    if Gesture.resting(pad.gesture, id) && now -. start < Gesture.restsFor {
+                      pad.rests(id, now -. start)
+                      rests()
+                    },
+                )
+              rests()
+            }
           }
         let move = (event: Browser.pointerEvent) =>
           if !(controls->Set.has(event.pointerId)) {
             onEvent("move", event)
             event->Browser.preventDefault
             let origin = element->Browser.rect
-            Tilia.batch(() => event
-            ->Browser.coalesced
-            ->Array.forEach(
-              one => {
-                let at = pointer(~origin, one)
-                // The recording keeps every event, repeats too: the replay drops
-                // them the same way.
-                onPoint("move", one, at)
-                if newer(one) {
-                  pad.takes(Move(at))
-                }
-              },
-            ))
+            Tilia.batch(
+              () =>
+                event
+                ->Browser.coalesced
+                ->Array.forEach(
+                  one => {
+                    let at = pointer(~origin, one)
+                    // The recording keeps every event, repeats too: the replay drops
+                    // them the same way.
+                    onPoint("move", one, at)
+                    if newer(one) {
+                      pad.takes(Move(at))
+                    }
+                  },
+                ),
+            )
             if pad.touchesFrozen {
               warnsOfFreeze()
             }
@@ -356,13 +388,19 @@ let make = leaf((
             let at = pointer(event)
             onPoint("up", event, at)
             pad.takes(Up(at))
+            // The lift of a finger is a tap that Safari takes to ask for the tilt.
+            if event.pointerType == "touch" && pad.settings.gravity {
+              Browser.asksTilt()
+            }
             if pad.glide != None && !gliding.contents {
               gliding := true
               let rec glides = last =>
-                Browser.frame(now => {
-                  pad.glides(now -. last)
-                  pad.glide == None ? gliding := false : glides(now)
-                })
+                Browser.frame(
+                  now => {
+                    pad.glides(now -. last)
+                    pad.glide == None ? gliding := false : glides(now)
+                  },
+                )
               glides(Browser.now())
             }
           }
@@ -394,7 +432,13 @@ let make = leaf((
   <main className="scribble">
     <div className="scribble__surface" ref={ReactDOM.Ref.domRef(surface)}>
       <Paper pad>
-        <Layers pad glaze={mode == #glaze && pad.backdrop->Option.isNone} dark={pad.theme == "dark"} ?meter ?painter />
+        <Layers
+          pad
+          glaze={mode == #glaze && pad.backdrop->Option.isNone}
+          dark={pad.theme == "dark"}
+          ?meter
+          ?painter
+        />
         <Selection pad />
         <Eraser pad />
       </Paper>

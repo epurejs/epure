@@ -20,14 +20,19 @@ let depth = 56.
 let outer = inner +. depth
 
 /** The pen starts halfway between the center and the outer edge. */
-let start = outer /. 2.
+let start =
+  outer /. 2.
 
 /** The side of the square of lightness and strength. */
-let side = 2. *. outer
+let side =
+  2. *. outer
 
 let grey = 0.02
 let tint = 0.15
 let tintLight = 0.55
+
+/** The lightest hue that a grey shows on the band, so a white shows a tint. */
+let tintLightest = 0.8
 
 type searched = {sl: float, sc: float, sh: float}
 
@@ -109,12 +114,12 @@ let share = (color: Color.t) => {
 }
 
 /** The color a turn `f` of the hue away. A new hue keeps the share of the
- * strongest strength, so a full color stays full. A grey takes a tint, so
- * the band shows hues. */
+ * strongest strength, so a full color stays full. A grey takes a tint at a
+ * lightness of 0.8 at most, so the band of a white shows hues too. */
 let around = (color: Color.t, f) => {
   let h = Float.mod(Float.mod(color.h +. f *. 360., 360.) +. 360., 360.)
   color.c < grey && Math.abs(f) > 0.03
-    ? {Color.h, c: tint, l: Math.max(color.l, tintLight)}
+    ? {Color.h, c: tint, l: clamp(color.l, tintLight, tintLightest)}
     : {...color, h, c: share(color) *. strongest(color.l, h)}
 }
 

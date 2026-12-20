@@ -42,16 +42,28 @@ type well = Ink.well = {
 /** What the pen holds now. */
 type pen = {color: string, width: float, opacity: float}
 
-type tool = Undo | Redo | Eraser | Paint | Picker | Settings
+/** `PressureTool` turns the pen's pressure on or off. */
+type tool = Undo | Redo | Eraser | Paint | Picker | Settings | PressureTool
 
 /** The cells of the row that Settings opens, then the switches of the page
  * row: the pages on or off, the guides, their spacing, the margin, and its
  * width. */
-type extra = Hand | Theme | Page | Sheets | Guides | Spacing | Margin | MarginWidth
+type extra = Hand | Zoom | Theme | Page | Sheets | Guides | Spacing | Margin | MarginWidth
 
-/** `Page` is the page out of the tray: only the eyedropper hears the pen
- * there, and the pad sends it. */
-type cell = Well(int) | Tool(tool) | Extra(extra) | Grip | Palette(string) | Board | PenCell | Page
+/** `Page` is the page out of the tray: only the eyedropper and the ring of
+ * the color button hear the pen there. `LineButton` is the line button,
+ * after the pen cell, which is the color button: as in the croquis for the
+ * finger. */
+type cell =
+  | Well(int)
+  | Tool(tool)
+  | Extra(extra)
+  | Grip
+  | Palette(string)
+  | Board
+  | PenCell
+  | Page
+  | LineButton
 
 /** An option of the drop that a line can hold. */
 type opt = Empty | Half | Full
@@ -81,7 +93,8 @@ let rows = 2
 let grip = 18.
 
 /** A finger tap shows the tray this high above the finger: two rows. */
-let lifted = 2. *. side
+let lifted =
+  2. *. side
 
 /** A pointer that moves farther than this, in pixels, does not tap. */
 let slop = 6.
@@ -99,7 +112,8 @@ let holdOf = (cell: cell, kind: Gesture.kind) =>
 let again = 170
 
 /** The room that the circle needs under the pen, in pixels. */
-let room = Rings.start +. Rings.outer +. 20.
+let room =
+  Rings.start +. Rings.outer +. 20.
 
 /** A move changes the width or the opacity one step for this many pixels. */
 let opacityStep = 9.
@@ -110,15 +124,24 @@ let widthStep = Rings.double /. 4.
  * pixels: up widens it. */
 let spacingStep = Rings.double
 
-let tools = [Undo, Redo, Eraser, Paint, Picker, Settings]
+let tools = [Undo, Eraser, Redo, PressureTool, Paint, Picker, Settings]
 
-/** The row that Settings opens: the theme shows when the host gives its
- * switch, and the page when the host lays no backdrop. */
-let extras = (~themeSwitch, ~pages=true) => [Hand, ...(themeSwitch ? [Theme] : []), ...(pages ? [Page] : [])]
+/** The row that Settings opens: the hand, the width on the screen at any
+ * zoom, the theme when the host gives its switch, and the page when the
+ * host lays no backdrop. */
+let extras = (~themeSwitch, ~pages=true) =>
+  [Hand, Zoom, ...themeSwitch ? [Theme] : [], ...pages ? [Page] : []]
 
 /** The hexagons of the center, in their order. A swatch of the page row
  * holds only a color. */
-let choices = (~swatch) => swatch ? [Fixed, Eyedropper, Shades] : [Fixed, Eyedropper, Shades, Width, Opacity, Options]
+let choices = (~swatch, ~bare=false) =>
+  if bare {
+    [Eyedropper]
+  } else if swatch {
+    [Fixed, Eyedropper, Shades]
+  } else {
+    [Fixed, Eyedropper, Shades, Width, Opacity, Options]
+  }
 
 /** The options: the drop shows when the host allows wet paper. */
 let optionChoices = (~wet) => wet ? [Pressure, Drop] : [Pressure]
@@ -158,9 +181,19 @@ let penRow = 1
 /** The row of tools is under the wells. */
 let toolsRow = rows
 
-/** Undo is the first cell of the row of tools, and the tools follow it.
- * Settings is in the last column, under the last well. */
-let columnOf = (tool: tool) => tool == Settings ? cols - 1 : tools->Array.indexOf(tool)
+/** The row of tools: undo, the eraser, redo, the pressure and paint, a free
+ * cell, then the picker and Settings in the last column, under the last
+ * well. */
+let columnOf = (tool: tool) =>
+  switch tool {
+  | Undo => 0
+  | Eraser => 1
+  | Redo => 2
+  | PressureTool => 3
+  | Paint => 4
+  | Picker => cols - 2
+  | Settings => cols - 1
+  }
 
 /** The dots of the circle that Settings shows. */
 let dots = 6
@@ -171,7 +204,11 @@ let signOf = (tool: tool, ~picker) =>
   | Redo => "redo"
   | Eraser => "eraser"
   | Paint => "paint"
-  | Picker => palettes->Array.find(palette => palette.picker == picker)->Option.mapOr("ring", palette => palette.sign)
+  | PressureTool => "pressure"
+  | Picker =>
+    palettes
+    ->Array.find(palette => palette.picker == picker)
+    ->Option.mapOr("ring", palette => palette.sign)
   | Settings => "dots"
   }
 
@@ -194,8 +231,11 @@ let choiceSign = (choice: choice) =>
  * hand mirrors the tray: the grip is on the left, and the first column on
  * the right. */
 let middleOf = (~column, ~row, ~place: spot, ~hand): spot => {
-  x: place.x +.
-  (hand == "left" ? grip +. (Int.toFloat(cols - column) -. 0.5) *. side : (Int.toFloat(column) +. 0.5) *. side),
+  x: place.x +. (
+    hand == "left"
+      ? grip +. (Int.toFloat(cols - column) -. 0.5) *. side
+      : (Int.toFloat(column) +. 0.5) *. side
+  ),
   y: place.y +. (Int.toFloat(row) +. 0.5) *. side,
 }
 
@@ -212,7 +252,14 @@ let size = (~panel, ~pane=false): size => {
 
 /** The tray inside the window less its insets, with the board above it
  * when it shows. The place is the top left corner of the wells. */
-let placed = (at: spot, ~window: size, ~panel, ~pane=false, ~board=false, ~insets=noInsets): spot => {
+let placed = (
+  at: spot,
+  ~window: size,
+  ~panel,
+  ~pane=false,
+  ~board=false,
+  ~insets=noInsets,
+): spot => {
   let {width, height} = size(~panel, ~pane)
   let top = insets.top +. (board ? Board.height : 0.)
   {
@@ -222,12 +269,21 @@ let placed = (at: spot, ~window: size, ~panel, ~pane=false, ~board=false, ~inset
 }
 
 /** The pen cell takes the place of a well. */
-let wells = rows * cols - 1
+let wells =
+  rows * cols - 1
+
+/** The second row starts with the buttons of the pen: the pen cell is the
+ * color button, and the line button follows it. */
+let lineColumn = penColumn + 1
 
 /** The first row holds the first wells, and the second row the rest, after
- * the pen cell. */
-let wellColumn = (index: int) => index < cols ? index : index - cols + penColumn + 1
+ * the buttons. Its last well has no cell: the tray keeps it, and does not
+ * show it. */
+let wellColumn = (index: int) => index < cols ? index : index - cols + lineColumn + 1
 let wellRow = (index: int) => index < cols ? 0 : penRow
+
+/** The wells that have a cell: all but the last one. */
+let shown = wells - 1
 
 /** The swatches of the page row hold a color as a well does: the desk and
  * the page. They come after the wells. */
@@ -238,10 +294,12 @@ let isSwatch = (index: int) => index == deskSwatch || index == pageSwatch
 
 /** The ring of the pen changes the pen as the ring of a well changes the
  * well. It comes after the swatches. */
-let penWell = wells + 2
+let penWell =
+  wells + 2
 
 /** The page row, under the row of settings. */
-let paneRow = rows + 2
+let paneRow =
+  rows + 2
 
 let paneCells: array<cell> = [
   Well(deskSwatch),
@@ -278,7 +336,8 @@ let isEmpty = (well: well) => well.color == None && well.opacity == None && well
 
 /** After a tap on a well, the pen's pressure: the one of the well's line, and
  * the pen's own for a well with no line. */
-let pressureAfter = (well: well, ~pressure) => well.width == None ? pressure : well.pressure == Some(true)
+let pressureAfter = (well: well, ~pressure) =>
+  well.width == None ? pressure : well.pressure == Some(true)
 
 /** After a tap on a well, the pen's drop on wet paper, or none on dry paper:
  * the one of the well's line, and the pen's own for a well with no line. */
@@ -403,7 +462,8 @@ let steps = (distance, size) => Math.trunc(distance /. size)->Float.toInt
  * raises the value, and -1 for a left hand. The value goes down to 0, which
  * clears the line or the opacity of a well. `floor` is the
  * lowest value the lift gives: 0 for a well, and the thinnest width or 10%
- * for the pen, the selected lines and the eraser, which need a line. */
+ * for the pen, the selected lines and the eraser, which need a line. `top`
+ * is the widest width: on wet paper, the widest brush. */
 type line = {
   sets: choice,
   pen: spot,
@@ -411,6 +471,7 @@ type line = {
   right: float,
   base: float,
   floor: float,
+  top: float,
   width: float,
   opacity: float,
 }
@@ -453,8 +514,8 @@ let past = 1. +. 1e-9
 let dials = (line: line, p: spot) => {
   let size = line.sets == Opacity ? opacityStep : widthStep
   let count = steps(travel(line, p), size)
-  let value = valueAfter(line, line.base, count)
-  let top = line.sets == Opacity ? 1. : infinity
+  let top = line.sets == Opacity ? 1. : line.top
+  let value = Math.min(valueAfter(line, line.base, count), top)
   let half = size *. past /. 2.
   let line = if count < 0 && value <= 0. {
     {...line, base: valueAfter(line, 0., 1), from: {x: p.x +. half *. line.right, y: p.y -. half}}
@@ -466,12 +527,82 @@ let dials = (line: line, p: spot) => {
   line.sets == Opacity ? {...line, pen: p, opacity: value} : {...line, pen: p, width: value}
 }
 
+// The line button.
+
+/** A move of the line button doubles the width for this many pixels up. */
+let fingerOctave = 80.
+
+/** A move of the line button changes the opacity 10% for this many pixels
+ * to the right. */
+let fingerStep = 20.
+
+let leastFingerOpacity = 0.05
+
+/** The width after a move of the line button by `dy`: up widens and down
+ * thins, with no steps and no upper limit, down to the thinnest. */
+let fingerDial = (width, dy) =>
+  Math.max(width *. Math.pow(2., ~exp=-.dy /. fingerOctave), Rings.thinnest)
+
+/** A width of the dial in six digits, so a move of 80 px gives the double
+ * and not a crumb less. */
+let sixDigits = (width: float) =>
+  width->Float.toPrecision(~digits=6)->Float.fromString->Option.getOr(width)
+
+/** The opacity after a move of the line button by `dx`: right raises it and
+ * left lowers it, in whole percents, from 5% to 100%. */
+let fingerOpacity = (opacity, dx) =>
+  Math.round(
+    Rings.clamp(opacity +. dx /. fingerStep *. opacityBy, leastFingerOpacity, 1.) *. 100.,
+  ) /. 100.
+
+/** The dial of the line button and of the width of a ring: each axis from
+ * the start, the width and the opacity at once. On wet paper the width
+ * stops at `line.top`. Under the thinnest, the width is 0: the lift then
+ * clears the line of a well, and gives the floor to the pen. At an end, the
+ * start slides with the pointer, so a move back changes the value at once.
+ * With `stepped`, in page units, the width keeps the four steps in each
+ * octave of 36 px, so lines fall back on a few widths. */
+let rec fingerDials = (line: line, ~opacity, ~stepped=false, p: spot) =>
+  if stepped {
+    // In page units, the width keeps the steps of the dial of the ring, up
+    // only, and the opacity moves as without them.
+    let stepped = dials({...line, sets: Width}, {x: line.from.x, y: p.y})
+    let free = fingerDials(line, ~opacity, p)
+    {...free, width: stepped.width, base: stepped.base, from: {x: free.from.x, y: stepped.from.y}}
+  } else {
+    let raw = line.base *. Math.pow(2., ~exp=-.(p.y -. line.from.y) /. fingerOctave)
+    // The start where the pointer gives this width.
+    let startFor = width => p.y +. fingerOctave *. Math.log2(width /. line.base)
+    let (width, y) = if raw > line.top {
+      (line.top, startFor(line.top))
+    } else if raw < Rings.thinnest {
+      (0., startFor(Rings.thinnest) +. 1e-6)
+    } else {
+      (sixDigits(raw), line.from.y)
+    }
+    let shade = opacity +. (p.x -. line.from.x) /. fingerStep *. opacityBy
+    let x = if shade > 1. {
+      p.x -. (1. -. opacity) /. opacityBy *. fingerStep
+    } else if shade < leastFingerOpacity {
+      p.x -. (leastFingerOpacity -. opacity) /. opacityBy *. fingerStep
+    } else {
+      line.from.x
+    }
+    {
+      ...line,
+      pen: p,
+      from: {x, y},
+      width,
+      opacity: fingerOpacity(opacity, p.x -. line.from.x),
+    }
+  }
+
 // The ring of a well.
 
 type phase =
   /** The ring of hues. `value` is the color the pen reached, or none before
    * the pen moves. `away` says the pen went farther than the slop from the
-   * start of the ring. */
+   * press. */
   | Coloring({ring: Rings.ring, value: option<Color.t>, away: bool})
   /** The square of lightness and strength, and the color under the pen. */
   | Squaring({square: Rings.square, value: Color.t})
@@ -501,6 +632,8 @@ type menu = {
   /** Where the pen is. */
   at: spot,
   phase: phase,
+  /** The ring of the color button: its center holds only the eyedropper. */
+  bare?: bool,
 }
 
 /** What the machine reads of the pad. `color` is the color of a well as it
@@ -525,10 +658,20 @@ type context = {
   selected: bool,
   /** The width of the eraser. */
   eraser: float,
+  /** The widest width of the pen: on wet paper, the widest brush on the
+   * screen, and with no limit on dry paper. */
+  widest: float,
   /** The distance of the page guides, in mm. */
   spacing: float,
   color: int => Color.t,
   fixed: int => bool,
+  /** The host's option `finger`: a finger paints the board, rests on it to
+   * load the brush, and does not drag the tray but by its grip. */
+  finger: bool,
+  /** The setting "screenWidth": the width is on the screen, and its dial has
+   * no steps. In page units, the dial keeps the steps, so lines fall back on
+   * a few widths. */
+  relative: bool,
 }
 
 let wellAt = (context: context, index) => context.wells[index]->Option.flatMap(well => well)
@@ -558,7 +701,8 @@ let formOf = (center: spot, choices, ~hand): Around.t<choice> => {
 }
 
 /** The hexagons of the center around the pen. */
-let centerAround = (center: spot, ~swatch, ~hand) => formOf(center, choices(~swatch), ~hand)
+let centerAround = (center: spot, ~swatch, ~hand, ~bare=false) =>
+  formOf(center, choices(~swatch, ~bare), ~hand)
 
 /** The hexagons of the palettes around the pen. */
 let palettesAround = (center: spot, ~hand): Around.t<palette> => {
@@ -570,7 +714,10 @@ let palettesAround = (center: spot, ~hand): Around.t<palette> => {
  * hexagon. */
 let colorsAround = (group: Rings.group): Around.t<Color.t> => {
   center: group.at,
-  items: Array.fromInitializer(~length=6, direction => (Rings.compassColor(group, direction), direction)),
+  items: Array.fromInitializer(~length=6, direction => (
+    Rings.compassColor(group, direction),
+    direction,
+  )),
 }
 
 /** 1 when the circle goes down from the pen, -1 when the window has no room
@@ -578,10 +725,28 @@ let colorsAround = (group: Rings.group): Around.t<Color.t> => {
 let wayOf = (at: spot, context: context) => at.y +. room < context.window.height ? 1. : -1.
 
 /** The center of the circle of a ring that starts at the pen. */
-let centerOf = (at: spot, way) => ({x: at.x, y: at.y +. way *. Rings.start}: spot)
+let centerOf = (at: spot, way): spot => {x: at.x, y: at.y +. way *. Rings.start}
 
-/** The ring of hues with the pen on its start, on a color. */
-let ringAt = (at: spot, way, base): Rings.ring => {center: centerOf(at, way), dir: {x: 0., y: -.way}, base}
+/** The space between the ring and the edges of the window. */
+let ringMargin = 4.
+
+/** The ring of hues with the pen on its start, on a color. The ring stays in
+ * the window: in a corner its center moves in, but no farther from the pen
+ * than the band, so the pen still starts in the band. */
+let ringAt = (at: spot, way, base, ~window: size): Rings.ring => {
+  let reach = Rings.outer +. ringMargin
+  let wished = centerOf(at, way)
+  let wished: spot = {
+    x: Rings.clamp(wished.x, reach, Math.max(reach, window.width -. reach)),
+    y: Rings.clamp(wished.y, reach, Math.max(reach, window.height -. reach)),
+  }
+  let toward = Rings.sub(wished, at)
+  let center = Rings.add(
+    at,
+    Rings.scale(Rings.unit(toward), Math.min(Rings.magnitude(toward), Rings.outer -. ringMargin)),
+  )
+  {center, dir: Rings.unit(Rings.sub(at, center)), base}
+}
 
 /** The color where the ring of a well with no color of its own opens: a
  * middle green, so its band shows hues and not the white of a pale pen. */
@@ -590,8 +755,49 @@ let green: Color.t = {l: 0.65, c: 0.16, h: 145.}
 /** The ring of a well, with the pen on its start. */
 let ringed = (well: int, at: spot, context: context, ~taps): menu => {
   let way = wayOf(at, context)
-  let before = wellAt(context, well)->Option.flatMap(well => well.color)->Option.mapOr(green, _ => context.color(well))
-  {well, origin: at, taps, before, way, at, phase: Coloring({ring: ringAt(at, way, before), value: None, away: false})}
+  let before =
+    wellAt(context, well)
+    ->Option.flatMap(well => well.color)
+    ->Option.mapOr(green, _ => context.color(well))
+  {
+    well,
+    origin: at,
+    taps,
+    before,
+    way,
+    at,
+    phase: Coloring({
+      ring: ringAt(at, way, before, ~window=context.window),
+      value: None,
+      away: false,
+    }),
+  }
+}
+
+/** The ring of the pen that a tap on the color button opens, in the middle
+ * of the window, on the pen's color. Its start faces the button. It waits
+ * for the next touch. */
+let centered = (context: context): menu => {
+  let center: spot = {x: context.window.width /. 2., y: context.window.height /. 2.}
+  let button = middleOf(
+    ~column=penColumn,
+    ~row=penRow,
+    ~place=context.place,
+    ~hand=context.hand,
+  )
+  let toward = Rings.sub(button, center)
+  let dir = Rings.magnitude(toward) == 0. ? {Gesture.x: 0., y: 1.} : Rings.unit(toward)
+  let before = context.color(penWell)
+  {
+    well: penWell,
+    origin: center,
+    taps: false,
+    before,
+    way: 1.,
+    at: center,
+    phase: Coloring({ring: {center, dir, base: before}, value: None, away: false}),
+    bare: true,
+  }
 }
 
 /** The hexagons that show around the pen, if a choice is open. */
@@ -604,12 +810,14 @@ let choicesOf = (menu: menu) =>
 /** The width and the opacity start each from the well's, or else from the
  * pen's. With a selection, they start from the look the tray shows. Only a
  * well takes a 0: the pen and the selected lines keep a width and an
- * opacity. */
+ * opacity. On wet paper, the width stops at the widest brush. */
 let lining = (menu: menu, sets, p: spot, context: context) => {
   let held = context.selected ? None : wellAt(context, menu.well)
   let width = held->Option.flatMap(well => well.width)->Option.getOr(context.pen.width)
   let opacity = held->Option.flatMap(well => well.opacity)->Option.getOr(context.pen.opacity)
   let clears = !context.selected && menu.well != penWell
+  let top = context.selected ? infinity : context.widest
+  let width = Math.min(width, top)
   Lining({
     sets,
     pen: p,
@@ -617,6 +825,7 @@ let lining = (menu: menu, sets, p: spot, context: context) => {
     right: rightOf(~hand=context.hand),
     base: sets == Opacity ? opacity : width,
     floor: clears ? 0. : sets == Opacity ? Rings.leastOpacity : Rings.thinnest,
+    top,
     width,
     opacity,
   })
@@ -628,8 +837,9 @@ type box = {x: float, y: float, w: float, h: float}
 /** The widest line that shows, in pixels. */
 let widestShown = 200.
 
-/** The width of the line as it shows, in pixels: at the zoom of the page, as
- * the stroke will be drawn. */
+/** The width of the line as it shows, in pixels, at the zoom of the page.
+ * With the setting "screenWidth", the view gives a zoom of 1: the width is
+ * on the screen, as a new stroke is drawn at any zoom. */
 let shownWidth = (line: line, ~zoom: float) => Math.min(line.width *. zoom, widestShown)
 
 /** The gap between the pen and the box of its line. */
@@ -653,6 +863,21 @@ let lineBox = (line: line, ~window: size, ~hand, ~zoom) => {
       }
 }
 
+/** The gap between the pointer and the preview of the line button. */
+let previewGap = 36.
+
+/** The preview of the dial: a dot as wide as a line drawn now, at the top
+ * left of the pointer, or at its top right for a left hand, inside the
+ * window. */
+let previewBox = (line: line, ~shown, ~hand="right", ~window: size={width: infinity, height: infinity}) => {
+  x: hand == "left"
+    ? Math.min(line.pen.x +. previewGap, window.width -. 4. -. shown)
+    : Math.max(4., line.pen.x -. previewGap -. shown),
+  y: Math.max(4., line.pen.y -. previewGap -. shown),
+  w: shown,
+  h: shown,
+}
+
 let moves = (menu: menu, p: spot, context: context): menu => {
   let hand = context.hand
   let phase = switch menu.phase {
@@ -662,7 +887,7 @@ let moves = (menu: menu, p: spot, context: context): menu => {
       Coloring({
         ring,
         value: Some(Rings.hueAt(ring, p, ~gaps=context.gaps)),
-        away: away || Rings.dist(p, Rings.startOf(ring)) > slop,
+        away: away || Rings.dist(p, menu.origin) > slop,
       })
     | Outside => {
         let value = Rings.hueAt(ring, p, ~gaps=context.gaps)
@@ -671,7 +896,12 @@ let moves = (menu: menu, p: spot, context: context): menu => {
     // The hexagons sit on the center of the ring, so they open only once the
     // pen is inside the middle hexagon, not on a hexagon around it.
     | Inside => {
-        let form = centerAround(ring.center, ~swatch=isSwatch(menu.well), ~hand)
+        let form = centerAround(
+          ring.center,
+          ~swatch=isSwatch(menu.well),
+          ~hand,
+          ~bare=menu.bare == Some(true),
+        )
         switch Around.at(form, p) {
         | Some((Center, _)) => Choosing({form, on: None})
         | _ => menu.phase
@@ -693,9 +923,12 @@ let moves = (menu: menu, p: spot, context: context): menu => {
   | Choosing({form}) =>
     switch Around.at(form, p) {
     | Some((Item((Width | Opacity) as sets), _)) => lining(menu, sets, p, context)
-    | Some((Item(Fixed), at)) => Hexagons({groups: [{at, level: 0, color: menu.before}], value: None})
-    | Some((Item(Shades), _)) => Squaring({square: Rings.squareAt(menu.before, p), value: menu.before})
-    | Some((Item(Options), at)) => Choosing({form: formOf(at, optionChoices(~wet=context.wet), ~hand), on: None})
+    | Some((Item(Fixed), at)) =>
+      Hexagons({groups: [{at, level: 0, color: menu.before}], value: None})
+    | Some((Item(Shades), _)) =>
+      Squaring({square: Rings.squareAt(menu.before, p), value: menu.before})
+    | Some((Item(Options), at)) =>
+      Choosing({form: formOf(at, optionChoices(~wet=context.wet), ~hand), on: None})
     | Some((Item(Drop), at)) => Choosing({form: formOf(at, dropChoices, ~hand), on: None})
     | Some((Item(on), _)) => Choosing({form, on: Some(on)})
     | _ => Choosing({form, on: None})
@@ -722,6 +955,9 @@ type event =
   | Held(int)
   /** The pointer stayed `again` ms more on undo or redo. */
   | Again(int)
+  /** With `finger`, the finger stayed still on the board that many ms
+   * since it touched: the view's timer sends it. */
+  | Rests(int, float)
   /** The pen hovers over the page, out of the tray. */
   | Hovers(spot)
 
@@ -760,6 +996,23 @@ type state =
   /** The pen of the eyedropper touches the board, and is at `at`: the lift
    * takes the paint there. */
   | Dipping({id: int, target: int, at: spot})
+  /** With `finger`, a still finger loads the brush on the board, at `start`. */
+  | Charging({id: int, start: spot})
+  /** A tap on the color button opened the ring of the pen in the middle of
+   * the window: the next touch moves on it, and a touch off it closes it. */
+  | Ringing({menu: menu})
+  /** The pointer turns the line button, or the width of the ring of `well`:
+   * `line` holds the width and the opacity it gives, `opacity` the opacity
+   * at the start. `moved` says it went farther than the slop: a lift on the
+   * line button before is a tap. */
+  | Dialing({
+      id: int,
+      kind: Gesture.kind,
+      well: int,
+      line: line,
+      opacity: float,
+      moved: bool,
+    })
 
 type action =
   /** A tap: the pen takes what the well holds, or an empty well takes the
@@ -798,6 +1051,9 @@ type action =
   | Smears(spot, spot)
   /** The pen lifts from a stroke on the board. */
   | Lifts(spot)
+  /** With `finger`, a finger rests on the board: the brush takes the paint
+   * at this point, or the pen's color, for that many ms of load. */
+  | Charges(spot, float)
   /** The page guides take this distance, in mm. */
   | Spaces(float)
   /** The eyedropper gives a well, a swatch or the pen this color of a well. */
@@ -808,6 +1064,10 @@ type action =
   /** The eyedropper gives a well, a swatch or the pen the paint of the board
    * at this point of the window. */
   | Dips(int, spot)
+  /** The dial gives the well, and the pen or the selected lines, this width
+   * and this opacity, if it changed. The line button is the dial of the pen:
+   * no well takes them. */
+  | Dials(int, float, option<float>)
 
 let spotOf = (pointer: pointer): spot => {x: pointer.x, y: pointer.y}
 
@@ -816,9 +1076,9 @@ let spotOf = (pointer: pointer): spot => {x: pointer.x, y: pointer.y}
 let lifts = (menu: menu, context: context) => {
   let held = wellAt(context, menu.well)
   switch menu.phase {
-  | Coloring({value: Some(color), away: true}) | Squaring({value: color}) | Hexagons({value: Some(color)}) => [
-      Colors(menu.well, color),
-    ]
+  | Coloring({value: Some(color), away: true})
+  | Squaring({value: color})
+  | Hexagons({value: Some(color)}) => [Colors(menu.well, color)]
   // A lift that stayed near the touch is a tap.
   | Coloring(_) => menu.taps ? [Takes(menu.well)] : []
   | Hexagons(_) => []
@@ -832,7 +1092,8 @@ let lifts = (menu: menu, context: context) => {
   | Choosing(_) => []
   | Lining(line) =>
     switch given(line) {
-    | {sets: Opacity, opacity} => opacity <= 0. ? [ClearsOpacity(menu.well)] : [Opacities(menu.well, opacity)]
+    | {sets: Opacity, opacity} =>
+      opacity <= 0. ? [ClearsOpacity(menu.well)] : [Opacities(menu.well, opacity)]
     | {width} => width <= 0. ? [ClearsLine(menu.well)] : [Widths(menu.well, width)]
     }
   }
@@ -869,7 +1130,10 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       Dipping({id: pointer.id, target, at: spotOf(pointer)}),
       [],
     )
-  | (Dropping({target}), Down({kind: Pen} as pointer, Well(from))) => (Copying({id: pointer.id, target, from}), [])
+  | (Dropping({target}), Down({kind: Pen} as pointer, Well(from))) => (
+      Copying({id: pointer.id, target, from}),
+      [],
+    )
   | (Dropping(_), Down({kind: Pen} as pointer, PenCell)) => (Spent({id: pointer.id}), [])
   | (Dropping(_), Down({kind: Touch}, PenCell)) => (state, [])
   | (Dropping(_), Down(_, cell)) if cell != Page => step(Idle, event, context)
@@ -877,13 +1141,28 @@ let rec step = (state: state, event: event, context: context): (state, array<act
   // A move that the tray hears is a hover over the tray: the disc shows over
   // the board, and hides over the rest of the tray.
   | (Dropping(dropping), Move(pointer)) => (
-      Dropping({...dropping, disc: onBoard(context, spotOf(pointer)) ? Some(spotOf(pointer)) : None}),
+      Dropping({
+        ...dropping,
+        disc: onBoard(context, spotOf(pointer)) ? Some(spotOf(pointer)) : None,
+      }),
       [],
     )
-  | (Sampling({id, target}), Move(pointer)) if pointer.id == id => (Sampling({id, target, at: spotOf(pointer)}), [])
-  | (Sampling({id, target}), Up(pointer)) if pointer.id == id => (Idle, [Samples(target, spotOf(pointer))])
-  | (Dipping({id, target}), Move(pointer)) if pointer.id == id => (Dipping({id, target, at: spotOf(pointer)}), [])
-  | (Dipping({id, target}), Up(pointer)) if pointer.id == id => (Idle, [Dips(target, spotOf(pointer))])
+  | (Sampling({id, target}), Move(pointer)) if pointer.id == id => (
+      Sampling({id, target, at: spotOf(pointer)}),
+      [],
+    )
+  | (Sampling({id, target}), Up(pointer)) if pointer.id == id => (
+      Idle,
+      [Samples(target, spotOf(pointer))],
+    )
+  | (Dipping({id, target}), Move(pointer)) if pointer.id == id => (
+      Dipping({id, target, at: spotOf(pointer)}),
+      [],
+    )
+  | (Dipping({id, target}), Up(pointer)) if pointer.id == id => (
+      Idle,
+      [Dips(target, spotOf(pointer))],
+    )
   // The pen, a swatch and the selected lines always have a color, so a well
   // with none gives them nothing.
   | (Copying({id, target, from}), Up(pointer)) if pointer.id == id => (
@@ -894,19 +1173,90 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       | None => [ClearsColor(target)]
       },
     )
-  | (Sampling({id, target}) | Copying({id, target}) | Dipping({id, target}), Cancel(pointer)) if pointer.id == id => (
-      Dropping({target, disc: None}),
-      [],
-    )
+  | (Sampling({id, target}) | Copying({id, target}) | Dipping({id, target}), Cancel(pointer))
+    if pointer.id == id => (Dropping({target, disc: None}), [])
+  // The ring of the color button: a touch on its band or its center moves
+  // on it as the pen on the ring of the pen, and a touch off it closes it.
+  | (Ringing({menu}), Down(pointer, _)) => {
+      let p = spotOf(pointer)
+      switch menu.phase {
+      | Coloring({ring}) if Rings.zoneOf(ring, p) != Outside => {
+          let menu = moves({...menu, origin: p}, p, context)
+          let menu = switch menu.phase {
+          | Coloring(coloring) => {...menu, phase: Coloring({...coloring, away: true})}
+          | _ => menu
+          }
+          (Open({id: pointer.id, menu}), [])
+        }
+      | _ => (Spent({id: pointer.id}), [])
+      }
+    }
   | (_, Down(_, Page) | Hovers(_)) => (state, [])
-  | (Pressing({id, kind: Pen, cell: PenCell}), Up(pointer)) if pointer.id == id => (
-      Dropping({target: penWell, disc: None}),
+  // The line button dials at once, so a finger does not drag the tray.
+  | (Idle | Picking({id: None}), Down(pointer, LineButton)) => {
+      let top = context.selected ? infinity : context.widest
+      let width = Math.min(context.pen.width, top)
+      let p = spotOf(pointer)
+      (
+        Dialing({
+          id: pointer.id,
+          kind: pointer.kind,
+          well: penWell,
+          line: {
+            sets: Width,
+            pen: p,
+            from: p,
+            right: 1.,
+            base: width,
+            floor: Rings.thinnest,
+            top,
+            width,
+            opacity: context.pen.opacity,
+          },
+          opacity: context.pen.opacity,
+          moved: false,
+        }),
+        [],
+      )
+    }
+  | (Dialing({id, kind, well, line, opacity, moved}), Move(pointer)) if pointer.id == id => {
+      let p = spotOf(pointer)
+      (
+        Dialing({
+          id,
+          kind,
+          well,
+          line: fingerDials(line, ~opacity, ~stepped=!context.relative, p),
+          opacity,
+          moved: moved || Rings.dist(p, line.from) > slop,
+        }),
+        [],
+      )
+    }
+  // A tap opens the row of settings, as the croquis opened its sheet. A well
+  // takes an opacity only when it holds one, or when the dial changed it.
+  | (Dialing({id, well, line, opacity, moved}), Up(pointer)) if pointer.id == id => (
+      Idle,
+      {
+        let line = given(line)
+        if !moved {
+        [Acts(Settings)]
+      } else if line.width <= 0. {
+        [ClearsLine(well)]
+      } else {
+        let holds = wellAt(context, well)->Option.flatMap(well => well.opacity) != None
+        [Dials(well, line.width, line.opacity != opacity || holds ? Some(line.opacity) : None)]
+      }
+      },
+    )
+  // A tap on the pen cell, the color button, opens the ring of the pen in
+  // the middle of the window.
+  | (Pressing({id, cell: PenCell}), Up(pointer)) if pointer.id == id => (
+      Ringing({menu: centered(context)}),
       [],
     )
-  | (Open({id, menu: {well, phase: Choosing({on: Some(Eyedropper)})}}), Up(pointer)) if pointer.id == id => (
-      Dropping({target: well, disc: None}),
-      [],
-    )
+  | (Open({id, menu: {well, phase: Choosing({on: Some(Eyedropper)})}}), Up(pointer))
+    if pointer.id == id => (Dropping({target: well, disc: None}), [])
   | (Idle, Down(pointer, Tool(Picker))) => (
       Picking({id: Some(pointer.id), center: spotOf(pointer), on: None}),
       [],
@@ -917,7 +1267,12 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     )
   | (Picking({id: None}), Down(pointer, Tool(Picker))) => (Spent({id: pointer.id}), [])
   | (Idle | Picking({id: None}), Down({kind: Pen} as pointer, Extra(Spacing))) => (
-      Spacing({id: pointer.id, start: spotOf(pointer), base: context.spacing, value: context.spacing}),
+      Spacing({
+        id: pointer.id,
+        start: spotOf(pointer),
+        base: context.spacing,
+        value: context.spacing,
+      }),
       [],
     )
   | (Spacing({id, start, base, value}), Move(pointer)) if pointer.id == id => {
@@ -925,7 +1280,10 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       (Spacing({id, start, base, value: next}), next == value ? [] : [Spaces(next)])
     }
   | (Spacing({id}), Up(pointer)) if pointer.id == id => (Idle, [])
-  | (Spacing({id, base, value}), Cancel(pointer)) if pointer.id == id => (Idle, value == base ? [] : [Spaces(base)])
+  | (Spacing({id, base, value}), Cancel(pointer)) if pointer.id == id => (
+      Idle,
+      value == base ? [] : [Spaces(base)],
+    )
   | (Idle | Picking({id: None}), Down(pointer, cell)) => (
       Pressing({id: pointer.id, kind: pointer.kind, cell, start: spotOf(pointer)}),
       [],
@@ -948,7 +1306,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
   | (Pressing({id, kind, cell, start}), Move(pointer)) if pointer.id == id =>
     if Rings.dist(spotOf(pointer), start) <= slop {
       (state, [])
-    } else if kind == Touch || cell == Grip {
+    } else if cell == Grip || kind == Touch && !context.finger {
       (Carrying({id, last: spotOf(pointer)}), [Carries(pointer.x -. start.x, pointer.y -. start.y)])
     } else if cell == Board {
       (Painting({id, last: spotOf(pointer)}), [Begins(start), Smears(start, spotOf(pointer))])
@@ -961,7 +1319,10 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     )
   | (Pressing({id, kind, cell, start}), Held(held)) if held == id =>
     switch cell {
-    | Well(index) if !context.fixed(index) => (Open({id, menu: ringed(index, start, context, ~taps=true)}), [])
+    | Well(index) if !context.fixed(index) => (
+        Open({id, menu: ringed(index, start, context, ~taps=true)}),
+        [],
+      )
     | PenCell if kind == Pen => (Open({id, menu: ringed(penWell, start, context, ~taps=false)}), [])
     | Tool(Eraser) if kind == Pen => {
         let width = context.eraser
@@ -975,6 +1336,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
               right: rightOf(~hand=context.hand),
               base: width,
               floor: Rings.thinnest,
+              top: infinity,
               width,
               opacity: 1.,
             },
@@ -990,14 +1352,35 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       Painting({id, last: spotOf(pointer)}),
       [Smears(last, spotOf(pointer))],
     )
+  // With `finger`, a finger that rests on the board loads the brush, the
+  // longer the more, until it moves. Its lift is no tap.
+  | (Pressing({id, kind: Touch, cell: Board, start}), Rests(rested, ms))
+    if rested == id && context.finger && ms > Gesture.loadsAfter => (
+      Charging({id, start}),
+      [Charges(start, ms -. Gesture.loadsAfter)],
+    )
+  | (Charging({id, start}), Rests(rested, ms)) if rested == id => (
+      state,
+      [Charges(start, ms -. Gesture.loadsAfter)],
+    )
+  | (Charging({id, start}), Move(pointer)) if pointer.id == id =>
+    Rings.dist(spotOf(pointer), start) <= slop
+      ? (state, [])
+      : (Painting({id, last: spotOf(pointer)}), [Begins(start), Smears(start, spotOf(pointer))])
+  | (Charging({id}), Up(pointer) | Cancel(pointer)) if pointer.id == id => (Idle, [])
   | (Painting({id, last}), Up(pointer)) if pointer.id == id => {
       let p = spotOf(pointer)
       (Idle, p == last ? [Lifts(p)] : [Smears(last, p), Lifts(p)])
     }
-  | (Open({id, menu}), Move(pointer)) if pointer.id == id => (
-      Open({id, menu: moves(menu, spotOf(pointer), context)}),
-      [],
-    )
+  // With "screenWidth", the width of a ring is the dial of the line button.
+  | (Open({id, menu}), Move(pointer)) if pointer.id == id =>
+    switch moves(menu, spotOf(pointer), context) {
+    | {phase: Lining({sets: Width} as line)} if context.relative => (
+        Dialing({id, kind: Pen, well: menu.well, line, opacity: line.opacity, moved: true}),
+        [],
+      )
+    | menu => (Open({id, menu}), [])
+    }
   | (Open({id, menu}), Up(pointer)) if pointer.id == id => (Idle, lifts(menu, context))
   | (Sizing({id, line}), Move(pointer)) if pointer.id == id => (
       Sizing({id, line: dials(line, spotOf(pointer))}),
@@ -1011,7 +1394,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       | Tool(tool) => [Acts(tool)]
       | Extra(extra) => [Flips(extra)]
       | Board => [Dabs(start, kind)]
-      | Grip | Palette(_) | PenCell | Page => []
+      | Grip | Palette(_) | PenCell | Page | LineButton => []
       },
     )
   | (Carrying({id}) | Repeating({id}) | Spent({id}), Up(pointer)) if pointer.id == id => (Idle, [])
@@ -1023,7 +1406,8 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       | Sizing({id})
       | Spent({id})
       | Picking({id: Some(id)})
-      | Painting({id}),
+      | Painting({id})
+      | Dialing({id}),
       Cancel(pointer),
     ) if pointer.id == id => (Idle, [])
   | _ => (state, [])
@@ -1033,13 +1417,13 @@ let rec step = (state: state, event: event, context: context): (state, array<act
  * or the eraser. */
 let lineOf = (state: state) =>
   switch state {
-  | Open({menu: {phase: Lining(line)}}) | Sizing({line}) => Some(line)
+  | Open({menu: {phase: Lining(line)}}) | Sizing({line}) | Dialing({line}) => Some(line)
   | _ => None
   }
 
 /** What the lift gives a well while the pen moves: a color, a width or an
  * opacity. */
-type reach = Tint(Color.t) | Wide(float) | Clear(float)
+type reach = Tint(Color.t) | Wide(float) | Clear(float) | Dialed(float, option<float>)
 
 /** What the lift would give now, if the pen moved on the ring, the square,
  * the hexagons, the width or the opacity: at a refused 0, the floor. */
@@ -1047,7 +1431,10 @@ let reached = (state: state) =>
   switch state {
   | Open({
       menu: {
-        phase: Coloring({value: Some(color), away: true}) | Squaring({value: color}) | Hexagons({value: Some(color)}),
+        phase:
+          Coloring({value: Some(color), away: true})
+          | Squaring({value: color})
+          | Hexagons({value: Some(color)}),
       },
     }) =>
     Some(Tint(color))
@@ -1055,13 +1442,24 @@ let reached = (state: state) =>
       let {sets, width, opacity} = given(line)
       Some(sets == Opacity ? Clear(opacity) : Wide(width))
     }
+  | Dialing({line, opacity, moved: true}) => {
+      let line = given(line)
+      Some(Dialed(line.width, line.opacity != opacity ? Some(line.opacity) : None))
+    }
+  | _ => None
+  }
+
+/** The line of the line button while it turns, and the kind of its pointer. */
+let dialOf = (state: state) =>
+  switch state {
+  | Dialing({line, kind}) => Some((line, kind))
   | _ => None
   }
 
 /** The open ring, square or hexagons, if one is. */
 let menuOf = (state: state) =>
   switch state {
-  | Open({menu}) => Some(menu)
+  | Open({menu}) | Ringing({menu}) => Some(menu)
   | _ => None
   }
 
@@ -1069,7 +1467,8 @@ let menuOf = (state: state) =>
  * of the ring: the color before the hold. */
 let underPen = (menu: menu): option<Color.t> =>
   switch menu.phase {
-  | Choosing({form}) if Around.places(form)->Array.some(((choice, _)) => choice == Eyedropper) => Some(menu.before)
+  | Choosing({form}) if Around.places(form)->Array.some(((choice, _)) => choice == Eyedropper) =>
+    Some(menu.before)
   | _ => None
   }
 
@@ -1130,7 +1529,10 @@ let paletteOn = (state: state) =>
 
 let teacherOf = (color: string) =>
   color->String.startsWith("teacher:")
-    ? color->String.slice(~start=8)->Int.fromString->Option.flatMap(place => place >= 0 && place < 5 ? Some(place) : None)
+    ? color
+      ->String.slice(~start=8)
+      ->Int.fromString
+      ->Option.flatMap(place => place >= 0 && place < 5 ? Some(place) : None)
     : None
 
 /** A color as a well or the pen holds one. */

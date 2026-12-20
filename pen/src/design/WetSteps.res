@@ -34,8 +34,10 @@ given("a blank pad with wet paper", ({step}) => {
   let wells = Tray.first()
   wells->Array.setUnsafe(wetting, Some({width: Ink.defaults.width, drop: "half"}))
   host.saved = Some(Pad.saving({...Ink.defaults, paper: "wet"}, wells, None))
+  let fingers = ref(false)
   let make = (~paint=?) =>
     Pad.make(
+      ~finger=fingers.contents,
       ~settings=?host.saved,
       ~onSettings=json => {
         host.saved = Some(json)
@@ -72,6 +74,26 @@ given("a blank pad with wet paper", ({step}) => {
       Tray.middleOf(~column=Tray.columnOf(toolOf(name)), ~row=Tray.toolsRow, ~place=place(), ~hand=pad.contents.settings.hand),
     )
   let draws = text => Fixture.draws(pad.contents, points(text))
+  // A stroke of the pen on the board, under the Board, in steps of 2 px. A
+  // point of the board is given from its top left corner.
+  let strokesBoard = text => {
+    pad.contents.sets({...pad.contents.settings, picker: "B"})
+    let corner = Tray.boardAt(~place=place(), ~hand=pad.contents.settings.hand)
+    let spots = points(text)->Array.map((p): Tray.spot => {x: corner.x +. p.x, y: corner.y +. p.y})
+    let pointer = (spot: Tray.spot): Tray.pointer => {id: Fixture.pen, kind: Pen, x: spot.x, y: spot.y}
+    spots->Array.forEachWithIndex((spot, index) =>
+      if index == 0 {
+        pad.contents.trays(Down(pointer(spot), Board))
+      } else {
+        let from = spots->Array.getUnsafe(index - 1)
+        let count = Math.Int.max(1, Math.ceil(Rings.dist(from, spot) /. 2.)->Float.toInt)
+        for step in 1 to count {
+          pad.contents.trays(Move(pointer(Rings.add(from, Rings.scale(Rings.sub(spot, from), Int.toFloat(step) /. Int.toFloat(count))))))
+        }
+      }
+    )
+    spots->Array.at(-1)->Option.forEach(spot => pad.contents.trays(Up(pointer(spot))))
+  }
   let wellPaint = name =>
     Pad.wellOf(pad.contents, indexOf(name))
     ->Option.flatMap(well => well.color)
@@ -84,14 +106,113 @@ given("a blank pad with wet paper", ({step}) => {
   let holdsWell = (color, name) => expect(Fixture.apart(color, wellPaint(name))).toBeLessThan(0.01)
   let holdsMix = (color, one, other) => expect(Fixture.mixes(color, wellPaint(one), wellPaint(other))).toEqual((true, true))
 
+  // With `finger`, a painter that draws the screen by hand, two pixels on a
+  // side of a pad unit: the paint as the view shows it, then the lines, each
+  // pixel inside a line taking its color. It keeps the last picture it gave.
+  let scale = 2
+  let screen = (~x, ~y, ~columns, ~rows) => {
+    let pad = pad.contents
+    let wide = columns * scale
+    let pixels = Uint8Array.fromLength(wide * rows * scale * 4)
+    let lines = Pad.shown(pad)->Array.map(stroke => {
+      let color = Pad.shownColor(pad, Pad.wellColorOf(pad, stroke))
+      (stroke.raw, Pad.widthOf(stroke, pad.settings) /. 2., [Color.channel(color, 1), Color.channel(color, 3), Color.channel(color, 5), 255])
+    })
+    for py in 0 to rows * scale - 1 {
+      for px in 0 to wide - 1 {
+        let cx = x + px / scale
+        let cy = y + py / scale
+        let at = 4 * (py * wide + px)
+        let shown = [0, 0, 0, 0]
+        switch Wet.cellAt(pad.paper, cx, cy) {
+        | Some((tile, index)) => {
+            let crisp = switch tile.crisp {
+            | Some({scale: s, pixels}) if s == scale => {
+                let side = Wet.size * scale
+                let from = 4 * ((index / Wet.size * scale + mod(py, scale)) * side + mod(index, Wet.size) * scale + mod(px, scale))
+                [0, 1, 2, 3]->Array.map(k => pixels->Wet.byte(from + k))
+              }
+            | _ => [0, 0, 0, 0]
+            }
+            let alpha = crisp->Array.getUnsafe(3)
+            for k in 0 to 3 {
+              shown->Array.setUnsafe(k, crisp->Array.getUnsafe(k) + tile.rgba->Wet.byte(4 * index + k) * (255 - alpha) / 255)
+            }
+          }
+        | None => ()
+        }
+        let point: Ink.point = {
+          x: Int.toFloat(x) +. (Int.toFloat(px) +. 0.5) /. Int.toFloat(scale),
+          y: Int.toFloat(y) +. (Int.toFloat(py) +. 0.5) /. Int.toFloat(scale),
+          p: 1.,
+        }
+        lines->Array.forEach(((raw, half, color)) =>
+          if raw->Array.someWithIndex((q, index) => Ink.toSegment(point, raw[index - 1]->Option.getOr(q), q) <= half) {
+            color->Array.forEachWithIndex((value, k) => shown->Array.setUnsafe(k, value))
+          }
+        )
+        shown->Array.forEachWithIndex((value, k) => pixels->Wet.setByte(at + k, value))
+      }
+    }
+    pixels
+  }
+  let shot: ref<option<Wet.raster>> = ref(None)
+  step("a pad where the finger draws", () => {
+    fingers := true
+    pad := make()
+    // A small pane: the painter of the scenarios draws each pixel by hand.
+    pad.contents.pane = {width: 120., height: 80.}
+    pad.contents.rasters = Some(
+      (~x, ~y, ~columns, ~rows) => {
+        let raster: Wet.raster = {x, y, columns, rows, scale, pixels: screen(~x, ~y, ~columns, ~rows)}
+        shot := Some(raster)
+        Some(raster)
+      },
+    )
+  })
+  step("the screen shows the same pixels as before the switch", () => {
+    let {x, y, columns, rows, pixels} = shot.contents->Option.getOrThrow(~message="the painter gave no picture")
+    let now = screen(~x, ~y, ~columns, ~rows)
+    let differ = ref(0)
+    let inked = ref(0)
+    for k in 0 to pixels->TypedArray.length - 1 {
+      if now->Wet.byte(k) != pixels->Wet.byte(k) {
+        differ := differ.contents + 1
+      }
+      if mod(k, 4) == 3 && pixels->Wet.byte(k) > 0 {
+        inked := inked.contents + 1
+      }
+    }
+    expect(inked.contents > 0).toBe(true)
+    expect(differ.contents).toBe(0)
+  })
+  step("one finger taps ({number},{number})", (x, y) => Fixture.taps(pad.contents, x, y))
+  step("one finger stays {number} ms at ({number},{number})", (ms, x, y) =>
+    ignore(Fixture.staysStill(pad.contents, x, y, ms))
+  )
+  step("a drop above the finger shows the color of the {string} well", name =>
+    holdsWell(
+      pad.contents.fingerDrop
+      ->Option.map(drop => Color.ofHex(drop.color))
+      ->Option.getOrThrow(~message="no drop above the finger"),
+      name,
+    )
+  )
   step("the pen taps the {string} well", tapsWell)
   step("the pen tapped the {string} well", tapsWell)
   step("the pen taps the tool {string}", tapsTool)
   step("the pen tapped the tool {string}", tapsTool)
-  step("the pen taps a well with the drop {string}", drop => {
+  step("the pen taps the tool {string} {number} times", (name, times) =>
+    for _ in 1 to times {
+      tapsTool(name)
+    }
+  )
+  let tapsDrop = drop => {
     pad.contents.wells->Array.setUnsafe(dropping, Some({width: Ink.defaults.width, drop}))
     tapsIndex(dropping)
-  })
+  }
+  step("the pen taps a well with the drop {string}", tapsDrop)
+  step("the pen tapped a well with the drop {string}", tapsDrop)
   step("the pen draws through {string}", draws)
   step("the pen drew through {string}", draws)
   step("the pen taps at ({number},{number})", (x, y) => Fixture.draws(pad.contents, [{x, y, p: 1.}]))
@@ -100,6 +221,28 @@ given("a blank pad with wet paper", ({step}) => {
       let at = Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x=point.x, ~y=point.y)
       pad.contents.takes(index == 0 ? Down(at) : Move(at))
     })
+  )
+  step("the pen strokes the board through {string}", strokesBoard)
+  // Each line goes down 256 units from where the one before ended, so it
+  // changes a tile that holds paint, and its step keeps a copy of that tile.
+  let drawsLines = (count, apart, x, y) =>
+    for index in 0 to count - 1 {
+      let top = y +. apart *. Int.toFloat(index)
+      Fixture.draws(pad.contents, [{x, y: top, p: 1.}, {x, y: top +. apart, p: 1.}])
+    }
+  step("the pen draws {number} lines of paint, {number} units apart, from ({number},{number}) down", drawsLines)
+  step("the pen drew {number} lines of paint, {number} units apart, from ({number},{number}) down", drawsLines)
+  step("the setting {string} is {number}", (name, value) =>
+    switch name {
+    | "width" => pad.contents.sets({...pad.contents.settings, width: value})
+    | _ => JsError.throwWithMessage(`no setting ${name}`)
+    }
+  )
+  step("the setting {string} reads {number}", (name, value) =>
+    switch name {
+    | "width" => expect(pad.contents.settings.width).toBe(value)
+    | _ => JsError.throwWithMessage(`no setting ${name}`)
+    }
   )
   step("the setting {string} is on", name =>
     switch name {
@@ -150,6 +293,21 @@ given("a blank pad with wet paper", ({step}) => {
   step("the brush holds no paint", () => expect(Pad.wetBrush(pad.contents).color).toEqual(None))
   step("the brush has a load of about {number}", (load: float) =>
     expect(Pad.wetBrush(pad.contents).load).toBeCloseTo(load, ~digits=1)
+  )
+  step("the moments of undo keep {number} MB of paper at most", (mb: float) => {
+    let {past, future} = pad.contents.box.kept
+    let kept =
+      [...past, ...future]->Array.reduce(0., (sum, moment) =>
+        sum +. moment.paint->Option.mapOr(0., Wet.weightOf)
+      )
+    expect(kept).toBeGreaterThan(0.)
+    expect(kept).toBeLessThanOrEqual(mb *. 1e6)
+  })
+  step("the first moment keeps the points of its stroke and no paper", () =>
+    switch pad.contents.box.kept.past[0] {
+    | Some({paint: None, laid: ?Some(Brushed({raw}))}) => expect(raw->Array.length).toBe(2)
+    | _ => JsError.throwWithMessage("the first moment keeps its paper, or no points")
+    }
   )
   step("the brush is empty", () => expect(Pad.wetBrush(pad.contents).load).toBe(0.))
 })

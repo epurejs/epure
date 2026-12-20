@@ -128,14 +128,17 @@ let bornOf = (raw: array<Ink.point>) =>
   alongOf(raw, raw->Array.map(point => point.t->Option.mapOr(never, t => t /. 1000.)), ~none=never)
 
 /** The half width at a distance along the stroke, when the pen drew it with
- * the pressure. */
+ * the pressure, or a finger with the gravity: each point keeps its factor. */
 let pressedOf = (stroke: Pad.stroke, ~half, ~normal) =>
-  stroke.pressure == Some(true)
-    ? {
-        let pressure = alongOf(stroke.raw, Ink.felt(stroke.raw), ~none=normal)
-        Some(along => Ink.pressed(half, pressure(along), ~normal))
-      }
-    : None
+  if stroke.gravity == Some(true) {
+    let factor = alongOf(stroke.raw, stroke.raw->Array.map(point => point.p), ~none=1.)
+    Some(along => half *. Ink.clamp(factor(along), Ink.downhill, Ink.uphill))
+  } else if stroke.pressure == Some(true) {
+    let pressure = alongOf(stroke.raw, Ink.felt(stroke.raw), ~none=normal)
+    Some(along => Ink.pressed(half, pressure(along), ~normal))
+  } else {
+    None
+  }
 
 let halfOf = (stroke: Pad.stroke, look: Ribbon.look, ~normal) => pressedOf(stroke, ~half=look.half, ~normal)
 

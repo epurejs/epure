@@ -2,11 +2,17 @@
 // come in tiles of `size` by `size`, made where the brush first lays paint.
 // Each cell holds a color in OKLCH and an amount, from 0 for bare paper to 1.
 //
-// The brush has a color and a load. Each touch lays paint from the load,
-// mixes the brush into the paint that is there, and takes some of the paint
-// under its center. A full brush takes little, and an empty brush takes most.
-// An empty brush lays nothing on bare paper and only mixes the paint it
-// crosses. A brush with no color takes the color of the first paint under it.
+// The brush has a color and a load: it is the brush of the board, with its
+// rules. Each touch lays paint from the load and mixes it into the paint that
+// is there. A brush with a load of a half or more keeps its pure color: it
+// takes none of the paint under its center. Under a half, it takes more and
+// more of it. At its end, the paint gets thin. An empty brush lays nothing on
+// bare paper and only mixes the paint it crosses. A brush with no color takes
+// the color of the first paint under it.
+//
+// With the finger, the switch to wet soaks the ink: a picture of the page at
+// the sharpness of the screen. Each cell takes the mean of its pixels, so a
+// brush can mix it, and shows the picture's pixels until a brush touches it.
 
 type spot = Gesture.spot
 
@@ -15,12 +21,9 @@ let size = 256
 
 let side = Int.toFloat(size)
 
-/** The share of its paint that a touch lays in its center, at full opacity. */
-let lay = 0.5
-
-/** The share of the paint under its center that an empty brush takes at
- * each touch. */
-let pickup = 0.12
+/** The widest brush, in pad units: each touch mixes all the cells under
+ * it, and a wider one froze a phone. */
+let widest = 96.
 
 /** The pad units of strokes that empty a full brush. */
 let dry = 1500.
@@ -32,17 +35,24 @@ let trace = 0.004
 /** The brush takes the color under its center only from this amount. */
 let thick = 0.02
 
-type brush = {color: option<Color.t>, load: float}
+type brush = Board.brush = {color: option<Color.t>, load: float}
+
+/** The picture that a soak gave a tile: `scale` pixels on a side of a
+ * cell, in rows from the top, their colors multiplied by their alpha. */
+type crisp = {scale: int, pixels: Uint8Array.t}
 
 /** `cells` holds four floats for each cell, in rows: the lightness, the
  * chroma, the hue and the amount. `rgba` holds the cell's sRGB bytes with the
  * amount as alpha, multiplied in, as the view draws them. `version` changes
- * with each change of the tile, so a view sends only the tiles that changed. */
+ * with each change of the tile, so a view sends only the tiles that changed.
+ * A soaked cell shows its `crisp` pixels, and its `rgba` is clear, until a
+ * brush touches it. */
 type tile = {
   column: int,
   row: int,
   cells: Float32Array.t,
   rgba: Uint8Array.t,
+  mutable crisp: option<crisp>,
   mutable version: int,
 }
 
@@ -77,13 +87,19 @@ let tileMade = (column, row) => {
     row,
     cells: Float32Array.fromLength(size * size * 4),
     rgba: Uint8Array.fromLength(size * size * 4),
+    crisp: None,
     version: 0,
   }
   changes(tile)
   tile
 }
 
-let copy = (tile: tile) => {...tile, cells: copyFloats(tile.cells), rgba: copyBytes(tile.rgba)}
+let copy = (tile: tile) => {
+  ...tile,
+  cells: copyFloats(tile.cells),
+  rgba: copyBytes(tile.rgba),
+  crisp: tile.crisp->Option.map(crisp => {...crisp, pixels: copyBytes(crisp.pixels)}),
+}
 
 let floor = value => Math.floor(value)->Float.toInt
 
@@ -117,11 +133,12 @@ let at = (paper: t, p: spot) =>
   }
 
 /** The tile of a cell, ready for a change: the tile is kept in the patch as
- * it was before the first change, and made when the cell has none. */
+ * it was before the first change, and made when the cell has none. A key
+ * the patch holds is kept once, also when it holds no tile. */
 let writable = (paper: t, kept: patch, cx, cy) => {
   let (key, index, column, row) = place(cx, cy)
   let had = paper.tiles->Dict.get(key)
-  if kept->Dict.get(key)->Option.isNone {
+  if !(kept->Dict.has(key)) {
     kept->Dict.set(key, had->Option.map(copy))
   }
   switch had {
@@ -134,7 +151,21 @@ let writable = (paper: t, kept: patch, cx, cy) => {
   }
 }
 
+/** The pixels of a cell's picture go: the cell shows its own paint. */
+let uncrisps = (tile: tile, index) =>
+  tile.crisp->Option.forEach(({scale, pixels}) => {
+    let wide = size * scale
+    let x = mod(index, size) * scale
+    let y = index / size * scale
+    for v in 0 to scale - 1 {
+      for u in 0 to 4 * scale - 1 {
+        pixels->setByte(4 * ((y + v) * wide + x) + u, 0)
+      }
+    }
+  })
+
 let sets = (tile: tile, index, color: Color.t, amount) => {
+  uncrisps(tile, index)
   tile.cells->setFloat(4 * index, color.l)
   tile.cells->setFloat(4 * index + 1, color.c)
   tile.cells->setFloat(4 * index + 2, color.h)
@@ -151,6 +182,7 @@ let sets = (tile: tile, index, color: Color.t, amount) => {
 }
 
 let empties = (tile: tile, index) => {
+  uncrisps(tile, index)
   for k in 0 to 3 {
     tile.cells->setFloat(4 * index + k, 0.)
     tile.rgba->setByte(4 * index + k, 0)
@@ -160,57 +192,73 @@ let empties = (tile: tile, index) => {
 
 let mix = (a, b, t) => a +. (b -. a) *. t
 
-/** One touch of the brush at p, of this radius, that lays this share of its
- * paint in its center. Answers the brush after the touch. The distance runs
- * to the near side of a cell, so the cell under the pen takes the whole
- * touch: a thin brush lays as much paint as a wide one. */
-let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~strength) => {
+/** One touch of the brush at p, of this radius, that spends `cost` of its
+ * load. Its strength falls from 0.7 to 0.35 as the brush covers less, and
+ * the `opacity` of the line makes each touch lighter. The distance runs to
+ * the near side of a cell, so the cell under the pen takes the whole touch:
+ * a thin brush lays as much paint as a wide one. `ahead` is the place at
+ * its front edge. Answers the brush after the touch. */
+let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~ahead=p, ~cost, ~opacity, ~within=?) => {
+  let inside = (cx, cy) =>
+    within->Option.mapOr(true, (box: Ink.bounds) => {
+      let x = Int.toFloat(cx) +. 0.5
+      let y = Int.toFloat(cy) +. 0.5
+      x > box.left && x < box.right && y > box.top && y < box.bottom
+    })
   let r = Math.max(radius, 0.8)
-  let brush = switch cellAt(paper, floor(p.x), floor(p.y)) {
-  | Some((tile, index)) if amountOf(tile, index) > thick => {
-      let under = colorOf(tile, index)
-      let share = pickup *. amountOf(tile, index) *. (1. -. 0.8 *. brush.load)
-      {...brush, color: Some(brush.color->Option.mapOr(under, color => Board.blend(color, under, share)))}
-    }
-  | _ => brush
+  let {color, load} = brush
+  let pure = Board.cover(load)
+  let color = switch (cellAt(paper, floor(p.x), floor(p.y)), color) {
+  | (Some((tile, index)), Some(color)) if amountOf(tile, index) > thick && load > 0. =>
+    Some(Board.blend(color, colorOf(tile, index), mix(0.2, 0., pure) *. amountOf(tile, index)))
+  | (Some((tile, index)), _) if amountOf(tile, index) > thick => Some(colorOf(tile, index))
+  | (_, color) => color
   }
-  brush.color->Option.forEach(paint =>
-    for cy in floor(p.y -. r) - 1 to Math.ceil(p.y +. r)->Float.toInt + 1 {
-      for cx in floor(p.x -. r) - 1 to Math.ceil(p.x +. r)->Float.toInt + 1 {
-        let d = Math.max(0., Math.hypot(Int.toFloat(cx) +. 0.5 -. p.x, Int.toFloat(cy) +. 0.5 -. p.y) -. 0.5) /. r
-        let had = amountAt(paper, cx, cy)
-        if d <= 1. && (had >= trace || brush.load >= trace) {
-          let k = strength *. (1. -. d *. d)
-          let (tile, index) = writable(paper, kept, cx, cy)
-          let mixed = had < trace ? paint : Board.blend(colorOf(tile, index), paint, k)
-          sets(tile, index, mixed, had +. (1. -. had) *. k *. brush.load)
+  switch color {
+  | None => brush
+  | Some(paint) => {
+      // At its end, the paint gets thin.
+      let thin = Math.min(1., load /. 0.2)
+      for cy in floor(p.y -. r) - 1 to Math.ceil(p.y +. r)->Float.toInt + 1 {
+        for cx in floor(p.x -. r) - 1 to Math.ceil(p.x +. r)->Float.toInt + 1 {
+          let d = Math.max(0., Math.hypot(Int.toFloat(cx) +. 0.5 -. p.x, Int.toFloat(cy) +. 0.5 -. p.y) -. 0.5) /. r
+          let had = amountAt(paper, cx, cy)
+          if d <= 1. && (had >= trace || load >= trace) && inside(cx, cy) {
+            let k = mix(0.35, 0.7, pure) *. (1. -. d *. d) *. opacity
+            let (tile, index) = writable(paper, kept, cx, cy)
+            let mixed = had < trace ? paint : Board.blend(colorOf(tile, index), paint, k)
+            sets(tile, index, mixed, had +. (1. -. had) *. k *. thin)
+          }
         }
       }
+      let load = Math.max(0., load -. cost)
+      let load =
+        amountAt(paper, floor(ahead.x), floor(ahead.y)) > thick
+          ? Math.max(load, Math.min(Board.wet, load +. 0.03))
+          : load
+      {color, load}
     }
-  )
-  brush
+  }
 }
 
 /** The brush from a to b, its radius going from `radii`'s first to its
  * second, with a touch every third of the radius and at least every half
- * unit. Each touch takes from the load, unless the brush never `dries`.
- * Answers the brush at b. */
-let stroke = (paper: t, kept: patch, brush: brush, a: spot, b: spot, ~radii, ~strength, ~dries=true) => {
+ * unit. A dot takes six touches, so it is as strong as a line, and costs as
+ * one unit. Each touch takes from the load, unless the brush never `dries`.
+ * No cell out of the box `within` takes paint. Answers the brush at b. */
+let stroke = (paper: t, kept: patch, brush: brush, a: spot, b: spot, ~radii, ~opacity, ~dries=true, ~within=?) => {
   let (first, last) = radii
+  let length = Math.hypot(b.x -. a.x, b.y -. a.y)
   let step = Math.max(0.5, Math.min(first, last) /. 3.)
-  let count = Math.ceil(Math.hypot(b.x -. a.x, b.y -. a.y) /. step)->Float.toInt
+  let count = length > 0. ? Math.ceil(length /. step)->Float.toInt : 6
+  let front = length > 0. ? 2. /. length : 0.
+  let cost = dries ? Math.max(1., length) /. Int.toFloat(count) /. dry : 0.
+  let at = t => ({x: mix(a.x, b.x, t), y: mix(a.y, b.y, t)}: spot)
   let brush = ref(brush)
-  for k in count > 0 ? 1 : 0 to count {
-    let t = count > 0 ? Int.toFloat(k) /. Int.toFloat(count) : 1.
-    let touched = dab(
-      paper,
-      kept,
-      brush.contents,
-      {x: mix(a.x, b.x, t), y: mix(a.y, b.y, t)},
-      ~radius=mix(first, last, t),
-      ~strength,
-    )
-    brush := (dries ? {...touched, load: Math.max(0., touched.load -. step /. dry)} : touched)
+  for k in 1 to count {
+    let t = Int.toFloat(k) /. Int.toFloat(count)
+    let radius = mix(first, last, t)
+    brush := dab(paper, kept, brush.contents, at(t), ~radius, ~ahead=at(t +. front *. (radius +. 1.)), ~cost, ~opacity, ~within?)
   }
   brush.contents
 }
@@ -241,6 +289,80 @@ let swaps = (paper: t, patch: patch): patch => {
     }
   })
   replaced
+}
+
+/** The bytes of a tile that a patch copied: four floats and four bytes for
+ * each cell. */
+let tileBytes = Int.toFloat(size * size * 20)
+
+/** The bytes of a tile, its picture too. */
+let bytesOf = (tile: tile) =>
+  tileBytes +. tile.crisp->Option.mapOr(0., crisp => Int.toFloat(crisp.pixels->TypedArray.length))
+
+/** The bytes that a patch keeps: a tile the change made keeps none. */
+let weightOf = (patch: patch) =>
+  patch->Dict.valuesToArray->Array.reduce(0., (sum, tile) => sum +. tile->Option.mapOr(0., bytesOf))
+
+/** A picture of a box of whole cells, from the cell (x, y), `columns` by
+ * `rows` cells, with `scale` pixels on a side of a cell: its pixels in rows
+ * from the top, their colors multiplied by their alpha. */
+type raster = {x: int, y: int, columns: int, rows: int, scale: int, pixels: Uint8Array.t}
+
+/** The cells of a picture take its paint: each cell the mean of its pixels,
+ * which a brush mixes, and the pixels themselves, which the cell shows
+ * until a brush touches it. The picture replaces the paint of its box. */
+let soaks = (paper: t, kept: patch, raster: raster) => {
+  let {scale} = raster
+  let wide = raster.columns * scale
+  let side = size * scale
+  let touched = Dict.make()
+  for cy in 0 to raster.rows - 1 {
+    for cx in 0 to raster.columns - 1 {
+      let (tile, index) = writable(paper, kept, raster.x + cx, raster.y + cy)
+      let pixels = switch tile.crisp {
+      | Some(crisp) if crisp.scale == scale => crisp.pixels
+      | _ => {
+          let pixels = Uint8Array.fromLength(side * side * 4)
+          tile.crisp = Some({scale, pixels})
+          pixels
+        }
+      }
+      touched->Dict.set(keyOf(tile.column, tile.row), tile)
+      let (r, g, b, a) = (ref(0), ref(0), ref(0), ref(0))
+      let x = mod(index, size) * scale
+      let y = index / size * scale
+      for v in 0 to scale - 1 {
+        for u in 0 to scale - 1 {
+          let from = 4 * ((cy * scale + v) * wide + cx * scale + u)
+          let to = 4 * ((y + v) * side + x + u)
+          for k in 0 to 3 {
+            pixels->setByte(to + k, raster.pixels->byte(from + k))
+          }
+          r := r.contents + raster.pixels->byte(from)
+          g := g.contents + raster.pixels->byte(from + 1)
+          b := b.contents + raster.pixels->byte(from + 2)
+          a := a.contents + raster.pixels->byte(from + 3)
+        }
+      }
+      let amount = Int.toFloat(a.contents) /. Int.toFloat(scale * scale * 255)
+      for k in 0 to 3 {
+        tile.rgba->setByte(4 * index + k, 0)
+      }
+      if amount < trace {
+        for k in 0 to 3 {
+          tile.cells->setFloat(4 * index + k, 0.)
+        }
+      } else {
+        let unmultiplied = channel => Math.Int.min(255, channel * 255 / a.contents)
+        let color = Color.ofBytes(unmultiplied(r.contents), unmultiplied(g.contents), unmultiplied(b.contents))
+        tile.cells->setFloat(4 * index, color.l)
+        tile.cells->setFloat(4 * index + 1, color.c)
+        tile.cells->setFloat(4 * index + 2, color.h)
+        tile.cells->setFloat(4 * index + 3, amount)
+      }
+    }
+  }
+  touched->Dict.valuesToArray->Array.forEach(changes)
 }
 
 /** Every tile goes. */

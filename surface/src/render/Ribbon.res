@@ -119,8 +119,8 @@ let triangle = (mesh: mesh, a, b, c) => {
 
 /** A piece of a cut curve stays within this many pad units of the curve,
  * and a side of a fan within this many pad units of its circle: under
- * 0.25 px on the screen up to zoom 12.5, past the largest zoom of 8. */
-let tolerance = 0.02
+ * 0.25 px on the screen up to zoom 32, the largest zoom. */
+let tolerance = 0.25 /. Shape.largest
 
 /** A step of a fan turns by at most 15 degrees, and a whole turn takes at
  * most 720 steps. */

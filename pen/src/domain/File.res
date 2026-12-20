@@ -225,8 +225,8 @@ let writesInk = (out: writer, ink: Ink.ink) => {
   appends(out, data)
 }
 
-let flagsOf = (~straight, ~area, ~dot, ~pressure) =>
-  (straight ? 1 : 0) + (area ? 2 : 0) + (dot ? 4 : 0) + (pressure ? 8 : 0)
+let flagsOf = (~straight, ~area, ~dot, ~pressure, ~gravity) =>
+  (straight ? 1 : 0) + (area ? 2 : 0) + (dot ? 4 : 0) + (pressure ? 8 : 0) + (gravity ? 16 : 0)
 
 /** The places of a stroke: its curves or straight points, then the cuts of a
  * paint area. */
@@ -321,7 +321,8 @@ let writesStroke = (
   varint(out, brushes->Dict.getUnsafe(prepared.brush.id))
   varint(out, widths->Dict.getUnsafe(prepared.width->Int.toString))
   let pressure = pressured && prepared.stroke.pressure == Some(true)
-  varint(out, flagsOf(~straight, ~area, ~dot, ~pressure))
+  let gravity = prepared.stroke.gravity == Some(true)
+  varint(out, flagsOf(~straight, ~area, ~dot, ~pressure, ~gravity))
   let box = prepared.box
   let left = Math.floor(onQuarter(box.left))
   let top = Math.floor(onQuarter(box.top))
@@ -332,7 +333,9 @@ let writesStroke = (
   let curves: writer = []
   writesCurves(curves, prepared)
   let channels: writer = []
-  writesChannels(channels, prepared, ~pressured, ~timed)
+  // The width that the gravity gave each point goes in the channel of the
+  // pressure, also in a file with no pressure.
+  writesChannels(channels, prepared, ~pressured=pressured || gravity, ~timed)
   let count = switch prepared.line {
   | Single(_) => 0
   | Straight(points) => points->Array.length - 1
@@ -718,6 +721,7 @@ let readsBand = (file: table, band: band): array<Pad.stroke> => {
     let isArea = mod(flags / 2, 2) == 1
     let dot = mod(flags / 4, 2) == 1
     let pressure = mod(flags / 8, 2) == 1
+    let gravity = mod(flags / 16, 2) == 1
     ignore(readsZigzag(r))
     ignore(readsZigzag(r) + bandTop)
     ignore(readsVarint(r))
@@ -805,6 +809,7 @@ let readsBand = (file: table, band: band): array<Pad.stroke> => {
       line,
       area: ?area,
       pressure: ?(pressure ? Some(true) : None),
+      gravity: ?(gravity ? Some(true) : None),
     }
     stroke
   })

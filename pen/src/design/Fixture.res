@@ -7,9 +7,11 @@ type host = {mutable saved: option<JSON.t>, heard: array<JSON.t>}
 
 let host = (): host => {saved: None, heard: []}
 
-/** A pad made from what the host saved, that tells the host each change. */
-let pad = (host: host) =>
+/** A pad made from what the host saved, that tells the host each change.
+ * With `finger`, one finger draws. */
+let pad = (~finger=?, host: host) =>
   Pad.make(
+    ~finger?,
     ~settings=?host.saved,
     ~onSettings=json => {
       host.saved = Some(json)
@@ -85,6 +87,26 @@ let flicks = (pad: Pad.t, (x0, y0), (x1, y1), ~ms, ~rest=0.) => {
 
 /** One animation frame, in ms. */
 let frame = 16.
+
+/** The view's timer, frame by frame: the finger `id` stays down until
+ * `ms` after it touched. */
+let rests = (pad: Pad.t, id, ms) => {
+  let t = ref(frame)
+  while t.contents < ms {
+    pad.rests(id, t.contents)
+    t := t.contents +. frame
+  }
+  pad.rests(id, ms)
+}
+
+/** One finger touches a screen point and stays still for `ms`, with the
+ * view's timer. It does not lift: the answer is its id. */
+let staysStill = (pad: Pad.t, x, y, ms) => {
+  let id = finger()
+  pad.takes(Down(pointer(~id, ~kind=Touch, ~x, ~y, ~t=0.)))
+  rests(pad, id, ms)
+  id
+}
 
 /** The glide runs for that many ms, frame by frame. */
 let waits = (pad: Pad.t, ms) => {

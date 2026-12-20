@@ -32,6 +32,11 @@ type settings = {
   opacity: float,
   /** The width follows the pressure. */
   pressure: bool,
+  /** A finger's width follows the tilt of the phone. */
+  gravity: bool,
+  /** A new line keeps its width on the screen at any zoom, so a zoom in
+   * gives finer lines. Off: the width is in pad units. */
+  screenWidth: bool,
   /** The pressure of a hand that draws the pen's width. */
   normal: float,
   /** One of maia's themes. */
@@ -77,6 +82,8 @@ let defaults = {
   width: 1.2,
   opacity: 1.,
   pressure: false,
+  gravity: false,
+  screenWidth: false,
   normal: 0.1,
   theme: "paper",
   mode: "window",
@@ -347,6 +354,29 @@ let felt = (raw: array<point>) => {
   }
   values
 }
+
+// The gravity: a finger's width follows the tilt of the phone, in degrees.
+// With its top up by 50° the line is 5 times the width, flat it is the
+// width, and with its top down by 50° a twelfth. Between, the factor is a
+// power of the tilt, and past 50° it stops. Its cap is its own: the
+// pressure keeps `hardest`.
+
+let steep = 50.
+let uphill = 5.
+let downhill = 1. /. 12.
+
+/** The factor of the width at this tilt of the phone. */
+let byTilt = tilt =>
+  tilt > 0.
+    ? Math.pow(uphill, ~exp=Math.min(tilt, steep) /. steep)
+    : Math.pow(downhill, ~exp=Math.min(-.tilt, steep) /. steep)
+
+/** The ms that the factor takes to follow the phone, so a line does not
+ * jump. */
+let sway = 50.
+
+/** The factor after `ms`, from the last one toward the next. */
+let swayed = (last, next, ms) => last +. (next -. last) *. (1. -. Math.exp(-.Math.max(0., ms) /. sway))
 
 /** The line's width where the pen pressed with `pressure`. */
 let width = (settings: settings, pressure: float) =>

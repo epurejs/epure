@@ -25,6 +25,26 @@ Feature: Ink
   reading that from the pressures of an older file, so only a stroke saved
   with the flag follows its pressure.
 
+  The width is in pad units, so a text keeps one width at any zoom. With
+  the setting "screenWidth", the switch "zoom" of the settings row, a line
+  keeps its width on the screen at any zoom, for the finger and the pencil:
+  a new stroke takes the width divided by the zoom at its start. So a zoom
+  in gives finer lines, and a zoom out wider ones. It is off at the start,
+  and the device keeps it. Refused: the width on the screen for everyone,
+  since a text written at two zooms had lines of two widths.
+
+  The setting "gravity" gives a finger's line the width of the tilt of the
+  phone. With its top up by 50°, the line is 5 times the width. Flat, it is
+  the width. With its top down by 50°, it is a twelfth of the width.
+  Between, the factor is a power of the tilt, and past 50° it stops. The
+  gravity has its own cap of 5 times, and the pressure keeps its cap of 4
+  times. Each point keeps its width, so a file keeps the line. Only a
+  finger has the tilt: a pencil keeps its pressure. The gravity belongs to
+  the device, as the sensor does, so a reload keeps it, and a host that
+  syncs the settings does not send it.
+  Refused: one cap for the gravity and the pressure. Refused: 30°, and 2.5
+  times up or down, which were too little.
+
   A list of points is written "x,y x,y …", in pad units. The settings are
   sliders and words, so I need no keyboard.
 
@@ -144,10 +164,103 @@ Feature: Ink
     When the pen draws through (0,0) at pressure 0.5 and (10,0) at pressure 1
     Then the stroke is 2 wide at (0,0) and 2 wide at (10,0)
 
+  # A line and the zoom
+
+  Scenario: A line at zoom 2 keeps its width on the pad
+    Given the setting "width" is 2
+    And the view is at (0,0) with zoom 2
+    When the pen draws through "0,0 10,0"
+    Then the stroke paints 2 wide at (0,0) and 2 wide at (5,0)
+
+  Scenario: With the screen width, a line at zoom 2 is half as wide on the pad
+    Given the setting "screenWidth" is on
+    And the setting "width" is 2
+    And the view is at (0,0) with zoom 2
+    When the pen draws through "0,0 10,0"
+    Then the stroke paints 1 wide at (0,0) and 1 wide at (5,0)
+
+  Scenario: With the screen width, a line at zoom 0.5 is twice as wide on the pad
+    Given the setting "screenWidth" is on
+    And the setting "width" is 2
+    And the view is at (0,0) with zoom 0.5
+    When the pen draws through "0,0 10,0"
+    Then the stroke paints 4 wide at (0,0) and 4 wide at (20,0)
+
+  Scenario: With the screen width, a line keeps its width on the pad after a zoom
+    Given the setting "screenWidth" is on
+    And the setting "width" is 2
+    And the view is at (0,0) with zoom 2
+    And the pen drew through "0,0 10,0"
+    When the view is at (0,0) with zoom 1
+    Then the stroke paints 1 wide at (0,0) and 1 wide at (5,0)
+
+  # The gravity
+
+  Scenario: With the gravity, the top up by 50° draws 5 times the width
+    Given a pad where the finger draws
+    And the setting "gravity" is on
+    And the setting "width" is 2
+    When the finger draws through "0,0 10,0" with the phone 50° up
+    Then the stroke paints 10 wide at (0,0) and 10 wide at (10,0)
+
+  Scenario: With the gravity, the top down by 50° draws a twelfth of the width
+    Given a pad where the finger draws
+    And the setting "gravity" is on
+    And the setting "width" is 2
+    When the finger draws through "0,0 10,0" with the phone 50° down
+    Then the stroke paints 0.1667 wide at (0,0) and 0.1667 wide at (10,0)
+
+  Scenario: With the gravity, a flat phone keeps the width
+    Given a pad where the finger draws
+    And the setting "gravity" is on
+    And the setting "width" is 2
+    When the finger draws through "0,0 10,0" with the phone flat
+    Then the stroke paints 2 wide at (0,0) and 2 wide at (10,0)
+
+  Scenario: With the gravity, 25° up draws the square root of 5 times the width
+    Given a pad where the finger draws
+    And the setting "gravity" is on
+    And the setting "width" is 2
+    When the finger draws through "0,0 10,0" with the phone 25° up
+    Then the stroke paints 4.472 wide at (0,0) and 4.472 wide at (10,0)
+
+  Scenario: Past 50°, the gravity stops at 5 times the width
+    Given a pad where the finger draws
+    And the setting "gravity" is on
+    And the setting "width" is 2
+    When the finger draws through "0,0 10,0" with the phone 70° up
+    Then the stroke paints 10 wide at (0,0) and 10 wide at (10,0)
+
+  Scenario: The gravity keeps its widths through a file
+    Given a pad where the finger draws
+    And the setting "gravity" is on
+    And the setting "width" is 2
+    When the finger draws through "0,0 10,0" with the phone 50° up
+    And the strokes are written to a file and read
+    Then the stroke paints 10 wide at (0,0) and 10 wide at (10,0)
+
+  Scenario: With the gravity, the pencil keeps its pressure and its cap of 4 times
+    Given the setting "gravity" is on
+    And the setting "pressure" is on
+    And the setting "width" is 2
+    When the pen draws through (0,0) at pressure 0.5 and (10,0) at pressure 1
+    Then the stroke is 8 wide at (0,0) and 8 wide at (10,0)
+
+  # What a reload keeps
+
   Scenario: The settings stay after a reload
     Given the setting "smoothing" is 0.05
     When the pad reloads
     Then the setting "smoothing" reads 0.05
+
+  Scenario: A reload keeps the gravity
+    Given the setting "gravity" is on
+    When the pad reloads
+    Then the setting "gravity" reads "on"
+
+  Scenario: The gravity stays on the device
+    Given the setting "gravity" is on
+    Then the shared part of the settings has no gravity
 
   Scenario: A reload starts a blank page
     Given the pen drew through "0,0 10,0 20,0"

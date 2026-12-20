@@ -31,7 +31,7 @@ external unlisten: (Dom.element, string, pointerEvent => unit) => unit = "remove
  * events: preventDefault on pointer events does not stop them. These
  * listeners, not passive, stop them on the element. Answers a function
  * that removes them. */
-let blocksGestures: Dom.element => (unit => unit) = %raw(`element => {
+let blocksGestures: Dom.element => unit => unit = %raw(`element => {
   // A control over the surface (the delete sign, a note's word) keeps its
   // own touches, so its tap becomes a click.
   const block = event => {
@@ -67,8 +67,13 @@ let coalesced: pointerEvent => array<pointerEvent> = %raw(`
 `)
 
 /** The browser's storage, or nothing in a private window. */
-let stored: string => option<string> = %raw(`key => { try { return localStorage.getItem(key) ?? undefined } catch { return undefined } }`)
-let stores: (string, string) => unit = %raw(`(key, value) => { try { localStorage.setItem(key, value) } catch {} }`)
+let stored: string => option<
+  string,
+> = %raw(`key => { try { return localStorage.getItem(key) ?? undefined } catch { return undefined } }`)
+let stores: (
+  string,
+  string,
+) => unit = %raw(`(key, value) => { try { localStorage.setItem(key, value) } catch {} }`)
 
 let setTheme: string => unit = %raw(`name => { document.documentElement.dataset.theme = name }`)
 
@@ -89,7 +94,12 @@ let cellOf: pointerEvent => option<string> = %raw(`event => {
 
 /** Puts the bytes of an RGBA picture of this size into a canvas, one byte
  * for each channel of each pixel. */
-let putsPixels: (Dom.element, Uint8ClampedArray.t, int, int) => unit = %raw(`(canvas, rgba, width, height) => {
+let putsPixels: (
+  Dom.element,
+  Uint8ClampedArray.t,
+  int,
+  int,
+) => unit = %raw(`(canvas, rgba, width, height) => {
   const context = canvas.getContext("2d")
   if (context) context.putImageData(new ImageData(rgba, width, height), 0, 0)
 }`)
@@ -123,14 +133,63 @@ let insets: unit => Tray.insets = %raw(`() => {
 
 let windowSize: unit => windowSize = %raw(`() => ({width: window.innerWidth, height: window.innerHeight})`)
 
+/** What the size unit reads: the layout of the page, the screen, and
+ * whether it has touch. */
+type layout = {width: float, height: float, screen: windowSize, touch: bool}
+
+/** The size of one unit of the tray and the ring, in CSS pixels. It is 1,
+ * but a phone that asks for the desktop site lays the page out at 980 px
+ * and shrinks it: there the unit is the layout's width over the glass's,
+ * so each thing keeps its size on the glass. Safari gives the screen of an
+ * upright phone also on its side, so there the glass is its longer side. */
+let unitOf = ({width, height, screen, touch}: layout) =>
+  if !touch {
+    1.
+  } else {
+    let glass =
+      width > height ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height)
+    let unit = width /. glass
+    unit > 1.15 ? unit : 1.
+  }
+
+/** The size unit of this window. No view reads it yet: `--pen-unit` on the
+ * root of the pen, and the pointer places divided by the unit before the
+ * tray and the ring read them, are still to do. */
+let unit = () =>
+  unitOf(
+    %raw(`{width: window.innerWidth, height: window.innerHeight, screen: {width: screen.width, height: screen.height}, touch: navigator.maxTouchPoints > 0}`),
+  )
+
+/** Calls back with the tilt of the phone, in degrees, at each change: above
+ * 0 when its top is up (the `beta` of `deviceorientation`). A browser gives
+ * it only to a page on https. Answers a stop. */
+let tilts: (float => unit) => unit => unit = %raw(`callback => {
+  const heard = event => { if (typeof event.beta === "number") callback(event.beta) }
+  window.addEventListener("deviceorientation", heard)
+  return () => window.removeEventListener("deviceorientation", heard)
+}`)
+
+/** Safari gives the tilt only once the person allows it, and it asks only
+ * from a tap. Elsewhere this does nothing. */
+let asksTilt: unit => unit = %raw(`(() => {
+  let asked = false
+  return () => {
+    const Orientation = typeof window === "undefined" ? undefined : window.DeviceOrientationEvent
+    if (!asked && Orientation && Orientation.requestPermission) {
+      asked = true
+      Orientation.requestPermission().catch(() => { asked = false })
+    }
+  }
+})()`)
+
 /** Calls back when the window's size changes. Answers a stop. */
-let windowResizes: (unit => unit) => (unit => unit) = %raw(`callback => {
+let windowResizes: (unit => unit) => unit => unit = %raw(`callback => {
   window.addEventListener("resize", callback)
   return () => window.removeEventListener("resize", callback)
 }`)
 
 /** Calls back when the page shows again. Answers a stop. */
-let pageShows: (unit => unit) => (unit => unit) = %raw(`callback => {
+let pageShows: (unit => unit) => unit => unit = %raw(`callback => {
   const visible = () => {
     if (document.visibilityState === "visible") callback()
   }

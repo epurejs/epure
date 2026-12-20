@@ -1,9 +1,12 @@
 // The board of paint: a grid of cells, each empty or holding a color. The
-// pen lays paint with a round brush. Along a stroke, the brush takes some of
-// the paint under its center at each touch and lays some of its own, less
-// toward its edge, so two colors fuse more with each pass. The eraser
-// empties the cells in its band. The board keeps the sRGB bytes of each cell
-// beside its color: the view draws them, and the host saves them.
+// pen lays paint with a round brush that has a color and a load, from full to
+// empty. A brush with a load of a half or more lays its pure paint: it covers
+// the paint under it, and takes none. Under a half, it lays less and takes
+// more of the paint under its center, so it mixes more and more. At its end,
+// the paint gets narrow on an empty place, and an empty brush only moves and
+// mixes the paint under it. The eraser empties the cells in its band. The
+// board keeps the sRGB bytes of each cell beside its color: the view draws
+// them, and the host saves them.
 
 type spot = Gesture.spot
 
@@ -23,12 +26,16 @@ let brush = 10.
 /** The pixels between two touches of the brush along a stroke. */
 let step = 2.
 
-/** The share of the paint under it that the brush takes at each touch. */
-let pickup = 0.1
+/** The pixels of the board that a full brush paints before it is empty. */
+let reach = 600.
 
-/** The share of its paint that the brush lays on paint at each touch, at its
- * center. */
-let lay = 0.2
+/** The most load that an empty brush takes from the paint ahead of it: it
+ * is wet with that paint, and moves it. */
+let wet = 0.12
+
+/** A brush: its color, none on a clean brush, and its load from 1 to 0. One
+ * brush paints the board and the wet paper. */
+type brush = {color: option<Color.t>, load: float}
 
 /** `rgba` holds four bytes for each cell, in rows: an empty cell is all 0. */
 type t = {cells: array<option<Color.t>>, rgba: Uint8ClampedArray.t}
@@ -79,60 +86,101 @@ let mix = (a, b, t) => a +. (b -. a) *. t
  * two mixes: one along the turn of the hue, which keeps it, and one straight
  * through Oklab, which loses it between far hues. So yellow and blue give a
  * green, weaker than both, and two opposite colors give a dull color. */
-let blend = (a: Color.t, b: Color.t, w) => {
-  let pull = w *. b.c
-  let total = (1. -. w) *. a.c +. pull
-  let turn = Float.mod(b.h -. a.h +. 540., 360.) -. 180.
-  let h = total > 1e-6 ? Float.mod(a.h +. turn *. pull /. total +. 360., 360.) : a.h
-  let radians = (color: Color.t) => color.h *. Math.Constants.pi /. 180.
-  let straight = Math.hypot(
-    mix(a.c *. Math.cos(radians(a)), b.c *. Math.cos(radians(b)), w),
-    mix(a.c *. Math.sin(radians(a)), b.c *. Math.sin(radians(b)), w),
-  )
-  let l = mix(a.l, b.l, w)
-  ({l, c: Color.fit(l, (mix(a.c, b.c, w) +. straight) /. 2., h), h}: Color.t)
+let blend = (a: Color.t, b: Color.t, w) =>
+  if w <= 0. {
+    a
+  } else if w >= 1. {
+    b
+  } else {
+    let pull = w *. b.c
+    let total = (1. -. w) *. a.c +. pull
+    let turn = Float.mod(b.h -. a.h +. 540., 360.) -. 180.
+    let h = total > 1e-6 ? Float.mod(a.h +. turn *. pull /. total +. 360., 360.) : a.h
+    let radians = (color: Color.t) => color.h *. Math.Constants.pi /. 180.
+    let straight = Math.hypot(
+      mix(a.c *. Math.cos(radians(a)), b.c *. Math.cos(radians(b)), w),
+      mix(a.c *. Math.sin(radians(a)), b.c *. Math.sin(radians(b)), w),
+    )
+    let l = mix(a.l, b.l, w)
+    ({l, c: Color.fit(l, (mix(a.c, b.c, w) +. straight) /. 2., h), h}: Color.t)
+  }
+
+/** The ms of a rest that loads an empty brush to the full. */
+let full = 400.
+
+/** The brush after a rest of `ms` on a paint: the new paint mixes with the
+ * paint that the brush still has, each by its amount. */
+let soak = (held: brush, color: Color.t, ms) => {
+  let load = Math.min(1., held.load +. ms /. full)
+  let added = load -. held.load
+  switch held.color {
+  | _ if added <= 0. => held
+  | Some(had) if held.load > 0. => {color: Some(blend(had, color, added /. load)), load}
+  | _ => {color: Some(color), load}
+  }
 }
 
-/** One touch of the brush: it takes some of the paint under its center,
- * then lays its paint, whole on an empty cell and in part on paint, less
- * toward its edge. Answers the brush after the touch. */
-let dab = (board: t, color: Color.t, p: spot) => {
-  let color = switch at(board, p) {
-  | Some(under) => blend(color, under, pickup)
-  | None => color
+/** The brush after a rest of `ms` that gives it this paint alone. */
+let loaded = (held: brush, color: Color.t, ms) => {color: Some(color), load: Math.min(1., held.load +. ms /. full)}
+
+/** How much a brush covers: 1 from a half load up, where it lays its pure
+ * paint, then less and less, down to 0 for an empty brush that only mixes. */
+let cover = load => Math.min(1., load /. 0.5)
+
+/** One touch of the brush. A full brush stays pure, and an empty one takes
+ * the paint under it. `ahead` is the place at its front edge: the paint
+ * under its center can be its own. Answers the brush after the touch. */
+let dab = (board: t, held: brush, p: spot, ~ahead=p) => {
+  let {color, load} = held
+  let pure = cover(load)
+  let color = switch (at(board, p), color) {
+  | (Some(under), Some(color)) if load > 0. => Some(blend(color, under, mix(0.3, 0., pure)))
+  | (Some(under), _) => Some(under)
+  | (None, color) => color
   }
-  let x = p.x /. cell
-  let y = p.y /. cell
-  let r = brush /. cell
-  for cy in Math.Int.max(0, Math.floor(y -. r)->Float.toInt) to Math.Int.min(rows - 1, Math.ceil(y +. r)->Float.toInt) {
-    for cx in Math.Int.max(0, Math.floor(x -. r)->Float.toInt) to Math.Int.min(cols - 1, Math.ceil(x +. r)->Float.toInt) {
-      let d = Math.hypot(Int.toFloat(cx) +. 0.5 -. x, Int.toFloat(cy) +. 0.5 -. y)
-      if d <= r {
-        let index = cy * cols + cx
-        sets(
-          board,
-          index,
-          switch board.cells->Array.getUnsafe(index) {
-          | Some(old) => blend(old, color, lay *. (1. -. d /. r))
-          | None => color
-          },
-        )
+  switch color {
+  | None => held
+  | Some(paint) => {
+      let x = p.x /. cell
+      let y = p.y /. cell
+      let r = brush /. cell
+      // At its end, the paint gets narrow on an empty place.
+      let dry = r *. Math.min(1., load /. 0.2)
+      let lays = mix(0.2, 1., pure)
+      for cy in Math.Int.max(0, Math.floor(y -. r)->Float.toInt) to Math.Int.min(rows - 1, Math.ceil(y +. r)->Float.toInt) {
+        for cx in Math.Int.max(0, Math.floor(x -. r)->Float.toInt) to Math.Int.min(cols - 1, Math.ceil(x +. r)->Float.toInt) {
+          let d = Math.hypot(Int.toFloat(cx) +. 0.5 -. x, Int.toFloat(cy) +. 0.5 -. y)
+          if d <= r {
+            let index = cy * cols + cx
+            switch board.cells->Array.getUnsafe(index) {
+            | Some(old) => sets(board, index, blend(old, paint, lays *. mix(1. -. d /. r, 1., pure)))
+            | None if d < dry => sets(board, index, paint)
+            | None => ()
+            }
+          }
+        }
       }
+      let load = Math.max(0., load -. step /. reach)
+      let load = at(board, ahead) != None ? Math.max(load, Math.min(wet, load +. 0.03)) : load
+      {color, load}
     }
   }
-  color
 }
 
-/** The brush from a to b, a touch every `step` pixels after a. Answers the
- * brush at b. */
-let smear = (board: t, color: Color.t, a: spot, b: spot) => {
-  let count = Math.ceil(Math.hypot(b.x -. a.x, b.y -. a.y) /. step)->Float.toInt
-  let color = ref(color)
-  for k in count > 0 ? 1 : 0 to count {
-    let t = count > 0 ? Int.toFloat(k) /. Int.toFloat(count) : 0.
-    color := dab(board, color.contents, {x: mix(a.x, b.x, t), y: mix(a.y, b.y, t)})
+/** The brush from a to b, a touch every `step` pixels after a. Unless the
+ * brush `dries`, its load stays. Answers the brush at b. */
+let smear = (board: t, held: brush, a: spot, b: spot, ~dries=true) => {
+  let length = Math.hypot(b.x -. a.x, b.y -. a.y)
+  let count = Math.ceil(length /. step)->Float.toInt
+  let front = length > 0. ? (brush +. cell) /. length : 0.
+  let at = t => ({x: mix(a.x, b.x, t), y: mix(a.y, b.y, t)}: spot)
+  let after = ref(held)
+  for k in 1 to count {
+    let t = Int.toFloat(k) /. Int.toFloat(count)
+    let touched = dab(board, after.contents, at(t), ~ahead=at(t +. front))
+    after := (dries ? touched : {...touched, load: after.contents.load})
   }
-  color.contents
+  after.contents
 }
 
 let toSegment = (p: spot, a: spot, b: spot) => {

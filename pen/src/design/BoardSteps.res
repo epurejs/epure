@@ -26,8 +26,9 @@ let finger = 20
 given("a blank pad with a board of paint", ({step}) => {
   let host = Fixture.host()
   host.saved = Some(Pad.saving({...Ink.defaults, picker: "B"}, Tray.first(), None))
+  let fingers = ref(false)
   let make = () => {
-    let pad = Pad.make(~settings=?host.saved, ~onSettings=json => {
+    let pad = Pad.make(~finger=fingers.contents, ~settings=?host.saved, ~onSettings=json => {
       host.saved = Some(json)
       host.heard->Array.push(json)
     })
@@ -92,6 +93,24 @@ given("a blank pad with a board of paint", ({step}) => {
     taps(Board, onBoard(x, y))
   }
   let strokes = (x0, y0, x1, y1) => goes(Board, onBoard(x0, y0), onBoard(x1, y1))
+  // A stroke through points "(x,y) (x,y) …", in steps of 2 px.
+  let strokesThrough = text => {
+    let spots = Fixture.points(text->String.replaceRegExp(/[()]/g, ""))->Array.map(p => onBoard(p.x, p.y))
+    spots->Array.forEachWithIndex((spot, index) =>
+      if index == 0 {
+        down(Board, spot)
+      } else {
+        let from = spots->Array.getUnsafe(index - 1)
+        let count = Math.Int.max(1, Math.ceil(Rings.dist(from, spot) /. 2.)->Float.toInt)
+        for step in 1 to count {
+          moves(Rings.add(from, Rings.scale(Rings.sub(spot, from), Int.toFloat(step) /. Int.toFloat(count))))
+        }
+      }
+    )
+    lifts()
+  }
+  let brush = () => Pad.wetBrush(pad.contents)
+  let brushColor = () => brush().color->Option.getOrThrow(~message="the brush holds no paint")
   let paintAt = (x, y) => Board.at(pad.contents.board, {x, y})
   let shownOf = name => Ink.opaque(Pad.shownColor(pad.contents, Tray.first()->Array.getUnsafe(indexOf(name))->Option.flatMap(well => well.color)->Option.getOr("")))
 
@@ -104,6 +123,28 @@ given("a blank pad with a board of paint", ({step}) => {
   step("the pen laid the {string} well at ({number},{number}) on the board", lays)
   step("the pen taps the board at ({number},{number})", (x, y) => taps(Board, onBoard(x, y)))
   step("the pen strokes the board from ({number},{number}) to ({number},{number})", strokes)
+  step("the pen strokes the board through {string}", strokesThrough)
+  step("a pad where the finger draws", () => {
+    fingers := true
+    pad := make()
+  })
+  step("a finger strokes the board from ({number},{number}) to ({number},{number})", (x0, y0, x1, y1) =>
+    goes(~id=finger, ~kind=Touch, Board, onBoard(x0, y0), onBoard(x1, y1))
+  )
+  step("a finger taps the board at ({number},{number})", (x, y) => taps(~id=finger, ~kind=Touch, Board, onBoard(x, y)))
+  // The view's timer tells the tray, frame by frame, that the finger stays.
+  step("a finger stays {number} ms on the board at ({number},{number})", (ms, x, y) => {
+    down(~id=finger, ~kind=Touch, Board, onBoard(x, y))
+    let t = ref(Fixture.frame)
+    while t.contents < ms {
+      pad.contents.trays(Rests(finger, t.contents))
+      t := t.contents +. Fixture.frame
+    }
+    pad.contents.trays(Rests(finger, ms))
+    lifts(~id=finger, ~kind=Touch)
+  })
+  step("the brush was emptied", () => pad.contents.brush = Some({color: None, load: 0.}))
+  step("the drop is {string}", drop => pad.contents.sets({...pad.contents.settings, drop}))
   step("the pen holds the {string} well", name => {
     down(Well(indexOf(name)), wellMiddle(indexOf(name)))
     pad.contents.trays(Held(Fixture.pen))
@@ -166,6 +207,17 @@ given("a blank pad with a board of paint", ({step}) => {
     expect(Some(Ink.opaque(Pad.shownColor(pad.contents, Pad.penColor(pad.contents))))).toEqual(
       paintAt(x, y)->Option.map(color => Ink.opaque(Color.hex(color))),
     )
+  )
+  step("the brush holds the color of the {string} well with a full load", name => {
+    expect(Fixture.apart(brushColor(), Color.ofHex(shownOf(name)))).toBeLessThan(0.01)
+    expect(brush().load).toBe(1.)
+  })
+  step("the brush holds a mix of the {string} and the {string} wells", (one, other) =>
+    expect(Fixture.mixes(brushColor(), Color.ofHex(shownOf(one)), Color.ofHex(shownOf(other)))).toEqual((true, true))
+  )
+  step("the brush is empty", () => expect(brush().load).toBe(0.))
+  step("the brush has a load of about {number}", (load: float) =>
+    expect(brush().load).toBeCloseTo(load, ~digits=1)
   )
   step("the board is {number} by {number} px, above the wells", (width, height) => {
     let corner = Tray.boardAt(~place=place(), ~hand=pad.contents.settings.hand)

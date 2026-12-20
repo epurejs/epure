@@ -68,10 +68,71 @@ given("a blank pad with pages", ({step}) => {
     pad := Pad.make(~page=?File.pageOf(bytes), ~pages=asks)
     pad.contents.loads(File.decode(bytes))
   }
+  // With `finger`: a phone's pad, which allows wet paper and lays no pages.
+  step("a pad where the finger draws", () => pad := Pad.make(~finger=true, ~wet=true))
+  step("the pane is {number} by {number} px", (width, height) => pad.contents.pane = {width, height})
+  step("the view is at ({number},{number}) with zoom {number}", (x, y, zoom) =>
+    pad.contents.view = {x, y, zoom}
+  )
+  // A tap of the pen on a well that holds a drop.
+  let wets = () => {
+    let index = 6
+    pad.contents.wells->Array.setUnsafe(index, Some({width: Ink.defaults.width, drop: "half"}))
+    let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: 0., y: 0.}
+    pad.contents.trays(Down(at, Well(index)))
+    pad.contents.trays(Up(at))
+  }
+  step("the paper becomes wet", wets)
+  step("the paper became wet", wets)
+  let fingerDraws = text => Fixture.traces(pad.contents, Fixture.points(text->String.replaceRegExp(/[()]/g, "")))
+  step("the finger draws through {string}", fingerDraws)
+  step("the finger drew through {string}", fingerDraws)
+  let wetPage = () => pad.contents.wetPage->Option.getOrThrow(~message="the pad declares no page")
+  step("the pad declares one page of {number} by {number} at ({number},{number})", (width, height, x, y) =>
+    expect(wetPage()).toEqual({x, y, width, height})
+  )
+  // The page holds the ink, its half width, and the margin, in whole units.
+  step("the page holds the ink from ({number},{number}) to ({number},{number}), with a margin of {number}%", (
+    x0,
+    y0,
+    x1,
+    y1,
+    percent,
+  ) => {
+    let page = wetPage()
+    let half = Pad.lineWidth(pad.contents) /. 2.
+    let margin = percent /. 100. *. Math.max(x1 -. x0, y1 -. y0)
+    let reach = margin +. 2. *. half +. 2.
+    expect(page.x <= x0 -. margin && page.x >= x0 -. reach).toBe(true)
+    expect(page.y <= y0 -. margin && page.y >= y0 -. reach).toBe(true)
+    expect(page.x +. page.width >= x1 +. margin && page.x +. page.width <= x1 +. reach).toBe(true)
+    expect(page.y +. page.height >= y1 +. margin && page.y +. page.height <= y1 +. reach).toBe(true)
+  })
+  step("the paper holds paint at ({number},{number})", (x, y) =>
+    expect(Wet.at(pad.contents.paper, {x, y})->Option.isSome).toBe(true)
+  )
+  step("the paper is bare at ({number},{number})", (x, y) =>
+    expect(Wet.at(pad.contents.paper, {x, y})).toEqual(None)
+  )
+  let shots: array<Pad.shot> = []
+  step("the host asks the image of the drawing", async () => {
+    pad.contents.shoots = Some(
+      shot => {
+        shots->Array.push(shot)
+        Some("picture")
+      },
+    )
+    ignore(await pad.contents.image(~scale=2.))
+  })
+  step("the image frames the page of {number} by {number} at ({number},{number})", (width, height, x, y) => {
+    let shot = shots->Array.at(-1)->Option.getOrThrow(~message="the painter drew no image")
+    expect((shot.x, shot.y, Int.toFloat(shot.w) /. shot.k, Int.toFloat(shot.h) /. shot.k)).toEqual((x, y, width, height))
+  })
   step("a host that does not ask for pages starts a new pad", () => pad := Pad.make())
   step("a host that asks for pages starts a new pad", () => pad := Pad.make(~pages=true))
-  step("the pad saves its file with no page settings and a host that does not ask for pages opens it", () =>
-    reopens(~page=None, ~asks=false)
+  step(
+    "the pad saves its file with no page settings and a host that does not ask for pages opens it",
+    () => reopens(~page=None, ~asks=false),
   )
 
   step("the pen writes on page {number}", writesOn)
@@ -103,7 +164,14 @@ given("a blank pad with pages", ({step}) => {
   let turnsOff = () => changes(page => {...page, on: false})
   step("the pages are turned off", turnsOff)
   step("the pages were turned off", turnsOff)
-  let pdf: Backdrop.tile = {key: "pdf-1", image: Backdrop.image(0), x: 0., y: 0., width: 800., height: 1131.}
+  let pdf: Backdrop.tile = {
+    key: "pdf-1",
+    image: Backdrop.image(0),
+    x: 0.,
+    y: 0.,
+    width: 800.,
+    height: 1131.,
+  }
   step("the host lays the images of a PDF", () =>
     pad.contents.lays(Some({paper: "#ffffffff", tiles: [pdf], kept: []}))
   )
@@ -127,6 +195,33 @@ given("a blank pad with pages", ({step}) => {
     pad.contents.lays(Some({paper, tiles: [], kept: []}))
   )
   step("the host sets the desk color {string}", desk => pad.contents.setsDesk(desk))
+  // The tray takes its own pointer events, in window pixels, with the cell
+  // they started on.
+  let taps = (cell: Tray.cell, ~column, ~row) => {
+    let {x, y} = Pad.trayPlace(pad.contents)
+    let at = Tray.middleOf(~column, ~row, ~place={x, y}, ~hand=pad.contents.settings.hand)
+    let pointer: Tray.pointer = {id: Fixture.pen, kind: Pen, x: at.x, y: at.y}
+    pad.contents.trays(Down(pointer, cell))
+    pad.contents.trays(Up(pointer))
+  }
+  // A tap on the desk swatch gives it the pen's color.
+  let givesDesk = color => {
+    pad.contents.sets({...pad.contents.settings, color})
+    let desk: Tray.cell = Well(Tray.deskSwatch)
+    taps(desk, ~column=Tray.paneCells->Array.findIndex(cell => cell == desk), ~row=Tray.paneRow)
+  }
+  step("the pen gives the desk swatch the color {string}", givesDesk)
+  step("the pen gave the desk swatch the color {string}", givesDesk)
+  let tapsTool = name => {
+    let tool: Tray.tool = switch name {
+    | "undo" => Undo
+    | "redo" => Redo
+    | _ => JsError.throwWithMessage(`no tool named ${name}`)
+    }
+    taps(Tool(tool), ~column=Tray.columnOf(tool), ~row=Tray.toolsRow)
+  }
+  step("the pen taps the tool {string}", tapsTool)
+  step("the pen tapped the tool {string}", tapsTool)
   step("the desk color is {string}", desk => pad.contents.setsDesk(desk))
   step("the page color is {string}", color => changes(page => {...page, color}))
   let marginWidth = marginWidth => changes(page => {...page, marginWidth})
@@ -238,10 +333,12 @@ given("a blank pad with pages", ({step}) => {
   step("every column is as tall as its page", () =>
     guides()
     ->Array.filter(isColumn)
-    ->Array.forEach(rect => {
-      expect(rect.height).toBe(Pages.height)
-      expect(rect.y).toBe(Pages.topOf(Pages.pageAt(rect.y +. rect.height /. 2.)))
-    })
+    ->Array.forEach(
+      rect => {
+        expect(rect.height).toBe(Pages.height)
+        expect(rect.y).toBe(Pages.topOf(Pages.pageAt(rect.y +. rect.height /. 2.)))
+      },
+    )
   )
   step("the margin lines come after the guides", () => {
     let rects = ground().rects
@@ -253,18 +350,22 @@ given("a blank pad with pages", ({step}) => {
   step("the pen has place {number} of Teacher", (place: int) =>
     pad.contents.sets({...pad.contents.settings, color: Tray.teacher(place)})
   )
-  step("the page gives the main color {string}", main => pad.contents.tokens = {...Ink.noTokens, main})
+  step("the page gives the main color {string}", main =>
+    pad.contents.tokens = {...Ink.noTokens, main}
+  )
   let shown = () => {
     let line = Fixture.only(pad.contents)
     let (theme, tokens) = Pad.inkTheme(pad.contents, line)
     Look.colorOf(line, ~theme, ~tokens)
   }
-  step("the line shows the text color of the light theme", () => expect(shown()).toBe(Ink.opaque(Pair.first(Ink.text))))
-  step("the line shows the text color of the dark theme", () => expect(shown()).toBe(Ink.opaque(Pair.second(Ink.text))))
+  step("the line shows the text color of the light theme", () =>
+    expect(shown()).toBe(Ink.opaque(Pair.first(Ink.text)))
+  )
+  step("the line shows the text color of the dark theme", () =>
+    expect(shown()).toBe(Ink.opaque(Pair.second(Ink.text)))
+  )
   step("the line shows the light variant of place {number} of Teacher", (place: int) =>
-    expect(shown()).toBe(
-      Ink.opaque(Color.hex((Pad.teacherPalette()).colors->Array.getUnsafe(place))),
-    )
+    expect(shown()).toBe(Ink.opaque(Color.hex(Pad.teacherPalette().colors->Array.getUnsafe(place))))
   )
   step("the pad holds {number} stroke", (count: int) =>
     expect(pad.contents.strokes->Array.length).toBe(count)

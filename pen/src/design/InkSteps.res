@@ -7,6 +7,8 @@ open EpureVitest
 given("a blank pad", ({step}) => {
   let host = Fixture.host()
   let pad = ref(Fixture.pad(host))
+  // The pad of a phone: a reload keeps the option.
+  let finger = ref(false)
   let setting = (name, value: string) => {
     let settings = pad.contents.settings
     let number = () => value->Float.fromString->Option.getOrThrow
@@ -16,6 +18,8 @@ given("a blank pad", ({step}) => {
       | "corners" => {...settings, corners: number()}
       | "width" => {...settings, width: number()}
       | "pressure" => {...settings, pressure: value == "on"}
+      | "gravity" => {...settings, gravity: value == "on"}
+      | "screenWidth" => {...settings, screenWidth: value == "on"}
       | "normal" => {...settings, normal: number()}
       | _ => JsError.throwWithMessage(`no setting ${name}`)
       },
@@ -43,6 +47,18 @@ given("a blank pad", ({step}) => {
     })
   let bump = ref(0.)
 
+  step("a pad where the finger draws", () => {
+    finger := true
+    pad := Fixture.pad(host, ~finger=true)
+  })
+  // A finger draws through screen points while the phone keeps one tilt.
+  let tilted = (text, tilt) => {
+    pad.contents.tilts(tilt)
+    Fixture.traces(pad.contents, Fixture.points(text))
+  }
+  step("the finger draws through {string} with the phone {number}° up", tilted)
+  step("the finger draws through {string} with the phone {number}° down", (text, tilt) => tilted(text, -.tilt))
+  step("the finger draws through {string} with the phone flat", text => tilted(text, 0.))
   step("the view is at ({number},{number}) with zoom {number}", (x, y, zoom) =>
     pad.contents.view = {x, y, zoom}
   )
@@ -264,7 +280,25 @@ given("a blank pad", ({step}) => {
     )
   })
 
-  step("the pad reloads", () => pad := Fixture.pad(host))
+  step("the pad reloads", () => pad := Fixture.pad(host, ~finger=finger.contents))
+  step("the setting {string} reads {string}", (name, value) =>
+    expect(
+      switch name {
+      | "gravity" => pad.contents.settings.gravity ? "on" : "off"
+      | "pressure" => pad.contents.settings.pressure ? "on" : "off"
+      | _ => JsError.throwWithMessage(`no setting ${name}`)
+      },
+    ).toBe(value)
+  )
+  step("the shared part of the settings has no gravity", () => {
+    let saved = host.saved->Option.getOrThrow(~message="the host saved nothing")
+    let has = (part, name) =>
+      switch part {
+      | JSON.Object(fields) => fields->Dict.get(name) != None
+      | _ => false
+      }
+    expect((has(Pad.sharedOf(saved), "gravity"), has(Pad.deviceOf(saved), "gravity"))).toEqual((false, true))
+  })
   step("the setting {string} reads {number}", (name, value: float) =>
     expect(
       switch name {

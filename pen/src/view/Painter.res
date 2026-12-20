@@ -152,6 +152,8 @@ type context = {
   /** The textures of the tiles of paint sent, by key, with the version of
    * the tile each holds. */
   paint: Dict.t<(Gl.texture, int)>,
+  /** The textures of the pictures that a soak gave the tiles, by key. */
+  crisp: Dict.t<(Gl.texture, int)>,
 }
 
 /** What a frame draws for a view, as the R-tree found it: the ranges of
@@ -633,8 +635,9 @@ let dropsBackdrop = (painter: t, context: context) =>
 
 /** The paint of wet paper, after the backdrop: each tile is a quad of the
  * pad, with a texel for each cell, read texel by texel, so a zoom shows
- * square cells. Only a tile that changed is sent again, and the texture of
- * a tile that went goes too. */
+ * square cells. Then the picture that a soak gave it, smooth, over it: its
+ * cells that a brush touched are clear. Only a tile that changed is sent
+ * again, and the texture of a tile that went goes too. */
 let drawsPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
   let gl = painter.gl
   let tiles = painter.pad.paper.tiles
@@ -645,6 +648,14 @@ let drawsPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
     if tiles->Dict.get(key)->Option.isNone {
       Gl.deleteTexture(gl, texture)
       sent->Dict.delete(key)
+    }
+  )
+  context.crisp
+  ->Dict.toArray
+  ->Array.forEach(((key, (texture, _))) =>
+    if tiles->Dict.get(key)->Option.flatMap(tile => tile.crisp)->Option.isNone {
+      Gl.deleteTexture(gl, texture)
+      context.crisp->Dict.delete(key)
     }
   )
   if tiles->Dict.keysToArray->Array.length > 0 {
@@ -687,6 +698,18 @@ let drawsPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
         Wet.side,
       )
       Gl.drawArrays(gl, Gl.triangleStrip, 0, 4)
+      tile.crisp->Option.forEach(({scale, pixels}) => {
+        let (texture, version) = switch context.crisp->Dict.get(key) {
+        | Some(known) => known
+        | None => (textureOf(gl, ~filter=Gl.linear), 0)
+        }
+        Gl.bindTexture(gl, Gl.texture2d, texture)
+        if version != tile.version {
+          Gl.texImageBytes(gl, Wet.size * scale, Wet.size * scale, pixels)
+          context.crisp->Dict.set(key, (texture, tile.version))
+        }
+        Gl.drawArrays(gl, Gl.triangleStrip, 0, 4)
+      })
     })
   }
 }
@@ -743,6 +766,7 @@ let setsUp = (painter: t) => {
     layer: layerOf(gl),
     links: linksOf(gl),
     paint: Dict.make(),
+    crisp: Dict.make(),
     probe: None,
     stage: None,
   })
@@ -1560,6 +1584,32 @@ let shoots = (painter: t, shot: Pad.shot): option<string> =>
   | _ => None
   }
 
+/** The paint and the ink of a box of whole pad units, drawn again off
+ * screen on a clear ground, at the sharpness of the screen: a whole number
+ * of pixels on a side of a unit, from 1 to 8. */
+let rasters = (painter: t, ~x, ~y, ~columns, ~rows): option<Wet.raster> =>
+  switch painter.context {
+  | Some(context) if !Gl.isContextLost(painter.gl) => {
+      let gl = painter.gl
+      let sharp = Math.ceil(painter.pad.view.zoom *. painter.ratio -. 0.01)->Float.toInt
+      let scale = Math.Int.max(1, Math.Int.min(8, sharp))
+      let (w, h) = (columns * scale, rows * scale)
+      Gl.bytesOff(gl, w, h)->Option.map(off => {
+        sendsMeshes(painter, context)
+        let frame = {x: Int.toFloat(x), y: Int.toFloat(y), k: Int.toFloat(scale)}
+        off.binds()
+        prepares(painter, context, ~frame, ~w, ~h)
+        clears(gl, ~w, ~h, (0., 0., 0., 0.))
+        drawsPaint(painter, context, ~frame, ~w, ~h)
+        inks(painter, context, ~frame, ~w, ~h)
+        let pixels = off.reads()
+        asks(painter)
+        ({x, y, columns, rows, scale, pixels}: Wet.raster)
+      })
+    }
+  | _ => None
+  }
+
 /** A color from 0 to 1 as "#rrggbbff". */
 let hexOf = (rgb: array<float>) =>
   "#" ++
@@ -1713,6 +1763,7 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
     setsUp(painter)
     syncsStrokes(painter)
     pad.shoots = Some(shot => shoots(painter, shot))
+    pad.rasters = Some((~x, ~y, ~columns, ~rows) => rasters(painter, ~x, ~y, ~columns, ~rows))
     pad.samples = Some((at, ~exact) => samples(painter, at, ~exact))
     let dark = () => Canvas.setClass(host, "scribble__ink--dark", pad.theme == "dark")
     dark()
@@ -1765,6 +1816,7 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
 
 let dispose = (painter: t) => {
   painter.pad.shoots = None
+  painter.pad.rasters = None
   painter.pad.samples = None
   painter.stops->Array.forEach(stop => stop())
   painter.context->Option.forEach(context => {

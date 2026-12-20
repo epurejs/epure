@@ -14,7 +14,14 @@ given("a blank pad", ({step}) => {
   let follows = () => {
     pad.live->Option.forEach(live => ribbons.fresh->Set.add(live.id))
     Ribbons.syncs(ribbons, pad, ~looks)
-    Ribbons.lives(live, pad.live, ~tail=pad.tail, ~looks, ~normal=pad.settings.normal, ~seed=Ribbons.nextRow(ribbons))
+    Ribbons.lives(
+      live,
+      pad.live,
+      ~tail=pad.tail,
+      ~looks,
+      ~normal=pad.settings.normal,
+      ~seed=Ribbons.nextRow(ribbons),
+    )
   }
   let named = Dict.make()
   let draws = text => {
@@ -46,20 +53,45 @@ given("a blank pad", ({step}) => {
   step("the theme is dark", () => pad.theme = "dark")
   step("the host lays a backdrop", () => pad.lays(Some({paper: "white", tiles: [], kept: []})))
   step("the host turns the glaze on", () => pad.glaze = true)
-  let page = (x, y, width, height): Backdrop.tile => {key: "page", image: Backdrop.image("page"), x, y, width, height}
-  step("the host lays a page of {number} by {number} at ({number},{number})", (width, height, x, y) =>
-    pad.lays(Some({paper: "#e9e6df", tiles: [page(x, y, width, height)], kept: []}))
-  )
-  step("the host lays a page of {number} by {number} at ({number},{number}) as the ground", (width, height, x, y) =>
-    pad.lays(Some({paper: "#e9e6df", ground: [page(x, y, width, height)], tiles: [], kept: []}))
-  )
+  let page = (x, y, width, height): Backdrop.tile => {
+    key: "page",
+    image: Backdrop.image("page"),
+    x,
+    y,
+    width,
+    height,
+  }
+  step("the host lays a page of {number} by {number} at ({number},{number})", (
+    width,
+    height,
+    x,
+    y,
+  ) => pad.lays(Some({paper: "#e9e6df", tiles: [page(x, y, width, height)], kept: []})))
+  step("the host lays a page of {number} by {number} at ({number},{number}) as the ground", (
+    width,
+    height,
+    x,
+    y,
+  ) => pad.lays(Some({paper: "#e9e6df", ground: [page(x, y, width, height)], tiles: [], kept: []})))
   let blendAt = (x, y) =>
-    Pad.pagesIn(pad, ~view={left: x, top: y, right: x, bottom: y}) == [] ? Some(Effect.Over) : Pad.glazes(pad)
-  step("the ink multiplies at ({number},{number})", (x, y) => expect(blendAt(x, y)).toEqual(Some(Effect.Multiply)))
-  step("the ink screens at ({number},{number})", (x, y) => expect(blendAt(x, y)).toEqual(Some(Effect.Screen)))
-  step("the ink covers at ({number},{number})", (x, y) => expect(blendAt(x, y)).toEqual(Some(Effect.Over)))
-  step("the ink is laid once and multiplies the page", () => expect(Pad.glazes(pad)).toEqual(Some(Effect.Multiply)))
-  step("the ink is laid once and screens the page", () => expect(Pad.glazes(pad)).toEqual(Some(Effect.Screen)))
+    Pad.pagesIn(pad, ~view={left: x, top: y, right: x, bottom: y}) == []
+      ? Some(Effect.Over)
+      : Pad.glazes(pad)
+  step("the ink multiplies at ({number},{number})", (x, y) =>
+    expect(blendAt(x, y)).toEqual(Some(Effect.Multiply))
+  )
+  step("the ink screens at ({number},{number})", (x, y) =>
+    expect(blendAt(x, y)).toEqual(Some(Effect.Screen))
+  )
+  step("the ink covers at ({number},{number})", (x, y) =>
+    expect(blendAt(x, y)).toEqual(Some(Effect.Over))
+  )
+  step("the ink is laid once and multiplies the page", () =>
+    expect(Pad.glazes(pad)).toEqual(Some(Effect.Multiply))
+  )
+  step("the ink is laid once and screens the page", () =>
+    expect(Pad.glazes(pad)).toEqual(Some(Effect.Screen))
+  )
   step("the ink is drawn straight on the canvas", () => expect(Pad.glazes(pad)).toEqual(None))
   step("the host loads a watercolor stroke through {string}", text => {
     pad.loads([{id: "1", order: 16, raw: Fixture.points(text), brush: Brush.watercolor}])
@@ -76,37 +108,41 @@ given("a blank pad", ({step}) => {
   step("the pen draws a circle of radius {number} around ({number},{number})", (r, cx, cy) => {
     Fixture.draws(
       pad,
-      Array.fromInitializer(~length=361, index => {
-        let angle = Int.toFloat(index) *. Math.Constants.pi /. 180.
-        ({x: cx +. r *. Math.cos(angle), y: cy +. r *. Math.sin(angle), p: 1.}: Ink.point)
-      }),
+      Array.fromInitializer(
+        ~length=361,
+        index => {
+          let angle = Int.toFloat(index) *. Math.Constants.pi /. 180.
+          ({x: cx +. r *. Math.cos(angle), y: cy +. r *. Math.sin(angle), p: 1.}: Ink.point)
+        },
+      ),
     )
     follows()
   })
-  step("the pen draws a half circle of radius {number} from ({number},{number}) over ({number},{number}) to ({number},{number})", (
-    r,
-    x0,
-    y0,
-    xm,
-    ym,
-    x1,
-    y1,
-  ) => {
-    let cx = (x0 +. x1) /. 2.
-    let cy = (y0 +. y1) /. 2.
-    let start = Math.atan2(~y=y0 -. cy, ~x=x0 -. cx)
-    let middle = turn => (cx +. r *. Math.cos(start +. turn /. 2.), cy +. r *. Math.sin(start +. turn /. 2.))
-    let (mx, my) = middle(Math.Constants.pi)
-    let turn = Math.hypot(mx -. xm, my -. ym) < 1. ? Math.Constants.pi : -.Math.Constants.pi
-    Fixture.draws(
-      pad,
-      Array.fromInitializer(~length=181, index => {
-        let angle = start +. turn *. Int.toFloat(index) /. 180.
-        ({x: cx +. r *. Math.cos(angle), y: cy +. r *. Math.sin(angle), p: 1.}: Ink.point)
-      }),
-    )
-    follows()
-  })
+  step(
+    "the pen draws a half circle of radius {number} from ({number},{number}) over ({number},{number}) to ({number},{number})",
+    (r, x0, y0, xm, ym, x1, y1) => {
+      let cx = (x0 +. x1) /. 2.
+      let cy = (y0 +. y1) /. 2.
+      let start = Math.atan2(~y=y0 -. cy, ~x=x0 -. cx)
+      let middle = turn => (
+        cx +. r *. Math.cos(start +. turn /. 2.),
+        cy +. r *. Math.sin(start +. turn /. 2.),
+      )
+      let (mx, my) = middle(Math.Constants.pi)
+      let turn = Math.hypot(mx -. xm, my -. ym) < 1. ? Math.Constants.pi : -.Math.Constants.pi
+      Fixture.draws(
+        pad,
+        Array.fromInitializer(
+          ~length=181,
+          index => {
+            let angle = start +. turn *. Int.toFloat(index) /. 180.
+            ({x: cx +. r *. Math.cos(angle), y: cy +. r *. Math.sin(angle), p: 1.}: Ink.point)
+          },
+        ),
+      )
+      follows()
+    },
+  )
   step("I zoom to {number}", zoom => {
     pad.view = {...pad.view, zoom}
     follows()
@@ -121,19 +157,35 @@ given("a blank pad", ({step}) => {
     let at = (p: Ink.point) => Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x=p.x, ~y=p.y)
     pad.takes(Down(at(points->Array.getUnsafe(0))))
     follows()
-    points->Array.forEachWithIndex((p, index) =>
-      if index > 0 {
-        let frozen = live.frozen
-        let before = Ribbons.liveCurves(live)->Array.slice(~start=0, ~end=frozen)
-        pad.takes(Move(at(p)))
-        follows()
-        checks->Array.push(
-          live.written >= frozen && Ribbons.liveCurves(live)->Array.slice(~start=0, ~end=frozen) == before,
-        )
-      }
+    points->Array.forEachWithIndex(
+      (p, index) =>
+        if index > 0 {
+          let frozen = live.frozen
+          let before = Ribbons.liveCurves(live)->Array.slice(~start=0, ~end=frozen)
+          pad.takes(Move(at(p)))
+          follows()
+          checks->Array.push(
+            live.written >= frozen &&
+              Ribbons.liveCurves(live)->Array.slice(~start=0, ~end=frozen) == before,
+          )
+        },
     )
   })
-  step("the live ribbon froze at least {number} curve", (count: int) => expect(live.frozen >= count).toBe(true))
+  step("the pen has the opacity {number}%", percent =>
+    pad.sets({...pad.settings, opacity: percent /. 100.})
+  )
+  // A curve's depth is the depth of its stroke's row: the fourth float.
+  step("every curve of the live ribbon has the same depth", () => {
+    let lines = live.lines
+    let depths = Array.fromInitializer(
+      ~length=lines.curves.count,
+      curve => Lines.float(lines.strokes, Lines.strokeOf(lines, curve), 4),
+    )
+    expect((depths->Array.length > 1, Set.fromArray(depths)->Set.size)).toEqual((true, 1))
+  })
+  step("the live ribbon froze at least {number} curve", (count: int) =>
+    expect(live.frozen >= count).toBe(true)
+  )
   step("each new point leaves the curves the live ribbon sent before the tail as they were", () => {
     expect(checks->Array.length > 0).toBe(true)
     expect(checks->Array.every(kept => kept)).toBe(true)
@@ -147,9 +199,12 @@ given("a blank pad", ({step}) => {
     }
     follows()
   }
-  step("the pen goes down at ({number},{number}) and moves to ({number},{number})", (x0, y0, x1, y1) =>
-    goes(x0, y0, 1., x1, y1, 1.)
-  )
+  step("the pen goes down at ({number},{number}) and moves to ({number},{number})", (
+    x0,
+    y0,
+    x1,
+    y1,
+  ) => goes(x0, y0, 1., x1, y1, 1.))
   step(
     "the pen goes down at ({number},{number}) at pressure {number} and moves to ({number},{number}) at pressure {number}",
     goes,
@@ -159,17 +214,13 @@ given("a blank pad", ({step}) => {
     pad.sets({...pad.settings, normal})
     follows()
   })
-  step("the pen draws through ({number},{number}) at pressure {number} and ({number},{number}) at pressure {number}", (
-    x0,
-    y0,
-    p0,
-    x1,
-    y1,
-    p1,
-  ) => {
-    Fixture.draws(pad, [{x: x0, y: y0, p: p0}, {x: x1, y: y1, p: p1}])
-    follows()
-  })
+  step(
+    "the pen draws through ({number},{number}) at pressure {number} and ({number},{number}) at pressure {number}",
+    (x0, y0, p0, x1, y1, p1) => {
+      Fixture.draws(pad, [{x: x0, y: y0, p: p0}, {x: x1, y: y1, p: p1}])
+      follows()
+    },
+  )
   let paints = text => {
     pad.sets({...pad.settings, tool: "paint"})
     draws(text)
@@ -199,11 +250,18 @@ given("a blank pad", ({step}) => {
     pad.deletes()
     follows()
   })
-  step("one finger drags from ({number},{number}) to ({number},{number}) and stays down", (x0, y0, x1, y1) => {
+  step("one finger drags from ({number},{number}) to ({number},{number}) and stays down", (
+    x0,
+    y0,
+    x1,
+    y1,
+  ) => {
     let id = Fixture.finger()
     let at = (x, y) => Fixture.pointer(~id, ~kind=Touch, ~x, ~y)
     pad.takes(Down(at(x0, y0)))
-    [0.25, 0.5, 0.75, 1.]->Array.forEach(t => pad.takes(Move(at(x0 +. (x1 -. x0) *. t, y0 +. (y1 -. y0) *. t))))
+    [0.25, 0.5, 0.75, 1.]->Array.forEach(
+      t => pad.takes(Move(at(x0 +. (x1 -. x0) *. t, y0 +. (y1 -. y0) *. t))),
+    )
     follows()
   })
 
@@ -235,17 +293,24 @@ given("a blank pad", ({step}) => {
     follows()
   })
   let ink = (x, y) =>
-    Ribbons.inkAt(ribbons, pad, point(x, y))->Option.getOrThrow(~message=`no ink at (${x->Float.toString},${y->Float.toString})`)
+    Ribbons.inkAt(ribbons, pad, point(x, y))->Option.getOrThrow(
+      ~message=`no ink at (${x->Float.toString},${y->Float.toString})`,
+    )
   step("the ink at ({number},{number}) lies {number} along its stroke", (x, y, along) =>
     expect(ink(x, y).along).toBeCloseTo(along, ~digits=3)
   )
-  step("the ink at ({number},{number}) lies {number} along its stroke, within {number}", (x, y, along, most) =>
-    expect(Math.abs(ink(x, y).along -. along) <= most).toBe(true)
-  )
+  step("the ink at ({number},{number}) lies {number} along its stroke, within {number}", (
+    x,
+    y,
+    along,
+    most,
+  ) => expect(Math.abs(ink(x, y).along -. along) <= most).toBe(true))
   step("the ink at ({number},{number}) was written at {number} s", (x, y, time) =>
     expect(ink(x, y).born).toBeCloseTo(time, ~digits=2)
   )
-  step("the ink at ({number},{number}) was written long ago", (x, y) => expect(ink(x, y).born).toBe(Ribbons.never))
+  step("the ink at ({number},{number}) was written long ago", (x, y) =>
+    expect(ink(x, y).born).toBe(Ribbons.never)
+  )
   step("the ink of the stroke {string} has the number {number}", (name, number) => {
     let first = Ribbons.curvesOf(ribbons, pad, idOf(name))->Array.getUnsafe(0)
     expect(ink(first.p0.x, first.p0.y).number).toBe(number)
@@ -268,21 +333,34 @@ given("a blank pad", ({step}) => {
     curves()->Array.reduce(0., (most, curve) => {
       let n = Curve.pieces(curve, ~scale=zoom)
       let on = t => Ink.bezier(curve, t)
-      Array.fromInitializer(~length=n, k => k)->Array.reduce(most, (most, k) => {
-        let a = on(Int.toFloat(k) /. Int.toFloat(n))
-        let b = on(Int.toFloat(k + 1) /. Int.toFloat(n))
-        Array.fromInitializer(~length=17, j => j)->Array.reduce(most, (most, j) => {
-          let p = on((Int.toFloat(k) +. Int.toFloat(j) /. 16.) /. Int.toFloat(n))
-          let dx = b.x -. a.x
-          let dy = b.y -. a.y
-          let length = dx *. dx +. dy *. dy
-          let t = length == 0. ? 0. : Math.max(0., Math.min(1., ((p.x -. a.x) *. dx +. (p.y -. a.y) *. dy) /. length))
-          Math.max(most, Math.hypot(p.x -. a.x -. t *. dx, p.y -. a.y -. t *. dy) *. zoom)
-        })
-      })
+      Array.fromInitializer(~length=n, k => k)->Array.reduce(
+        most,
+        (most, k) => {
+          let a = on(Int.toFloat(k) /. Int.toFloat(n))
+          let b = on(Int.toFloat(k + 1) /. Int.toFloat(n))
+          Array.fromInitializer(~length=17, j => j)->Array.reduce(
+            most,
+            (most, j) => {
+              let p = on((Int.toFloat(k) +. Int.toFloat(j) /. 16.) /. Int.toFloat(n))
+              let dx = b.x -. a.x
+              let dy = b.y -. a.y
+              let length = dx *. dx +. dy *. dy
+              let t =
+                length == 0.
+                  ? 0.
+                  : Math.max(0., Math.min(1., ((p.x -. a.x) *. dx +. (p.y -. a.y) *. dy) /. length))
+              Math.max(most, Math.hypot(p.x -. a.x -. t *. dx, p.y -. a.y -. t *. dy) *. zoom)
+            },
+          )
+        },
+      )
     })
-  let pieces = zoom => curves()->Array.reduce(0, (sum, curve) => sum + Curve.pieces(curve, ~scale=zoom))
-  step("at zoom {number} every piece is within {number} px of the stroke's curves", (zoom, most) => {
+  let pieces = zoom =>
+    curves()->Array.reduce(0, (sum, curve) => sum + Curve.pieces(curve, ~scale=zoom))
+  step("at zoom {number} every piece is within {number} px of the stroke's curves", (
+    zoom,
+    most,
+  ) => {
     expect(curves()->Array.length > 0).toBe(true)
     expect(farthest(zoom) <= most).toBe(true)
   })
@@ -295,24 +373,31 @@ given("a blank pad", ({step}) => {
   })
   step("at zoom {number} each curve of the stroke takes {number} pieces at most", (zoom, most) => {
     expect(curves()->Array.length > 0).toBe(true)
-    curves()->Array.forEach(curve => expect(Math.ceil(Curve.need(curve, ~scale=zoom)) <= most).toBe(true))
+    curves()->Array.forEach(
+      curve => expect(Math.ceil(Curve.need(curve, ~scale=zoom)) <= most).toBe(true),
+    )
   })
   step("the stroke {string} is nearer than the stroke {string}", (near, far) => {
-    let depth = name => Ribbons.depthOf((Ribbons.entryOf(ribbons, pad, idOf(name))->Option.getOrThrow).rank)
+    let depth = name =>
+      Ribbons.depthOf((Ribbons.entryOf(ribbons, pad, idOf(name))->Option.getOrThrow).rank)
     expect(depth(near) < depth(far)).toBe(true)
   })
   step("the buffer was not built again", () => expect(ribbons.builds).toBe(0))
   let counts = (count: int) => expect(ribbons.entries->Map.size).toBe(count)
   step("the buffer holds {number} stroke", counts)
   step("the buffer holds {number} strokes", counts)
-  step("the buffer has room for {number} curves", (count: int) => expect(ribbons.lines.curves.count).toBe(count))
+  step("the buffer has room for {number} curves", (count: int) =>
+    expect(ribbons.lines.curves.count).toBe(count)
+  )
   step("the buffer did not change", () => {
     let changes = ribbons.changes
     follows()
     expect(ribbons.changes).toBe(changes)
   })
   step("the newest ink at ({number},{number}) is the stroke {string}", (x, y, name) =>
-    expect(Ribbons.entriesAt(ribbons, pad, point(x, y))[0]->Option.map(entry => entry.stroke.id)).toEqual(Some(idOf(name)))
+    expect(
+      Ribbons.entriesAt(ribbons, pad, point(x, y))[0]->Option.map(entry => entry.stroke.id),
+    ).toEqual(Some(idOf(name)))
   )
   step("I undo", () => {
     Fixture.undo(pad)
@@ -324,7 +409,11 @@ given("a blank pad", ({step}) => {
       ~seen=Pad.strokesIn(pad, view()),
       ~moving=pad.hand == Moving ? Pad.selected(pad) : [],
     )
-  let names = ranges => ranges->Array.flatMap(range => Ribbons.idsIn(ribbons, range))->Array.map(nameOf)->Array.join(" ")
+  let names = ranges =>
+    ranges
+    ->Array.flatMap(range => Ribbons.idsIn(ribbons, range))
+    ->Array.map(nameOf)
+    ->Array.join(" ")
   step("the frame draws {string}", still => {
     let (stays, _) = parts()
     expect(names(stays)).toBe(still)
@@ -333,8 +422,15 @@ given("a blank pad", ({step}) => {
     let (stays, _) = parts()
     expect(stays->Array.length).toBe(count)
   })
-  step("the frame draws no paint area", () => expect(Ribbons.areasIn(ribbons, Pad.strokesIn(pad, view()))).toEqual([]))
-  step("the frame draws {string}, then {string} moved by ({number},{number})", (still, moved, dx, dy) => {
+  step("the frame draws no paint area", () =>
+    expect(Ribbons.areasIn(ribbons, Pad.strokesIn(pad, view()))).toEqual([])
+  )
+  step("the frame draws {string}, then {string} moved by ({number},{number})", (
+    still,
+    moved,
+    dx,
+    dy,
+  ) => {
     let (stays, moves) = parts()
     expect(names(stays)).toBe(still)
     expect(names(moves)).toBe(moved)
@@ -356,11 +452,13 @@ given("a blank pad", ({step}) => {
       Particles({count: 1, vertex: "Spark spark(int id) { return none(id); }"}),
       Screen({fragment: "vec4 fragment(vec2 at) { return below(at); }"}),
     ]
-    passes->Array.forEach(pass => {
-      let (vertex, fragment) = Effect.sources(pass)->Option.getOrThrow
-      expect(vertex->String.includes(line)).toBe(true)
-      expect(fragment->String.includes(line)).toBe(true)
-    })
+    passes->Array.forEach(
+      pass => {
+        let (vertex, fragment) = Effect.sources(pass)->Option.getOrThrow
+        expect(vertex->String.includes(line)).toBe(true)
+        expect(fragment->String.includes(line)).toBe(true)
+      },
+    )
   })
   step("the ribbon has the dark theme's text color", () => {
     let (_, dark) = Ink.text
@@ -377,19 +475,16 @@ given("a blank pad", ({step}) => {
   let picture = ref(None)
   let shot = () => shots->Array.at(-1)->Option.getOrThrow(~message="the painter drew no snapshot")
   step("a painter that keeps its snapshots", () =>
-    pad.shoots = Some(shot => {
-      shots->Array.push(shot)
-      Some("picture")
-    })
+    pad.shoots = Some(
+      shot => {
+        shots->Array.push(shot)
+        Some("picture")
+      },
+    )
   )
-  step("the host asks a snapshot of {number} by {number} at ({number},{number}) with scale {number}", (
-    width,
-    height,
-    x,
-    y,
-    scale,
-  ) =>
-    picture := Pad.shoot(pad, ~x, ~y, ~width, ~height, ~scale)
+  step(
+    "the host asks a snapshot of {number} by {number} at ({number},{number}) with scale {number}",
+    (width, height, x, y, scale) => picture := Pad.shoot(pad, ~x, ~y, ~width, ~height, ~scale),
   )
   step("the painter draws from ({number},{number}) with {number} pixels for each unit", (x, y, k) =>
     expect((shot().x, shot().y, shot().k)).toEqual((x, y, k))

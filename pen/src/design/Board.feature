@@ -6,14 +6,43 @@ Feature: Board
   stays in the window with the tray. Under another palette the board hides,
   and it keeps its paint.
 
-  The pen lays its color on an empty place of the board. A stroke that
-  starts on paint takes that paint. Along its way, the brush takes some of
-  the paint under it and lays some of its own, so a stroke from one paint
-  through another mixes them. A tap on paint takes its color for the pen,
-  and the lift of a stroke takes the color under the pen. The eraser removes
-  paint. A finger on the board drags the tray. A hold of the pen on a well
-  opens its ring, as under Ring. The host saves the paint with the tray, so
-  a reload keeps it.
+  The board paints with the brush of the pen. It is one brush with the wet
+  paper: a color and a load, from full to empty. A tap on a well fills it
+  with the color of the well. A brush with a load of a half or more lays
+  its pure paint: it covers the paint under it, and takes none. Under a
+  half, it lays less and takes more of the paint under it, so it mixes more
+  and more. A full brush is empty after 600 px of the board, twice the
+  width of the board. At its end, the paint gets narrow on an empty place.
+  An empty brush lays nothing on an empty place. It takes the paint under
+  it, and only moves and mixes it. This holds for the pencil and the
+  finger, on the board and on wet paper.
+  Refused: a full brush that mixes at once. Refused: the rule of the load
+  for the finger only.
+
+  On the board, only a tap fills the brush, whatever the drop: the lift
+  keeps the load, and the brush always runs out. A tap on paint fills it
+  with that paint, and a tap on an empty place with the pen's color.
+  Refused: a lift that fills the brush again with the drop "half", since
+  a stroke then never ran out.
+
+  A tap on paint takes its color for the pen, and fills the brush with it.
+  Only a tap picks a color, for the pencil and the finger. The lift of a
+  stroke takes no color: a drag only mixes.
+  Refused: the lift that takes the color under the pen, since a drag then
+  changed the pen's color.
+
+  The eraser removes paint. A finger on the board drags the tray. A hold
+  of the pen on a well opens its ring, as under Ring. The host saves the
+  paint with the tray, so a reload keeps it.
+
+  With the option `finger`, a finger paints the board, as the pen does: a
+  tap takes the color, and a drag mixes. A finger that rests on the board
+  loads the brush, the longer the more, until it moves. The load starts
+  after 180 ms and is full 400 ms later. The new paint mixes with the
+  paint that the brush still has, each by its amount. On paint, the brush
+  takes that paint. On an empty place, it takes the color of the pen.
+  After the first move, nothing loads until the lift.
+  Refused: 250 ms and 1200 ms, too slow.
 
   The scenarios place a point of the board from its top left corner, in
   pixels. The board is 288 by 144 px.
@@ -65,9 +94,10 @@ Feature: Board
     When the pen taps the board at (60,60)
     Then the board holds the color of the "red" well at (60,60)
 
-  Scenario: A stroke from one paint through another mixes them
+  Scenario: An empty brush from one paint through another mixes them
     Given the pen laid the "red" well at (60,72) on the board
     And the pen laid the "blue" well at (140,72) on the board
+    And the brush was emptied
     When the pen strokes the board from (60,72) to (140,72)
     Then the board at (140,72) holds a mix of the "red" and the "blue" wells
 
@@ -77,11 +107,57 @@ Feature: Board
     When the pen taps the board at (60,60)
     Then the pen has the color of the "red" well
 
-  Scenario: The lift of a stroke takes the color under the pen
+  Scenario: A tap on paint fills the brush with it
+    Given the pen laid the "red" well at (60,60) on the board
+    And the pen tapped the "blue" well
+    When the pen taps the board at (60,60)
+    Then the brush holds the color of the "red" well with a full load
+
+  Scenario: The lift of a stroke takes no color
     Given the pen laid the "red" well at (60,72) on the board
     And the pen laid the "blue" well at (140,72) on the board
+    And the pen tapped the "amber" well
     When the pen strokes the board from (60,72) to (140,72)
-    Then the pen has the color that the board holds at (140,72)
+    Then the pen has the color of the "amber" well
+
+  # The brush has a load
+
+  Scenario: A full brush covers the paint with its pure color
+    Given the pen laid the "red" well at (60,72) on the board
+    And the pen tapped the "blue" well
+    When the pen strokes the board from (20,72) to (100,72)
+    Then the board holds the color of the "blue" well at (60,72)
+
+  Scenario: A brush under half a load takes some of the paint under it
+    Given the drop is "empty"
+    And the pen laid the "blue" well at (140,120) on the board
+    And the pen tapped the "red" well
+    When the pen strokes the board through "(10,20) (280,20) (280,120) (140,120)"
+    Then the brush holds a mix of the "red" and the "blue" wells
+
+  Scenario: A full brush is empty after 600 px
+    Given the drop is "empty"
+    And the pen tapped the "red" well
+    When the pen strokes the board through "(10,20) (280,20) (280,120) (10,120)"
+    Then the brush is empty
+    And the board is empty at (20,120)
+
+  Scenario: An empty brush lays nothing on an empty place
+    Given the brush was emptied
+    When the pen strokes the board from (40,60) to (120,60)
+    Then the board is empty at (80,60)
+
+  Scenario: With the drop half, the lift keeps the load
+    Given the drop is "half"
+    And the pen tapped the "red" well
+    When the pen strokes the board through "(10,20) (280,20) (280,50)"
+    Then the brush has a load of about 0.5
+
+  Scenario: With the drop full, the brush runs out on the board
+    Given the drop is "full"
+    And the pen tapped the "red" well
+    When the pen strokes the board through "(10,20) (280,20) (280,120) (10,120)"
+    Then the brush is empty
 
   Scenario: The eraser removes paint
     Given the pen laid the "red" well at (60,60) on the board
@@ -92,6 +168,46 @@ Feature: Board
   Scenario: A stroke on the board leaves the page blank
     When the pen strokes the board from (40,60) to (120,60)
     Then the page is blank
+
+  # With the finger
+
+  Scenario: With the finger, a finger paints the board and leaves the tray in place
+    Given a pad where the finger draws
+    And the tray is at (700,300) in a window of 1024 by 768
+    And the pen tapped the "red" well
+    When a finger strokes the board from (40,60) to (120,60)
+    Then the board holds the color of the "red" well at (80,60)
+    And the tray is at (700,300)
+
+  Scenario: With the finger, a finger tap on paint takes its color
+    Given a pad where the finger draws
+    And the pen laid the "red" well at (60,60) on the board
+    And the pen tapped the "blue" well
+    When a finger taps the board at (60,60)
+    Then the pen has the color of the "red" well
+    And the brush holds the color of the "red" well with a full load
+
+  Scenario: With the finger, a rest of 580 ms on paint fills an empty brush with it
+    Given a pad where the finger draws
+    And the pen laid the "red" well at (60,60) on the board
+    And the brush was emptied
+    When a finger stays 580 ms on the board at (60,60)
+    Then the brush holds the color of the "red" well with a full load
+
+  Scenario: With the finger, a rest of 380 ms gives half a load
+    Given a pad where the finger draws
+    And the pen laid the "red" well at (60,60) on the board
+    And the brush was emptied
+    When a finger stays 380 ms on the board at (60,60)
+    Then the brush has a load of about 0.5
+
+  Scenario: With the finger, a rest on an empty place loads the color of the pen
+    Given a pad where the finger draws
+    And the pen tapped the "blue" well
+    And the brush was emptied
+    When a finger stays 580 ms on the board at (200,100)
+    Then the brush holds the color of the "blue" well with a full load
+    And the board is empty at (200,100)
 
   # The wells under the Board
 

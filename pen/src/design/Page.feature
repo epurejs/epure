@@ -53,6 +53,18 @@ Feature: Page
   color. Cost: the painter builds every stroke again when the pages turn
   on or off in a dark theme.
 
+  When the person gives the desk a new color with its swatch, the change
+  is a step of undo. Changes of the desk in a row are one step. The color
+  that the host sets stays out of the history.
+
+  With the option `finger`, the wet paper is one page of a fixed size,
+  since an image for a chat needs a frame. The pad declares it at the
+  switch to wet: the first screen, or all the ink with a margin of 5% when
+  some of it is out of that screen. The paint stops at the edges of the
+  page, and the desk around it takes none. The image that the pad gives is
+  that page. The zoom keeps its limits, from 10% to 3200%.
+  Refused: a zoom that stops at the whole page.
+
   The scenarios start on a pad whose host asks for pages.
 
   Background:
@@ -125,6 +137,32 @@ Feature: Page
   Scenario: A paper color of the host is the desk
     When the host lays the paper "#f4ecd8ff"
     Then the desk is "#f4ecd8ff"
+    And the pad lays 1 page
+
+  # A new desk color is a step of undo
+
+  Scenario: Undo takes back a new desk color
+    Given the pen gave the desk swatch the color "#2f353dff"
+    When the pen taps the tool "undo"
+    Then the desk is the theme's ground
+
+  Scenario: Redo gives the desk color again
+    Given the pen gave the desk swatch the color "#2f353dff"
+    And the pen tapped the tool "undo"
+    When the pen taps the tool "redo"
+    Then the desk is "#2f353dff"
+
+  Scenario: Changes of the desk in a row are one step of undo
+    Given the pen gave the desk swatch the color "#2f353dff"
+    And the pen gave the desk swatch the color "#30343aff"
+    When the pen taps the tool "undo"
+    Then the desk is the theme's ground
+
+  Scenario: The desk color of the host is no step of undo
+    Given the pen wrote on page 1
+    And the host sets the desk color "#2b2b2bff"
+    When the pen taps the tool "undo"
+    Then the desk is "#2b2b2bff"
     And the pad lays 1 page
 
   # The guides
@@ -311,3 +349,36 @@ Feature: Page
   Scenario: A file with page settings keeps format 2
     When the pad saves its file
     Then the file has the format 2 and a part with the tag 6
+
+  # With the finger, the wet paper is one page
+
+  Scenario: With the finger, the wet page is the first screen
+    Given a pad where the finger draws
+    And the pane is 400 by 600 px
+    When the paper becomes wet
+    Then the pad declares one page of 400 by 600 at (0,0)
+
+  Scenario: With the finger, the wet page holds the ink out of the first screen
+    Given a pad where the finger draws
+    And the pane is 400 by 600 px
+    And the view is at (0,0) with zoom 0.5
+    And the finger drew through "(0,100) (400,100)"
+    When the paper becomes wet
+    Then the page holds the ink from (0,200) to (800,200), with a margin of 5%
+
+  Scenario: With the finger, the paint stops at the edge of the page
+    Given a pad where the finger draws
+    And the pane is 400 by 600 px
+    And the paper became wet
+    And the view is at (0,0) with zoom 0.5
+    When the finger draws through "(150,100) (250,100)"
+    Then the paper holds paint at (380,200)
+    And the paper is bare at (420,200)
+
+  Scenario: With the finger, the image is the page
+    Given a pad where the finger draws
+    And the pane is 400 by 600 px
+    And the paper became wet
+    And the view is at (0,0) with zoom 0.5
+    When the host asks the image of the drawing
+    Then the image frames the page of 400 by 600 at (0,0)

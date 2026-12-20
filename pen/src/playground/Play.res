@@ -18,7 +18,9 @@ let settings = switch Browser.stored(settingsKey)->Option.flatMap(text =>
 ) {
 | Some(settings) => settings
 | None =>
-  JSON.Object(Dict.fromArray([("picker", JSON.String(Browser.stored("pen.play.picker")->Option.getOr("R")))]))
+  JSON.Object(
+    Dict.fromArray([("picker", JSON.String(Browser.stored("pen.play.picker")->Option.getOr("R")))]),
+  )
 }
 
 let pad = Pad.make(
@@ -45,7 +47,6 @@ let ground: unit => string = %raw(`() => getComputedStyle(document.documentEleme
 
 let background = () => pad.page.desk == "" ? ground() : Ink.opaque(pad.page.desk)
 
-
 /** The ring of the custom color while the pen holds it, and the color it
  * reached. */
 let (ring, setsRing) = Tilia.signal((None: option<(Rings.ring, option<Color.t>)>))
@@ -56,11 +57,14 @@ let ringBase = () => {
   pad.page.desk == "" || color.c < Rings.grey ? Tray.green : color
 }
 
-let opensRing = (at: Rings.spot) => setsRing(Some((Tray.ringAt(at, 1., ringBase()), None)))
+let opensRing = (at: Rings.spot) =>
+  setsRing(Some((Tray.ringAt(at, 1., ringBase(), ~window=pad.window), None)))
 
 /** The angle of the pen around the center gives the hue. */
 let movesRing = (at: Rings.spot) =>
-  ring.value->Option.forEach(((ring, _)) => setsRing(Some((ring, Some(Rings.hueAt(ring, at, ~gaps=false))))))
+  ring.value->Option.forEach(((ring, _)) =>
+    setsRing(Some((ring, Some(Rings.hueAt(ring, at, ~gaps=false)))))
+  )
 
 /** The lift keeps the color the pen reached, as on a well of the tray. */
 let closesRing = (~keeps) => {
@@ -80,7 +84,10 @@ let downloads: (string, string) => unit = %raw(`(name, url) => {
   link.remove()
 }`)
 
-let urlOf: ('a, string) => string = %raw(`(data, type) => URL.createObjectURL(new Blob([data], {type}))`)
+let urlOf: (
+  'a,
+  string,
+) => string = %raw(`(data, type) => URL.createObjectURL(new Blob([data], {type}))`)
 let revokes: string => unit = %raw(`url => setTimeout(() => URL.revokeObjectURL(url), 1000)`)
 
 let downloadsBlob = (name, data, kind) => {
@@ -123,7 +130,11 @@ Keeping.watches(
 
 Browser.stored(paintKey)->Option.forEach(pad.soaks)
 
-Keeping.watches(pad, ~changes=() => [Keeping.any(pad.wetted)], ~saves=() => Browser.stores(paintKey, Pad.paint(pad)))
+Keeping.watches(
+  pad,
+  ~changes=() => [Keeping.any(pad.wetted)],
+  ~saves=() => Browser.stores(paintKey, Pad.paint(pad)),
+)
 
 /** The paper holds paint. The paint changes in place: the count of its
  * changes tells a view to read it again. */
@@ -160,13 +171,22 @@ let exportsSvg = () => {
   | "" => (pad.theme, pad.tokens)
   | desk => Pad.themed(pad, Pad.themeOfColor(desk))
   }
-  Export.svg(pad.strokes, ~settings=pad.settings, ~theme, ~tokens, ~background=background())
-  ->Option.forEach(svg => downloadsBlob(`${stem()}.svg`, svg, "image/svg+xml"))
+  Export.svg(
+    pad.strokes,
+    ~settings=pad.settings,
+    ~theme,
+    ~tokens,
+    ~background=background(),
+  )->Option.forEach(svg => downloadsBlob(`${stem()}.svg`, svg, "image/svg+xml"))
 }
 
 let exportsPdf = () =>
-  Export.pdf(pad.strokes, ~settings=pad.settings, ~themeOf=stroke => Pad.inkTheme(pad, stroke), ~page=pad.page)
-  ->Option.forEach(pdf => downloadsBlob(`${stem()}.pdf`, pdf, "application/pdf"))
+  Export.pdf(
+    pad.strokes,
+    ~settings=pad.settings,
+    ~themeOf=stroke => Pad.inkTheme(pad, stroke),
+    ~page=pad.page,
+  )->Option.forEach(pdf => downloadsBlob(`${stem()}.pdf`, pdf, "application/pdf"))
 
 /** The longest side of the PNG, in pixels: a GPU draws at least this size. */
 let largest = 4096.
@@ -247,7 +267,7 @@ let clears = () => {
 let (confirming, setsConfirming) = Tilia.signal(false)
 
 /** A pointer down anywhere but on the confirm calls it off. */
-let downsElsewhere: (unit => unit) => (unit => unit) = %raw(`callback => {
+let downsElsewhere: (unit => unit) => unit => unit = %raw(`callback => {
   const down = event => {
     if (!(event.target && event.target.closest && event.target.closest(".play__clear"))) callback()
   }
@@ -260,7 +280,10 @@ module Clear = {
   @react.component
   let make = leaf(() => {
     let open_ = confirming.value
-    React.useEffect1(() => open_ ? Some(downsElsewhere(() => setsConfirming(false))) : None, [open_])
+    React.useEffect1(
+      () => open_ ? Some(downsElsewhere(() => setsConfirming(false))) : None,
+      [open_],
+    )
     open_
       ? <span className="play__clear">
           <span> {React.string("clear?")} </span>
@@ -269,15 +292,19 @@ module Clear = {
             onClick={_ => {
               setsConfirming(false)
               clears()
-            }}>
+            }}
+          >
             {React.string("yes")}
           </button>
-          <button className="word" onClick={_ => setsConfirming(false)}> {React.string("no")} </button>
+          <button className="word" onClick={_ => setsConfirming(false)}>
+            {React.string("no")}
+          </button>
         </span>
       : <button
           className="word play__clear"
           disabled={pad.strokes == [] && !painted()}
-          onClick={_ => setsConfirming(true)}>
+          onClick={_ => setsConfirming(true)}
+        >
           {React.string("clear")}
         </button>
   })
@@ -320,14 +347,22 @@ module Bar = {
       <button className="word" onClick={_ => input.current->Nullable.forEach(clicks)}>
         {React.string("open")}
       </button>
-      <button className="word" disabled=blank onClick={_ => saves()->ignore}> {React.string("save")} </button>
+      <button className="word" disabled=blank onClick={_ => saves()->ignore}>
+        {React.string("save")}
+      </button>
       <span className="play__export">
         <span> {React.string("export")} </span>
         {pad.page.on
-          ? <button className="word" disabled=blank onClick={_ => exportsPdf()}> {React.string("pdf")} </button>
+          ? <button className="word" disabled=blank onClick={_ => exportsPdf()}>
+              {React.string("pdf")}
+            </button>
           : <>
-              <button className="word" disabled=blank onClick={_ => exportsSvg()}> {React.string("svg")} </button>
-              <button className="word" disabled={blank && !painted()} onClick={_ => exportsPng()->ignore}>
+              <button className="word" disabled=blank onClick={_ => exportsSvg()}>
+                {React.string("svg")}
+              </button>
+              <button
+                className="word" disabled={blank && !painted()} onClick={_ => exportsPng()->ignore}
+              >
                 {React.string("png")}
               </button>
             </>}

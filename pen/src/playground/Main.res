@@ -362,6 +362,7 @@ module Debug = {
     switch gesture {
     | Idle => "idle"
     | Writing({pen}) => `writing #${pen->Int.toString}`
+    | Drawing({finger}) => `drawing #${finger->Int.toString}`
     | Pressing({finger, moved}) => `finger #${finger->Int.toString}${moved ? " dragging" : ""}`
     | Pinching(_) => "pinch"
     | Lingering({finger}) => `lingering #${finger->Int.toString}`

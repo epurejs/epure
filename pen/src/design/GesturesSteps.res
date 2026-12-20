@@ -8,10 +8,10 @@ open EpureVitest
 let wraps: 'a => bool = %raw(`value => value != null && value[Symbol.for('tilia:metaKey')] !== undefined`)
 
 given("a blank pad", ({step}) => {
-  let pad = Pad.make()
+  let pad = ref(Pad.make())
   let named = Dict.make()
   let stroke = name =>
-    switch named->Dict.get(name)->Option.flatMap(id => pad.strokes->Array.find(one => one.Pad.id == id)) {
+    switch named->Dict.get(name)->Option.flatMap(id => pad.contents.strokes->Array.find(one => one.Pad.id == id)) {
     | Some(one) => one
     | None => JsError.throwWithMessage(`no stroke ${name}`)
     }
@@ -24,43 +24,131 @@ given("a blank pad", ({step}) => {
 
   step("the pen drew a stroke {string} through {string}", (name, text) => {
     // Pad points: drawn at the top left corner with zoom 1.
-    let view = pad.view
-    pad.view = Pad.origin
-    Fixture.draws(pad, Fixture.points(text))
-    pad.view = view
-    pad.strokes->Array.at(-1)->Option.forEach(last => named->Dict.set(name, last.id))
+    let view = pad.contents.view
+    pad.contents.view = Pad.origin
+    Fixture.draws(pad.contents, Fixture.points(text))
+    pad.contents.view = view
+    pad.contents.strokes->Array.at(-1)->Option.forEach(last => named->Dict.set(name, last.id))
   })
   step("the pen drew a stroke {string} with the width {number} through {string}", (name, width, text) => {
-    let settings = pad.settings
-    pad.sets({...settings, width})
-    let view = pad.view
-    pad.view = Pad.origin
-    Fixture.draws(pad, Fixture.points(text))
-    pad.view = view
-    pad.sets(settings)
-    pad.strokes->Array.at(-1)->Option.forEach(last => named->Dict.set(name, last.id))
+    let settings = pad.contents.settings
+    pad.contents.sets({...settings, width})
+    let view = pad.contents.view
+    pad.contents.view = Pad.origin
+    Fixture.draws(pad.contents, Fixture.points(text))
+    pad.contents.view = view
+    pad.contents.sets(settings)
+    pad.contents.strokes->Array.at(-1)->Option.forEach(last => named->Dict.set(name, last.id))
   })
   step("the stroke {string} is set to the width {number}", (name, width) => {
     let id = stroke(name).id
-    pad.loads(pad.strokes->Array.map(one => one.id == id ? {...one, width} : one))
+    pad.contents.loads(pad.contents.strokes->Array.map(one => one.id == id ? {...one, width} : one))
+  })
+
+  // With `finger`: a new pad, with the strokes of the one before.
+  step("a pad where the finger draws", () => {
+    let next = Pad.make(~finger=true)
+    next.loads(pad.contents.strokes)
+    pad := next
+  })
+  step("the pen drew a stroke {string} in {string} with the width {number} at {number}% through {string}", (
+    name,
+    color,
+    width,
+    percent,
+    text,
+  ) => {
+    let settings = pad.contents.settings
+    pad.contents.sets({...settings, color, width, opacity: percent /. 100.})
+    let view = pad.contents.view
+    pad.contents.view = Pad.origin
+    Fixture.draws(pad.contents, Fixture.points(text))
+    pad.contents.view = view
+    pad.contents.sets(settings)
+    pad.contents.strokes->Array.at(-1)->Option.forEach(last => named->Dict.set(name, last.id))
+  })
+  step("the pen is set to the width {number} at {number}%", (width, percent) =>
+    pad.contents.sets({...pad.contents.settings, width, opacity: percent /. 100.})
+  )
+  let wellNames = [("red", 2), ("blue", 3)]
+  let wellIndex = name =>
+    wellNames->Array.find(((one, _)) => one == name)->Option.mapOr(-1, ((_, index)) => index)
+  step("the pen tapped the {string} well", name => {
+    let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: 0., y: 0.}
+    pad.contents.trays(Down(at, Well(wellIndex(name))))
+    pad.contents.trays(Up(at))
+  })
+  step("the pen has the color of the {string} well", name =>
+    expect(
+      Pad.sameColor(
+        pad.contents,
+        Pad.penColor(pad.contents),
+        Pad.wellOf(pad.contents, wellIndex(name))->Option.flatMap(well => well.color)->Option.getOr(""),
+      ),
+    ).toBe(true)
+  )
+  step("the pen has the color {string}", color => expect(pad.contents.settings.color).toBe(color))
+  step("the pen has the width {number} at {number}%", (width, percent) =>
+    expect((pad.contents.settings.width, pad.contents.settings.opacity)).toEqual((width, percent /. 100.))
+  )
+  step("a drop above the finger shows the color {string}", color =>
+    expect(pad.contents.fingerDrop->Option.map(drop => drop.color)).toEqual(Some(color))
+  )
+  let first = ref(0)
+  step("one finger starts a stroke at ({number},{number})", (x, y) => {
+    first := Fixture.finger()
+    pad.contents.takes(Down(Fixture.pointer(~id=first.contents, ~kind=Touch, ~x, ~y, ~t=0.)))
+  })
+  step("a second finger touches ({number},{number}) {number} ms after the first", (x, y, ms) =>
+    pad.contents.takes(Down(Fixture.pointer(~id=Fixture.finger(), ~kind=Touch, ~x, ~y, ~t=ms)))
+  )
+  step("one finger stays still {number} ms at ({number},{number})", (ms, x, y) =>
+    ignore(Fixture.staysStill(pad.contents, x, y, ms))
+  )
+  step("one finger stays still {number} ms at ({number},{number}) and moves to ({number},{number})", (
+    ms,
+    x,
+    y,
+    x1,
+    y1,
+  ) => {
+    let id = Fixture.staysStill(pad.contents, x, y, ms)
+    let to = Fixture.pointer(~id, ~kind=Touch, ~x=x1, ~y=y1, ~t=ms +. 100.)
+    pad.contents.takes(Move(to))
+    pad.contents.takes(Up(to))
+  })
+  step("one finger moves {number} px from ({number},{number}) in {number} ms and lifts", (px, x, y, ms) => {
+    let id = Fixture.finger()
+    pad.contents.takes(Down(Fixture.pointer(~id, ~kind=Touch, ~x, ~y, ~t=0.)))
+    let t = ref(Fixture.frame)
+    while t.contents <= ms {
+      let at = Math.min(t.contents, ms)
+      pad.contents.takes(Move(Fixture.pointer(~id, ~kind=Touch, ~x=x +. px *. at /. ms, ~y, ~t=at)))
+      pad.contents.rests(id, at)
+      t := t.contents +. Fixture.frame
+    }
+    let last = Fixture.pointer(~id, ~kind=Touch, ~x=x +. px, ~y, ~t=ms)
+    pad.contents.takes(Move(last))
+    pad.contents.rests(id, ms)
+    pad.contents.takes(Up(last))
   })
 
   step("the view is at ({number},{number}) with zoom {number}", (x, y, zoom) =>
-    pad.view = {x, y, zoom}
+    pad.contents.view = {x, y, zoom}
   )
 
-  step("one finger taps ({number},{number})", (x, y) => Fixture.taps(pad, x, y))
-  step("one finger tapped ({number},{number})", (x, y) => Fixture.taps(pad, x, y))
+  step("one finger taps ({number},{number})", (x, y) => Fixture.taps(pad.contents, x, y))
+  step("one finger tapped ({number},{number})", (x, y) => Fixture.taps(pad.contents, x, y))
   let dragged = ref(0.)
-  let before = ref(pad.strokes)
+  let before = ref(pad.contents.strokes)
   step("one finger drags from ({number},{number}) to ({number},{number})", (x0, y0, x1, y1) => {
-    before := pad.strokes
+    before := pad.contents.strokes
     let start = Date.now()
-    Fixture.drags(pad, (x0, y0), (x1, y1))
+    Fixture.drags(pad.contents, (x0, y0), (x1, y1))
     dragged := Date.now() -. start
   })
   step("one finger dragged from ({number},{number}) to ({number},{number})", (x0, y0, x1, y1) =>
-    Fixture.drags(pad, (x0, y0), (x1, y1))
+    Fixture.drags(pad.contents, (x0, y0), (x1, y1))
   )
   step("the drag took less than {number} ms", most =>
     if dragged.contents >= most {
@@ -69,7 +157,7 @@ given("a blank pad", ({step}) => {
   )
   step("{number} strokes moved by ({number},{number})", (count, dx, dy) => {
     let moved =
-      pad.strokes
+      pad.contents.strokes
       ->Array.filter(stroke =>
         before.contents
         ->Array.find(one => one.Pad.id == stroke.id)
@@ -97,44 +185,44 @@ given("a blank pad", ({step}) => {
         let raw: array<Ink.point> = [{x: x +. column, y: top, p: 1.}, {x: x +. column +. 20., y: top +. 10., p: 1.}]
         ({id: `more${index->Int.toString}`, raw, line: Straight(raw)}: Pad.stroke)
       })
-      pad.loads([...pad.strokes, ...more])
+      pad.contents.loads([...pad.contents.strokes, ...more])
     },
   )
-  step("one finger circles through {string}", text => Fixture.traces(pad, Fixture.points(text)))
-  step("one finger circled through {string}", text => Fixture.traces(pad, Fixture.points(text)))
+  step("one finger circles through {string}", text => Fixture.traces(pad.contents, Fixture.points(text)))
+  step("one finger circled through {string}", text => Fixture.traces(pad.contents, Fixture.points(text)))
   step("one finger circles through {string} without lifting", text =>
-    Fixture.traces(pad, Fixture.points(text), ~lifts=false)
+    Fixture.traces(pad.contents, Fixture.points(text), ~lifts=false)
   )
-  step("one finger moves through {string}", text => Fixture.traces(pad, Fixture.points(text)))
+  step("one finger moves through {string}", text => Fixture.traces(pad.contents, Fixture.points(text)))
   step("one finger flicks from ({number},{number}) to ({number},{number}) in {number} ms", (x0, y0, x1, y1, ms) =>
-    Fixture.flicks(pad, (x0, y0), (x1, y1), ~ms)
+    Fixture.flicks(pad.contents, (x0, y0), (x1, y1), ~ms)
   )
   step("one finger flicked from ({number},{number}) to ({number},{number}) in {number} ms", (x0, y0, x1, y1, ms) =>
-    Fixture.flicks(pad, (x0, y0), (x1, y1), ~ms)
+    Fixture.flicks(pad.contents, (x0, y0), (x1, y1), ~ms)
   )
   step(
     "one finger flicks from ({number},{number}) to ({number},{number}) in {number} ms and rests {number} ms before the lift",
-    (x0, y0, x1, y1, ms, rest) => Fixture.flicks(pad, (x0, y0), (x1, y1), ~ms, ~rest),
+    (x0, y0, x1, y1, ms, rest) => Fixture.flicks(pad.contents, (x0, y0), (x1, y1), ~ms, ~rest),
   )
-  let touched = ref(pad.view)
+  let touched = ref(pad.contents.view)
   step("one finger touches ({number},{number})", (x, y) => {
-    pad.takes(Down(Fixture.pointer(~id=Fixture.finger(), ~kind=Touch, ~x, ~y)))
-    touched := pad.view
+    pad.contents.takes(Down(Fixture.pointer(~id=Fixture.finger(), ~kind=Touch, ~x, ~y)))
+    touched := pad.contents.view
   })
-  step("{number} second(s) passes", seconds => Fixture.waits(pad, seconds *. 1000.))
-  step("the glide ends", () => Fixture.glidesToEnd(pad))
-  step("I delete the selection", () => pad.deletes())
+  step("{number} second(s) passes", seconds => Fixture.waits(pad.contents, seconds *. 1000.))
+  step("the glide ends", () => Fixture.glidesToEnd(pad.contents))
+  step("I delete the selection", () => pad.contents.deletes())
   step("tilia wraps no stroke and no stroke's points", () => {
-    let wrapped = pad.strokes->Array.filter(stroke => wraps(stroke) || wraps(stroke.raw))->Array.length
+    let wrapped = pad.contents.strokes->Array.filter(stroke => wraps(stroke) || wraps(stroke.raw))->Array.length
     if wrapped > 0 {
       JsError.throwWithMessage(`tilia wraps ${wrapped->Int.toString} strokes`)
     }
   })
-  step("the pane is {number} by {number} px", (width, height) => pad.pane = {width, height})
-  step("the eraser is chosen", () => pad.sets({...pad.settings, tool: "eraser"}))
-  step("a left hand", () => pad.sets({...pad.settings, hand: "left"}))
+  step("the pane is {number} by {number} px", (width, height) => pad.contents.pane = {width, height})
+  step("the eraser is chosen", () => pad.contents.sets({...pad.contents.settings, tool: "eraser"}))
+  step("a left hand", () => pad.contents.sets({...pad.contents.settings, hand: "left"}))
   step("the delete cross is at ({number},{number})", (x, y) =>
-    switch pad.crossAt {
+    switch pad.contents.crossAt {
     | Some(at) if at.x == x && at.y == y => ()
     | Some(at) =>
       JsError.throwWithMessage(`the delete cross is at (${at.x->Float.toString},${at.y->Float.toString})`)
@@ -143,22 +231,22 @@ given("a blank pad", ({step}) => {
   )
 
   step("two fingers move together by ({number},{number})", (dx, dy) =>
-    Fixture.pinches(pad, (300., 300.), (400., 300.), (300. +. dx, 300. +. dy), (400. +. dx, 300. +. dy))
+    Fixture.pinches(pad.contents, (300., 300.), (400., 300.), (300. +. dx, 300. +. dy), (400. +. dx, 300. +. dy))
   )
   step("two fingers spread from {number} apart to {number} apart around ({number},{number})", (d0, d1, x, y) =>
-    Fixture.pinches(pad, (x -. d0 /. 2., y), (x +. d0 /. 2., y), (x -. d1 /. 2., y), (x +. d1 /. 2., y))
+    Fixture.pinches(pad.contents, (x -. d0 /. 2., y), (x +. d0 /. 2., y), (x -. d1 /. 2., y), (x +. d1 /. 2., y))
   )
   step("two fingers pinch from {number} apart to {number} apart around ({number},{number})", (d0, d1, x, y) =>
-    Fixture.pinches(pad, (x -. d0 /. 2., y), (x +. d0 /. 2., y), (x -. d1 /. 2., y), (x +. d1 /. 2., y))
+    Fixture.pinches(pad.contents, (x -. d0 /. 2., y), (x +. d0 /. 2., y), (x -. d1 /. 2., y), (x +. d1 /. 2., y))
   )
 
   step("the pen draws on the screen through ({number},{number}) and ({number},{number})", (x0, y0, x1, y1) =>
-    Fixture.draws(pad, [{x: x0, y: y0, p: 1.}, {x: x1, y: y1, p: 1.}])
+    Fixture.draws(pad.contents, [{x: x0, y: y0, p: 1.}, {x: x1, y: y1, p: 1.}])
   )
   step("the pen starts a stroke at ({number},{number})", (x, y) => {
     let at = Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x, ~y)
     pen := Some(at)
-    pad.takes(Down(at))
+    pad.contents.takes(Down(at))
   })
   // Safari gives each touch of the pen its own pointer id.
   let pens = ref(Fixture.pen)
@@ -166,41 +254,41 @@ given("a blank pad", ({step}) => {
   step("the pen touches again at ({number},{number}) before the first stroke's up", (x, y) => {
     first := pens.contents
     pens := pens.contents + 100
-    pad.takes(Down(Fixture.pointer(~id=pens.contents, ~kind=Pen, ~x, ~y)))
+    pad.contents.takes(Down(Fixture.pointer(~id=pens.contents, ~kind=Pen, ~x, ~y)))
   })
   step("the first stroke's up comes now", () =>
-    pad.takes(Up(Fixture.pointer(~id=first.contents, ~kind=Pen, ~x=0., ~y=0.)))
+    pad.contents.takes(Up(Fixture.pointer(~id=first.contents, ~kind=Pen, ~x=0., ~y=0.)))
   )
   step("the pen ends the stroke at ({number},{number})", (x, y) => {
     let at = Fixture.pointer(~id=pens.contents, ~kind=Pen, ~x, ~y)
-    pad.takes(Move(at))
-    pad.takes(Up(at))
+    pad.contents.takes(Move(at))
+    pad.contents.takes(Up(at))
   })
   step("Safari cancels the pen at ({number},{number})", (x, y) => {
     let at = Fixture.pointer(~id=pens.contents, ~kind=Pen, ~x, ~y)
-    pad.takes(Move(at))
-    pad.takes(Cancel(at))
+    pad.contents.takes(Move(at))
+    pad.contents.takes(Cancel(at))
   })
   // A contact that Safari gives with no pointerdown has a pointer id of its own.
   let lost = 900
   step("a contact of the pen moves with pressure through {string}, with no down", text =>
     Fixture.points(text)->Array.forEach(point =>
-      pad.takes(Move(Fixture.pointer(~id=lost, ~kind=Pen, ~x=point.x, ~y=point.y)))
+      pad.contents.takes(Move(Fixture.pointer(~id=lost, ~kind=Pen, ~x=point.x, ~y=point.y)))
     )
   )
-  let hovers = (x, y) => pad.takes(Move(Fixture.pointer(~id=lost, ~kind=Pen, ~x, ~y, ~pressure=0.)))
+  let hovers = (x, y) => pad.contents.takes(Move(Fixture.pointer(~id=lost, ~kind=Pen, ~x, ~y, ~pressure=0.)))
   step("a contact of the pen moves with no pressure to ({number},{number})", hovers)
   step("that contact moves with no pressure to ({number},{number})", hovers)
   step("that contact lifts at ({number},{number})", (x, y) =>
-    pad.takes(Up(Fixture.pointer(~id=lost, ~kind=Pen, ~x, ~y)))
+    pad.contents.takes(Up(Fixture.pointer(~id=lost, ~kind=Pen, ~x, ~y)))
   )
   step("the pen draws {number} dashes in a row, each with a new pointer", (count: int) =>
     for index in 1 to count {
       let id = pens.contents + index
       let y = 300. +. Int.toFloat(index) *. 30.
-      pad.takes(Down(Fixture.pointer(~id, ~kind=Pen, ~x=300., ~y)))
-      pad.takes(Move(Fixture.pointer(~id, ~kind=Pen, ~x=310., ~y)))
-      pad.takes(Up(Fixture.pointer(~id, ~kind=Pen, ~x=320., ~y)))
+      pad.contents.takes(Down(Fixture.pointer(~id, ~kind=Pen, ~x=300., ~y)))
+      pad.contents.takes(Move(Fixture.pointer(~id, ~kind=Pen, ~x=310., ~y)))
+      pad.contents.takes(Up(Fixture.pointer(~id, ~kind=Pen, ~x=320., ~y)))
     }
   )
 
@@ -211,7 +299,7 @@ given("a blank pad", ({step}) => {
     clock := clock.contents +. ms
     along := along.contents +. px
     let at = Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x=along.contents, ~y=500., ~pressure=0., ~t=clock.contents)
-    pad.takes(Move({...at, mouse}))
+    pad.contents.takes(Move({...at, mouse}))
   }
   let pauses = (~mouse=false, count, ms, px) => {
     hoversOn(~mouse, 8., 1.)
@@ -241,38 +329,38 @@ given("a blank pad", ({step}) => {
   )
   step("the pen taps the grip of the tray", () => {
     let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: 0., y: 0.}
-    pad.trays(Down(at, Grip))
-    pad.trays(Up(at))
+    pad.contents.trays(Down(at, Grip))
+    pad.contents.trays(Up(at))
   })
-  step("the touches are frozen", () => expect(pad.touchesFrozen).toBe(true))
-  step("the touches are not frozen", () => expect(pad.touchesFrozen).toBe(false))
+  step("the touches are frozen", () => expect(pad.contents.touchesFrozen).toBe(true))
+  step("the touches are not frozen", () => expect(pad.contents.touchesFrozen).toBe(false))
 
   step("the stroke {string} is selected", name =>
-    expect(pad.selection->Array.includes(stroke(name).id)).toBe(true)
+    expect(pad.contents.selection->Array.includes(stroke(name).id)).toBe(true)
   )
   step("the selection is {string}", names =>
-    expect(pad.selection->Array.map(nameOf)->Array.join(" ")).toBe(names)
+    expect(pad.contents.selection->Array.map(nameOf)->Array.join(" ")).toBe(names)
   )
-  step("nothing is selected", () => expect(pad.selection).toEqual([]))
-  step("the tray shows", () => expect(pad.trayHidden).toBe(false))
-  step("the tray is hidden", () => expect(pad.trayHidden).toBe(true))
-  step("the tray is shown", () => pad.trayHidden = false)
+  step("nothing is selected", () => expect(pad.contents.selection).toEqual([]))
+  step("the tray shows", () => expect(pad.contents.trayHidden).toBe(false))
+  step("the tray is hidden", () => expect(pad.contents.trayHidden).toBe(true))
+  step("the tray is shown", () => pad.contents.trayHidden = false)
   step("the stroke {string} goes through {string}", (name, text) =>
     expect(stroke(name).raw->Fixture.written).toBe(Fixture.points(text)->Fixture.written)
   )
   step("the stroke {string} has the width {number}", (name, width) =>
-    expect(Pad.widthOf(stroke(name), pad.settings)).toBeCloseTo(width, ~digits=3)
+    expect(Pad.widthOf(stroke(name), pad.contents.settings)).toBeCloseTo(width, ~digits=3)
   )
-  step("the pad has {number} stroke(s)", (count: int) => expect(pad.strokes->Array.length).toBe(count))
+  step("the pad has {number} stroke(s)", (count: int) => expect(pad.contents.strokes->Array.length).toBe(count))
   step("the last stroke keeps the raw points {string}", text =>
-    expect(pad.strokes->Array.at(-1)->Option.map(one => one.raw->Fixture.written)).toEqual(
+    expect(pad.contents.strokes->Array.at(-1)->Option.map(one => one.raw->Fixture.written)).toEqual(
       Some(Fixture.points(text)->Fixture.written),
     )
   )
-  step("the view has scrolled more than {number}", least => expect(pad.view.y).toBeGreaterThan(least))
-  step("the view's top is above {number}", top => expect(pad.view.y).toBeLessThan(top))
-  step("the view has not moved since the touch", () => expect(pad.view).toEqual(touched.contents))
+  step("the view has scrolled more than {number}", least => expect(pad.contents.view.y).toBeGreaterThan(least))
+  step("the view's top is above {number}", top => expect(pad.contents.view.y).toBeLessThan(top))
+  step("the view has not moved since the touch", () => expect(pad.contents.view).toEqual(touched.contents))
   step("the view shows ({number},{number}) at zoom {number}", (x, y, zoom) =>
-    expect((pad.view.x, pad.view.y, pad.view.zoom)).toEqual((x, y, zoom))
+    expect((pad.contents.view.x, pad.contents.view.y, pad.contents.view.zoom)).toEqual((x, y, zoom))
   )
 })

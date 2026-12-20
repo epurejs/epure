@@ -80,7 +80,7 @@ let lineBox = (line: line) =>
 // The zoom limits.
 
 let smallest = 0.1
-let largest = 8.
+let largest = 32.
 
 // A byte of a color as "#rrggbbaa".
 
