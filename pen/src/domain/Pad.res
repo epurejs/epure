@@ -175,10 +175,35 @@ type t = {
   /** The brush of the board and of wet paper: none while it holds the
    * pen's color with a full load. Read it with `wetBrush`. */
   mutable brush: option<Wet.brush>,
-  /** The pointer on the tray, and the ring of a well when one is open. */
+  /** The pointer on the tray, and the ring when one is open. */
   mutable tray: Tray.state,
-  /** The row that Settings opens shows. */
-  mutable panel: bool,
+    /** The host's option `mobile`, for a phone: the tray is docked at the
+   * bottom of the window, across its width, with one row of wells and the
+   * board under it, in the sizes of the croquis, and the finger mode is on
+   * at the start. */
+  mobile: bool,
+  /** The size unit of the docked tray, as the view reads it: the croquis's
+   * rem over 16 px. */
+  mutable unit: float,
+  /** The paint options, if they show. */
+  mutable paintRow: option<Tray.row>,
+  /** The paper options, under the paint options. */
+  mutable subRow: option<Tray.row>,
+  /** The brush options show, under the paint options. */
+  mutable brushRow: bool,
+  /** The well whose options show in place of the paint and the brush
+   * options. */
+  mutable wellRow: option<int>,
+  /** The rows of wells that show: 2, 1 or 0, as the settings keep them. */
+  wellRows: int,
+  /** The size of the board when it shows: its last size, as the settings
+   * keep it. */
+  boardSize: int,
+  /** With `mobile`, the handle closed the board. */
+  mutable boardShut: bool,
+  /** The help mode, and the cell whose help shows. */
+  mutable help: bool,
+  mutable helped: option<Tray.cell>,
   /** The window's size in CSS pixels, as the view gives it. */
   mutable window: Tray.size,
   /** The edges of the window that the system covers, as the view gives
@@ -186,15 +211,24 @@ type t = {
   mutable insets: Tray.insets,
   /** The host allows wet paper: a well can then hold a drop. */
   wet: bool,
-  /** The host's option for a phone: one finger draws, as the pen does. */
+  /** The finger mode, as the settings keep it: one finger draws, as the pen
+   * does, and acts on the tray. */
   finger: bool,
+  /** The host's option `finger`, for a phone page: the finger mode is on at
+   * every start, the drop starts empty, the switch to wet soaks the picture
+   * of the page, and the wet page is fixed. */
+  fingerHost: bool,
   /** With `finger`, the one page of wet paper, in pad units, that the switch
    * to wet declares: the paint stops at its edges, and the image is that
    * page. */
   mutable wetPage: option<EpureSurface.Model.rect>,
-  /** With `finger`, the drop above a still finger, until it lifts. */
+  /** With `finger`, the drop above a still finger, until it lifts, or above
+   * a finger on a ring. */
   mutable fingerDrop: option<drop>,
-  mutable settings: Ink.settings,
+  /** The board's box in the window, when a host lays it apart from the
+   * tray. */
+  mutable boardBox: option<Tray.box>,
+    mutable settings: Ink.settings,
   /** "light" or "dark", as the host gives it. */
   mutable theme: string,
   /** The shader effects the host asks for: none draws the ink alone. */
@@ -211,8 +245,6 @@ type t = {
   /** The pages laid under the ink: none with the pages off, or under a
    * backdrop of the host. */
   pages: int,
-  /** The page row shows, under the row of settings. */
-  mutable pageRow: bool,
   /** The ink glazes the page: it multiplies a light page and screens a dark
    * one, so a color over black print keeps the print black. */
   mutable glaze: bool,
@@ -385,16 +417,19 @@ let read = (saved: JSON.t): Ink.settings =>
       picker: Tray.pickers->Array.includes(settings.picker) ? settings.picker : "R",
       drop: Tray.drops->Array.includes(settings.drop) ? settings.drop : "half",
       paper: settings.paper == "wet" ? "wet" : "strokes",
+      finger: json(settings.finger) == JSON.Boolean(true),
+      fingerChosen: json(settings.fingerChosen) == JSON.Boolean(true),
+      zoomChosen: json(settings.zoomChosen) == JSON.Boolean(true),
+      // The board was a palette once: a saved board reads as an open board.
+      boardOpen: json(settings.boardOpen) == JSON.Boolean(true) || settings.picker == "B",
+      rows: [0, 1, 2]->Array.includes(settings.rows) ? settings.rows : -1,
+      boardSize: switch json(settings.boardSize) {
+      | Number(size) if size >= 1. => Float.toInt(size)
+      | _ => 0
+      },
     }
   | _ => Ink.defaults
   }
-
-/** Saved wet paper stays wet only while a well holds a drop. */
-let driedUnlessDrop = (settings: Ink.settings, wells: array<option<Tray.well>>): Ink.settings =>
-  settings.paper == "wet" &&
-    !(wells->Array.some(well => well->Option.flatMap(well => well.drop) != None))
-    ? {...settings, paper: "strokes"}
-    : settings
 
 /** The wells and the place of the tray that a host saved with the
  * settings: a pad saved before the tray reads as the first tray. */
@@ -450,9 +485,12 @@ let saving = (settings: Ink.settings, wells, tray, ~hidden=false, ~board: option
     board->Option.map(Board.encode),
   )
 
-/** The saved fields that belong to the device: what the pen holds now, and
- * the place of the tray. The other fields (the wells, the board, the picker,
- * the hand) are the same on each device of a person. */
+/** The saved fields that belong to the device: what changes all the time
+ * (what the pen holds now, its tool), the device's own setup (the finger
+ * and zoom switches, the gravity of its sensor) and the place of the tray.
+ * The other fields, what stays once the tray is set up (the wells, the
+ * board, the picker, the hand, the rows, the size of the board, the drop,
+ * the paper, the eraser's width), are the same on each device of a person. */
 let deviceFields = [
   "color",
   "width",
@@ -460,10 +498,11 @@ let deviceFields = [
   "pressure",
   "gravity",
   "screenWidth",
-  "drop",
   "tool",
-  "paper",
-  "eraser",
+  "finger",
+  "fingerChosen",
+  "zoomChosen",
+  "boardOpen",
   "tray",
   "trayHidden",
 ]
@@ -501,7 +540,7 @@ let widthOf = (stroke: stroke, settings: Ink.settings) => stroke.width->Option.g
 let lineOf = (stroke: stroke, settings: Ink.settings) =>
   switch stroke.line {
   | Some(line) => line
-  | None => Brush.line(brushOf(stroke), stroke.raw, settings, ~zoom=1.)
+  | None => Brush.line(brushOf(stroke), stroke.raw, settings, ~zoom=1., ~width=widthOf(stroke, settings))
   }
 
 let isArea = (stroke: stroke) => stroke.area != None
@@ -1029,7 +1068,7 @@ let cuts = (
             ...stroke,
             id: pieceId(),
             raw: points,
-            line: Brush.line(brushOf(stroke), points, settings, ~zoom),
+            line: Brush.line(brushOf(stroke), points, settings, ~zoom, ~width=widthOf(stroke, settings)),
           })
         }
       }
@@ -1321,8 +1360,14 @@ let trayPen = (pad: t): Tray.pen => pad.selectionLook->Option.getOr(ownPen(pad))
 let penCell = ownPen
 
 /** Under the Teacher picker, the first row shows the fixed Teacher colors
- * in place of its wells. */
-let fixed = (pad: t, index: int) => pad.settings.picker == "T" && index < Tray.cols
+ * and the fixed lines in place of its wells. */
+let fixedLine = (pad: t, index: int) =>
+  pad.settings.picker == "T"
+    ? Tray.fixedLines->Array.find(((at, _)) => at == index)->Option.map(Pair.second)
+    : None
+
+let fixed = (pad: t, index: int) =>
+  pad.settings.picker == "T" && (index < Tray.perRow || fixedLine(pad, index) != None)
 
 /** A swatch of the page row holds its color as a well: the desk holds none
  * while it is the theme's ground. The pen holds its own as a well. */
@@ -1344,32 +1389,111 @@ let wellOf = (pad: t, index: int): option<Tray.well> =>
     pad.wells[index]->Option.flatMap(well => well)
   }
 
-/** The signs of the pen cell: those of a well that holds the pen. */
-let penMarks = (pad: t) => Tray.marksOf(wellOf(pad, Tray.penWell), ~wet=pad.wet)
+/** A well as it shows now: during a move on the ring of the pen or on the
+ * line button, the selected well shows what the lift will give it, as the
+ * pen does. */
+let liveWell = (pad: t, index: int): option<Tray.well> => {
+  let well = Tray.shownWell(pad.tray, index, wellOf(pad, index))
+  if pad.wellRow != Some(index) {
+    well
+  } else {
+    let kept = well->Option.getOr({})
+    switch pad.tray {
+    | Open({menu: {well: ringed, phase: Coloring({value: Some(color)}) | Squaring({value: color})}})
+      if ringed == Tray.penWell =>
+      Some({...kept, color: Color.hex(color)})
+    | Dialing({line, opacity, moved: true}) =>
+      Some({
+        ...kept,
+        width: line.width,
+        opacity: ?(line.opacity != opacity ? Some(line.opacity) : kept.opacity),
+      })
+    | _ => well
+    }
+  }
+}
 
-/** The cells of the row that Settings opens. */
-let extrasOf = (pad: t) => Tray.extras(~themeSwitch=pad.themeSwitch, ~pages=!holdsPdf(pad))
+/** The cells of a row of options. */
+let rowCells = (pad: t, row: Tray.row) =>
+  switch row {
+  | PaintRow => Tray.paintCells(~wet=pad.wet, ~themeSwitch=pad.themeSwitch)
+  | BrushRow => Tray.brushCells(~wet=pad.wet, ~mobile=pad.mobile)
+  | PaperRow => Tray.paperCells(~pages=!holdsPdf(pad))
+  | WellRow(_) => Tray.keepCells(~wet=pad.wet)
+  }
 
-/** The sign of a cell of the row of settings or of the page row, and
- * whether it is on. The spacing shows its distance in mm, and is on while
- * the pen moves on it. */
+/** The dot of a line of this width in a well, as a share of the well: on a
+ * log scale between the thinnest and the widest line of the wells that
+ * show. */
+let dotOf = (pad: t, width: float) => {
+  let (thinnest, widest) = pad.wells->Array.slice(~start=0, ~end=Tray.shown)->Tray.widthsOf->Option.getOr((width, width))
+  Tray.dotShare(width, ~thinnest=Math.min(thinnest, width), ~widest=Math.max(widest, width))
+}
+
+/** The rows of options that show: the well options, or the paint options
+ * above the brush options. */
+let openRows = (pad: t): array<Tray.row> =>
+  switch pad.wellRow {
+  | Some(index) => [WellRow(index)]
+  | None => [
+      ...pad.paintRow->Option.mapOr([], row => [row]),
+      ...pad.paintRow == None ? [] : pad.subRow->Option.mapOr([], row => [row]),
+      ...pad.brushRow ? [Tray.BrushRow] : [],
+    ]
+  }
+
+/** The cells of the rows of options that show, one row after the other. */
+let optionCells = (pad: t) => openRows(pad)->Array.flatMap(row => rowCells(pad, row))
+
+/** The margin of the pages, as its sign shows it: wide (20% of the width
+ * from each edge), narrow (10%), or none. */
+let marginOf = (page: Pages.t) =>
+  !page.margin ? "margin none" : page.marginWidth == "wide" ? "margin wide" : "margin narrow"
+
+/** The sign of a switch of the options, and whether it is on: a toggle that
+ * is on has a thin circle. The rows show how many of them show, the guides
+ * and the margin width their kind, the spacing its distance in mm, and the
+ * drop its level. The spacing is on while the pen moves on it. */
 let extraSign = (pad: t, extra: Tray.extra) =>
   switch extra {
-  | Hand => (pad.settings.hand == "left" ? "L" : "R", false)
+  | Rows => (`rows ${pad.wellRows->Int.toString}`, false)
+  | Pick => ("pick", Tray.picksFor(pad.tray, Tray.penWell))
+  | Hand => (pad.settings.hand == "left" ? "left hand" : "hand", false)
   | Zoom => ("zoom", pad.settings.screenWidth)
   | Theme => ("theme", pad.theme == "dark")
-  | Page => ("page", pad.pageRow)
+  | Paper => ("paper", pad.subRow == Some(PaperRow))
+  | Palettes => (`palette ${pad.settings.picker}`, false)
+  | ClearPaper => ("clear paper", false)
   | Sheets => ("pages", pad.page.on)
   | Guides => (pad.page.guides == "none" ? "no guides" : pad.page.guides, false)
   | Spacing => (
-      pad.page.spacing->Float.toString,
+      `spacing ${pad.page.spacing->Float.toString}`,
       switch pad.tray {
       | Spacing(_) => true
       | _ => false
       },
     )
-  | Margin => ("margin", pad.page.margin)
-  | MarginWidth => (`margin ${pad.page.marginWidth}`, false)
+  | Margin => (marginOf(pad.page), false)
+  | Gravity => ("gravity", pad.settings.gravity)
+  | WetPaper => ("wet", pad.settings.paper == "wet")
+  | Drop => (pad.settings.drop, false)
+  | Fingers => ("finger", pad.finger)
+  }
+
+/** A toggle of the well options is on while the well keeps that thing. */
+let wellKeeps = (pad: t, keep: Tray.keep) =>
+  switch (pad.wellRow, keep) {
+  | (Some(index), _) => {
+      let well = wellOf(pad, index)
+      switch keep {
+      | KeepColor => well->Option.flatMap(well => well.color) != None
+      | KeepLine => well->Option.flatMap(well => well.width) != None
+      | KeepOpacity => well->Option.flatMap(well => well.opacity) != None
+      | KeepPressure => well->Option.flatMap(well => well.pressure) == Some(true)
+      | Clears => false
+      }
+    }
+  | _ => false
   }
 
 /** The pages show while the host lays no image. */
@@ -1421,14 +1545,25 @@ let inkKey = (pad: t) => {
   `${under}|${declaredKey(pad)}`
 }
 
+/** The desk around the wet page of a finger, as in the croquis: the paper
+ * of the person fills the page. */
+let wetDesk = "#cfcac0ff"
+
 /** What the pad lays under the ink in this rectangle of the pad, when the
- * host lays no image: a paper of the host is the desk. */
+ * host lays no image: a paper of the host is the desk. With `finger`, the wet
+ * page lies on a desk of its own. */
 let groundOf = (pad: t, ~view: Ink.bounds) =>
-  holdsPdf(pad)
-    ? None
-    : {
-        Some(Pages.groundOf({...pad.page, desk: deskOf(pad)}, ~pages=pad.pages, ~view))
-      }
+  switch pad.wetPage {
+  | _ if holdsPdf(pad) => None
+  | Some({x, y, width, height}) if pad.settings.paper == "wet" => {
+      let paper = deskOf(pad)
+      Some({
+        Pages.desk: wetDesk,
+        rects: [{color: paper == "" ? Pages.white : paper, x, y, width, height}],
+      })
+    }
+  | _ => Some(Pages.groundOf({...pad.page, desk: deskOf(pad)}, ~pages=pad.pages, ~view))
+  }
 
 /** The pages that meet this rectangle of the pad, where the ink glazes: the
  * host's images, or the pad's own pages. Around them, the ink covers. */
@@ -1452,30 +1587,57 @@ let pagesIn = (pad: t, ~view: Ink.bounds): array<EpureSurface.Model.rect> => {
 /** The well shows its outline only while the eyedropper picks for it. */
 let outlines = (pad: t, index: int) => Tray.picksFor(pad.tray, index)
 
-/** The board of paint is part of the tray while the picker is the Board. */
-let boardOn = (pad: t) => pad.settings.picker == "B"
+/** The board of paint is part of the tray while it is open, in every kind
+ * of palette: the handle opens it and closes it.
+ * the handle opens it. Docked, it always lies under the tray. */
+let boardOn = (pad: t) => !pad.boardShut
 
-/** The pad takes the shared part that came from another device: the pen, its
- * tool, the place of the tray and whether it shows stay as they are. The pad
- * tells nothing back. */
+/** The rows of the board that show under the tray, 0 when it is closed. */
+let boardRows = (pad: t) =>
+  boardOn(pad) ? pad.boardSize : 0
+
+/** What the tray shows: its rows of wells, its row of options, the help line
+ * and the board. */
+let trayShape = (pad: t): Tray.shape => {
+  docked: pad.mobile,
+  unit: pad.mobile ? pad.unit : 1.,
+  rows: pad.wellRows,
+  icons: openRows(pad)->Array.map(row => rowCells(pad, row)->Array.length),
+  help: pad.help,
+  board: boardRows(pad),
+}
+
+/** The tray inside the window less its insets, or at its bottom when it is
+ * docked. */
+let placedTray = (pad: t, at: Ink.place) => {
+  let inside = Tray.placed({x: at.x, y: at.y}, ~window=pad.window, ~shape=trayShape(pad), ~insets=pad.insets)
+  ({x: inside.x, y: inside.y}: Ink.place)
+}
+
+/** The pad takes the shared part that came from another device: the
+ * device's part (the pen, its tool, the switches, the place of the tray and
+ * whether it shows) stays as it is. The pad tells nothing back. */
 let takesShared = (pad: t, saved: JSON.t) => {
   let (wells, _) = readTray(Some(saved))
   let now = pad.settings
+  let shared = read(saved)
   Tilia.batch(() => {
     wells->Array.forEachWithIndex((well, index) => pad.wells->Array.setUnsafe(index, well))
     pad.board = readBoard(Some(saved))
     pad.painted = pad.painted + 1
     pad.settings = {
-      ...read(saved),
+      ...shared,
       color: now.color,
       width: now.width,
       opacity: now.opacity,
       pressure: now.pressure,
       gravity: now.gravity,
-      drop: now.drop,
+      screenWidth: now.screenWidth,
       tool: now.tool,
-      paper: now.paper,
-      eraser: now.eraser,
+      finger: now.finger,
+      fingerChosen: now.fingerChosen,
+      zoomChosen: now.zoomChosen,
+      boardOpen: now.boardOpen,
     }
   })
 }
@@ -1487,11 +1649,7 @@ let takesDevice = (pad: t, saved: JSON.t) => {
   let (_, place) = readTray(Some(saved))
   let held = read(saved)
   Tilia.batch(() => {
-    pad.trayAt =
-      place->Option.map(at => {
-        let inside = Tray.placed({x: at.x, y: at.y}, ~window=pad.window, ~panel=pad.panel)
-        ({x: inside.x, y: inside.y}: Ink.place)
-      })
+    pad.trayAt = place->Option.map(at => placedTray(pad, at))
     pad.trayHidden = readHidden(Some(saved))
     pad.settings = {
       ...pad.settings,
@@ -1500,80 +1658,105 @@ let takesDevice = (pad: t, saved: JSON.t) => {
       opacity: held.opacity,
       pressure: held.pressure,
       gravity: held.gravity,
-      drop: held.drop,
       tool: held.tool,
-      paper: held.paper,
-      eraser: held.eraser,
+      finger: pad.fingerHost || pad.mobile || held.finger,
+      fingerChosen: held.fingerChosen,
+      screenWidth: (pad.mobile && !held.zoomChosen) || held.screenWidth,
+      zoomChosen: held.zoomChosen,
+      boardOpen: held.boardOpen,
+    }
+    if !pad.mobile {
+      pad.boardShut = !held.boardOpen
     }
   })
 }
 
 /** The tray shows. In a game where the pen writes, it always does: the fingers
- * go to the game, so no tap can show it. */
-let trayShows = (pad: t) => pad.playing ? pad.writing : !pad.trayHidden
+ * go to the game, so no tap can show it. Docked, it always does. */
+let trayShows = (pad: t) => pad.playing ? pad.writing : pad.mobile || !pad.trayHidden
 
 let boardShows = (pad: t) => boardOn(pad) && trayShows(pad)
 
 /** The load of the brush that the pen cell shows as a level in its color
  * half, while the paint shows: on wet paper or under the Board. */
 let penLoad = (pad: t) =>
-  pad.settings.paper == "wet" || boardOn(pad) ? Some(wetBrush(pad).load) : None
+  pad.settings.paper == "wet" || boardOn(pad) || pad.boardBox != None
+    ? Some(wetBrush(pad).load)
+    : None
 
-/** The place of the tray that a finger tap at this pad point shows: two
- * rows above the finger, with the pen cell over it. */
+/** The width of the tray: the board's when it floats, the window's when it
+ * is docked. */
+let trayWidth = (pad: t) => Tray.widthOf(trayShape(pad), ~window=pad.window, ~insets=pad.insets)
+
+/** The place of the tray that a finger tap at this pad point shows: the
+ * whole tray, its board and its handle with it, lies above and to the right
+ * of the tap, one row of wells higher and one well to the left, so the tap
+ * is one well right of its bottom left corner and one row under it. A left
+ * hand mirrors it: above and to the left, one well to the right. */
 let shownAt = (pad: t, spot: Gesture.spot): Ink.place => {
   let finger: Gesture.spot = {
     x: pad.paneAt.x +. (spot.x -. pad.view.x) *. pad.view.zoom,
     y: pad.paneAt.y +. (spot.y -. pad.view.y) *. pad.view.zoom,
   }
-  let over = Tray.middleOf(
-    ~column=Tray.penColumn,
-    ~row=Tray.penRow,
-    ~place={x: 0., y: 0.},
-    ~hand=pad.settings.hand,
-  ).x
-  let {height} = Tray.size(~panel=pad.panel, ~pane=pad.pageRow)
-  let inside = Tray.placed(
-    {x: finger.x -. over, y: finger.y -. height -. Tray.lifted},
-    ~window=pad.window,
-    ~panel=pad.panel,
-    ~pane=pad.pageRow,
-    ~board=boardOn(pad),
-    ~insets=pad.insets,
+  let width = trayWidth(pad)
+  let shape = trayShape(pad)
+  let high = Tray.heightOf(shape, ~width)
+  let left = pad.settings.hand == "left"
+  let (column, row) = Tray.wellPitch({shape, place: {x: 0., y: 0.}, width, hand: pad.settings.hand})
+  placedTray(
+    pad,
+    {x: left ? finger.x -. width +. column : finger.x -. column, y: finger.y -. high -. row},
   )
-  {x: inside.x, y: inside.y}
 }
 
-/** Where the tray is in the window: the top left corner of its wells. */
-let trayPlace = (pad: t): Ink.place => {
-  let at = pad.trayAt->Option.getOr(pad.home)
-  let inside = Tray.placed(
-    {x: at.x, y: at.y},
-    ~window=pad.window,
-    ~panel=pad.panel,
-    ~pane=pad.pageRow,
-    ~board=boardOn(pad),
-    ~insets=pad.insets,
-  )
-  {x: inside.x, y: inside.y}
+/** Where the tray is in the window: its top left corner. */
+let trayPlace = (pad: t): Ink.place => placedTray(pad, pad.trayAt->Option.getOr(pad.home))
+
+/** The tray at its place. */
+let trayLayout = (pad: t): Tray.layout => {
+  let {x, y} = trayPlace(pad)
+  {shape: trayShape(pad), place: {x, y}, width: trayWidth(pad), hand: pad.settings.hand}
 }
+
+/** The middle of a cell of the tray in the window, if it shows. */
+let cellMiddle = (pad: t, cell: Tray.cell): option<Gesture.spot> => {
+  let layout = trayLayout(pad)
+  switch cell {
+  | Tool(Undo | Eraser) | PenCell | LineButton => Some(Tray.barMiddle(layout, cell))
+  | Grip => Some(Tray.handleMiddle(layout))
+  | Bar => Some(Tray.barSpace(layout))
+  | Board => {
+      let {x, y, w, h} = Tray.boardOf(layout)
+      Some({x: x +. w /. 2., y: y +. h /. 2.})
+    }
+  | Well(index) if index < Tray.wells => Tray.wellMiddle(layout, index)
+  | cell =>
+    switch optionCells(pad)->Array.findIndex(one => one == cell) {
+    | -1 => None
+    | index => Tray.optionMiddle(layout, index)
+    }
+  }
+}
+
+/** The board's box in the window: where a host laid it, or under the rows
+ * of the tray. */
+let boardBoxOf = (pad: t): Tray.box =>
+  switch pad.boardBox {
+  | Some(box) => box
+  | None => Tray.boardOf(trayLayout(pad))
+  }
 
 /** A point of the window as a point of the board. */
 let onBoard = (pad: t, at: Gesture.spot): Gesture.spot => {
-  let {x, y} = trayPlace(pad)
-  let corner = Tray.boardAt(~place={x, y}, ~hand=pad.settings.hand)
-  {x: at.x -. corner.x, y: at.y -. corner.y}
+  let {x, y, w} = boardBoxOf(pad)
+  let k = Board.width /. w
+  {x: (at.x -. x) *. k, y: (at.y -. y) *. k}
 }
 
 let trayContext = (pad: t): Tray.context => {
   hand: pad.settings.hand,
-  place: {
-    let {x, y} = trayPlace(pad)
-    {x, y}
-  },
   gaps: pad.settings.gaps,
   wet: pad.wet,
-  board: boardOn(pad),
   window: pad.window,
   wells: [
     ...pad.wells,
@@ -1597,7 +1780,13 @@ let trayContext = (pad: t): Tray.context => {
     ),
   fixed: index => fixed(pad, index),
   finger: pad.finger,
+  boardRows: boardRows(pad),
+  boardCell: trayWidth(pad) /. Int.toFloat(Board.cols),
+  docked: pad.mobile,
+  hexagons: pad.settings.picker == "H",
   relative: pad.settings.screenWidth,
+  boardBox: boardOn(pad) || pad.boardBox != None ? Some(boardBoxOf(pad)) : None,
+  help: pad.help,
 }
 
 /** The picture the mounted painter draws of a rectangle of the pad. */
@@ -1745,6 +1934,27 @@ let pageBox = (pad: t): option<Ink.bounds> =>
 /** The share of the ink's size that the page leaves around it. */
 let pageMargin = 0.05
 
+/** The view of a page of a fixed size: a page narrower than the screen sits
+ * in its middle, with the desk around it, and a wider one fills it. */
+let within = (view: Gesture.view, page: EpureSurface.Model.rect, ~screen: size): Gesture.view => {
+  let along = (at, start, length, shown) =>
+    length <= shown
+      ? start -. (shown -. length) /. 2.
+      : Math.max(start, Math.min(start +. length -. shown, at))
+  {
+    x: along(view.x, page.x, page.width, screen.width /. view.zoom),
+    y: along(view.y, page.y, page.height, screen.height /. view.zoom),
+    zoom: view.zoom,
+  }
+}
+
+/** The view kept inside the wet page, while the paper is wet. */
+let keptIn = (pad: t, view: Gesture.view) =>
+  switch pad.wetPage {
+  | Some(page) if pad.settings.paper == "wet" => within(view, page, ~screen=pad.pane)
+  | _ => view
+  }
+
 /** The page of a drawing, in whole pad units: `page`, or the first screen,
  * when it holds all the ink. Else the box of all the ink with a margin of
  * 5%, and of the page too when there is one. */
@@ -1814,6 +2024,7 @@ let make = (
   ~onTap: option<Gesture.spot => bool>=?,
   ~wet: bool=false,
   ~finger: bool=false,
+  ~mobile: bool=false,
   ~page: option<Pages.t>=?,
   ~pages: bool=false,
   ~onPage: Pages.t => unit=_ => (),
@@ -2195,6 +2406,7 @@ let make = (
   let soaks = (pad: t) => {
     let page = framed(pad, ~page=?pad.wetPage)
     pad.wetPage = Some(page)
+    pad.view = within(pad.view, page, ~screen=pad.pane)
     let strokes = pad.strokes
     let raster =
       strokes == []
@@ -2225,7 +2437,7 @@ let make = (
     })
   }
   let setting = (pad: t, settings: Ink.settings) => {
-    let soaking = pad.finger && settings.paper == "wet" && pad.settings.paper != "wet"
+    let soaking = pad.fingerHost && settings.paper == "wet" && pad.settings.paper != "wet"
     // The choice of the empty drop empties the brush at once.
     if settings.drop == "empty" && pad.settings.drop != "empty" {
       pad.brush = Some({color: None, load: 0.})
@@ -2447,6 +2659,7 @@ let make = (
         let line: Ink.line = switch (isArea(live), raw) {
         | (true, _) => Straight(raw)
         | (false, [one]) => Single(one)
+        | (false, raw) if Brush.short(raw, ~width=widthOf(live, pad.settings)) => Straight(raw)
         | _ => {
             Brush.freezes(brushOf(live), freezer.contents, raw, pad.settings, ~lifted=true)
             Bezier(freezer.contents.curves)
@@ -2616,7 +2829,7 @@ let make = (
           remembers(pad, ~tiles?, changes)
         }
       }
-    | Views(view) => pad.view = view
+    | Views(view) => pad.view = keptIn(pad, view)
     // With `finger`: the stroke goes, and its paint with it. The eraser
     // keeps what it cut.
     | TakesBack if pad.erasing != None => applies(pad, Ends)
@@ -2730,7 +2943,8 @@ let make = (
     | None => {...settings, paper: "strokes"}
     }
   // The pen takes what a well holds, and keeps the rest. A tap also gives
-  // the pen the pressure and the drop of the well's line.
+  // the pen the pressure of the well's line. The paper stays as it is: wet
+  // paper is the whole page's.
   let loads = (pad: t, well: Tray.well, ~tap=false) => {
     let settings = pad.settings
     let taken = {
@@ -2740,22 +2954,10 @@ let make = (
       width: well.width->Option.getOr(settings.width),
       opacity: well.opacity->Option.getOr(settings.opacity),
     }
-    let drop = settings.paper == "wet" ? Some(settings.drop) : None
     setting(
       pad,
-      tap
-        ? wetted(
-            pad,
-            {...taken, pressure: Tray.pressureAfter(well, ~pressure=settings.pressure)},
-            Tray.dropAfter(well, ~drop),
-          )
-        : taken,
+      tap ? {...taken, pressure: Tray.pressureAfter(well, ~pressure=settings.pressure)} : taken,
     )
-    // A tap on a well with the empty drop empties the brush, also when the
-    // drop was empty already, as with the finger.
-    if tap && pad.wet && well.drop == Some("empty") {
-      pad.brush = Some({color: None, load: 0.})
-    }
     well.color->Option.forEach(color =>
       pad.brush = Some({color: Some(Color.ofHex(shownColor(pad, color))), load: 1.})
     )
@@ -2771,17 +2973,9 @@ let make = (
     }
   let next = (all: array<string>, now: string) =>
     all->Array.getUnsafe(mod(all->Array.indexOf(now) + 1, all->Array.length))
-  let places = (pad: t, at: Ink.place) => {
-    let inside = Tray.placed(
-      {x: at.x, y: at.y},
-      ~window=pad.window,
-      ~panel=pad.panel,
-      ~pane=pad.pageRow,
-      ~board=boardOn(pad),
-      ~insets=pad.insets,
-    )
-    pad.trayAt = Some({x: inside.x, y: inside.y})
-  }
+  let places = (pad: t, at: Ink.place) => pad.trayAt = Some(placedTray(pad, at))
+  // The tray changed its size: it stays inside the window.
+  let refits = (pad: t) => pad.trayAt->Option.forEach(at => places(pad, at))
   let paints = (pad: t) => pad.painted = pad.painted + 1
   let erasing = (pad: t) => pad.settings.tool == "eraser"
   let swatches = (pad: t, index, color: string) =>
@@ -2825,7 +3019,40 @@ let make = (
     ...well,
     width: well.width->Option.getOr(pad.settings.width),
   }
-  let appliesTray = (pad: t, action: Tray.action) =>
+  // While a well is selected, what the person changes on the pen goes into
+  // the well at once, and turns its toggle on: the color, the line, the
+  // opacity, the pressure and the drop. The toggles then take back what she
+  // did not want.
+  let feedsWell = (pad: t, (row, settings): (option<int>, Ink.settings)) =>
+    switch (row, pad.wellRow) {
+    | (Some(index), Some(still)) if index == still && settings != pad.settings => {
+        let now = pad.settings
+        changesWell(pad, index, well => {
+          let well = now.color != settings.color ? {...well, color: now.color} : well
+          let well = now.width != settings.width ? {...well, width: now.width} : well
+          let well = now.opacity != settings.opacity ? {...well, opacity: now.opacity} : well
+          now.pressure != settings.pressure
+            ? now.pressure ? {...lined(pad, well), pressure: true} : {...well, pressure: ?None}
+            : well
+        })
+      }
+    | _ => ()
+    }
+  // The device keeps whether the board of the floating tray is open.
+  let keepsBoard = (pad: t) =>
+    if !pad.mobile && pad.settings.boardOpen == pad.boardShut {
+      setting(pad, {...pad.settings, boardOpen: !pad.boardShut})
+    }
+  let appliesTray = (pad: t, action: Tray.action) => {
+    // A tap on a well closes the well options, and the rows under them show
+    // again.
+    switch (action, pad.wellRow) {
+    | (Takes(index), Some(_)) if index < Tray.wells => {
+        pad.wellRow = None
+        refits(pad)
+      }
+    | _ => ()
+    }
     switch action {
     | Copies(target, color) => picks(pad, target, {color: color})
     // On a line, the eyedropper reads the line, and off the lines, the color
@@ -2845,13 +3072,20 @@ let make = (
         picks(pad, target, {color: Color.hex(color)})
       )
     // A swatch takes the pen's color at a tap, and the color of its ring at
-    // the lift. The pen keeps its own.
-    | Takes(index) if Tray.isSwatch(index) =>
-      swatches(pad, index, `${Ink.opaque(shownColor(pad, penColor(pad)))}ff`)
+    // the lift. The pen keeps its own. A tap on the paper that has the pen's
+    // color already clears it: the desk is then the theme's ground.
+    | Takes(index) if Tray.isSwatch(index) => {
+        let color = `${Ink.opaque(shownColor(pad, penColor(pad)))}ff`
+        index == Tray.deskSwatch && pad.page.desk == color
+          ? desks(pad, "")
+          : swatches(pad, index, color)
+      }
     | Colors(index, color) if Tray.isSwatch(index) => swatches(pad, index, Color.hex(color))
     | Takes(index) if fixed(pad, index) =>
-      if index < 5 {
-        takesWell(pad, {color: Tray.teacher(index)})
+      switch fixedLine(pad, index) {
+      | Some(width) => takesWell(pad, {width: width})
+      | None if index < 5 => takesWell(pad, {color: Tray.teacher(index)})
+      | None => ()
       }
     // The dial of a well sets the well, and the pen or the selected lines.
     // The line button is the dial of the pen: it sets no well.
@@ -2895,14 +3129,8 @@ let make = (
     | ClearsOpacity(index) => changesWell(pad, index, well => {...well, opacity: ?None})
     | ClearsColor(index) => changesWell(pad, index, well => {...well, color: ?None})
     | Erases(eraser) => setting(pad, {...pad.settings, eraser, tool: "eraser"})
-    | Wets(index, drop) => {
-        if index != Tray.penWell {
-          changesWell(pad, index, well =>
-            drop == None ? {...well, drop: ?None} : {...lined(pad, well), ?drop}
-          )
-        }
-        setting(pad, wetted(pad, pad.settings, drop))
-      }
+    // A well keeps no drop: the drop goes to the pen only.
+    | Wets(_, drop) => setting(pad, wetted(pad, pad.settings, drop))
     | Pressures(index, on) => {
         if index != Tray.penWell {
           changesWell(pad, index, well =>
@@ -2919,24 +3147,137 @@ let make = (
       setting(pad, {...pad.settings, tool: pad.settings.tool == "paint" ? "ink" : "paint"})
     | Acts(Picker) => ()
     | Acts(PressureTool) => setting(pad, {...pad.settings, pressure: !pad.settings.pressure})
-    | Picks(picker) => setting(pad, {...pad.settings, picker})
-    | Acts(Settings) => {
-        pad.panel = !pad.panel
-        pad.pageRow = false
-        pad.trayAt->Option.forEach(at => places(pad, at))
+    | Picks(picker) => {
+        setting(pad, {...pad.settings, picker})
+        refits(pad)
       }
-    | Flips(Page) => {
-        pad.pageRow = !pad.pageRow
-        pad.trayAt->Option.forEach(at => places(pad, at))
+    // A tap on the color opens the paint options or closes them, and a tap on
+    // the line the brush options: the two may show at once. The page row
+    // belongs to the paint options. Over the well options, a tap closes them
+    // and opens its row.
+    | Toggles(row) => {
+        let over = pad.wellRow != None
+        pad.wellRow = None
+        switch row {
+        | PaintRow | PaperRow =>
+          pad.paintRow = over || pad.paintRow == None ? Some(PaintRow) : None
+        | BrushRow => pad.brushRow = over || !pad.brushRow
+        | WellRow(_) => ()
+        }
+        refits(pad)
       }
+    // The paper and the palette open their options under the paint
+    // options, one at a time, and a second tap closes them.
+    | Flips(Paper) => {
+        pad.subRow = pad.subRow == Some(PaperRow) ? None : Some(PaperRow)
+        refits(pad)
+      }
+    // The palette goes from the ring to the Teacher colors and the hexagons,
+    // and back: nothing else to set.
+    | Flips(Palettes) => {
+        let at = Tray.pickers->Array.indexOf(pad.settings.picker)
+        setting(pad, {...pad.settings, picker: Tray.pickers->Array.getUnsafe(mod(at + 1, 3))})
+        refits(pad)
+      }
+    | Flips(ClearPaper) => desks(pad, "")
+    | OpensWell(index) => {
+        pad.wellRow = Some(index)
+        refits(pad)
+      }
+    // The toggles change the well only, never the pen. A toggle that is off
+    // gives the well the pen's value. One that is on gives the well the
+    // pen's value again when it differs, and takes the well's away when they
+    // are the same. The pressure turns over, and the drop as the others.
+    | Keeps(keep) =>
+      switch pad.wellRow {
+      | Some(index) => {
+          let settings = pad.settings
+          let held = wellOf(pad, index)->Option.getOr({})
+          switch keep {
+          | Clears => setsWell(pad, index, None)
+          | KeepColor =>
+            changesWell(pad, index, well =>
+              well.color == Some(settings.color) ? {...well, color: ?None} : {...well, color: settings.color}
+            )
+          | KeepLine =>
+            changesWell(pad, index, well =>
+              well.width == Some(settings.width) ? {...well, width: ?None} : {...well, width: settings.width}
+            )
+          | KeepOpacity =>
+            changesWell(pad, index, well =>
+              well.opacity == Some(settings.opacity)
+                ? {...well, opacity: ?None}
+                : {...well, opacity: settings.opacity}
+            )
+          | KeepPressure => {
+              let on = held.pressure != Some(true)
+              changesWell(pad, index, well =>
+                on ? {...lined(pad, well), pressure: true} : {...well, pressure: ?None}
+              )
+            }
+          }
+        }
+      | None => ()
+      }
+    // A drag on the handle gives the board its rows: none closes it.
+    // A drag on the handle gives the board its size, and none closes it: it
+    // keeps its last size for the next tap.
+    | SizesBoard(rows) => {
+        // The host hears the size at the lift, not at each move.
+        if rows > 0 && rows != pad.boardSize {
+          pad.settings = {...pad.settings, boardSize: rows}
+        }
+        pad.boardShut = rows == 0
+        keepsBoard(pad)
+        refits(pad)
+      }
+    | SizedBoard => tells(pad)
+    | Flips(Fingers) =>
+      setting(pad, {...pad.settings, finger: !pad.settings.finger, fingerChosen: true})
+    // A tap on the handle opens the board at its last size, or closes it.
+    | Handles => {
+        pad.boardShut = !pad.boardShut
+        keepsBoard(pad)
+        refits(pad)
+      }
+    | EntersHelp(cell) | Helps(cell) => {
+        pad.help = true
+        pad.helped = Some(cell)
+        refits(pad)
+      }
+    | LeavesHelp => {
+        pad.help = false
+        pad.helped = None
+        refits(pad)
+      }
+    | Flips(Rows) => {
+        setting(pad, {...pad.settings, rows: pad.wellRows == 2 ? 1 : pad.wellRows == 1 ? 0 : 2})
+        refits(pad)
+      }
+    | Flips(Drop) => setting(pad, {...pad.settings, drop: next(Tray.drops, pad.settings.drop)})
+    | Flips(Pick) => ()
     | Flips(Sheets) => paging(pad, {...pad.page, on: !pad.page.on})
     | Flips(Guides) => paging(pad, {...pad.page, guides: next(Pages.guideKinds, pad.page.guides)})
     | Flips(Spacing) => ()
     | Spaces(spacing) => paging(pad, {...pad.page, spacing})
-    | Flips(Margin) => paging(pad, {...pad.page, margin: !pad.page.margin})
-    | Flips(MarginWidth) =>
-      paging(pad, {...pad.page, marginWidth: next(Pages.marginWidths, pad.page.marginWidth)})
-    | Flips(Zoom) => setting(pad, {...pad.settings, screenWidth: !pad.settings.screenWidth})
+    // The margin goes from wide to narrow, then to none, and back to wide.
+    | Flips(Margin) =>
+      paging(
+        pad,
+        switch marginOf(pad.page) {
+        | "margin wide" => {...pad.page, margin: true, marginWidth: "normal"}
+        | "margin narrow" => {...pad.page, margin: false}
+        | _ => {...pad.page, margin: true, marginWidth: "wide"}
+        },
+      )
+    | Flips(Zoom) =>
+      setting(pad, {...pad.settings, screenWidth: !pad.settings.screenWidth, zoomChosen: true})
+    | Flips(Gravity) => setting(pad, {...pad.settings, gravity: !pad.settings.gravity})
+    | Flips(WetPaper) =>
+      setting(
+        pad,
+        wetted(pad, pad.settings, pad.settings.paper == "wet" ? None : Some(pad.settings.drop)),
+      )
     | Flips(Hand) =>
       setting(pad, {...pad.settings, hand: flipped(pad.settings.hand, "right", "left")})
     | Flips(Theme) => onTheme->Option.forEach(tell => tell(flipped(pad.theme, "light", "dark")))
@@ -3000,6 +3341,7 @@ let make = (
         }
         let paint = Board.at(pad.board, onBoard(pad, at))->Option.getOr(penPaint(pad))
         pad.brush = Some(Board.soak(base, paint, ms))
+        pad.fingerDrop = Some({at, color: Color.hex(paint)})
       }
     // The board ignores the drop: only a tap fills the brush, and the lift
     // keeps its load, as in the croquis.
@@ -3008,6 +3350,7 @@ let make = (
         tells(pad)
       }
     }
+  }
   // The color the disc of the eyedropper shows: over the board, its paint,
   // over a line, the line's, and elsewhere the color the screen shows.
   let underOf = (pad: t, at: Gesture.spot) =>
@@ -3029,11 +3372,28 @@ let make = (
     | _ => false
     }
     let disc = Tray.discOf(pad.tray)
+    let charges = (state: Tray.state) =>
+      switch state {
+      | Charging(_) => true
+      | _ => false
+      }
+    let dropped = Tray.fingerOn(pad.tray) != None || charges(pad.tray)
     let (next, actions) = Tray.step(pad.tray, event, trayContext(pad))
     pad.tray = next
-    actions->Array.forEach(action => appliesTray(pad, action))
+    actions->Array.forEach(action => {
+      let before = (pad.wellRow, pad.settings)
+      appliesTray(pad, action)
+      feedsWell(pad, before)
+    })
     if next == Idle {
       restBase := None
+    }
+    // With `finger`, the drop above the finger shows the color of the ring
+    // under it, or the paint that a rest on the board loads.
+    switch Tray.fingerOn(next) {
+    | Some((at, color)) => pad.fingerDrop = Some({at, color: Color.hex(color)})
+    | None if dropped && !charges(next) => pad.fingerDrop = None
+    | None => ()
     }
     shows(pad)
     if carried && next == Idle {
@@ -3273,19 +3633,44 @@ let make = (
     wetted: 0,
     brush: None,
     tray: Idle,
-    panel: false,
+    mobile,
+    unit: 1.,
+    paintRow: None,
+    subRow: None,
+    brushRow: false,
+    wellRow: None,
+    wellRows: derived(pad => pad.settings.rows < 0 ? pad.mobile ? 1 : 2 : pad.settings.rows),
+    boardSize: derived(pad => pad.settings.boardSize > 0 ? pad.settings.boardSize : Tray.smallBoard),
+    // A phone opens the board at the start, a floating tray as the device
+    // kept it.
+    boardShut: !mobile && !(settings->Option.mapOr(false, saved => read(saved).boardOpen)),
+    help: false,
+    helped: None,
     window: {width: 1024., height: 768.},
     insets: Tray.noInsets,
     wet,
-    finger,
+    // A phone has no pen: its finger mode is always on.
+    finger: derived(pad => pad.mobile || pad.settings.finger),
+    fingerHost: finger,
     wetPage: None,
     fingerDrop: None,
+    boardBox: None,
     rasters: None,
     // With `finger`, the drop is empty: only a tap or a rest fills the
     // brush. A line keeps its width on the screen at any zoom.
     settings: {
-      let settings = settings->Option.mapOr(Ink.defaults, saved => driedUnlessDrop(read(saved), wells))
-      finger ? {...settings, drop: "empty", screenWidth: true} : settings
+      let settings = settings->Option.mapOr(Ink.defaults, read)
+      // With `mobile`, the finger draws at the start, and a line keeps its
+      // width on the screen, unless the person chose otherwise.
+      finger
+        ? {...settings, drop: "empty", screenWidth: true, finger: true}
+        : mobile
+        ? {
+            ...settings,
+            finger: true,
+            screenWidth: settings.screenWidth || !settings.zoomChosen,
+          }
+        : settings
     },
     theme: "light",
     effect: [],
@@ -3293,7 +3678,6 @@ let make = (
     backdrop: None,
     page: page->Option.getOr({...Pages.defaults, on: pages}),
     pages: derived(pagesOf),
-    pageRow: false,
     glaze: false,
     tokens: Ink.noTokens,
     undoable: false,
@@ -3318,7 +3702,7 @@ let make = (
                 pad.glide = None
                 // A touch on the page closes the hexagons of the palettes.
                 switch pad.tray {
-                | Picking({id: None}) | Ringing(_) => pad.tray = Idle
+                | Picking({id: None}) => pad.tray = Idle
                 | _ => ()
                 }
               }
@@ -3393,7 +3777,14 @@ let make = (
         )
     ),
     sets: derived(pad =>
-      settings => {
+      (settings: Ink.settings) => {
+        // A host that still asks for the board as a palette opens the board,
+        // under the ring. The board of the floating tray follows the setting.
+        let settings =
+          settings.picker == "B" ? {...settings, picker: "R", boardOpen: true} : settings
+        if !pad.mobile && settings.boardOpen != pad.settings.boardOpen {
+          pad.boardShut = !settings.boardOpen
+        }
         pad.settings = settings
         tells(pad)
       }

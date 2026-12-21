@@ -256,6 +256,27 @@ let seedOf = (lines: t, stroke) => float(lines.strokes, stroke, 5)
 
 let totalOf = (lines: t, stroke) => float(lines.strokes, stroke, 6)
 
+/** The ribbon of a range as the GPU draws it, at `scale` pixels for each pad
+ * unit, covers the point: see `Curve.drawnCovers`. */
+let drawnCovers = (lines: t, (first, count), point: Shape.spot, ~scale) => {
+  let found = ref(false)
+  for curve in first to first + count - 1 {
+    if (
+      !found.contents &&
+      Curve.drawnCovers(
+        cubicOf(lines, curve),
+        ~h0=valueOf(lines, curve, 8),
+        ~h1=valueOf(lines, curve, 9),
+        ~scale,
+        point,
+      )
+    ) {
+      found := true
+    }
+  }
+  found.contents
+}
+
 /** The curve of a range whose center line passes nearest the point, and its
  * `t` there, if its ribbon covers the point. */
 let covering = (lines: t, (first, count), point: Shape.spot) => {

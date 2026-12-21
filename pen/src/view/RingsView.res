@@ -15,9 +15,13 @@ let hexPoints = (c: Rings.spot, r, ~angle=0.) =>
 module RingSlices = {
   @react.component
   let make = (~ring: Rings.ring, ~gaps: bool, ~memoKey as _: string) => {
-    let base = Math.atan2(~y=ring.dir.y, ~x=ring.dir.x)
+    // The hues stand still: red at 3 o'clock, counterclockwise. The screen
+    // turns clockwise, so a slice a turn `f` on gives the hue `-f` on.
+    let way = Rings.baseWay(ring)
+    let base = Math.atan2(~y=way.y, ~x=way.x)
+    let root = Rings.rooted(ring.base)
     let paint = f => {
-      let c = Rings.around(ring.base, f)
+      let c = Rings.around(root, -.f)
       gaps && !Color.inRange(c) ? "#2b2b2b" : Color.css(c)
     }
     let slices = 150
@@ -40,7 +44,7 @@ module RingSlices = {
 
 /** The key that draws a ring again only when it changes. */
 let ringKey = (ring: Rings.ring) =>
-  `${Color.hex(ring.base)}:${number(ring.center.x)},${number(ring.center.y)}:${number(ring.dir.x)},${number(ring.dir.y)}`
+  `${Color.hex(ring.base)}:${number(ring.center.x)},${number(ring.center.y)}`
 
 /** The center of the ring, cut on its diagonal: the color before the hold
  * at the top left, the selected color at the bottom right. A thin gap

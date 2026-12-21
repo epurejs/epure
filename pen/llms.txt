@@ -58,18 +58,23 @@ it from ReScript, as `Pen.<Module>`.
 - The pad keeps no storage. `onSettings` hears each change as JSON: the
   settings, the wells, the place of the tray and the board. Give that JSON
   back as `~settings` on the next `make`. A saved well is
-  `{color?, opacity?, width?, pressure?, drop?}`. The color, the opacity and
-  the width stand alone. A pressure or a drop with no width reads as none.
-- A host that syncs the settings sends only `Pen.Pad.sharedOf(json)` (the
-  wells, the board, the picker, the hand) and keeps `Pen.Pad.deviceOf(json)`
-  (what the pen holds, its tool, the tray) on the device.
+  `{color?, opacity?, width?, pressure?}`. The color, the opacity and
+  the width stand alone. A pressure with no width reads as none, and a drop
+  in a saved well reads as none.
+- A host that syncs the settings sends only `Pen.Pad.sharedOf(json)` (what
+  stays once the tray is set up: the wells, the board, the picker, the hand,
+  `rows`, `boardSize`, the drop, the paper, the eraser's width) and keeps
+  `Pen.Pad.deviceOf(json)` (what the pen holds now: color, width, opacity,
+  pressure; its tool, the gravity, the finger and zoom switches, the tray)
+  on the device. The paper row of a drawing comes by `onPage`: keep it with
+  the drawing.
   `Pen.Pad.joined(~device, ~shared)` makes one JSON again. On an open pad,
   `Pen.Pad.takesShared(pad, json)` and `Pen.Pad.takesDevice(pad, json)` take
   one part and tell nothing back.
 - `onTheme` shows the Theme switch, and hears `"light"` or `"dark"`.
 - `onTap` hears a tap at a pad point. It returns `true` to take the tap.
-- `wet=true` allows wet paper: a well with a width can then hold a drop, and
-  a tap on it makes the paper wet.
+- `wet=true` allows wet paper: the option wet of the paint options makes
+  the whole page wet. A well holds no drop.
 - `pad.page` is a `Pen.Pages.t`: the desk color, the pages on or off, the
   page color, the guides, their spacing in mm (5, 7 or 8), the margin and
   its width. It starts as `~page`. With no `~page`, it is

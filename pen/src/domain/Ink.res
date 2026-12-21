@@ -74,6 +74,24 @@ type settings = {
   /** "strokes" or "wet": a tap on a well with a drop makes it wet, and a
    * tap on a brush with no drop makes it "strokes". */
   paper: string,
+  /** The finger mode: a finger draws as the pen. Off, a finger scrolls, and
+   * only moves the tray. */
+  finger: bool,
+  /** The person chose the finger mode with its switch: a mobile host then
+   * keeps their choice, and else starts with the finger. */
+  fingerChosen: bool,
+  /** The person chose the switch "zoom" (`screenWidth`): a mobile host then
+   * keeps their choice, and else starts with it on. */
+  zoomChosen: bool,
+  /** The board of the floating tray is open: the device keeps it. A
+   * phone opens its board at every start. */
+  boardOpen: bool,
+  /** The rows of wells that show: 2, 1 or 0. -1 until the person chooses:
+   * then 1 with `mobile`, 2 else. */
+  rows: int,
+  /** The size of the board when it shows, in px. 0 until the person sizes
+   * it: then the small board. */
+  boardSize: int,
 }
 
 let defaults = {
@@ -99,6 +117,12 @@ let defaults = {
   picker: "R",
   drop: "half",
   paper: "strokes",
+  finger: false,
+  fingerChosen: false,
+  zoomChosen: false,
+  boardOpen: false,
+  rows: -1,
+  boardSize: 0,
 }
 
 /** What gives a stroke its color. A cell is a place of a palette, by name:

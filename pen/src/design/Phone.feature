@@ -1,57 +1,45 @@
 Feature: Phone
 
-  The host option `finger` is for drawing with the finger on a phone, as
-  in a chat. This one option holds every rule for a finger: a finger
-  draws, two fingers pan and zoom, a still finger picks a color, a rest on
-  wet paper or on the board loads the brush, the ring is larger, the
-  switch to wet turns the ink into paint, the wet paper is one page, and
-  the phone view takes the place of the tray. The gravity and the back
+  The phone page is the pen with the host options `mobile` and `finger`:
+  the mobile tray, docked at the bottom with the board under it, as on the
+  iPad but in the sizes of the croquis, and a finger that draws. The host
+  option `finger` holds the rules of a finger on a phone: a finger draws,
+  two fingers pan and zoom, a still finger picks a color, a rest on wet
+  paper or on the board loads the brush, the switch to wet turns the ink
+  into paint, and the wet paper is one page. The gravity and the back
   guard are options of their own.
   Refused: one option for each finger rule.
-
-  The color and the line are the first two cells of the second row of the
-  tray, for the finger as for the pencil: the pen cell is the color button,
-  and the line button follows it. Undo and the eraser are tools of the
-  tray. A tap on the color opens the ring of the pen in the middle of the
-  window, and a tap on the line opens the sheet. The sheet holds the tubes, the gravity,
-  the wet paper, the paper, clean and close. The view has signs only, from
-  the pen's icons, and no words.
-  Refused: names on the buttons and lines of help, which distract.
+  Refused: a second palette for the phone, the croquis's, with its tubes,
+  its sheet, and a ring in the middle of the window at a tap on the color.
+  The phone uses the mobile tray: one tray, one set of gestures. The
+  croquis stays beside it, to compare them.
 
   A check alone at the top right ends the drawing and gives the image of
   the page to the host. The host decides to send it or to drop it. The
-  check is far from the thumb, so nobody ends by accident.
-  Refused: the row at the bottom, full and beside undo. A home button
-  shows at the top once the view moved, and a tap on it gives the first
-  view back.
+  check is far from the thumb, so nobody ends by accident, and far from the
+  switch to the croquis at the top left. A home button shows under it once
+  the view moved, and a tap on it gives the first view back.
+  Refused: the row at the bottom, full and beside undo.
 
-  The board lies under the drawing, with 34 of its 48 rows: 30% less
-  high than the pen's board. Its low rows do not show. A finger paints it,
-  as under Board.
+  The rings are the pen's, with red at 3 o'clock, 1.8 times larger for a
+  finger on a mobile pad: a thin dot 46 units of the ring above the finger
+  selects, and a small drop at the top left of the ring shows the chosen
+  color. A finger that rests on the board shows the paint of the brush
+  above it.
 
   The line button sets the width and the opacity of the pen. A drag up
   widens the line and a drag down thins it: 80 px double the width, with
-  no steps. The width has no upper limit and goes down to 0.0625. On wet
-  paper it stops at 96, the widest brush. A drag right raises the opacity
-  and a drag left lowers it: 10% for each 20 px, from 5% to 100%. The
-  pencil uses it too, and the width of a ring is the same dial. The preview of the line moves with
-  the finger, at its top left. It has the real width of a line drawn now,
-  with the gravity, and the color and the opacity of the line. A tap on
-  the line button opens the sheet.
-  Refused: 36 px for each octave, as the pen's dial had, too fine for a
-  finger and slow for the pencil. Refused: a drag left that makes the line thinner. Refused: a
-  width from 1 to 40 px, and a slider.
+  no steps, since the phone starts with the width on the screen. The width
+  has no upper limit and goes down to 0.0625. On wet paper it stops at 96,
+  the widest brush. A drag right raises the opacity and a drag left lowers
+  it: 10% for each 20 px, from 5% to 100%. The preview of the line moves
+  with the finger, at its top left. It has the real width of a line drawn
+  now, with the gravity, and the color and the opacity of the line.
+  Refused: 36 px for each octave, too fine for a finger. Refused: a width
+  from 1 to 40 px, and a slider.
 
-  The tubes are the first row of wells, and only their color counts. A tap
-  on a tube fills the brush with its color and gives the pen that color.
-  The pen keeps its width and its opacity. A hold opens the ring of the
-  well. An arc around the tube of the brush shows its load. The tubes open
-  first while the board is empty. The close arrow of the tubes empties the
-  brush on dry paper.
-  Refused: a tap that lays a blob, and a tap that charges a third.
-
-  The paper square of the sheet is the desk swatch: a tap gives it the
-  color of the pen, and a hold opens its ring. Undo takes the change back.
+  The page starts with the seven colors of the croquis in its first row of
+  wells, the gravity on, and a blue pen 6 px wide.
 
   With the option `holdsBack`, a swipe to go back does not leave the
   drawing: the view puts a step in the history again after each swipe,
@@ -61,11 +49,18 @@ Feature: Phone
   Refused: the guard by default, since a library that pushes steps in the
   history breaks a host that routes, as lea in its pane.
 
-  The scenarios name the tubes by the wells of the first tray: "text",
-  "accent", "red", "blue" and "amber". Places are in px of the window.
+  The scenarios name the wells of the first tray: "text", "accent", "red",
+  "blue" and "amber". Places are in px of a window of 390 by 844.
 
   Background:
-    Given a pad where the finger draws
+    Given the phone page
+
+  # The tray
+
+  Scenario: The phone page shows the mobile tray, docked, with the finger
+    Then the tray lies at the bottom of the window, across its width
+    And the finger mode is on
+    And the board shows under the tray
 
   # The line button
 
@@ -112,22 +107,34 @@ Feature: Phone
     When a finger touches the line button
     Then the preview of the line is 20 px wide, at the top left of the finger
 
-  Scenario: A tap on the line button opens the sheet
+  Scenario: A tap on the line button opens the brush options
     When a finger taps the line button
-    Then the sheet is open
+    Then the brush options are open
 
-  # The bar, the sheet and the check
+  # The color
 
-  Scenario: The bar holds undo, the color, the line and the eraser
-    Then the bar holds "undo, color, line, eraser"
+  Scenario: On wet paper, the color button fills with the paint of the brush
+    Given the paper became wet
+    And a finger tapped the "red" well
+    When the finger draws through "(0,100) (750,100)"
+    Then the color button shows a load of 50%
 
-  Scenario: A tap on the color opens the sheet
-    When a finger taps the color button
-    Then the sheet holds "tubes, gravity, wet, paper, clean, close"
+  Scenario: A press on the color opens the ring of the pen, not in the middle of the window
+    When a finger touches the color button
+    Then the ring of the pen is open
+    And the ring is not in the middle of the window
 
-  Scenario: The phone view has no words
-    When a finger taps the color button
-    Then no button of the phone view holds a word
+  Scenario: On a ring, the dot lies 46 units of the ring above the finger
+    When a finger touches the color button
+    Then the dot lies 46 units of the ring above the finger
+
+  Scenario: A tap on a well gives the pen its color
+    Given the pen is set to the width 4 at 50%
+    When a finger taps the "red" well
+    Then the pen has the color of the "red" well
+    And the pen has the width 4 at 50%
+
+  # The check and the home
 
   Scenario: The check gives the image of the page to the host
     Given the finger drew through "(100,100) (200,100)"
@@ -143,49 +150,22 @@ Feature: Phone
     When a finger taps the home button
     Then the view shows (0,0) at zoom 1
 
-  Scenario: The board lies under the drawing with 34 of its rows
-    Then the board is under the drawing
-    And the board shows 34 of its 48 rows
+  # The board and the paper
 
-  # The tubes
+  Scenario: A finger that rests on the board shows the brush above it
+    Given a finger tapped the "red" well
+    When a finger rests 400 ms on the board
+    Then the paint of the brush shows above the finger
 
-  Scenario: The tubes are the first row of wells, with their colors only
-    Given the tubes are open
-    Then the tubes show the colors of the first row of wells
-
-  Scenario: A tap on a tube fills the brush and gives the pen its color
-    Given the pen is set to the width 4 at 50%
-    When a finger taps the "red" tube
-    Then the brush holds the color of the "red" well with a full load
-    And the pen has the color of the "red" well
-    And the pen has the width 4 at 50%
-
-  Scenario: An arc around the tube shows the load
-    Given the paper became wet
-    And a finger tapped the "red" tube
-    When the finger draws through "(0,100) (750,100)"
-    Then the "red" tube shows an arc of 50%
-
-  Scenario: A hold on a tube opens the ring of its well
-    When a finger stays 330 ms on the "red" tube
-    Then the ring of the "red" well is open
-
-  Scenario: The tubes open first while the board is empty
-    When a finger taps the color button
-    Then the tubes are open
-
-  Scenario: On dry paper, the close arrow empties the brush
-    Given a finger tapped the "red" tube
-    When a finger taps the close arrow
-    Then the brush is empty
-
-  # The paper square
-
-  Scenario: A tap on the paper square gives the desk the pen's color
-    Given a finger tapped the "blue" tube
-    When a finger taps the paper square
+  Scenario: A tap on the paper gives the desk the pen's color
+    Given a finger tapped the "blue" well
+    And a finger tapped the color button
+    And a finger tapped the option "paper"
+    When a finger taps the option "paper color"
     Then the desk is the color of the "blue" well
 
-  Scenario: A hold on the paper square opens its ring
-    When a finger stays 330 ms on the paper square
-    Then the ring of the "desk" swatch is open
+  Scenario: A hold on the paper opens its ring
+    Given a finger tapped the color button
+    And a finger tapped the option "paper"
+    When a finger holds the option "paper color"
+    Then the ring of the paper is open

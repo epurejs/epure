@@ -1,9 +1,13 @@
 open EpureVitest
 
+@module("node:fs") external readCss: ('url, string) => string = "readFileSync"
+let cssUrl: 'url = %raw(`new URL("../view/pen.css", import.meta.url)`)
+
 // Steps for Tray.feature. The tray takes its own pointer events, in window
-// pixels, with the cell they started on. The timers of the view are counted
-// here: a hold comes after `Tray.holdOf` ms, and undo repeats each
-// `Tray.again` ms.
+// pixels, with the cell they started on, at the middle that `Tray` gives
+// the cell. An option is touched only while its row shows. The timers of
+// the view are counted here: a hold comes after `Tray.holdOf` ms, and undo
+// repeats each `Tray.again` ms.
 
 let names = [
   ("text", 0),
@@ -16,7 +20,7 @@ let names = [
   ("brush 3", 9),
   ("brush 8", 10),
   ("highlighter", 11),
-  ("desk", Tray.deskSwatch),
+  ("paper", Tray.deskSwatch),
   ("page color", Tray.pageSwatch),
 ]
 
@@ -33,55 +37,50 @@ let toolOf = (name: string): Tray.tool =>
   | "eraser" => Eraser
   | "paint" => Paint
   | "picker" => Picker
-  | "settings" => Settings
   | "pressure" => PressureTool
   | _ => JsError.throwWithMessage(`no tool named ${name}`)
   }
 
-let toolName = (tool: Tray.tool) =>
-  switch tool {
-  | Undo => "undo"
-  | Redo => "redo"
-  | Eraser => "eraser"
-  | Paint => "paint"
-  | Picker => "picker"
-  | Settings => "settings"
-  | PressureTool => "pressure"
-  }
-
-let extraOf = (name: string): Tray.extra =>
-  switch name {
-  | "hand" => Hand
-  | "zoom" => Zoom
-  | "theme" => Theme
-  | "page" => Page
-  | "pages" => Sheets
-  | "guides" => Guides
-  | "spacing" => Spacing
-  | "margin" => Margin
-  | "margin width" => MarginWidth
-  | _ => JsError.throwWithMessage(`no switch named ${name}`)
-  }
-
-let extraName = (extra: Tray.extra) =>
-  switch extra {
-  | Hand => "hand"
-  | Zoom => "zoom"
-  | Theme => "theme"
-  | Page => "page"
-  | Sheets => "pages"
-  | Guides => "guides"
-  | Spacing => "spacing"
-  | Margin => "margin"
-  | MarginWidth => "margin width"
-  }
-
+/** The names that the scenarios give the cells of the tray. */
 let cellName = (cell: Tray.cell) =>
   switch cell {
-  | Well(index) if index == Tray.deskSwatch => "desk"
-  | Well(_) => "page color"
-  | Extra(extra) => extraName(extra)
-  | _ => ""
+  | Extra(Rows) => "rows"
+  | Extra(Pick) => "pick"
+  | Tool(Picker) => "palettes"
+  | Well(index) if index == Tray.deskSwatch => "paper color"
+  | Extra(Paper) => "paper"
+  | Extra(Palettes) => "palette"
+  | Extra(ClearPaper) => "clear paper"
+  | Extra(WetPaper) => "wet"
+  | Tool(Paint) => "fill"
+  | Extra(Theme) => "theme"
+  | Tool(Redo) => "redo"
+  | Tool(PressureTool) => "pressure"
+  | Extra(Gravity) => "gravity"
+  | Extra(Drop) => "drop"
+  | Extra(Zoom) => "zoom"
+  | Extra(Hand) => "hand"
+  | Extra(Fingers) => "finger"
+  | Extra(Sheets) => "pages"
+  | Well(index) if index == Tray.pageSwatch => "page color"
+  | Extra(Guides) => "guides"
+  | Extra(Spacing) => "spacing"
+  | Extra(Margin) => "margin"
+  | Keep(KeepColor) => "color"
+  | Keep(KeepLine) => "line"
+  | Keep(KeepOpacity) => "opacity"
+  | Keep(KeepPressure) => "pressure"
+  | Keep(Clears) => "empty"
+  | Tool(Undo) => "undo"
+  | Tool(Eraser) => "eraser"
+  | PenCell => "color"
+  | LineButton => "line"
+  | Grip => "handle"
+  | Bar => "bar"
+  | Board => "board"
+  | Well(_) => "well"
+  | Palette(_) | Page => "other"
+  | Gap => "gap"
   }
 
 let choiceName = (choice: Tray.choice) =>
@@ -125,6 +124,8 @@ given("a blank pad with its first tray", ({step}) => {
   let host = Fixture.host()
   let wet = ref(false)
   let themed = ref(false)
+  let fingers = ref(false)
+  let mobile = ref(false)
   // The taps the host takes, and where they were.
   let takesTaps = ref(false)
   let taken: array<Gesture.spot> = []
@@ -148,6 +149,8 @@ given("a blank pad with its first tray", ({step}) => {
           )
         : None,
       ~wet=wet.contents,
+      ~finger=fingers.contents,
+      ~mobile=mobile.contents,
     )
   let pad = ref(make())
   let first = Tray.first()
@@ -159,13 +162,11 @@ given("a blank pad with its first tray", ({step}) => {
     let {x, y} = Pad.trayPlace(pad.contents)
     {x, y}
   }
-  // A swatch is in the page row, in its column.
-  let middle = (index): Tray.spot => {
-    let (column, row) = Tray.isSwatch(index)
-      ? (Tray.paneCells->Array.findIndex(cell => cell == Well(index)), Tray.paneRow)
-      : (Tray.wellColumn(index), Tray.wellRow(index))
-    Tray.middleOf(~column, ~row, ~place=place(), ~hand=pad.contents.settings.hand)
-  }
+  // The middle of a cell, as the view lays it out. A cell that does not
+  // show, as the well that has none, is touched at the place of the tray:
+  // the tray reads the cell.
+  let cellMiddle = cell => Pad.cellMiddle(pad.contents, cell)->Option.getOr(place())
+  let middle = (index): Tray.spot => cellMiddle(Well(index))
   let pointer = (~id, ~kind, spot: Tray.spot): Tray.pointer => {id, kind, x: spot.x, y: spot.y}
   let down = (~id=Fixture.pen, ~kind=Gesture.Pen, cell: Tray.cell, spot: Tray.spot) => {
     at := spot
@@ -287,10 +288,19 @@ given("a blank pad with its first tray", ({step}) => {
   // The pen glides to the middle of the ring, and stops as soon as it enters
   // the center.
   let ringCenter = ref(None)
+  // A ring for a finger is larger: its places are the window's divided by
+  // its scale. The pen moves in the window.
+  let scaled = (spot: Tray.spot) =>
+    Rings.scale(spot, Tray.menuOf(pad.contents.tray)->Option.mapOr(1., Tray.scaleOf))
   let intoCenter = () => {
-    let middle = current().center
+    let middle = scaled(current().center)
     ringCenter := Some(middle)
-    glidesTo(middle, ~stops=() => form() != None)
+    glidesTo(middle, ~stops=() =>
+      switch menu().phase {
+      | Squaring(_) => true
+      | _ => form() != None
+      }
+    )
     centerForm := form()
   }
   // The pen glides to the hexagon of a choice, and stops as soon as it is on
@@ -307,17 +317,12 @@ given("a blank pad with its first tray", ({step}) => {
       | Some(Choosing({form, on})) => on == Some(choice) || Rings.dist(form.center, spot) < 1.
       | _ => true
       }
-    glidesTo(spot, ~stops=reached)
+    glidesTo(scaled(spot), ~stops=reached)
   }
-  let penCellMiddle = () =>
-    Tray.middleOf(
-      ~column=Tray.penColumn,
-      ~row=Tray.penRow,
-      ~place=place(),
-      ~hand=pad.contents.settings.hand,
-    )
-  let holdsPenCell = () =>
-    stays(PenCell, penCellMiddle(), Int.toFloat(Tray.holdOf(PenCell, Pen)), ~lift=false)
+  let penCellMiddle = () => cellMiddle(PenCell)
+  // A press on the color button opens the ring of the pen at once, with the
+  // pen on the pen's hue, halfway to the outer edge.
+  let holdsPenCell = () => down(PenCell, penCellMiddle())
 
   step("the pen is set to the width {number} at {number}%", (width, percent) =>
     pad.contents.sets({...pad.contents.settings, width, opacity: percent /. 100.})
@@ -422,8 +427,42 @@ given("a blank pad with its first tray", ({step}) => {
       ["color", "width", "tool", "tray"],
     ))
   })
+  step("the shared part of the settings holds {string}", list => {
+    let names = list->String.split(", ")
+    expect(
+      switch host.saved->Option.map(Pad.sharedOf) {
+      | Some(JSON.Object(fields)) => names->Array.filter(name => fields->Dict.get(name) != None)
+      | _ => []
+      },
+    ).toEqual(names)
+  })
+  step("the device keeps {string}", list => {
+    let names = list->String.split(", ")
+    expect(
+      switch host.saved->Option.map(Pad.deviceOf) {
+      | Some(JSON.Object(fields)) => names->Array.filter(name => fields->Dict.get(name) != None)
+      | _ => []
+      },
+    ).toEqual(names)
+  })
+  step(
+    "another device sends {number} rows of wells, the drop {string}, wet paper and the pressure on",
+    (rows: int, drop) => {
+      let wells = Tray.first()
+      let settings = {...Ink.defaults, rows, drop, paper: "wet", pressure: true}
+      pad.contents->Pad.takesShared(Pad.sharedOf(Pad.saving(settings, wells, None)))
+    },
+  )
   step("the host saved the color {string}", color => saves("color", String(color)))
   step("the host saved the picker {string}", picker => saves("picker", String(picker)))
+  step("the host saved the setting {string} as {string}", (name, value) => saves(name, String(value)))
+  step("the host saved the pen mode that the person chose", () => {
+    saves("finger", Boolean(false))
+    saves("fingerChosen", Boolean(true))
+  })
+  step("the host sets the picker {string}", picker =>
+    pad.contents.sets({...pad.contents.settings, picker})
+  )
   step("the host saved the paper {string}", paper => saves("paper", String(paper)))
   let savesWell = (name, value: JSON.t) => {
     let wells = Tray.first()->Array.map(well => Pad.json(well))
@@ -445,6 +484,9 @@ given("a blank pad with its first tray", ({step}) => {
       name,
       Pad.json({...first->Array.getUnsafe(indexOf(name))->Option.getOr({}), pressure: true}),
     )
+  )
+  step("the host saved the {string} well with the drop {string}", (name, drop) =>
+    savesWell(name, Pad.json({...first->Array.getUnsafe(indexOf(name))->Option.getOr({}), drop}))
   )
   step("the host saved the {string} well with the opacity {number}%", (name, percent) =>
     savesWell(
@@ -476,30 +518,126 @@ given("a blank pad with its first tray", ({step}) => {
   let tapsWell = name => taps(Well(indexOf(name)), middle(indexOf(name)))
   step("the pen taps the {string} well", tapsWell)
   step("the pen tapped the {string} well", tapsWell)
-  let toolMiddle = name =>
-    Tray.middleOf(
-      ~column=Tray.columnOf(toolOf(name)),
-      ~row=Tray.toolsRow,
-      ~place=place(),
-      ~hand=pad.contents.settings.hand,
-    )
+  let toolMiddle = name => cellMiddle(Tool(toolOf(name)))
   let tapsTool = name => taps(Tool(toolOf(name)), toolMiddle(name))
   let tapsPenCell = () => taps(PenCell, penCellMiddle())
-  step("the pen taps the pen cell", tapsPenCell)
-  step("the pen tapped the pen cell", tapsPenCell)
-  step("a finger taps the pen cell", () => taps(~id=finger, ~kind=Touch, PenCell, penCellMiddle()))
-  step("the pen holds the pen cell", holdsPenCell)
-  step("the pen held the pen cell", holdsPenCell)
+  step("the pen taps the color button", tapsPenCell)
+  step("the pen tapped the color button", tapsPenCell)
+  step("a finger taps the color button", () => taps(~id=finger, ~kind=Touch, PenCell, penCellMiddle()))
+  step("the pen presses the color button", holdsPenCell)
+  step("the pen pressed the color button", holdsPenCell)
+  step("the pen touches the color button", () => down(PenCell, penCellMiddle()))
+  step("the pen touched the color button", () => down(PenCell, penCellMiddle()))
+  step("a finger touches the color button", () => down(~id=finger, ~kind=Touch, PenCell, penCellMiddle()))
+  step("a finger touched the color button", () => down(~id=finger, ~kind=Touch, PenCell, penCellMiddle()))
+  // The finger mode.
+  step("the finger mode is turned on", () =>
+    if !pad.contents.finger {
+      pad.contents.sets({...pad.contents.settings, finger: true})
+    }
+  )
+  step("the finger mode is on", () => expect(pad.contents.finger).toBe(true))
+  step("the finger mode is off", () => expect(pad.contents.finger).toBe(false))
+  step("the device keeps the field {string}", field =>
+    expect(Pad.deviceFields->Array.includes(field)).toBe(true)
+  )
+  step("a finger taps the {string} well", name => {
+    down(~id=finger, ~kind=Touch, Well(indexOf(name)), middle(indexOf(name)))
+    lifts(~id=finger, ~kind=Touch)
+  })
+  step("the pen has the color of the {string} well before", name =>
+    expect(pad.contents.settings.color).toBe(
+      Tray.first()[indexOf(name)]
+      ->Option.flatMap(well => well)
+      ->Option.flatMap(well => well.color)
+      ->Option.getOrThrow(~message=`the ${name} well had no color`),
+    )
+  )
+  step("no well has its options open", () => expect(pad.contents.wellRow).toEqual(None))
+  step("the middle of the well {number} is at ({number},{number})", (number, x, y) => {
+    let at = middle(number->Float.toInt - 1)
+    expect((at.x, at.y)).toEqual((x, y))
+  })
+  step("the middle of the well {number} is not at ({number},{number})", (number, x, y) =>
+    expect(Rings.dist(middle(number->Float.toInt - 1), {x, y}) > 10.).toBe(true)
+  )
+  let corner = (~right) => {
+    let {place, width, shape}: Tray.layout = Pad.trayLayout(pad.contents)
+    ({Gesture.x: right ? place.x +. width : place.x, y: place.y +. Tray.heightOf(shape, ~width)})
+  }
+  let pitch = () => Tray.wellPitch(Pad.trayLayout(pad.contents))
+  step("the bottom left corner of the tray is one well left and one row up from ({number},{number})", (x, y) => {
+    let at = corner(~right=false)
+    let (column, row) = pitch()
+    expect(at.x).toBeCloseTo(x -. column, ~digits=6)
+    expect(at.y).toBeCloseTo(y -. row, ~digits=6)
+  })
+  step("the bottom right corner of the tray is one well right and one row up from ({number},{number})", (x, y) => {
+    let at = corner(~right=true)
+    let (column, row) = pitch()
+    expect(at.x).toBeCloseTo(x +. column, ~digits=6)
+    expect(at.y).toBeCloseTo(y -. row, ~digits=6)
+  })
+  step("the tray is at ({number},{number}) to a hundredth", (x, y) => {
+    let at = Pad.trayPlace(pad.contents)
+    expect(at.x).toBeCloseTo(x, ~digits=2)
+    expect(at.y).toBeCloseTo(y, ~digits=2)
+  })
+  step("the bottom left corner of the tray is at ({number},{number})", (x, y) => {
+    let at = corner(~right=false)
+    expect((at.x, at.y)).toEqual((x, y))
+  })
+  step("the bottom right corner of the tray is at ({number},{number})", (x, y) => {
+    let at = corner(~right=true)
+    expect((at.x, at.y)).toEqual((x, y))
+  })
+  step("the board lies above ({number},{number})", (x, y) => {
+    let board = Pad.boardBoxOf(pad.contents)
+    expect((Pad.boardShows(pad.contents), board.y +. board.h <= y, board.x <= x)).toEqual((true, true, true))
+  })
+  step("the color button is not at ({number},{number})", (x, y) =>
+    expect(Rings.dist(penCellMiddle(), {x, y}) > 10.).toBe(true)
+  )
+  // The bar and the handle.
+  step("the pen drags the bar by ({number},{number})", (dx, dy) =>
+    drags(~id=Fixture.pen, ~kind=Pen, Bar, cellMiddle(Bar), dx, dy)
+  )
+  step("a finger drags the bar by ({number},{number})", (dx, dy) =>
+    drags(~id=finger, ~kind=Touch, Bar, cellMiddle(Bar), dx, dy)
+  )
+  step("a finger drags the color button by ({number},{number})", (dx, dy) =>
+    drags(~id=finger, ~kind=Touch, PenCell, penCellMiddle(), dx, dy)
+  )
+  step("a finger drags from the option {string} by ({number},{number})", (name, dx, dy) => {
+    let cell = Pad.optionCells(pad.contents)
+      ->Array.find(cell => cellName(cell) == name)
+      ->Option.getOrThrow(~message=`no option ${name} shows`)
+    drags(~id=finger, ~kind=Touch, cell, cellMiddle(cell), dx, dy)
+  })
+  step("the pen stays {number} ms on the color button", ms =>
+    stays(PenCell, penCellMiddle(), ms, ~lift=false)
+  )
+  step("a finger stays {number} ms on the color button", ms =>
+    stays(~id=finger, ~kind=Touch, PenCell, penCellMiddle(), ms, ~lift=false)
+  )
   step("the pen taps the tool {string}", tapsTool)
   step("the pen tapped the tool {string}", tapsTool)
-  step("a finger tapped the tool {string}", name =>
-    taps(~id=finger, ~kind=Touch, Tool(toolOf(name)), toolMiddle(name))
-  )
+  let fingerTapsTool = name => taps(~id=finger, ~kind=Touch, Tool(toolOf(name)), toolMiddle(name))
+  step("a finger tapped the tool {string}", fingerTapsTool)
+  step("a finger taps the tool {string}", fingerTapsTool)
   step("the pen touches the tool {string}", name => down(Tool(toolOf(name)), toolMiddle(name)))
   let holdsTool = name => {
     let cell: Tray.cell = Tool(toolOf(name))
     stays(cell, toolMiddle(name), Int.toFloat(Tray.holdOf(cell, Pen)), ~lift=false)
   }
+  step("a finger holds the tool {string}", name => {
+    let cell: Tray.cell = Tool(toolOf(name))
+    stays(~id=finger, ~kind=Touch, cell, toolMiddle(name), Int.toFloat(Tray.holdOf(cell, Touch)), ~lift=false)
+  })
+  step("the finger moves up {number} px", (dy: float) => {
+    let from = at.contents
+    [0.25, 0.5, 0.75, 1.]->Array.forEach(t => moves(~id=finger, ~kind=Touch, {x: from.x, y: from.y -. dy *. t}))
+  })
   step("the pen holds the tool {string}", holdsTool)
   step("the pen held the tool {string}", holdsTool)
   let palettesForm = () => Tray.palettesOf(pad.contents.tray, ~hand=pad.contents.settings.hand)
@@ -518,9 +656,59 @@ given("a blank pad with its first tray", ({step}) => {
   step("the picker shows the Teacher colors", () =>
     pad.contents.sets({...pad.contents.settings, picker: "T"})
   )
-  let tapsSwitch = name => taps(Extra(extraOf(name)), place())
-  step("the pen taps the switch {string}", tapsSwitch)
-  step("the pen tapped the switch {string}", tapsSwitch)
+  // An option of the row that shows, by its name.
+  let optionOf = name =>
+    Pad.optionCells(pad.contents)
+    ->Array.find(cell => cellName(cell) == name)
+    ->Option.getOrThrow(~message=`no option ${name} shows`)
+  let optionMiddle = cell =>
+    Pad.cellMiddle(pad.contents, cell)->Option.getOrThrow(~message="the option does not show")
+  let tapsOption = (~id=Fixture.pen, ~kind=Gesture.Pen, name) => {
+    let cell = optionOf(name)
+    taps(~id, ~kind, cell, optionMiddle(cell))
+  }
+  let holdsOption = name => {
+    let cell = optionOf(name)
+    stays(cell, optionMiddle(cell), Int.toFloat(Tray.holdOf(cell, Pen)), ~lift=false)
+  }
+  step("the pen taps the option {string}", name => tapsOption(name))
+  step("the pen tapped the option {string}", name => tapsOption(name))
+  step("a finger taps the option {string}", name => tapsOption(~id=finger, ~kind=Touch, name))
+  step("a finger tapped the option {string}", name => tapsOption(~id=finger, ~kind=Touch, name))
+  step("the pen holds the option {string}", holdsOption)
+  step("the pen held the option {string}", holdsOption)
+  step("the pen touches the option {string}", name => {
+    let cell = optionOf(name)
+    down(cell, optionMiddle(cell))
+  })
+  let opensPaint = () =>
+    if !(Pad.openRows(pad.contents)->Array.includes(PaintRow)) {
+      tapsPenCell()
+    }
+  let opensBrush = () =>
+    if !(Pad.openRows(pad.contents)->Array.includes(BrushRow)) {
+      taps(LineButton, cellMiddle(LineButton))
+    }
+  let opensSub = (row: Tray.row, name) => {
+    opensPaint()
+    if !(Pad.openRows(pad.contents)->Array.includes(row)) {
+      tapsOption(name)
+    }
+  }
+  let opensPaper = () => opensSub(PaperRow, "paper")
+  step("the pen opened the paint options", opensPaint)
+  step("the pen opened the brush options", opensBrush)
+  step("the pen opened the paper options", opensPaper)
+  // The paper and the page color are in the paper options.
+  let swatchName = name => name == "paper" ? "paper color" : name
+  let holdsSwatch = name => {
+    opensPaper()
+    holdsOption(swatchName(name))
+  }
+  let tapsSwatch = name => {
+    opensPaper()
+    tapsOption(swatchName(name))
+  }
   step("the host lays the images of a PDF", () =>
     pad.contents.lays(
       Some({
@@ -530,10 +718,10 @@ given("a blank pad with its first tray", ({step}) => {
       }),
     )
   )
-  step("the pen taps the swatch {string}", tapsWell)
-  step("the pen tapped the swatch {string}", tapsWell)
-  step("the pen holds the swatch {string}", holds)
-  step("the pen held the swatch {string}", holds)
+  step("the pen taps the swatch {string}", tapsSwatch)
+  step("the pen tapped the swatch {string}", tapsSwatch)
+  step("the pen holds the swatch {string}", holdsSwatch)
+  step("the pen held the swatch {string}", holdsSwatch)
   step("the pen stays {number} ms on the {string} well", (ms, name) =>
     stays(Well(indexOf(name)), middle(indexOf(name)), ms, ~lift=false)
   )
@@ -544,7 +732,11 @@ given("a blank pad with its first tray", ({step}) => {
     stays(Tool(toolOf(name)), place(), ms)
   )
   step("the pen holds the {string} well", holds)
-  step("the pen held the {string} well", holds)
+  // A hold on a well opens its options: the pen then lifts.
+  step("the pen held the {string} well", name => {
+    holds(name)
+    lifts()
+  })
   step("a finger tapped the {string} well", name => {
     down(~id=finger, ~kind=Touch, Well(indexOf(name)), middle(indexOf(name)))
     lifts(~id=finger, ~kind=Touch)
@@ -562,36 +754,39 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen opens the width of the {string} well", name => opensChoice("width", name))
   step("the pen opened the width of the {string} well", name => opensChoice("width", name))
   step("the pen opened the opacity of the {string} well", name => opensChoice("opacity", name))
-  step("the pen chose the picker of the {string} well", name => {
-    opensChoice("picker", name)
-    lifts()
-  })
-  let opensOfPen = choice => {
-    holdsPenCell()
-    intoCenter()
-    moveTo(choice)
-  }
+  // The center of the ring of the pen holds no hexagons: the width is the
+  // dial of the line button, and the rest the hexagons of a swatch.
+  let opensOfPen = choice =>
+    if choice == "width" {
+      down(LineButton, cellMiddle(LineButton))
+    } else {
+      holdsPenCell()
+      intoCenter()
+      moveTo(choice)
+    }
+  step("the pen opens the width of the pen", () => opensOfPen("width"))
   step("the pen opened the width of the pen", () => opensOfPen("width"))
+  step("the pen opens the opacity of the pen", () => opensOfPen("opacity"))
   step("the pen opened the opacity of the pen", () => opensOfPen("opacity"))
   step("the pen opened the options of the pen", () => opensOfPen("options"))
-  // The eyedropper of the pen: the picker of the ring of the pen.
+  let opensPenCenter = () => {
+    holdsPenCell()
+    intoCenter()
+  }
+  step("the pen opens the hexagons of the pen", opensPenCenter)
+  step("the pen opened the hexagons of the pen", opensPenCenter)
+  // The eyedropper of the pen: the pick of the paint options.
   let picksForPen = () => {
-    opensOfPen("picker")
-    lifts()
+    opensPaint()
+    tapsOption("pick")
   }
   step("the pen chooses the picker of the pen", picksForPen)
   step("the pen chose the picker of the pen", picksForPen)
 
-  // The buttons: the pen cell is the color button, and the line button
-  // follows it.
-  let lineMiddle = () =>
-    Tray.middleOf(
-      ~column=Tray.lineColumn,
-      ~row=Tray.penRow,
-      ~place=place(),
-      ~hand=pad.contents.settings.hand,
-    )
+  // The buttons of the bar.
+  let lineMiddle = () => cellMiddle(LineButton)
   step("the pen taps the line button", () => taps(LineButton, lineMiddle()))
+  step("the pen tapped the line button", () => taps(LineButton, lineMiddle()))
   step("a finger taps the line button", () =>
     taps(~id=finger, ~kind=Touch, LineButton, lineMiddle())
   )
@@ -604,9 +799,6 @@ given("a blank pad with its first tray", ({step}) => {
   )
   step("the pen moves by ({number},{number})", (dx, dy) =>
     moves({x: at.contents.x +. dx, y: at.contents.y +. dy})
-  )
-  step("the line button is in column {number} of row {number}", (column: int, row: int) =>
-    expect((Tray.lineColumn + 1, Tray.penRow + 1)).toEqual((column, row))
   )
   step("the tray shows {number} of its {number} wells", (shown: int, all: int) =>
     expect((Tray.shown, Tray.wells)).toEqual((shown, all))
@@ -628,9 +820,30 @@ given("a blank pad with its first tray", ({step}) => {
     ))
   })
   step("no preview shows", () => expect(Tray.dialOf(pad.contents.tray)).toEqual(None))
+  // The round of the eraser while its hold turns its width, as the view draws it.
+  let eraserRound = () =>
+    switch pad.contents.tray {
+    | Sizing({line}) => {
+        let shown = Pad.dialShown(pad.contents, line, Pen)
+        (shown, Tray.previewBox(line, ~shown, ~hand=pad.contents.settings.hand, ~window=pad.contents.window))
+      }
+    | _ => JsError.throwWithMessage("the eraser does not turn")
+    }
+  step("the round of the eraser lies at the top left of the finger", () => {
+    let (_, box) = eraserRound()
+    expect((box.x +. box.w <= at.contents.x, box.y +. box.h <= at.contents.y)).toEqual((true, true))
+  })
+  step("the round of the eraser is {number} px wide, at the top left of the pen", (width: float) => {
+    let (shown, box) = eraserRound()
+    expect((shown, box.x +. box.w <= at.contents.x, box.y +. box.h <= at.contents.y)).toEqual((
+      width,
+      true,
+      true,
+    ))
+  })
   step("the ring of the pen is open in the middle of the window", () => {
-    let ring = current()
-    expect((menu().well, ring.center.x, ring.center.y)).toEqual((
+    let center = scaled(current().center)
+    expect((menu().well, center.x, center.y)).toEqual((
       Tray.penWell,
       pad.contents.window.width /. 2.,
       pad.contents.window.height /. 2.,
@@ -649,14 +862,14 @@ given("a blank pad with its first tray", ({step}) => {
   // A tap on the band, a quarter turn from its start.
   step("the pen taps the band of the ring a quarter turn from its start", () => {
     let ring = current()
-    let spot = Rings.add(ring.center, Rings.scale(Rings.turned(ring.dir, Math.Constants.pi /. 2.), Rings.start))
-    taps(Page, spot)
+    let spot = Rings.add(ring.center, Rings.scale(Rings.turned(Rings.baseWay(ring), Math.Constants.pi /. 2.), Rings.start))
+    taps(Page, scaled(spot))
   })
   step("the pen taps the page off the ring", () => taps(Page, {x: 4., y: 4.}))
-  let touchesCenter = () => down(Page, current().center)
+  let touchesCenter = () => down(Page, scaled(current().center))
   step("the pen touches the center of the ring", touchesCenter)
   step("the pen touched the center of the ring", touchesCenter)
-  step("the row of settings is open", () => expect(pad.contents.panel).toBe(true))
+
   step("the pen lifts", () => lifts())
   step("the browser cancels the pen", () =>
     pad.contents.trays(Cancel(pointer(~id=Fixture.pen, ~kind=Pen, at.contents)))
@@ -680,7 +893,39 @@ given("a blank pad with its first tray", ({step}) => {
   }
   let quarterTurn = () => arc(current().center, Math.Constants.pi /. 2.)
   step("the pen moves a quarter turn along the band", quarterTurn)
+  step("a pad where the finger draws", () => {
+    fingers := true
+    pad := make()
+  })
+  // The drop goes along the band: the finger follows under it, or above it
+  // where the drop lies under the finger.
+  step("the finger moves a quarter turn along the band", () => {
+    let scale = Tray.scaleOf(menu())
+    let center = Rings.scale(current().center, scale)
+    let lift = Tray.liftOf(scale)
+    let from = Rings.sub(Tray.dropAbove(at.contents, ~scale), center)
+    let fingerFor = (drop: Tray.spot): Tray.spot => {
+      let below: Tray.spot = {x: drop.x, y: drop.y +. lift}
+      Tray.dropAbove(below, ~scale) == drop ? below : {x: drop.x, y: drop.y -. lift}
+    }
+    let count = Math.Int.max(1, Math.ceil(Rings.magnitude(from) *. Math.Constants.pi /. 4.)->Float.toInt)
+    for index in 1 to count {
+      let turn = Math.Constants.pi /. 2. *. Int.toFloat(index) /. Int.toFloat(count)
+      moves(~id=finger, ~kind=Touch, fingerFor(Rings.add(center, Rings.turned(from, turn))))
+    }
+  })
   step("the pen moved a quarter turn along the band", quarterTurn)
+  // The finger brings the dot above it into the center of the ring.
+  step("the finger moves the dot into the center", () => {
+    let scale = Tray.scaleOf(menu())
+    let center = Rings.scale(current().center, scale)
+    let target: Tray.spot = {x: center.x, y: center.y +. Tray.liftOf(scale)}
+    let from = at.contents
+    for index in 1 to 12 {
+      let t = Int.toFloat(index) /. 12.
+      moves(~id=finger, ~kind=Touch, Rings.add(from, Rings.scale(Rings.sub(target, from), t)))
+    }
+  })
   step("the pen moves {number} px along the band", distance => {
     let center = current().center
     arc(center, distance /. Rings.dist(at.contents, center))
@@ -736,9 +981,11 @@ given("a blank pad with its first tray", ({step}) => {
     drags(~id=finger, ~kind=Touch, Well(indexOf(name)), middle(indexOf(name)), dx, dy)
   step("a finger drags from the {string} well by ({number},{number})", fingerDrags)
   step("a finger dragged from the {string} well by ({number},{number})", fingerDrags)
-  step("the pen drags from the grip by ({number},{number})", (dx, dy) =>
-    drags(~id=Fixture.pen, ~kind=Pen, Grip, place(), dx, dy)
+  step("the pen drags from the handle by ({number},{number})", (dx, dy) =>
+    drags(~id=Fixture.pen, ~kind=Pen, Grip, cellMiddle(Grip), dx, dy)
   )
+  step("the pen taps the handle", () => taps(Grip, cellMiddle(Grip)))
+  step("the pen tapped the handle", () => taps(Grip, cellMiddle(Grip)))
   step("the pen drags from the {string} well by ({number},{number})", (name, dx, dy) =>
     drags(~id=Fixture.pen, ~kind=Pen, Well(indexOf(name)), middle(indexOf(name)), dx, dy)
   )
@@ -829,7 +1076,7 @@ given("a blank pad with its first tray", ({step}) => {
   step("the eyedropper is on for the {string} well", name =>
     expect(Tray.targetOf(pad.contents.tray)).toEqual(Some(indexOf(name)))
   )
-  step("the pen cell shows the eyedropper", () =>
+  step("the color button shows the eyedropper", () =>
     expect(Tray.picksFor(pad.contents.tray, Tray.penWell)).toBe(true)
   )
   step("the {string} well shows the eyedropper", name =>
@@ -965,11 +1212,12 @@ given("a blank pad with its first tray", ({step}) => {
   step("the {string} well holds {string}", (name, color) =>
     expect(well(name)->Option.flatMap(well => well.color)).toEqual(Some(color))
   )
-  // A point of the board is given from its top left corner. A stroke moves
-  // in steps of 2 px.
+  // A point of the board is given in px of the board, from its top left
+  // corner. A stroke moves in steps of 2 px.
   let onBoard = (x, y): Tray.spot => {
-    let corner = Tray.boardAt(~place=place(), ~hand=pad.contents.settings.hand)
-    {x: corner.x +. x, y: corner.y +. y}
+    let box = Pad.boardBoxOf(pad.contents)
+    let k = box.w /. Board.width
+    {x: box.x +. x *. k, y: box.y +. y *. k}
   }
   let paintAt = (x, y) =>
     Board.at(pad.contents.board, {x, y})
@@ -987,9 +1235,8 @@ given("a blank pad with its first tray", ({step}) => {
     }
     lifts()
   }
-  step("the picker shows the Board", () =>
-    pad.contents.sets({...pad.contents.settings, picker: "B"})
-  )
+  // The board opens in every kind of palette.
+  step("the picker shows the Board", () => pad.contents.boardShut = false)
   step("the pen laid the {string} well at ({number},{number}) on the board", (name, x, y) => {
     tapsWell(name)
     tapsBoard(x, y)
@@ -1039,6 +1286,50 @@ given("a blank pad with its first tray", ({step}) => {
   step("the {string} well has the drop {string}", (name, drop) =>
     expect(well(name)->Option.flatMap(well => well.drop)).toEqual(Some(drop))
   )
+  step("the pen has the same hue as the {string} well", name => {
+    let shade = color => Color.ofHex(Pad.shownColor(pad.contents, color))
+    expect(Math.abs(shade(Pad.penColor(pad.contents)).h -. shade(colorOf(name)).h) < 2.).toBe(true)
+  })
+  step("the pen has another lightness than the {string} well", name => {
+    let shade = color => Color.ofHex(Pad.shownColor(pad.contents, color))
+    expect(Math.abs(shade(Pad.penColor(pad.contents)).l -. shade(colorOf(name)).l) > 0.02).toBe(true)
+  })
+  step("the pen has the color of that hexagon", () =>
+    expect(Some(Pad.penColor(pad.contents))).toEqual(reached.contents->Option.map(Color.hex))
+  )
+  step("the pen has the width {number} at less than {number}%", (width, percent) =>
+    expect((pad.contents.settings.width, pad.contents.settings.opacity < percent /. 100.)).toEqual((
+      width,
+      true,
+    ))
+  )
+  step("the {string} well holds the color of the pen", name =>
+    expect(well(name)->Option.flatMap(well => well.color)).toEqual(Some(Pad.penColor(pad.contents)))
+  )
+  step("the page holds {number} lines", (count: int) =>
+    expect(pad.contents.strokes->Array.length).toBe(count)
+  )
+  step("the page holds {number} line", (count: int) =>
+    expect(pad.contents.strokes->Array.length).toBe(count)
+  )
+  let squareHue = () =>
+    switch menu().phase {
+    | Squaring({square}) => square.h
+    | _ => JsError.throwWithMessage("the square is not open")
+    }
+  let wellHue = name => Color.ofHex(Pad.shownColor(pad.contents, colorOf(name))).h
+  step("no hexagons show around the pen", () =>
+    expect(Tray.menuOf(pad.contents.tray)->Option.flatMap(Tray.choicesOf)).toEqual(None)
+  )
+  step("the square holds another hue than the {string} well", name =>
+    expect(Math.abs(squareHue() -. wellHue(name)) > 2.).toBe(true)
+  )
+  step("the ring gives back the color before the press", () =>
+    switch menu().phase {
+    | Coloring({value}) => expect(value).toEqual(None)
+    | _ => JsError.throwWithMessage("the ring of colors does not show")
+    }
+  )
   step("the pen has another hue than the {string} well", name => {
     let hue = color => Color.ofHex(Pad.shownColor(pad.contents, color)).h
     expect(Math.abs(hue(Pad.penColor(pad.contents)) -. hue(colorOf(name))) > 2.).toBe(true)
@@ -1046,9 +1337,10 @@ given("a blank pad with its first tray", ({step}) => {
   step("the {string} well has no pressure", name =>
     expect(well(name)->Option.flatMap(well => well.pressure)).toEqual(None)
   )
-  step("the {string} well has no outline", name =>
-    expect(Pad.outlines(pad.contents, indexOf(name))).toBe(false)
-  )
+  let ringed = name =>
+    pad.contents.wellRow == Some(indexOf(name)) || Pad.outlines(pad.contents, indexOf(name))
+  step("the {string} well has a ring", name => expect(ringed(name)).toBe(true))
+  step("the {string} well has no ring", name => expect(ringed(name)).toBe(false))
   let hasColorOf = (stroke: Pad.stroke, name) =>
     expect(
       Ink.opaque(Look.colorOf(stroke, ~theme=pad.contents.theme, ~tokens=pad.contents.tokens)),
@@ -1136,6 +1428,27 @@ given("a blank pad with its first tray", ({step}) => {
       Some(indexOf(name)),
     )
   )
+  step("the palette is the hexagons", () =>
+    pad.contents.sets({...pad.contents.settings, picker: "H"})
+  )
+  step("no ring of hues shows", () =>
+    expect(
+      switch Tray.menuOf(pad.contents.tray) {
+      | Some({phase: Coloring(_)}) => true
+      | _ => false
+      },
+    ).toBe(false)
+  )
+  step("the pen taps the well {number}", (index: int) => taps(Well(index), middle(index)))
+  step("the pen holds the well {number}", (index: int) =>
+    stays(Well(index), middle(index), 150., ~lift=false)
+  )
+  step("the pen stays {number} ms on the well {number}", (ms, index: int) =>
+    stays(Well(index), middle(index), ms, ~lift=false)
+  )
+  step("the well options of the well {number} are open", (index: int) =>
+    expect(pad.contents.wellRow).toEqual(Some(index))
+  )
   step("no ring is open", () =>
     expect(
       switch Tray.menuOf(pad.contents.tray) {
@@ -1155,11 +1468,21 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen is halfway between the center and the outer edge", () =>
     expect(Rings.dist(at.contents, current().center)).toBeCloseTo(Rings.outer /. 2., ~digits=6)
   )
-  let under = () => Rings.hueAt(current(), at.contents, ~gaps=pad.contents.settings.gaps)
+  // The pen in the places of the ring: a ring with `finger` is larger.
+  let penOn = () => Rings.scale(at.contents, 1. /. Tray.scaleOf(menu()))
+  let under = () => Rings.hueAt(current(), penOn(), ~gaps=pad.contents.settings.gaps)
   step("the band shows the color of the {string} well under the pen", name =>
-    expect(Color.hex(Rings.hueAt(current(), at.contents, ~gaps=false))).toBe(
+    expect(Color.hex(Rings.hueAt(current(), penOn(), ~gaps=false))).toBe(
       Color.hex(Color.ofHex(Pad.shownColor(pad.contents, colorOf(name)))),
     )
+  )
+  step("the band shows a middle green at the dot", () =>
+    expect(Color.hex(Rings.hueAt(current(), Tray.selectorOf(at.contents, Tray.scaleOf(menu()), ~touch=true), ~gaps=false))).toBe(Color.hex(Tray.green))
+  )
+  step("the color button shows the color under the pen", () =>
+    expect(
+      Tray.shownWell(pad.contents.tray, Tray.penWell, None)->Option.flatMap(well => well.color),
+    ).toEqual(Some(Color.hex(under())))
   )
   step("the band shows a middle green under the pen", () =>
     expect(Color.hex(under())).toBe(Color.hex(Tray.green))
@@ -1177,9 +1500,12 @@ given("a blank pad with its first tray", ({step}) => {
     )
   )
   // The zones on each side of an edge, a hundredth of a pixel away.
+  // The radius in px of the window: a ring for a finger reads the window's
+  // places divided by its scale.
   let edge = (radius, ~inside: Rings.zone, ~outside: Rings.zone) => {
     let ring = current()
-    let zone = r => Rings.zoneOf(ring, Rings.add(ring.center, {x: 0., y: r}))
+    let scale = Tray.scaleOf(menu())
+    let zone = r => Rings.zoneOf(ring, Rings.add(ring.center, {x: 0., y: r /. scale}))
     expect((zone(radius -. 0.01), zone(radius +. 0.01))).toEqual((inside, outside))
   }
   step("the inner edge of the band is {number} px from the center of the circle", radius =>
@@ -1188,8 +1514,71 @@ given("a blank pad with its first tray", ({step}) => {
   step("the outer edge of the band is {number} px from the center of the circle", radius =>
     edge(radius, ~inside=Band, ~outside=Outside)
   )
-  step("the center of the circle is {string} the pen", side =>
-    expect(current().center.y > at.contents.y ? "under" : "above").toBe(side)
+  let sideOfPen = () => current().center.x < at.contents.x ? "left" : "right"
+  step("the center of the circle is on the left of the pen", () => expect(sideOfPen()).toBe("left"))
+  step("the center of the circle is on the right of the pen", () => expect(sideOfPen()).toBe("right"))
+  // The hue at a clock place of the band, halfway to the outer edge.
+  let hueAtClock = (way: Tray.spot) => {
+    let ring = current()
+    Rings.hueAt(ring, Rings.add(ring.center, Rings.scale(way, Rings.start)), ~gaps=false).h
+  }
+  let turnApart = (a, b) => {
+    let turn = Float.mod(Math.abs(a -. b), 360.)
+    Math.min(turn, 360. -. turn)
+  }
+  // An hour of the clock as a way from the center: 3 is to the right, 12 up.
+  let clock = hour => {
+    let a = (3. -. hour) *. Math.Constants.pi /. 6.
+    ({x: Math.cos(a), y: -.Math.sin(a)}: Tray.spot)
+  }
+  step("the band shows red at {number} o'clock", hour =>
+    expect(turnApart(hueAtClock(clock(hour)), Rings.red.h)).toBeLessThan(1.)
+  )
+  step("the band shows the hues counterclockwise", () =>
+    expect(turnApart(hueAtClock(clock(12.)), Rings.red.h +. 90.)).toBeLessThan(1.)
+  )
+  step("the pen is at {number} o'clock from the center of the circle", hour => {
+    let way = Rings.unit(Rings.sub(at.contents, current().center))
+    expect(Rings.dist(way, clock(hour))).toBeLessThan(1e-6)
+  })
+  step("the pen is farther from the center than halfway to the outer edge", () =>
+    expect(Rings.dist(at.contents, current().center)).toBeGreaterThan(Rings.start +. 1.)
+  )
+  step("the center of the circle is inside the window", () => {
+    let {center} = current()
+    let {width, height} = pad.contents.window
+    expect(center.x >= 0. && center.y >= 0. && center.x <= width && center.y <= height).toBe(true)
+  })
+  step("the pen starts off the base hue", () =>
+    expect(Math.abs(Rings.turnOf(current(), at.contents))).toBeGreaterThan(1. /. 360.)
+  )
+  // The dot above the finger, in the places of the ring.
+  let dropOn = () => Tray.selectorOf(at.contents, Tray.scaleOf(menu()), ~touch=true)
+  let shownDrop = () => pad.contents.fingerDrop->Option.getOrThrow(~message="no drop shows")
+  let marks = () => Tray.fingerMarks(pad.contents.tray)->Option.getOrThrow(~message="no dot shows")
+  step("the dot is black", () => expect(Tray.dotIsWhite(Color.ofHex(shownDrop().color))).toBe(false))
+  step("the dot is white", () => expect(Tray.dotIsWhite(Color.ofHex(shownDrop().color))).toBe(true))
+  step("the drop shows the selected color", () => {
+    let color = selected()->Option.getOrThrow(~message="no ring is open")
+    expect(shownDrop().color).toBe(Color.hex(color))
+  })
+  step("the drop lies above the ring at its top left", () => {
+    let (_, chosen, radius) = marks()
+    let scale = Tray.scaleOf(menu())
+    let v = Rings.sub(chosen, Rings.scale(current().center, scale))
+    expect((v.x < 0., v.y < 0.)).toEqual((true, true))
+    expect(Rings.magnitude(v)).toBeCloseTo(Rings.outer *. scale +. Tray.chosenGap +. radius, ~digits=6)
+  })
+  step("the ring shows no dot and no drop", () =>
+    expect((Tray.fingerMarks(pad.contents.tray), pad.contents.fingerDrop)).toEqual((None, None))
+  )
+  step("the band shows the color of the {string} well at the dot", name =>
+    expect(Color.hex(Rings.hueAt(current(), dropOn(), ~gaps=false))).toBe(
+      Color.hex(Color.ofHex(Pad.shownColor(pad.contents, colorOf(name)))),
+    )
+  )
+  step("the dot is halfway between the center and the outer edge", () =>
+    expect(Rings.dist(dropOn(), current().center)).toBeCloseTo(Rings.start, ~digits=6)
   )
   step("the square is open", () =>
     expect(
@@ -1261,6 +1650,9 @@ given("a blank pad with its first tray", ({step}) => {
     ).toBe(true)
   })
   step("the pen is in the band", () => expect(Rings.zoneOf(current(), at.contents)).toBe(Band))
+  step("the pen is in the center of the ring", () =>
+    expect(Rings.zoneOf(current(), at.contents)).toBe(Inside)
+  )
   step("the selected color has the share of the strongest strength of the {string} well", name =>
     expect(Math.abs(Rings.share(chosen()) -. Rings.share(shownOf(name)))).toBeLessThan(0.02)
   )
@@ -1297,7 +1689,7 @@ given("a blank pad with its first tray", ({step}) => {
   step("the hexagons around the pen show {string}", text => {
     let shown = form()->Option.getOrThrow(~message="no hexagons are open")
     expect(
-      switch Around.at(shown, at.contents) {
+      switch Around.at(shown, penOn()) {
       | Some((Center, _)) => true
       | _ => false
       },
@@ -1353,102 +1745,111 @@ given("a blank pad with its first tray", ({step}) => {
   step("the line shows right of the pen", () =>
     expect(lineBox().x).toBeCloseTo(at.contents.x +. Tray.lift, ~digits=6)
   )
-  step("the {string} well shows {string}", (name, picture) =>
+  // What a well shows.
+  let look = name => Tray.lookOf(well(name))
+  step("the {string} well is filled with its color", name =>
     expect(
-      switch Tray.picture(well(name)) {
-      | Dot => "a dot"
-      | Square(_) => "a square"
-      | Split(_) => "a color over a width"
-      | Horizontal => "a horizontal line"
-      | Percent(percent) => percent
+      switch look(name) {
+      | Filled(_) => true
+      | _ => false
       },
-    ).toBe(picture)
+    ).toBe(true)
   )
-  let marks = name => Tray.marksOf(well(name), ~wet=pad.contents.wet)
-  step("the {string} well shows the pressure at the top right", name =>
-    expect(marks(name).pressure).toBe(true)
+  step("the {string} well shows a dot of its color on white", name =>
+    expect(
+      switch look(name) {
+      | Dotted(color) => well(name)->Option.flatMap(well => well.color) == Some(color)
+      | _ => false
+      },
+    ).toBe(true)
   )
-  step("the {string} well writes {string} at the top left", (name, text) =>
-    expect(marks(name).opacity).toEqual(Some(text))
+  step("the {string} well shows a black dot on white", name => expect(look(name)).toEqual(Lined))
+  step("the {string} well shows its opacity as a sign", name =>
+    expect(
+      switch look(name) {
+      | Shaded(_) => true
+      | _ => false
+      },
+    ).toBe(true)
   )
-  step("the {string} well writes nothing at the top left", name =>
-    expect(marks(name).opacity).toEqual(None)
-  )
+  step("the {string} well is dashed", name => expect(look(name)).toEqual(Dashed))
   step("the {string} well shows at {number}%", (name, percent) =>
-    expect(well(name)->Option.map(Tray.opacityOf)).toEqual(Some(percent /. 100.))
+    expect(well(name)->Option.flatMap(well => well.opacity)->Option.getOr(1.)).toEqual(percent /. 100.)
   )
-  step("the {string} well shows the drop {string} at the bottom left", (name, drop) =>
-    expect(marks(name).drop).toEqual(Some(drop))
+  let dotOf = name =>
+    Pad.dotOf(pad.contents, well(name)->Option.flatMap(well => well.width)->Option.getOrThrow(~message=`the ${name} well holds no line`))
+  step("the dot of the {string} well is {number}% of its well", (name, percent) =>
+    expect(dotOf(name) *. 100.).toBeCloseTo(percent, ~digits=1)
   )
-  step("the {string} well shows no drop", name => expect(marks(name).drop).toEqual(None))
-  let penMarks = () => Pad.penMarks(pad.contents)
-  step("the pen cell writes {string} at the top left", text =>
-    expect(penMarks().opacity).toEqual(Some(text))
+  step("the dot of a width of {number} is {number}% of its well", (width, percent) =>
+    expect(Pad.dotOf(pad.contents, width) *. 100.).toBeCloseTo(percent, ~digits=1)
   )
-  step("the pen cell writes nothing at the top left", () =>
-    expect(penMarks().opacity).toEqual(None)
+  step("the dot of a width of {number} is wider than the dot of a width of {number}", (a, b) =>
+    expect(Pad.dotOf(pad.contents, a)).toBeGreaterThan(Pad.dotOf(pad.contents, b))
   )
-  step("the pen cell shows the pressure at the top right", () =>
-    expect(penMarks().pressure).toBe(true)
-  )
-  step("the pen cell shows no pressure", () => expect(penMarks().pressure).toBe(false))
-  step("the pen cell shows the drop {string} at the bottom left", drop =>
-    expect(penMarks().drop).toEqual(Some(drop))
-  )
-  step("the pen cell shows a load of {number}% in its color half", percent =>
+  step("the color button shows a load of {number}% in its circle", percent =>
     expect(Pad.penLoad(pad.contents)->Option.map(load => Math.round(load *. 100.))).toEqual(Some(percent))
   )
-  step("the pen cell shows no load", () => expect(Pad.penLoad(pad.contents)).toEqual(None))
-  step("a width of {number} shows a line {number} px thick", (width, thick) =>
-    expect(Tray.thickness(width)).toBeCloseTo(thick, ~digits=6)
-  )
+  step("the color button shows no load", () => expect(Pad.penLoad(pad.contents)).toEqual(None))
   step("a width of {number} is written {string}", (width, text) =>
     expect(Tray.short(width)).toBe(text)
   )
-  step("the tools are {string}", text =>
-    expect(Tray.tools->Array.map(toolName)->Array.join(", ")).toBe(text)
+  // The bar, from the left.
+  let layout = () => Pad.trayLayout(pad.contents)
+  step("the bar holds {string}", text =>
+    expect(
+      Tray.bar
+      ->Array.toSorted((a, b) => Tray.barMiddle(layout(), a).x -. Tray.barMiddle(layout(), b).x)
+      ->Array.map(cellName)
+      ->Array.join(", "),
+    ).toBe(text)
   )
-  step("the tool {string} is in the last column of the tray", name =>
-    expect(Tray.columnOf(toolOf(name))).toBe(Tray.cols - 1)
-  )
-  step("the tool {string} is in column {number} of the row of tools", (name, column: int) =>
-    expect(Tray.columnOf(toolOf(name)) + 1).toBe(column)
-  )
-  step("the pen cell is in column {number} of row {number}", (column: int, row: int) =>
-    expect((Tray.penColumn + 1, Tray.penRow + 1)).toEqual((column, row))
+  step("the bar is above the wells", () =>
+    Tray.bar->Array.forEach(cell =>
+      expect(Tray.barMiddle(layout(), cell).y < middle(0).y).toBe(true)
+    )
   )
   let fromLeft = (middle: Tray.spot) => middle.x -. place().x
-  step("the middle of the pen cell is {number} px from the left of the tray", (x: float) =>
+  step("the middle of the color button is {number} px from the left of the tray", (x: float) =>
     expect(fromLeft(penCellMiddle())).toBe(x)
   )
-  step("the middle of the tool {string} is {number} px from the left of the tray", (
+  step("the middle of the {string} button is {number} px from the left of the tray", (
     name,
     x: float,
-  ) =>
-    expect(
-      fromLeft(
-        Tray.middleOf(
-          ~column=Tray.columnOf(toolOf(name)),
-          ~row=Tray.toolsRow,
-          ~place=place(),
-          ~hand=pad.contents.settings.hand,
-        ),
-      ),
-    ).toBe(x)
+  ) => expect(fromLeft(cellMiddle(Tool(toolOf(name))))).toBe(x))
+  step("the middle of the {string} well is {number} px from the left of the tray", (name, x: float) =>
+    expect(fromLeft(middle(indexOf(name)))).toBeCloseTo(x, ~digits=6)
   )
+  // The wells lie seven a row, from the left, and the rows from the top.
+  let columnRow = index => {
+    let at = Tray.wellMiddle(layout(), index)->Option.getOrThrow(~message="the well has no cell")
+    let first = Tray.wellMiddle(layout(), 0)->Option.getOrThrow(~message="no well shows")
+    let last = Tray.wellMiddle(layout(), Tray.perRow - 1)->Option.getOrThrow(~message="no row shows")
+    let step = (last.x -. first.x) /. Int.toFloat(Tray.perRow - 1)
+    let m = Tray.metricsOf(layout().shape)
+    (
+      Math.round((at.x -. first.x) /. step)->Float.toInt + 1,
+      Math.round((at.y -. first.y) /. (m.well +. m.space))->Float.toInt + 1,
+    )
+  }
   step("the {string} well is in column {number} of row {number}", (name, column: int, row: int) =>
-    expect((Tray.wellColumn(indexOf(name)) + 1, Tray.wellRow(indexOf(name)) + 1)).toEqual((
-      column,
-      row,
-    ))
+    expect(columnRow(indexOf(name))).toEqual((column, row))
   )
   step("the well {number} is in column {number} of row {number}", (
     number: int,
     column: int,
     row: int,
-  ) =>
-    expect((Tray.wellColumn(number - 1) + 1, Tray.wellRow(number - 1) + 1)).toEqual((column, row))
+  ) => expect(columnRow(number - 1)).toEqual((column, row)))
+  step("the well {number} has no cell", (number: int) =>
+    expect(Tray.wellMiddle(layout(), number - 1)).toEqual(None)
   )
+  step("the tray shows {number} rows of wells", (rows: int) => {
+    expect(Pad.trayShape(pad.contents).rows).toBe(rows)
+    expect(Tray.wellMiddle(layout(), rows * Tray.perRow)).toEqual(None)
+    if rows > 0 {
+      expect(Tray.wellMiddle(layout(), rows * Tray.perRow - 1) != None).toBe(true)
+    }
+  })
   step("the tray has {number} wells", (count: int) =>
     expect(pad.contents.wells->Array.length).toBe(count)
   )
@@ -1459,27 +1860,19 @@ given("a blank pad with its first tray", ({step}) => {
       ),
     ).toBe(true)
   )
-  step("the pen cell shows the color of the {string} well at {number}%", (name, percent) => {
-    let shown = Pad.penCell(pad.contents)
+  step("the color button shows the color of the {string} well", name =>
     expect(
       Pad.sameColor(
         pad.contents,
-        shown.color,
+        Pad.penCell(pad.contents).color,
         well(name)->Option.flatMap(well => well.color)->Option.getOr(""),
       ),
     ).toBe(true)
-    expect(shown.opacity).toBe(percent /. 100.)
-  })
-  step("the pen cell shows the width {string}", text =>
-    expect(Tray.short(Pad.penCell(pad.contents).width)).toBe(text)
   )
-  step("the sign of {string} is a circle of {number} dots", (tool, count: int) => {
-    expect(Tray.signOf(toolOf(tool), ~picker=pad.contents.settings.picker)).toBe("dots")
-    expect(Tray.dots).toBe(count)
+  step("the line button shows the width {number} at {number}%", (width, percent) => {
+    let pen = Pad.ownPen(pad.contents)
+    expect((pen.width, pen.opacity)).toEqual((width, percent /. 100.))
   })
-  step("the Picker cell shows the sign {string}", sign =>
-    expect(Tray.signOf(Picker, ~picker=pad.contents.settings.picker)).toBe(sign)
-  )
   step("the hexagons of the palettes show {string}", text =>
     expect(palettes()->Array.map(((palette, _)) => palette.sign)->Array.join(", ")).toBe(text)
   )
@@ -1513,19 +1906,377 @@ given("a blank pad with its first tray", ({step}) => {
     expect(choices()->Array.length > 0).toBe(true)
     looks(look)
   })
-  step("the row of settings is closed", () => expect(pad.contents.panel).toBe(false))
-  step("the row of settings holds {string}", text => {
-    expect(pad.contents.panel).toBe(true)
-    expect(Pad.extrasOf(pad.contents)->Array.map(extraName)->Array.join(", ")).toBe(text)
+  // The rows of options.
+  let rows = () => Pad.openRows(pad.contents)
+  let holds = (row: Tray.row, text) => {
+    expect(rows()->Array.some(one => one == row)).toBe(true)
+    expect(
+      Pad.rowCells(pad.contents, row)
+      ->Array.filter(cell => cell != Gap)
+      ->Array.map(cellName)
+      ->Array.join(", "),
+    ).toBe(text)
+  }
+  step("no options show", () => expect(rows()).toEqual([]))
+  step("the paint options are open", () => expect(rows()->Array.includes(PaintRow)).toBe(true))
+  step("the paint options are closed", () => expect(rows()->Array.includes(PaintRow)).toBe(false))
+  step("the brush options are open", () => expect(rows()->Array.includes(BrushRow)).toBe(true))
+  step("the brush options are closed", () => expect(rows()->Array.includes(BrushRow)).toBe(false))
+  step("the paper options are open", () => expect(rows()->Array.includes(PaperRow)).toBe(true))
+  step("the paper options are closed", () => expect(rows()->Array.includes(PaperRow)).toBe(false))
+  step("the paint options and the brush options are open, the paint options above", () => {
+    expect(rows()).toEqual([PaintRow, BrushRow])
+    let paint = Pad.cellMiddle(pad.contents, Extra(Rows))->Option.getOrThrow(~message="no paint options")
+    let brush = Pad.cellMiddle(pad.contents, Tool(Redo))->Option.getOrThrow(~message="no brush options")
+    expect(paint.y < brush.y).toBe(true)
   })
-  step("the page row holds {string}", text => {
-    expect(pad.contents.pageRow).toBe(true)
-    expect(Tray.paneCells->Array.map(cellName)->Array.join(", ")).toBe(text)
+  step("only the well options of the {string} well show", name =>
+    expect(rows()).toEqual([WellRow(indexOf(name))])
+  )
+  step("the paint options hold {string}", text => holds(PaintRow, text))
+  step("the brush options hold {string}", text => holds(BrushRow, text))
+  step("the paper options hold {string}", text => holds(PaperRow, text))
+  step("the well options of the {string} well hold {string}", (name, text) =>
+    holds(WellRow(indexOf(name)), text)
+  )
+  step("the well options hold {string}", text =>
+    expect(
+      Pad.optionCells(pad.contents)->Array.map(cellName)->Array.join(", "),
+    ).toBe(text)
+  )
+  step("the well options of the {string} well are open", name =>
+    expect(pad.contents.wellRow).toEqual(Some(indexOf(name)))
+  )
+  step("the option {string} is in column {number} of line {number} of the options", (name, column, line) => {
+    let cells = Pad.optionCells(pad.contents)
+    let index = cells->Array.findIndex(cell => cellName(cell) == name)
+    let at = Tray.optionMiddle(layout(), index)->Option.getOrThrow(~message=`no option ${name} shows`)
+    let first = Tray.optionMiddle(layout(), 0)->Option.getOrThrow(~message="no option shows")
+    let m = Tray.metricsOf(layout().shape)
+    expect(at.x).toBeCloseTo(Tray.columnX(layout(), column->Float.toInt - 1, m.icon), ~digits=6)
+    expect(at.y).toBeCloseTo(first.y +. (line -. 1.) *. (m.icon +. m.space), ~digits=6)
   })
+  step("the option {string} lies right of the option {string}", (one, other) => {
+    let cells = Pad.optionCells(pad.contents)
+    let x = name =>
+      Tray.optionMiddle(layout(), cells->Array.findIndex(cell => cellName(cell) == name))
+      ->Option.getOrThrow(~message=`no option ${name} shows`)
+      ->(at => at.Gesture.x)
+    expect(x(one) > x(other)).toBe(true)
+  })
+  step("the options lie under the wells", () => {
+    let top = Tray.optionMiddle(layout(), 0)->Option.getOrThrow(~message="no option shows")
+    expect(top.y > middle(Tray.shown - 1).y).toBe(true)
+  })
+  step("the options lie under the bar", () => {
+    let top = Tray.optionMiddle(layout(), 0)->Option.getOrThrow(~message="no option shows")
+    expect(top.y > penCellMiddle().y).toBe(true)
+  })
+  // The style of the tray, as pen.css writes it: a rule is read by its
+  // selector, after ".scribble ".
+  let style = () => readCss(cssUrl, "utf8")
+  // Every rule of that selector, one after the other.
+  let ruleOf = (selector: string) => {
+    let text = style()->String.replaceRegExp(/\/\*[\s\S]*?\*\//g, "")
+    let head = selector == ".scribble" ? "\n.scribble {" : `.scribble ${selector} {`
+    let parts = text->String.split(head)->Array.slice(~start=1)
+    if parts == [] {
+      JsError.throwWithMessage(`no rule for ${selector}`)
+    }
+    parts->Array.map(part => part->String.slice(~start=0, ~end=part->String.indexOf("}")))->Array.join(";")
+  }
+  step("the paint options hold nothing of the tray's colors", () =>
+    expect(
+      Tray.paintCells(~wet=true, ~themeSwitch=true)->Array.map(cellName)->Array.filter(name => name->String.includes("tray")),
+    ).toEqual([])
+  )
+  step("the rule {string} sets {string} to {string}", (selector, property, value) =>
+    expect(
+      ruleOf(selector)
+      ->String.split(";")
+      ->Array.map(String.trim)
+      ->Array.includes(`${property}: ${value}`),
+    ).toBe(true)
+  )
+  let eraserMarkup = () => ReactDOMServer.renderToStaticMarkup(<TrayView.Round pad=pad.contents tool=Eraser />)
+  step("the eraser of the bar shows it is on", () =>
+    expect(eraserMarkup()->String.includes("tray__tool on")).toBe(true)
+  )
+  step("the eraser of the bar shows it is off", () =>
+    expect(eraserMarkup()->String.includes("tray__tool on")).toBe(false)
+  )
+  step("the option {string} is on", name =>
+    expect(TrayView.optionOn(pad.contents, optionOf(name))).toBe(true)
+  )
+  step("the option {string} is off", name =>
+    expect(TrayView.optionOn(pad.contents, optionOf(name))).toBe(false)
+  )
+  step("the option {string} shows {string}", (name, text) =>
+    switch optionOf(name) {
+    | Extra(extra) => expect(Pad.extraSign(pad.contents, extra)->Pair.first).toBe(text)
+    | _ => JsError.throwWithMessage(`the option ${name} shows no sign`)
+    }
+  )
+  // Every option of a row has one size, seven a line.
+  step("every option is {number} px wide, seven a line", (width: float) => {
+    expect(Tray.metricsOf(layout().shape).icon).toBe(width)
+    let cells = Pad.optionCells(pad.contents)
+    let spots = cells->Array.mapWithIndex((_, index) =>
+      Tray.optionMiddle(layout(), index)->Option.getOrThrow(~message="an option does not show")
+    )
+    spots->Array.forEachWithIndex((spot, index) =>
+      if index >= Tray.perRow {
+        let above = spots->Array.getUnsafe(index - Tray.perRow)
+        expect((spot.x, spot.y > above.y)).toEqual((above.x, true))
+      }
+    )
+  })
+  // The help mode.
+  step("the help mode is on", () => expect(pad.contents.help).toBe(true))
+  step("the help mode is off", () => expect(pad.contents.help).toBe(false))
+  step("the help shows {string}", title =>
+    expect(
+      pad.contents.helped->Option.map(cell => Tray.helpOf(cell)->Pair.first),
+    ).toEqual(Some(title))
+  )
+  step("the help line lies under the rows", () => {
+    let box = Tray.helpBox(layout())->Option.getOrThrow(~message="no help line shows")
+    let last = Pad.optionCells(pad.contents)->Array.length - 1
+    let under = Tray.optionMiddle(layout(), last)->Option.getOr(middle(0))
+    expect(box.y > under.y).toBe(true)
+  })
+  step("the option {string} shows in blue", name => {
+    let cell = optionOf(name)
+    expect(pad.contents.helped).toEqual(Some(cell))
+    expect(TrayView.classOf(pad.contents, "tray__option", cell)).toContain("asked")
+  })
+  step("the color button shows in blue", () =>
+    expect(TrayView.classOf(pad.contents, "tray__round", PenCell)).toContain("asked")
+  )
+  step("no toggle shows on or off", () =>
+    Pad.optionCells(pad.contents)->Array.forEach(cell =>
+      expect(
+        TrayView.classOf(pad.contents, "tray__option", cell, ~on=TrayView.optionOn(pad.contents, cell))->String.includes(" on"),
+      ).toBe(false)
+    )
+  )
+  step("every part of the tray has a title and one or two plain sentences", () => {
+    let cells: array<Tray.cell> = [
+      ...Tray.bar,
+      Well(0),
+      Grip,
+      Bar,
+      Board,
+      ...Tray.paintCells(~wet=true, ~themeSwitch=true)->Array.filter(cell => cell != Gap),
+      ...Tray.brushCells(~wet=true),
+      ...Tray.paperCells(~pages=true),
+      ...Tray.keepCells(~wet=true),
+    ]
+    cells->Array.forEach(cell => {
+      let (title, text) = Tray.helpOf(cell)
+      let sentences = text->String.split(". ")->Array.length
+      let jargon = ["toggle", "pad unit", "drop", "opacity", "swatch"]->Array.filter(word =>
+        text->String.toLowerCase->String.includes(word)
+      )
+      expect((title, text->String.endsWith("."), sentences <= 2, text->String.length <= 140, jargon)).toEqual((
+        title == "" ? "a title" : title,
+        true,
+        true,
+        true,
+        [],
+      ))
+    })
+  })
+  // The sizes.
+  step("a mobile pad in a window of {number} by {number} with a size unit of {number}", (
+    width,
+    height,
+    unit,
+  ) => {
+    mobile := true
+    pad := make()
+    pad.contents.unit = unit
+    pad.contents.fits({width, height})
+  })
+  let handleEdges = () => {
+    let at = cellMiddle(Grip)
+    let wide = Tray.handleWidth(layout().shape)
+    (at.x -. wide /. 2., at.x +. wide /. 2.)
+  }
+  step("the handle lies at the right edge of the tray", () => {
+    let {place, width, shape} = layout()
+    expect(handleEdges()->Pair.second).toBeCloseTo(place.x +. width -. Tray.metricsOf(shape).side, ~digits=6)
+  })
+  step("the handle lies at the left edge of the tray", () => {
+    let {place, shape} = layout()
+    expect(handleEdges()->Pair.first).toBeCloseTo(place.x +. Tray.metricsOf(shape).side, ~digits=6)
+  })
+  step("the handle lies over the top edge of the board", () => {
+    let handle = cellMiddle(Grip)
+    let board = Pad.boardBoxOf(pad.contents)
+    expect(handle.y).toBeCloseTo(board.y, ~digits=6)
+  })
+  step("the handle lies inside the window", () => {
+    let handle = cellMiddle(Grip)
+    let high = Tray.metricsOf(layout().shape).handle
+    expect(handle.y +. high /. 2. <= pad.contents.window.height).toBe(true)
+  })
+  step("the board starts right under the panel", () => {
+    let {place, shape} = layout()
+    let board = Pad.boardBoxOf(pad.contents)
+    expect(board.y).toBeCloseTo(place.y +. Tray.barHeight(shape) +. Tray.panelHeight(shape), ~digits=6)
+  })
+  step("the zone of the handle is at least {number} px high", (high: float) =>
+    expect(Tray.metricsOf(layout().shape).handle >= high).toBe(true)
+  )
+  step("the board shows {number} rows", rows => expect(Pad.boardRows(pad.contents)->Int.toFloat).toBe(rows))
+  step("a finger drags the handle by ({number},{number})", (dx, dy) =>
+    drags(~id=finger, ~kind=Touch, Grip, cellMiddle(Grip), dx, dy)
+  )
+  // The zone of the handle, as the view lays it, and the cells it covers:
+  // the wells and the options, each as wide as it shows.
+  step("the zone of the handle covers no option and no well", () => {
+    let layout = Pad.trayLayout(pad.contents)
+    let m = Tray.metricsOf(layout.shape)
+    let {x, y, w, h} = Tray.handleZone(layout)
+    let (left, right, top, bottom) = (x, x +. w, y, y +. h)
+    let covered = (cell: Tray.cell, size) =>
+      switch Pad.cellMiddle(pad.contents, cell) {
+      | Some(c) =>
+        c.x +. size /. 2. > left && c.x -. size /. 2. < right && c.y +. size /. 2. > top && c.y -. size /. 2. < bottom
+      | None => false
+      }
+    let wells = Array.fromInitializer(~length=Tray.shown, index => Tray.Well(index))
+    expect(
+      [
+        ...Pad.optionCells(pad.contents)->Array.filter(cell => cell != Gap && covered(cell, m.icon)),
+        ...wells->Array.filter(cell => covered(cell, m.well)),
+      ]->Array.map(cellName),
+    ).toEqual([])
+  })
+  step("a finger taps the handle", () => taps(~id=finger, ~kind=Touch, Grip, cellMiddle(Grip)))
+  step("a finger tapped the handle", () => taps(~id=finger, ~kind=Touch, Grip, cellMiddle(Grip)))
+  step("a finger tapped the color button", () => taps(~id=finger, ~kind=Touch, PenCell, cellMiddle(PenCell)))
+  step("a finger tapped the line button", () => taps(~id=finger, ~kind=Touch, LineButton, cellMiddle(LineButton)))
+  step("a finger holds the option {string}", name => {
+    let cell =
+      Pad.optionCells(pad.contents)
+      ->Array.find(cell => cellName(cell) == name)
+      ->Option.getOrThrow(~message=`no option ${name} shows`)
+    stays(~id=finger, ~kind=Touch, cell, cellMiddle(cell), Int.toFloat(Tray.holdOf(cell, Touch)), ~lift=false)
+  })
+  step("the ring is {number} times larger", scale => expect(Tray.scaleOf(menu())).toBe(scale))
+  step("a finger presses the color button and slides the dot onto the hue of the {string} well", name => {
+    down(~id=finger, ~kind=Touch, PenCell, penCellMiddle())
+    let ring = current()
+    let hue = Rings.rooted(Color.ofHex(Pad.shownColor(pad.contents, colorOf(name)))).h
+    let dot = Rings.scale(Rings.add(ring.center, Rings.scale(Rings.wayOf(hue), Rings.start)), Tray.scaleOf(menu()))
+    moves(~id=finger, ~kind=Touch, {x: dot.x, y: dot.y +. Tray.liftOf(Tray.scaleOf(menu()))})
+  })
+  step("the finger lifts", () => lifts(~id=finger, ~kind=Touch))
+  let squareOf = () =>
+    switch menu().phase {
+    | Squaring({square}) => square
+    | _ => JsError.throwWithMessage("no square is open")
+    }
+  // The finger slides in steps of 2 px, and stops as soon as the square
+  // opens.
+  let slides = (way: Tray.spot, ~until) => {
+    let count = ref(0)
+    while !until() && count.contents < 400 {
+      moves(~id=finger, ~kind=Touch, Rings.add(at.contents, way))
+      count := count.contents + 1
+    }
+  }
+  let squares = () =>
+    switch Tray.menuOf(pad.contents.tray) {
+    | Some({phase: Squaring(_)}) => true
+    | _ => false
+    }
+  step("a finger presses the color button and slides left until the square opens", () => {
+    down(~id=finger, ~kind=Touch, PenCell, penCellMiddle())
+    slides({x: -2., y: 0.}, ~until=squares)
+    expect(squares()).toBe(true)
+  })
+  step("the square lies whole in the window", () => {
+    let scale = Tray.scaleOf(menu())
+    let {corner} = squareOf()
+    let far = Rings.scale(Rings.add(corner, {x: Rings.side, y: Rings.side}), scale)
+    let near = Rings.scale(corner, scale)
+    let {width, height} = pad.contents.window
+    expect((near.x >= 0., near.y >= 0., far.x <= width, far.y <= height)).toEqual((true, true, true, true))
+  })
+  step("the dot lies on the selected color in the square", () => {
+    let (dot, _, _) = marks()
+    let color = Rings.squareColor(squareOf(), Rings.scale(dot, 1. /. Tray.scaleOf(menu())))
+    expect(Color.hex(color)).toBe(Color.hex(chosen()))
+  })
+  let edge = x => {
+    let from = at.contents
+    let count = Math.Int.max(1, Math.ceil(Math.abs(x -. from.x) /. 2.)->Float.toInt)
+    for index in 1 to count {
+      let t = Int.toFloat(index) /. Int.toFloat(count)
+      moves(~id=finger, ~kind=Touch, {x: from.x +. (x -. from.x) *. t, y: from.y})
+    }
+  }
+  step("the finger moves to the left edge of the window", () => edge(0.))
+  step("the finger moves to the right edge of the window", () => edge(pad.contents.window.width))
+  step("the selected color has no strength", () => expect(Rings.share(chosen())).toBeLessThan(1e-6))
+  step("the selected color has the full strength", () => expect(Rings.share(chosen())).toBeCloseTo(1., ~digits=6))
+  step("the dot lies {number} px above the finger", px =>
+    expect(at.contents.y -. Rings.scale(dropOn(), Tray.scaleOf(menu())).y).toBeCloseTo(px, ~digits=6)
+  )
+  step("the floating bar is about {number} of the mobile bar", (share: float) =>
+    [(Tray.floating.button, Tray.docked.button), (Tray.floating.line, Tray.docked.line)]->Array.forEach(((
+      small,
+      large,
+    )) => expect(Math.abs(small /. large -. share)).toBeLessThan(0.05))
+  )
+  step("a mobile pad in a window of {number} by {number}", (width, height) => {
+    mobile := true
+    pad := make()
+    pad.contents.fits({width, height})
+  })
+  step("the tray lies at the bottom of the window, across its width", () => {
+    let {place, width, shape} = layout()
+    let window = pad.contents.window
+    expect((place.x, width, place.y +. Tray.heightOf(shape, ~width))).toEqual((
+      0.,
+      window.width,
+      window.height,
+    ))
+  })
+  step("the tray has no handle", () => expect(Tray.metricsOf(layout().shape).handle).toBe(0.))
+  step("the board shows under the wells", () => {
+    expect(Pad.boardShows(pad.contents)).toBe(true)
+    expect(Pad.boardBoxOf(pad.contents).y > middle(0).y).toBe(true)
+  })
+  step("the color button is {number} px wide", (size: float) =>
+    expect(Tray.metricsOf(layout().shape).button).toBe(size)
+  )
+  step("the line button is {number} px wide", (size: float) =>
+    expect(Tray.metricsOf(layout().shape).line).toBe(size)
+  )
+  step("a well is {number} px wide", (size: float) =>
+    expect(Tray.metricsOf(layout().shape).well).toBe(size)
+  )
+  step("an option is {number} px wide", (size: float) =>
+    expect(Tray.metricsOf(layout().shape).icon).toBe(size)
+  )
+  step("the floating tray is {number} px wide", (width: float) => expect(layout().width).toBe(width))
   step("the page color is set to {string}", color =>
     pad.contents.setsPage({...pad.contents.page, color})
   )
   step("the desk color is set to {string}", desk => pad.contents.setsDesk(desk))
+  step("the paper has no color", () => expect(pad.contents.page.desk).toBe(""))
+  let paperFace = () =>
+    ReactDOMServer.renderToStaticMarkup(TrayView.optionFace(pad.contents, Well(Tray.deskSwatch)))
+  step("the paper option shows a filled sheet", () =>
+    expect(paperFace()->String.includes("paper-filled")).toBe(true)
+  )
+  step("the paper option shows an empty sheet", () =>
+    expect(paperFace()->String.includes("paper-empty")).toBe(true)
+  )
   step("the tray is {string}", theme => expect(Pad.trayTheme(pad.contents)).toEqual(Some(theme)))
   step("the tray has the colors of the theme", () =>
     expect(Pad.trayTheme(pad.contents)).toEqual(None)
@@ -1538,22 +2289,12 @@ given("a blank pad with its first tray", ({step}) => {
       ),
     ).toBe(Pair.second(Ink.text))
   )
-  step("the page row is closed", () => expect(pad.contents.pageRow).toBe(false))
-  step("the tray has {number} rows", (count: int) =>
-    expect(
-      Tray.size(~panel=pad.contents.panel, ~pane=pad.contents.pageRow).height /. Tray.side,
-    ).toBe(Int.toFloat(count))
-  )
   let onOff = on => on ? "on" : "off"
   step("the pages are {string}", state => expect(onOff(pad.contents.page.on)).toBe(state))
   step("the guides are {string}", guides => expect(pad.contents.page.guides).toBe(guides))
   step("the spacing is {number} mm", spacing => expect(pad.contents.page.spacing).toBe(spacing))
   step("the spacing is set to {number} mm", spacing =>
     pad.contents.setsPage({...pad.contents.page, spacing})
-  )
-  step("the pen touches the switch {string}", name => down(Extra(extraOf(name)), place()))
-  step("the switch {string} shows {string}", (name, text) =>
-    expect(Pad.extraSign(pad.contents, extraOf(name))->Pair.first).toBe(text)
   )
   step("the margin is {string}", state => expect(onOff(pad.contents.page.margin)).toBe(state))
   step("the margin width is {string}", width => expect(pad.contents.page.marginWidth).toBe(width))

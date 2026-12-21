@@ -36,6 +36,10 @@
   --pen-tray-contrast: var(--pen-palette-contrast, var(--pen-contrast));
   --pen-grey-2: color-mix(in srgb, var(--pen-tray-text) 62%, var(--pen-tray-bg));
   --pen-grey-1: color-mix(in srgb, var(--pen-tray-text) 30%, var(--pen-tray-bg));
+  /* The panel of the tray is white, as the croquis's, and the blue of the
+   * help mode and of an open row. */
+  --pen-tray-panel: var(--pen-palette-bg, #fff);
+  --pen-help: #2f6fd0;
 }
 /* The tray takes the theme of the color under it: the page color, or the
  * desk color with the pages off. The class wraps the tray and its rings,
@@ -52,6 +56,7 @@
   --pen-tray-line: #e4e4e1;
   --pen-tray-border: #cfcfcb;
   --pen-tray-contrast: #0e7896;
+  --pen-tray-panel: #fff;
 }
 .scribble .tray-theme--dark {
   --pen-text: #e8e8e8;
@@ -60,6 +65,7 @@
   --pen-tray-line: #383c42;
   --pen-tray-border: #4a4f57;
   --pen-tray-contrast: #5cc3dc;
+  --pen-tray-panel: #2a2d32;
 }
 .scribble__surface { position: absolute; inset: 0; touch-action: none; }
 .scribble__paper {
@@ -152,91 +158,127 @@
 .scribble input[type="range"]::-moz-range-track { height: 1px; background: var(--border); }
 .scribble input[type="range"]::-moz-range-thumb { width: 3px; height: 22px; border: 0; border-radius: 0; background: var(--pen-text); }
 
-/* The tray: flat, with thin lines and signs in the text color. Only the
- * paint and the selection have color.
- * It is fixed in the window, and a drag changes only its transform. */
+/* The tray, in the style of the croquis: the buttons of the bar float over
+ * the page, and the panel under them is white, with the wells and the
+ * options on it, and no box under them. Every cell lies where `Tray` puts
+ * it: the view gives its place and its size, so the view and the machine
+ * agree. Floating, the tray is about 0.7 of the croquis; docked, it keeps
+ * the croquis's sizes. The tray is fixed in the window, and a drag changes
+ * only its transform. */
+/* The tray takes the host's theme: its background is the host's panel
+ * color, a little transparent, and not lightened as the hexagons' tray
+ * color, so a dark theme keeps its own color with no white tint; its signs
+ * the text color, its thin edges the border color, and a selection a ring
+ * of the contrast color. */
 .scribble .tray {
+  --tray-veil: color-mix(in srgb, var(--pen-tray-panel) 85%, transparent);
+  --tray-ink: var(--pen-tray-text);
+  --tray-edge: var(--pen-tray-border);
+  --tray-idle: var(--pen-grey-1);
   position: fixed;
   left: 0;
   top: 0;
   z-index: 5;
-  display: flex;
-  border-radius: 6px;
-  background: var(--pen-tray-bg);
-  box-shadow: 0 0 0 1px var(--pen-tray-border), 0 1px 5px rgba(0, 0, 0, .12);
-  color: var(--pen-tray-text);
+  color: var(--tray-ink);
+  font-family: system-ui, sans-serif;
+  pointer-events: none;
   touch-action: none;
   will-change: transform;
 }
-.scribble .tray__rows { display: flex; flex-direction: column; }
-.scribble .tray__row { display: flex; width: 288px; height: 36px; border-top: 1px solid var(--pen-tray-line); }
-.scribble .tray__row:first-child { border-top: 0; }
-/* A left hand has the grip first, and mirrors the rows. */
-.scribble .tray__grip:first-child + .tray__rows .tray__row { flex-direction: row-reverse; }
-.scribble .tray__cell { position: relative; display: grid; place-items: center; width: 36px; height: 36px; }
-.scribble .tray__cell.on::after {
+.scribble .tray__panel, .scribble .tray__round, .scribble .tray__well, .scribble .tray__option,
+.scribble .tray__help, .scribble .tray__board, .scribble .tray__handle, .scribble .tray__grab { position: absolute; pointer-events: auto; }
+.scribble .tray__panel { background: var(--tray-veil); border-radius: 17px; box-shadow: 0 -2px 17px rgba(0, 0, 0, .12); }
+.scribble .tray__panel.over { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.scribble .tray--docked .tray__panel { border-radius: 28px 28px 0 0; box-shadow: 0 -4px 24px rgba(0, 0, 0, .12); }
+/* The ring of a selection, or of a thing that is on, around the cell. */
+.scribble .tray .on::after, .scribble .tray .selected::after {
   content: "";
   position: absolute;
-  inset: 3px;
+  inset: -4px;
+  border-radius: 50%;
   border: 1.5px solid var(--pen-tray-contrast);
-  border-radius: 5px;
+  pointer-events: none;
 }
-.scribble .tray__pen { background: color-mix(in srgb, #000 10%, var(--pen-tray-bg)); }
-.scribble .tray__tool { color: color-mix(in srgb, var(--pen-tray-text) 50%, transparent); }
-.scribble .tray__tool.on { color: var(--pen-tray-contrast); }
-.scribble .tray__tool.on::after { content: none; }
-.scribble .tray__tool.idle { color: var(--pen-grey-1); }
-.scribble .tray__square { display: block; width: 24px; height: 24px; border-radius: 3px; }
-.scribble .tray__desk { box-shadow: inset 0 0 0 1px var(--pen-tray-line); }
-.scribble .tray__sheet { display: block; width: 17px; height: 24px; box-shadow: 0 0 0 1px var(--pen-grey-1); }
-.scribble .tray__dot { display: block; width: 2px; height: 2px; background: var(--pen-grey-1); }
-.scribble .tray__line { position: absolute; inset: 0; }
-.scribble .tray__number {
-  position: absolute;
-  right: 5px;
-  bottom: 4px;
-  color: var(--pen-grey-2);
-  font: 400 8px/1 var(--mono, ui-monospace, monospace);
+.scribble .tray--docked .on::after, .scribble .tray--docked .selected::after { inset: -5px; border-width: 2px; }
+.scribble .tray .asked::after { display: none; }
+/* The icons of the croquis: thin lines in the current color. */
+.scribble .tray__icon { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* Undo, the color, the line and the eraser: round, over the page. */
+.scribble .tray__round {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--tray-veil);
+  /* The thin edge of the theme: the icon stays as it is. */
+  border: 1px solid var(--tray-edge);
 }
-/* An opacity alone. */
-.scribble .tray__percent { font: 400 10px/1 var(--mono, ui-monospace, monospace); }
-/* A color over a width: the pen cell, and a well with a color and a line. */
-.scribble .tray__split { display: grid; grid-template-rows: 1fr 1fr; place-items: center; width: 100%; height: 100%; }
-.scribble .tray__split i { display: block; align-self: end; width: 20px; height: 12px; border-radius: 3px; }
-.scribble .tray__split b { align-self: start; margin-top: 3px; font: 400 9px/1 var(--mono, ui-monospace, monospace); }
-/* The signs of a well: its opacity in percent at the top left, the pressure
- * as a small triangle at the top right, and the drop as its small sign at
- * the bottom left. */
-.scribble .tray__mark { position: absolute; display: block; }
-.scribble .tray__opacity { position: absolute; top: 3px; left: 4px; color: var(--pen-grey-2); font: 400 8px/1 var(--mono, ui-monospace, monospace); }
-/* The color goes down under the number, so the number stays on the tray. */
-.scribble .tray__cell:has(> .tray__opacity) .tray__square { align-self: end; width: 20px; height: 20px; margin-bottom: 4px; }
-.scribble .tray__cell:has(> .tray__opacity) .tray__split { grid-template-rows: 21px 15px; }
-.scribble .tray__cell:has(> .tray__opacity) .tray__split i { height: 9px; }
-.scribble .tray__mark--pressure { top: 3px; right: 3px; width: 0; height: 0; border-left: 3.5px solid transparent; border-right: 3.5px solid transparent; border-bottom: 6px solid var(--pen-tray-text); opacity: 0.5; }
-.scribble .tray__drop { position: absolute; bottom: 1px; left: 1px; display: block; line-height: 0; color: var(--pen-grey-2); }
+.scribble .tray__round .tray__icon { width: 47%; height: 47%; }
+.scribble .tray__round.idle, .scribble .tray__option.idle { color: var(--tray-idle); }
+/* Undo and the eraser take the text color, a little transparent. */
+.scribble .tray__tool { color: var(--tray-ink); }
+.scribble .tray__tool .tray__icon { opacity: .8; }
+.scribble .tray__tool.idle .tray__icon { opacity: 1; }
+/* The eraser that is on has the ring, not a dark fill. The line keeps its
+ * white face. */
+.scribble .tray__color { border: 2px solid color-mix(in srgb, var(--pen-tray-text) 85%, transparent); }
+.scribble .tray__line { border: 1.5px solid color-mix(in srgb, var(--pen-tray-text) 85%, transparent); background: #fff; color: #111; }
+.scribble .tray--docked .tray__color { border-width: 3px; }
+.scribble .tray--docked .tray__line { border-width: 2px; }
 /* The line button: the pen's line as a dot. */
 .scribble .tray__nib { display: block; border-radius: 50%; }
-.scribble .tray__disc { display: block; width: 24px; height: 24px; border-radius: 50%; }
+/* A well: a color alone fills it, a line is a dot on white, an empty well
+ * is dashed, and a ring shows the well whose options show. */
+.scribble .tray__well { display: grid; place-items: center; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .27); color: #111; }
+.scribble .tray__well.dotted { background: #fff; }
+.scribble .tray__well.empty { box-shadow: none; border: 1.5px dashed var(--tray-edge); }
+.scribble .tray__well.blank { box-shadow: none; pointer-events: none; }
+.scribble .tray__dot { display: block; border-radius: 50%; }
+.scribble .tray__well .tray__icon { width: 70%; height: 70%; }
+/* An option: one size, seven a line. A toggle that is on has the ring, and
+ * one that is off has none. */
+.scribble .tray__option { display: grid; place-items: center; border-radius: 50%; border: 1px solid transparent; }
+.scribble .tray__option .tray__icon { width: 61%; height: 61%; }
+/* The paper, the page color and the color of a well: the color itself. */
+.scribble .tray__chip { display: block; width: 52%; height: 52%; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .27); }
+/* The kind of palette: its sign in the middle of its cell, as the icons. */
+.scribble .tray__kind { display: grid; place-items: center; width: 61%; height: 61%; }
+.scribble .tray__kind svg { display: block; width: 100%; height: 100%; }
+.scribble .tray__chip.tray__sheet { width: 40%; height: 54%; border-radius: 2px; }
+.scribble .tray__bar { display: block; width: 56%; border-radius: 2px; background: currentColor; }
+/* The help line: a title, and what the part does. */
+.scribble .tray__help { overflow: hidden; font: 12px/1.35 system-ui, sans-serif; }
+.scribble .tray--docked .tray__help { font-size: 14px; }
+.scribble .tray__help b { display: block; font-weight: 600; }
+/* In the help mode, the part chosen has a blue background. A well and the
+ * color keep their color inside a blue edge. */
+.scribble .tray .asked { background: var(--pen-help); color: #fff; }
+.scribble .tray .tray__well.asked, .scribble .tray .tray__color.asked { background-clip: content-box; box-shadow: 0 0 0 4px var(--pen-help); }
+.scribble .tray .tray__board.asked { outline: 3px solid var(--pen-help); }
+/* The board of paint under the rows: the page under the paint, and one
+ * pixel of the canvas for each cell, smoothed as it grows. */
+.scribble .tray__board { display: block; background: #efe6d6; border-top: 1.5px solid #b9a98e; border-radius: 0 0 17px 17px; touch-action: none; }
+.scribble .tray--docked .tray__board { border-radius: 0; }
+/* The handle under the floating tray: a small pill with three dots. */
+/* The handle at the edge of the tray, on the side of the hand: in the
+ * middle it was too visible. */
+.scribble .tray__handle { display: grid; place-items: center end; }
+.scribble .tray__handle.left { place-items: center start; }
+.scribble .tray__handle span { display: flex; gap: 3px; align-items: center; justify-content: center; width: 30px; height: 11px; border-radius: 6px; border: 1px solid var(--tray-edge); background: var(--tray-veil); }
+.scribble .tray__handle i { display: block; width: 2.5px; height: 2.5px; border-radius: 50%; background: var(--tray-ink); }
+/* Docked, only the pill lies over the top edge of the board, larger for a
+ * finger: no strip behind it. */
+.scribble .tray--docked .tray__handle span { width: 44px; height: 22px; border-radius: 11px; gap: 5px; }
+.scribble .tray--docked .tray__handle i { width: 4px; height: 4px; }
+.scribble .tray .tray__handle.asked { background: none; }
+.scribble .tray .tray__handle.asked span { background: var(--pen-help); }
 /* While the ring of the color button waits, the window is the tray's. */
-.scribble .tray__catch { position: absolute; z-index: 1; }
+.scribble .tray__catch { position: absolute; z-index: 1; pointer-events: auto; }
 .scribble .tray__preview { stroke: var(--pen-tray-bg); stroke-width: 1; }
+/* The round of the eraser: white, as the paper it gives back, in a thin
+ * black edge. */
+.scribble .tray__preview.eraser { fill: #fff; stroke: #111; }
 .scribble .tray__palettes { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .scribble .tray__palettes [data-testid] { pointer-events: auto; cursor: pointer; }
-/* The board of paint, above the wells: the page under the paint, and one
- * pixel of the canvas for each cell, smoothed as it grows. */
-.scribble .tray__board {
-  display: block;
-  width: 288px;
-  height: 144px;
-  border-top-left-radius: 6px;
-  background: var(--bg);
-  touch-action: none;
-}
-.scribble .tray__grip:first-child + .tray__rows .tray__board { border-top-left-radius: 0; border-top-right-radius: 6px; }
-.scribble .tray__grip { display: grid; place-content: center; gap: 4px; width: 18px; border-left: 1px solid var(--pen-tray-line); }
-.scribble .tray__grip:first-child { border-left: 0; border-right: 1px solid var(--pen-tray-line); }
-.scribble .tray__grip i { display: block; width: 2px; height: 2px; background: var(--pen-grey-2); }
 
 /* The ring of a well, over the window. */
 .scribble .tray__ring { position: fixed; inset: 0; z-index: 6; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; }
@@ -260,3 +302,7 @@
 .scribble .tray__sober { color: var(--pen-tray-text); }
 .scribble .tray__sober.on { color: var(--pen-tray-contrast); }
 .scribble .tray__sober > polygon { fill: var(--pen-tray-bg); stroke: var(--pen-tray-border); stroke-width: 1; }
+
+/* The drop above a finger: the color under it, on a white edge. */
+.scribble .tray__drop-edge { fill: #fff; stroke: #0003; stroke-width: 1; }
+.scribble .tray__drop-finger { fill: none; stroke: #fff; stroke-width: 1.5; }

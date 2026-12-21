@@ -197,7 +197,9 @@ let warnsOfFreeze = () =>
  * so a color over black print keeps the print black. `effect` is the
  * shader effects over the ink, as the Pen page says: the pad keeps it. A
  * backdrop the host lays with `pad.lays` draws under the ink, and the ink
- * glazes it in the same canvas. */
+ * glazes it in the same canvas. `tray` takes the place of the floating
+ * tray, and `below` is the height under the surface that it takes, for a
+ * host that docks a tray of its own. */
 @react.component
 let make = leaf((
   ~pad: Pad.t,
@@ -209,6 +211,8 @@ let make = leaf((
   ~tools: React.element=React.null,
   ~meter: option<Painter.meter>=?,
   ~painter: option<painting>=?,
+  ~tray: option<React.element>=?,
+  ~below: float=0.,
 ) => {
   let surface = React.useRef(Nullable.null)
   React.useEffect1(() => {
@@ -430,7 +434,11 @@ let make = leaf((
   )
 
   <main className="scribble">
-    <div className="scribble__surface" ref={ReactDOM.Ref.domRef(surface)}>
+    <div
+      className="scribble__surface"
+      ref={ReactDOM.Ref.domRef(surface)}
+      style=?{below > 0. ? Some({bottom: `${number(below)}px`}) : None}
+    >
       <Paper pad>
         <Layers
           pad
@@ -443,7 +451,7 @@ let make = leaf((
         <Eraser pad />
       </Paper>
     </div>
-    <TrayView pad />
+    {tray->Option.getOr(<TrayView pad />)}
     tools
   </main>
 })

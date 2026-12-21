@@ -7,11 +7,6 @@ open EpureVitest
 
 let names = [("red", 2), ("blue", 3), ("brush 3", 9)]
 
-/** The well that holds the drop of wet paper, and the well that a step
- * gives a drop. A drop needs a line, so the two hold the pen's width. */
-let wetting = 5
-let dropping = 6
-
 let indexOf = (name: string) =>
   switch names->Array.find(((one, _)) => one == name) {
   | Some((_, index)) => index
@@ -31,9 +26,7 @@ let points = (text: string) => Fixture.points(text->String.replaceRegExp(/[()]/g
 
 given("a blank pad with wet paper", ({step}) => {
   let host = Fixture.host()
-  let wells = Tray.first()
-  wells->Array.setUnsafe(wetting, Some({width: Ink.defaults.width, drop: "half"}))
-  host.saved = Some(Pad.saving({...Ink.defaults, paper: "wet"}, wells, None))
+  host.saved = Some(Pad.saving({...Ink.defaults, paper: "wet"}, Tray.first(), None))
   let fingers = ref(false)
   let make = (~paint=?) =>
     Pad.make(
@@ -57,28 +50,19 @@ given("a blank pad with wet paper", ({step}) => {
     pad.contents.trays(Down(pointer, cell))
     pad.contents.trays(Up(pointer))
   }
-  let tapsIndex = index =>
-    taps(
-      Well(index),
-      Tray.middleOf(
-        ~column=Tray.wellColumn(index),
-        ~row=Tray.wellRow(index),
-        ~place=place(),
-        ~hand=pad.contents.settings.hand,
-      ),
-    )
+  // A cell is touched at its middle, or at the place of the tray when it
+  // does not show: the tray reads the cell.
+  let middle = cell => Pad.cellMiddle(pad.contents, cell)->Option.getOr(place())
+  let tapsIndex = index => taps(Well(index), middle(Well(index)))
   let tapsWell = name => tapsIndex(indexOf(name))
-  let tapsTool = name =>
-    taps(
-      Tool(toolOf(name)),
-      Tray.middleOf(~column=Tray.columnOf(toolOf(name)), ~row=Tray.toolsRow, ~place=place(), ~hand=pad.contents.settings.hand),
-    )
+  let tapsTool = name => taps(Tool(toolOf(name)), middle(Tool(toolOf(name))))
   let draws = text => Fixture.draws(pad.contents, points(text))
   // A stroke of the pen on the board, under the Board, in steps of 2 px. A
   // point of the board is given from its top left corner.
   let strokesBoard = text => {
-    pad.contents.sets({...pad.contents.settings, picker: "B"})
-    let corner = Tray.boardAt(~place=place(), ~hand=pad.contents.settings.hand)
+    pad.contents.boardShut = false
+    let {x, y}: Tray.box = Pad.boardBoxOf(pad.contents)
+    let corner: Tray.spot = {x, y}
     let spots = points(text)->Array.map((p): Tray.spot => {x: corner.x +. p.x, y: corner.y +. p.y})
     let pointer = (spot: Tray.spot): Tray.pointer => {id: Fixture.pen, kind: Pen, x: spot.x, y: spot.y}
     spots->Array.forEachWithIndex((spot, index) =>
@@ -207,12 +191,25 @@ given("a blank pad with wet paper", ({step}) => {
       tapsTool(name)
     }
   )
-  let tapsDrop = drop => {
-    pad.contents.wells->Array.setUnsafe(dropping, Some({width: Ink.defaults.width, drop}))
-    tapsIndex(dropping)
+  // The drop of the brush options goes from one to the next; the option
+  // wet of the paint options wets the whole page.
+  // A choice of the drop it has goes once around, so it is a new choice.
+  let choosesDrop = drop => {
+    let count = ref(0)
+    while (pad.contents.settings.drop != drop || count.contents == 0) && count.contents < 3 {
+      taps(Extra(Drop), place())
+      count := count.contents + 1
+    }
   }
-  step("the pen taps a well with the drop {string}", tapsDrop)
-  step("the pen tapped a well with the drop {string}", tapsDrop)
+  let wetsWith = drop => {
+    choosesDrop(drop)
+    if pad.contents.settings.paper != "wet" {
+      taps(Extra(WetPaper), place())
+    }
+  }
+  step("the pen chooses the drop {string}", choosesDrop)
+  step("the pen makes the paper wet with the drop {string}", wetsWith)
+  step("the pen made the paper wet with the drop {string}", wetsWith)
   step("the pen draws through {string}", draws)
   step("the pen drew through {string}", draws)
   step("the pen taps at ({number},{number})", (x, y) => Fixture.draws(pad.contents, [{x, y, p: 1.}]))
@@ -261,7 +258,11 @@ given("a blank pad with wet paper", ({step}) => {
       }),
     )
   })
-  step("the paper is dry", () => pad.contents.sets({...pad.contents.settings, paper: "strokes"}))
+  step("the paper is dry", () =>
+    if pad.contents.settings.paper == "wet" {
+      taps(Extra(WetPaper), place())
+    }
+  )
   step("the drop is {string}", drop => pad.contents.sets({...pad.contents.settings, drop}))
   step("the paper is {string}", paper => expect(pad.contents.settings.paper).toBe(paper))
   step("the brush drops {string} after a stroke", drop => expect(pad.contents.settings.drop).toBe(drop))

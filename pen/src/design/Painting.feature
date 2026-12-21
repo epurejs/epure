@@ -102,6 +102,54 @@ Feature: Painting
     Then the ribbon covers (879.7,550)
     And the ribbon does not cover (881.7,550.3)
 
+  Scenario: A pen tap that trembles is a full disc at every width, at zoom 1
+    A pen tap moves by a few tenths of a pixel before it lifts. Fitted, those
+    points made one short curve that turns sharply: its two half discs face
+    different ways, its strip is too short to join them, and the dot lost a
+    wedge or a flat side. A stroke that stays within its width is drawn
+    through its points, in straight pieces: each piece is round at both ends,
+    so the dot is whole.
+    Given I set the width to 1
+    When the pen taps (100,100) with a tremor
+    And I set the width to 3
+    And the pen taps (200,100) with a tremor
+    And I set the width to 8
+    And the pen taps (300,100) with a tremor
+    And I set the width to 16
+    And the pen taps (400,100) with a tremor
+    And I set the width to 35
+    And the pen taps (500,100) with a tremor
+    Then the ribbon as the GPU draws it at zoom 1 covers the disc of radius 0.15 around (100,100)
+    And the ribbon as the GPU draws it at zoom 1 covers the disc of radius 1.15 around (200,100)
+    And the ribbon as the GPU draws it at zoom 1 covers the disc of radius 3.65 around (300,100)
+    And the ribbon as the GPU draws it at zoom 1 covers the disc of radius 7.65 around (400,100)
+    And the ribbon as the GPU draws it at zoom 1 covers the disc of radius 17.15 around (500,100)
+
+  Scenario: A pen tap that trembles is a full disc at every width, at zoom 4
+    Given I set the width to 1
+    When the pen taps (100,100) with a tremor
+    And I set the width to 3
+    And the pen taps (200,100) with a tremor
+    And I set the width to 8
+    And the pen taps (300,100) with a tremor
+    And I set the width to 16
+    And the pen taps (400,100) with a tremor
+    And I set the width to 35
+    And the pen taps (500,100) with a tremor
+    Then the ribbon as the GPU draws it at zoom 4 covers the disc of radius 0.15 around (100,100)
+    And the ribbon as the GPU draws it at zoom 4 covers the disc of radius 1.15 around (200,100)
+    And the ribbon as the GPU draws it at zoom 4 covers the disc of radius 3.65 around (300,100)
+    And the ribbon as the GPU draws it at zoom 4 covers the disc of radius 7.65 around (400,100)
+    And the ribbon as the GPU draws it at zoom 4 covers the disc of radius 17.15 around (500,100)
+
+  Scenario: A short pen stroke is drawn in straight pieces
+    When the pen taps (100,100) with a tremor
+    Then the stroke is drawn in straight pieces
+
+  Scenario: A stroke longer than its width is still fitted
+    When the pen draws through "100,100 130,100 160,104"
+    Then the stroke is fitted in curves
+
   Scenario: A line keeps its width
     When the pen draws through "100,100 200,100"
     Then the ribbon covers (150,104.8)

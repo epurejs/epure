@@ -205,6 +205,43 @@ let nearest = (c: Shape.cubic, point: Shape.spot) => {
   (best.contents, near.contents)
 }
 
+/** The ribbon of a curve as the GPU draws it, at `scale` pixels for each pad
+ * unit, covers the point: a half disc behind its start, its strip of straight
+ * pieces, and a half disc ahead of its end. The half discs are taken as round;
+ * the half width goes from `h0` to `h1`. */
+let drawnCovers = (c: Shape.cubic, ~h0, ~h1, ~scale, point: Shape.spot) => {
+  let half = (center: Shape.point, radius, (tx, ty), ahead) => {
+    let dx = point.x -. center.x
+    let dy = point.y -. center.y
+    let along = dx *. tx +. dy *. ty
+    Math.hypot(dx, dy) <= radius && (ahead ? along >= 0. : along <= 0.)
+  }
+  let side = ((ux, uy), (vx, vy)) => (vx -. ux) *. (point.y -. uy) -. (vy -. uy) *. (point.x -. ux)
+  let inside = (a, b, d) => {
+    let one = side(a, b)
+    let two = side(b, d)
+    let three = side(d, a)
+    !((one < 0. || two < 0. || three < 0.) && (one > 0. || two > 0. || three > 0.))
+  }
+  let n = pieces(c, ~scale)
+  let edge = index => {
+    let t = Int.toFloat(index) /. Int.toFloat(n)
+    let on = index == 0 ? c.p0 : index == n ? c.p3 : at(c, t)
+    let (tx, ty) = direction(c, t)
+    let width = h0 +. (h1 -. h0) *. t
+    ((on.x -. ty *. width, on.y +. tx *. width), (on.x +. ty *. width, on.y -. tx *. width))
+  }
+  let strip = ref(false)
+  for index in 0 to n - 1 {
+    let (a, b) = edge(index)
+    let (d, e) = edge(index + 1)
+    if inside(a, b, d) || inside(b, d, e) {
+      strip := true
+    }
+  }
+  strip.contents || half(c.p0, h0, direction(c, 0.), false) || half(c.p3, h1, direction(c, 1.), true)
+}
+
 /** The vertices of a curve when a draw allows `pieces` pieces and half
  * discs of `sides` sides: a half disc at its start, its strip, a half disc
  * at its end, and one more vertex at each end to join the next curve. */

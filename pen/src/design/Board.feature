@@ -1,10 +1,31 @@
 Feature: Board
 
-  The Board is the third palette of the Picker cell. Its sign is a
-  painter's palette. While the picker is the Board, a board of paint shows
-  above the wells of the tray, as wide as a row of wells. It moves, hides and
-  stays in the window with the tray. Under another palette the board hides,
-  and it keeps its paint.
+  The board opens with its handle, in every kind of palette, the ring, the
+  Teacher colors and the hexagons, and opening it changes nothing else.
+  Refused: a board mode, and a board that excluded the Teacher colors. A
+  drag on the handle gives the board
+  its exact size: its edge follows the handle, row by row, from nothing to
+  all its 48 rows, and under 6 rows the board closes. A tap on the handle
+  opens the board at its last size, or closes it. It opens first with 32
+  rows. The pen drags the handle, and a finger in finger mode. The tray
+  stays in place: the bar moves it. The size is the device's, and a reload
+  shows the first size again.
+  Refused: a drag on the handle that moved the tray. On the iPad the handle
+  was taken to size the board, and neither a tap nor a drag seemed to do
+  it: the drag moved the tray. Refused: a tap that cycles fixed sizes, and a
+  drag that snaps to them: the board takes the size the person wants.
+  While it is open, a board of paint shows under the rows of the tray, as
+  wide as the tray. It moves, hides and stays in the window with the tray.
+  Shut, it keeps its paint and its size. Docked, with the host's option `mobile`, the board
+  lies under the tray at the bottom of the phone, open at the start, and
+  the handle lies over its top edge: a drag up makes it larger, down
+  smaller. The handle lies at the right edge, at the left for a left hand.
+  Refused: a handle in the middle, too visible. Docked, the handle is only
+  its pill, larger for a finger, with no strip behind it: the board starts
+  right under the tray.
+  Refused: a strip across the window for the handle, quite ugly.
+  Refused: the board above the wells: the rows of options open between
+  them, and the board would move.
 
   The board paints with the brush of the pen. It is one brush with the wet
   paper: a color and a load, from full to empty. A tap on a well fills it
@@ -31,11 +52,13 @@ Feature: Board
   Refused: the lift that takes the color under the pen, since a drag then
   changed the pen's color.
 
-  The eraser removes paint. A finger on the board drags the tray. A hold
-  of the pen on a well opens its ring, as under Ring. The host saves the
+  The eraser removes paint. In pen mode, a finger on the board drags the
+  tray. A hold
+  of the pen on a well opens its options, as on the tray. The host saves the
   paint with the tray, so a reload keeps it.
 
-  With the option `finger`, a finger paints the board, as the pen does: a
+  In finger mode, with the option `finger` or the switch of the brush
+  options, a finger paints the board, as the pen does: a
   tap takes the color, and a drag mixes. A finger that rests on the board
   loads the brush, the longer the more, until it moves. The load starts
   after 180 ms and is full 400 ms later. The new paint mixes with the
@@ -45,38 +68,91 @@ Feature: Board
   Refused: 250 ms and 1200 ms, too slow.
 
   The scenarios place a point of the board from its top left corner, in
-  pixels. The board is 288 by 144 px.
+  pixels of the board. Floating, the board is 288 px wide, as the tray, and
+  3 px for each row: 96 px high when it first opens, which shows its first
+  32 rows, and 144 px with all its 48 rows. The scenarios show the whole
+  board, so every point of it shows.
 
   Background:
     Given a blank pad with a board of paint
+    And the pen dragged the handle to show the whole board
 
-  # The Board in the Picker cell
+  # The board in every kind of palette
 
-  Scenario: Choosing the Board shows the board
-    Given the picker shows the Ring
-    And the pen tapped the tool "picker"
-    When the pen taps the palette "palette"
+  Scenario: Under the Teacher colors, the handle opens the board
+    Given the picker shows the Teacher colors
+    And the pen tapped the handle
+    And the pen tapped the handle
     Then the board shows
+    And the picker shows "T"
 
-  Scenario: Another palette hides the board
-    When the pen chooses the palette "ring"
+  # The handle gives the board its size
+
+  Scenario: A tap on the handle closes the open board
+    When the pen taps the handle
+    Then the board is hidden
+    And the picker is "R"
+
+  Scenario: A tap on the handle opens the board at its last size
+    Given the pen dragged the handle by (0,-30)
+    And the pen tapped the handle
+    When the pen taps the handle
+    Then the board is 288 by 114 px, under the wells
+
+  Scenario: A drag up on the handle gives the board its exact size
+    When the pen drags from the handle by (0,-30)
+    Then the board is 288 by 114 px, under the wells
+
+  Scenario: A reload keeps the size of the board
+    Given the pen dragged the handle by (0,-30)
+    When the host loads the pad again from its settings
+    Then the board is 288 by 114 px, under the wells
+
+  Scenario: A drag down from the closed handle opens the board at the size of the drag
+    Given the pen tapped the handle
+    When the pen drags from the handle by (0,60)
+    Then the board is 288 by 60 px, under the wells
+
+  Scenario: A drag up to nothing closes the board
+    When the pen drags from the handle by (0,-150)
+    Then the board is hidden
+    And the picker is "R"
+
+  Scenario: A drag under 6 rows leaves the board closed
+    Given the pen tapped the handle
+    When the pen drags from the handle by (0,15)
     Then the board is hidden
 
-  Scenario: The board keeps its paint under another palette
-    Given the pen laid the "red" well at (60,60) on the board
+  Scenario: A drag past all the rows stops at all of them
+    When the pen drags from the handle by (0,100)
+    Then the board is 288 by 144 px, under the wells
+
+  Scenario: A drag on the handle keeps the tray in place
+    Given the tray is at (700,300) in a window of 1024 by 768
+    When the pen drags from the handle by (-200,0)
+    Then the tray is at (700,300)
+    And the board is 288 by 144 px, under the wells
+
+  Scenario: In finger mode, a finger sizes the board by the handle
+    Given the finger mode is turned on
+    When a finger drags from the handle by (0,-150)
+    Then the board is hidden
+
+  Scenario: The palettes open the board at its last size
+    Given the pen dragged the handle by (0,-30)
     And the pen chose the palette "ring"
     When the pen chooses the palette "palette"
-    Then the board holds the color of the "red" well at (60,60)
+    Then the board is 288 by 114 px, under the wells
 
   # The board goes with the tray
 
-  Scenario: The board sits above the wells, as wide as a row
-    Then the board is 288 by 144 px, above the wells
+  Scenario: The board lies under the wells, as wide as the tray
+    Then the board is 288 by 144 px, under the wells
 
   Scenario: The board stays in the window
     Given the tray is at (700,300) in a window of 1024 by 768
     When a finger drags from the "red" well by (0,-300)
-    Then the tray is at (700,144)
+    Then the tray is at (700,0)
 
   Scenario: A finger drags the tray from the board
     Given the tray is at (700,300) in a window of 1024 by 768
@@ -211,9 +287,10 @@ Feature: Board
 
   # The wells under the Board
 
-  Scenario: A hold on a well opens its ring of hues
+  Scenario: A hold on a well opens its options
     When the pen holds the "red" well
-    Then the ring of hues of the "red" well is open
+    Then the well options of the "red" well are open
+    And no ring is open
 
   # What a reload keeps
 

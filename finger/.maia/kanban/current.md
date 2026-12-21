@@ -1,7 +1,6 @@
 ---
-title: Move the finger croquis into the pen
-tags: anna
-wip: move-the-finger-croquis-into-the-pen.md
+title: A new pen tray, from the finger tray
+wip: a-new-pen-tray-from-the-finger-tray.md
 ---
 
-The croquis `finger/` showed how to draw with a finger on a phone. The pen and the surface take its ideas: some change the pen for everyone, the others are options of the pen for mobile. The croquis code that redoes the pen or the surface is not moved. At the end, `finger/` is erased. Asked by Anna on 2026-12-20.
+Anna does not like the pen's tray. The pencil gets a smaller tray built like the finger's (the croquis palette): undo, color, line, eraser, then rows of wells on the board's paper, then an optional board. Wells have no ring: a long press opens a menu row of what the well keeps. Drawing: `.maia/sent/2026-12-21-08-29-47.png`.

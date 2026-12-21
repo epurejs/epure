@@ -25,7 +25,7 @@ let finger = 20
 
 given("a blank pad with a board of paint", ({step}) => {
   let host = Fixture.host()
-  host.saved = Some(Pad.saving({...Ink.defaults, picker: "B"}, Tray.first(), None))
+  host.saved = Some(Pad.saving(Ink.defaults, Tray.first(), None))
   let fingers = ref(false)
   let make = () => {
     let pad = Pad.make(~finger=fingers.contents, ~settings=?host.saved, ~onSettings=json => {
@@ -33,6 +33,8 @@ given("a blank pad with a board of paint", ({step}) => {
       host.heard->Array.push(json)
     })
     pad.fits({width: 1024., height: 768.})
+    // The board is open, in every kind of palette.
+    pad.boardShut = false
     pad
   }
   let pad = ref(make())
@@ -43,13 +45,16 @@ given("a blank pad with a board of paint", ({step}) => {
     let {x, y} = Pad.trayPlace(pad.contents)
     {x, y}
   }
-  let wellMiddle = (index): Tray.spot =>
-    Tray.middleOf(~column=Tray.wellColumn(index), ~row=Tray.wellRow(index), ~place=place(), ~hand=pad.contents.settings.hand)
-  let toolMiddle = name =>
-    Tray.middleOf(~column=Tray.columnOf(toolOf(name)), ~row=Tray.toolsRow, ~place=place(), ~hand=pad.contents.settings.hand)
+  // A cell is touched at its middle, or at the place of the tray when it
+  // does not show: the tray reads the cell.
+  let middle = cell => Pad.cellMiddle(pad.contents, cell)->Option.getOr(place())
+  let wellMiddle = (index): Tray.spot => middle(Well(index))
+  let toolMiddle = name => middle(Tool(toolOf(name)))
+  // A point of the board, in px of the board from its top left corner.
   let onBoard = (x, y): Tray.spot => {
-    let corner = Tray.boardAt(~place=place(), ~hand=pad.contents.settings.hand)
-    {x: corner.x +. x, y: corner.y +. y}
+    let box = Pad.boardBoxOf(pad.contents)
+    let k = box.w /. Board.width
+    {x: box.x +. x *. k, y: box.y +. y *. k}
   }
   let at: ref<Tray.spot> = ref({Gesture.x: 0., y: 0.})
   let pointer = (~id, ~kind, spot: Tray.spot): Tray.pointer => {id, kind, x: spot.x, y: spot.y}
@@ -219,13 +224,42 @@ given("a blank pad with a board of paint", ({step}) => {
   step("the brush has a load of about {number}", (load: float) =>
     expect(brush().load).toBeCloseTo(load, ~digits=1)
   )
-  step("the board is {number} by {number} px, above the wells", (width, height) => {
-    let corner = Tray.boardAt(~place=place(), ~hand=pad.contents.settings.hand)
-    let first = wellMiddle(0)
-    expect((Board.width, Board.height)).toEqual((width, height))
-    expect((corner.x, corner.y +. height)).toEqual((first.x -. Tray.side /. 2., first.y -. Tray.side /. 2.))
-    expect(Board.width).toBe(Tray.side *. Int.toFloat(Tray.cols))
+  step("the board is {number} by {number} px, under the wells", (width, height) => {
+    let box = Pad.boardBoxOf(pad.contents)
+    let last = wellMiddle(Tray.shown - 1)
+    let tray = Pad.trayLayout(pad.contents)
+    expect((box.w, box.h, box.x, box.w)).toEqual((width, height, tray.place.x, tray.width))
+    expect(box.y > last.y).toBe(true)
   })
+  step("the pen taps the handle", () => taps(Grip, middle(Grip)))
+  step("the pen tapped the handle", () => taps(Grip, middle(Grip)))
+  step("the picker shows the Teacher colors", () =>
+    pad.contents.sets({...pad.contents.settings, picker: "T"})
+  )
+  step("the picker shows {string}", picker => expect(pad.contents.settings.picker).toBe(picker))
+  step("the pen drags from the handle by ({number},{number})", (dx, dy) => {
+    let from = middle(Grip)
+    goes(Grip, from, {x: from.x +. dx, y: from.y +. dy})
+  })
+  step("a finger drags from the handle by ({number},{number})", (dx, dy) => {
+    let from = middle(Grip)
+    goes(~id=Fixture.finger(), ~kind=Touch, Grip, from, {x: from.x +. dx, y: from.y +. dy})
+  })
+  step("the finger mode is turned on", () => pad.contents.sets({...pad.contents.settings, finger: true}))
+  step("the picker is {string}", picker => expect(pad.contents.settings.picker).toBe(picker))
+  step("the pen tapped the handle", () => taps(Grip, middle(Grip)))
+  step("the pen dragged the handle to show the whole board", () => {
+    let from = middle(Grip)
+    goes(Grip, from, {x: from.x, y: from.y +. 200.})
+  })
+  step("the pen dragged the handle by ({number},{number})", (dx, dy) => {
+    let from = middle(Grip)
+    goes(Grip, from, {x: from.x +. dx, y: from.y +. dy})
+  })
+  step("the well options of the {string} well are open", name =>
+    expect(pad.contents.wellRow).toEqual(Some(indexOf(name)))
+  )
+  step("no ring is open", () => expect(Tray.menuOf(pad.contents.tray)).toEqual(None))
   step("the tray is at ({number},{number})", (x, y) => {
     let at = place()
     expect((at.x, at.y)).toEqual((x, y))

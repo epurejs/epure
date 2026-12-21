@@ -316,6 +316,45 @@ given("a blank pad", ({step}) => {
     expect(ink(first.p0.x, first.p0.y).number).toBe(number)
   })
 
+  // A pen tap on glass moves by a few tenths of a pixel before it lifts.
+  step("the pen taps ({number},{number}) with a tremor", (x, y) => {
+    let tremor = [(0., 0.), (0.2, 0.1), (0.3, -0.1), (0.1, -0.2), (-0.1, 0.), (0., 0.2)]
+    Fixture.draws(
+      pad,
+      tremor->Array.mapWithIndex(((dx, dy), index) => (
+        {x: x +. dx, y: y +. dy, p: 1., t: Int.toFloat(index) *. 8.}: Ink.point
+      )),
+    )
+    follows()
+  })
+  // Points of the disc, on 32 rays at four distances, that the ribbon drawn
+  // at `zoom` leaves out.
+  let missed = (x, y, r, zoom) =>
+    Array.fromInitializer(~length=32 * 4 + 1, index => {
+      let angle = Int.toFloat(mod(index, 32)) *. Math.Constants.pi /. 16.
+      let far = r *. Int.toFloat(index / 32) /. 4.
+      point(x +. far *. Math.cos(angle), y +. far *. Math.sin(angle))
+    })->Array.filter(spot =>
+      !Lines.drawnCovers(ribbons.lines, (0, ribbons.lines.curves.count), spot, ~scale=zoom)
+    )
+  step("the ribbon as the GPU draws it at zoom {number} covers the disc of radius {number} around ({number},{number})", (
+    zoom,
+    r,
+    x,
+    y,
+  ) => expect(missed(x, y, r, zoom)).toEqual([]))
+  step("the stroke is fitted in curves", () =>
+    switch pad.strokes->Array.at(-1)->Option.flatMap(stroke => stroke.line) {
+    | Some(Bezier(_)) => ()
+    | _ => failwith("the stroke is not fitted in curves")
+    }
+  )
+  step("the stroke is drawn in straight pieces", () =>
+    switch pad.strokes->Array.at(-1)->Option.flatMap(stroke => stroke.line) {
+    | Some(Straight(_)) => ()
+    | _ => failwith("the stroke is not in straight pieces")
+    }
+  )
   step("the ribbon covers ({number},{number})", (x, y) =>
     expect(Ribbons.covers(ribbons, pad, point(x, y))).toBe(true)
   )

@@ -7,13 +7,16 @@ The inputs are built in `@epure/pen`.
 ## Demo
 
 This is `@epure/pen` itself. Its palette is the tray of
-[Wells](#wells-w-a-tray-of-tools): tap a well to take its color, its opacity or its line, and hold the pen
-on a well to open its ring. A hold on the page opens nothing, and the pen draws its dot at the
-press. The mouse counts as the pen. A finger drags the tray, and the pen drags it by its grip.
-A new pad starts with the tray hidden. A finger tap on the page shows it two rows above the finger, with the pen cell over it, and the next one hides it. A left hand mirrors the tray: the grip is on the left, and the pen cell and undo are on the right. A reload keeps it hidden or shown.
-The Settings cell opens the hand, the theme and the page. The Picker cell opens its palettes
-around the pen: T, R and B. Under T, the first row shows the Teacher colors. The drawing saves itself in this browser. The bar shows the size
-of its file.
+[Wells](#wells-w-a-tray-of-tools): on top, undo, the color, the line and the eraser, and under
+them, rows of wells. Tap a well to take its color, its opacity or its line, and hold the pen on
+a well to open what it keeps. A tap on the color opens the paint options, a hold its ring; a tap
+on the line opens the brush options, a drag its width. A long press on an option shows what it
+does. A hold on the page opens nothing, and the pen draws its dot at the press. The mouse
+counts as the pen. A finger drags the tray, and the pen drags it by its handle, under it. A new
+pad starts with the tray hidden. A finger tap on the page shows it above and to the right of
+the tap, up one row and left one well, and the next one hides it. A left hand mirrors the tray. A reload keeps it hidden or
+shown. `?mobile` is a phone: the tray is docked at the bottom and the finger draws. The drawing saves
+itself in this browser. The bar shows the size of its file.
 
 The pen can lay pages under the ink, as lea lays the pages of a try. A new pen lays none. A
 host asks for pages with `Pad.make(~pages=true)`, as this demo does. The host's wish holds only
@@ -32,20 +35,24 @@ light, and on a white page in a dark theme it is dark, with the light variant of
 The tray is light or dark after the page color with the pages on, and after the desk color with
 them off. On the theme's ground, both keep the theme.
 
-Page, in the row of Settings, opens one more row: the desk, the pages on or off, the page color,
-the guides (none, lines or squares), their spacing, the margin on or off, and its width (10 %
-of the width from each edge, or 20 % when wide). The spacing is 8 mm at first, or 7 or 5 mm.
-Touch the spacing cell with the pen and move up for a wider spacing or down for a narrower one,
-one step for each 36 px: the cell shows the value in mm, the guides follow at once, and the lift
-keeps it. A tap does not change it. The lines and the squares cover the whole page, from edge to
+The paper of the paint options is the desk. Its options, under the paint options, hold the
+pages on or off, the page color, the guides (none, lines or squares), their spacing, the margin
+on or off, and its width (10 % of the width from each edge, or 20 % when wide). The spacing is
+8 mm at first, or 7 or 5 mm. Touch the spacing with the pen and move up for a wider spacing or
+down for a narrower one, one step for each 36 px: its lines show the spacing, the guides follow
+at once, and the lift keeps it. A tap does not change it. The lines and the squares cover the whole page, from edge to
 edge, starting one step from the top and from the left. The margin lines lie over them. A tap on a swatch
 gives it the pen's color, so a Teacher color or a well's color reaches it. A hold on a swatch
-opens the ring of its own color. The pen keeps its own color. The file keeps these settings, so
+opens the ring of its own color. The pen keeps its own color. A new desk color from its swatch is
+a step of undo, and changes of the desk in a row are one step. The color that the host sets
+stays out of the history. The file keeps these settings, so
 a reload and a reopened file keep them. A file from an older pen opens with the pages the host
 asks for, white, no guides and a normal margin, on the theme's ground.
 
-Wet paper is in the pen: the play page lays paint in cells of one pad unit, under the ink. A tap
-on a well with a drop makes the paper wet, and a tap on a line with no drop makes it dry.
+Wet paper is in the pen: the play page lays paint in cells of one pad unit, under the ink. The
+option wet of the paint options makes the whole page wet, and a second tap makes it dry. A well
+holds no drop. Refused: a drop in a well, which made the paper wet or dry at each tap on a well:
+wet paper is the whole page's, or none.
 Not in the pen yet: the rest of Compass and the mixing surface. The first ring
 with its lanes, the ring of tools, the ring of settings and Turns left the pen on 2026-11-16.
 The sections below keep them as prototypes.
@@ -132,9 +139,11 @@ The eraser has a width of its own, 12 at first. Choose it, then drag: it cuts ev
 crosses and removes the ink under it. A pen hold on the eraser shows the line of
 its width above the pen, at the zoom of the page. Up widens it and down thins it, as for a well. The lift
 sets the width and chooses the eraser. The pen keeps its own width. A color
-brings the pen back.
+brings the pen back. With the switch "zoom", the eraser keeps its width on the screen at any
+zoom, as a line does, so a zoom in erases finer.
 
-The pen draws, and a finger never draws. Circle lines with a finger, from an
+The pen draws, and a finger never draws, unless the host gives the option `finger`: see
+[The finger](#the-finger). Circle lines with a finger, from an
 empty place: the finger paints an area over the ink, and the lift selects what
 it circled and shows the box and the red cross. Start the circle sideways. A
 tap selects nothing. With a selection, a tap shows a hidden tray and keeps the
@@ -175,6 +184,64 @@ touch -> move  {6 px with a selection}
 undecided -> scroll  {20 px up or down}
 undecided -> loop  {20 px sideways}
 ```
+
+## The finger
+
+A host gives the option `finger`, with `Pad.make(~finger=true)`, to draw with the finger on a
+phone, as in a chat. This one option holds every rule for a finger. The gravity and the back
+guard are options of their own. The phone page, `pen/phone.html`, turns all three on, with
+wet paper and `mobile`. Refused: one option for each finger rule.
+
+- **A finger draws**, as the pen does, and two fingers pan and zoom. A finger then never
+  scrolls, circles or drags the tray. The pencil still writes.
+- **The take-back.** A second finger within 250 ms of the first touch takes the stroke of the
+  first back, since it was the start of a pinch. A later second finger ends the stroke, and
+  the stroke stays.
+- **A still finger picks.** A finger still for 330 ms on dry paper, within 6 px, takes its dot
+  back. On a line, the topmost one, it gives the pen only the line's color: the pen keeps its
+  width and its opacity. Bare paper gives nothing. The finger then draws nothing until it
+  lifts. Refused: the whole look of the line, as the eyedropper takes it.
+- **A rest loads the brush.** On wet paper and on the board, a finger that rests loads the
+  brush, the longer the more, until it moves. The load starts after 180 ms and is full 400 ms
+  later. On paint, the brush takes that paint; on an empty place, the color of the pen. A drop
+  above the finger shows the paint of the brush. The drop is empty, and a tap of a finger
+  lays a dot of paint.
+- **The switch to wet turns the ink into pixels,** at the sharpness of the screen, with no
+  visible change: a small drawing for a chat is an image, not a pen file. A brush mixes only
+  the cells it touches. The switch is one moment of undo, and its undo gives the strokes back.
+- **The wet paper is one page** of a fixed size: the first screen, or all the ink with a
+  margin of 5% when some of it is out of that screen. The paint stops at its edges, the desk
+  around it takes none, and the view stays inside it. The image that the pad gives is that
+  page.
+- **The ring is 1.4 times larger,** 1.8 on a mobile pad, since a finger hides what it touches
+  and is wider than a tip. A thin dot above the finger is the selector, black or white on a dark color: the ring
+  reads the color at the dot, and opens with the dot on the hue it had. A small drop touching
+  the ring at its top left shows the chosen color. The pencil's tip hides no color: its ring
+  shows no dot and no drop.
+- **The width stays on the screen** at any zoom: the switch "zoom" is on.
+
+**The phone page.** `pen/phone.html` is a mobile pad with the option `finger`: the mobile tray,
+docked at the bottom with the board under it, and the finger mode on at every start. It starts
+with the seven colors of the croquis in the first row, the gravity on and a blue pen 6 px wide,
+and keeps its settings in the browser. A check alone at the top right gives the image of the
+page to the host, through `Check.ends`, and a home button under it shows once the view moved:
+both stay clear of the switch to the croquis at the top left, and of the tray. Refused: a second
+palette for the phone, the croquis's, with its tubes, its sheet and a ring in the middle of the
+window at a tap on the color: the phone uses the mobile tray, one tray and one set of gestures.
+The croquis stays beside it, under `pen/croquis/`, to compare them.
+
+**The gravity.** The setting "gravity" gives a finger's line the width of the tilt of the
+phone. With its top up by 50°, the line is 5 times the width; flat, the width; with its top down
+by 50°, a twelfth. Between, the factor is a power of the tilt, and past 50° it stops. The
+gravity has its own cap of 5 times, and the pressure keeps 4 times. Each point keeps its factor,
+so a file keeps the line. A pencil keeps its pressure. The device keeps the setting, as it has
+the sensor, so a host that syncs the settings does not send it.
+
+**The back guard.** The phone page holds the back (`Browser.holdsBack`): a swipe to go back does not leave the
+drawing: the view puts a step in the history again after each swipe, and the browser asks
+before it leaves the page while a drawing is open. It is off by default, since a library that
+pushes steps in the history breaks a host that routes, as lea in its pane. It is checked by
+hand on Android.
 
 ## Shader effects
 
@@ -416,7 +483,9 @@ table below stops at 192, and the steps go on after it in the same way. Each
 octave holds four equal steps, so a step grows with the width: 0.125 from 0.5,
 0.25 from 1, 0.5 from 2, and on. The pen moves 9 px for one step, after 12 px
 that change nothing, and 36 px doubles the width. Up is wider and down is
-thinner.
+thinner. These steps are for widths in page units: a text keeps a few widths, so a choice
+falls back on the same ones. With the switch "zoom", the width has no steps, and 80 px double
+it: see [The center of the ring](#the-center-of-the-ring).
 
 The scale shows every width, the thinnest at the bottom. On the left is the
 distance the pen moves up from the thinnest. The distance is drawn at twice its
@@ -456,10 +525,18 @@ turn is 90° of hue, and the opposite hue is behind the center. A new hue keeps
 the share of the strongest strength, so a fluorescent yellow gives a
 fluorescent color in every hue.
 
+The hues stand still on every ring, for the pencil and the finger: red is at 3
+o'clock, and a larger OKLCH angle goes counterclockwise, so yellow is always at
+the same place. The ring moves instead: it opens so the pen lies on the hue it
+had. Refused: hues that turn so the base hue lies under the pen.
+
 The center is 36 px wide, and the band 56 px around it. The pen starts
-halfway between the center and the outer edge, on the color it had. The
-circle goes down from the pen, or up when the window has no room below. No
-crossing inside the ring opens another ring.
+halfway between the center and the outer edge, on the color it had; a grey
+starts on red. At the window's edge, the pen first slides along the way of its
+hue, in the band, so the ring fits in the window. If it still does not fit,
+the ring stays in the window, and the pen starts a little off its hue, on
+another hue or in the center, which gives back the color. The ring of the color button stays in the
+middle of the window. No crossing inside the ring opens another ring.
 
 **The square.** A crossing of the outer edge opens a square, and the ring
 goes away. Up is lighter, and right is stronger. The square is 148 px wide.
@@ -470,11 +547,18 @@ values stop at the edges: the top edge gives white, and the bottom edge gives
 black. The square keeps the hue that the pen reached on the ring. The lift
 gives the color.
 
+Under a finger, the square lies whole in the window. A square that would
+cross an edge moves in, and the dot leaves the finger's lift to lie on the
+color the square opened on. On each side, the way from the finger to the
+window's edge reaches the square's edge: toward the near edge, the dot moves
+faster than the finger. The pencil's square stays where it opens. Refused: a
+fixed offset between the finger and the dot, where the near edge needed a
+finger out of the window.
+
 **The center.** The center is cut on its diagonal. The top left half shows
 the color before the hold, and the bottom right half shows the selected
-color. When the pen enters the center, the color goes back to the color
-before the hold, by whatever way the pen came. Hexagons then open under the
-pen: see [The center of the ring](#the-center-of-the-ring).
+color. The pen in the center opens the square; a finger there does nothing:
+see [The center of the ring](#the-center-of-the-ring).
 
 Refused: the forking rings, where each crossing of an edge of the band opened
 a new ring: the lightness, then the strength, then the hue again. The square
@@ -482,7 +566,8 @@ sets the lightness and the strength in one move. The lanes of
 [Try it](#try-it) are an older prototype, and their rings still fork.
 
 **A grey.** A grey has no hue to keep. Away from its own place, the band of a
-grey shows a tint of each hue. The square then moves from that tint.
+grey shows a tint of each hue, at a lightness of 0.8 at most, so the ring of a
+white is not all white. The square then moves from that tint.
 
 ## Reach
 
@@ -748,7 +833,8 @@ would be closer to paint, and it is much more code.
 Board puts a painter's palette on the page: a small rectangle that holds
 paint. Choose it in the palette selector, then try it in [Try it](#try-it).
 The board shows while Board is the choice, and hides under another choice.
-It starts empty.
+It starts empty. In the tray, the board is no choice: its handle opens it
+under every kind of palette.
 
 - **A finger moves the board.** Drag it from any place on it. The pen and
   the mouse move it by the grip at its top.
@@ -771,18 +857,28 @@ It starts empty.
   of the board: the paint in its band goes. A tap removes one spot. The
   eraser has its own width, which a hold on it sets. A color brings the pen
   back.
-- **The pen lays paint.** A stroke that starts on an empty place of the
-  board lays the pen's color. A tap lays one dot. So the board holds as many
-  dots of color as you want.
+- **The brush has a load.** It is one brush with the wet paper: a color and
+  a load, from full to empty. A tap on a well fills it with the well's color.
+  A tap lays one dot. So the board holds as many dots of color as you want.
+- **A full brush lays pure paint.** With a load of a half or more, it covers
+  the paint under it and takes none. Under a half, it lays less and takes
+  more of the paint under it, so it mixes more and more. A full brush is
+  empty after 600 px, twice the width of the board, and its paint gets
+  narrow at the end. An empty brush lays nothing on an empty place: it only
+  moves and mixes the paint. This holds for the pencil and the finger, on
+  the board and on wet paper. Refused: a full brush that mixes at once.
+- **Only a tap fills the brush**, whatever the drop: the lift keeps the
+  load, and the brush always runs out. Refused: a lift that fills the brush
+  again with the drop "half", since a stroke then never ran out.
 - **A tap on paint takes its color.** The pen then draws with it, on the
-  page and on the board. A finger tap takes it too.
-- **A stroke between two colors mixes them.** A stroke that starts on paint
-  takes that paint. Along its way, the brush takes some of the paint under
-  it and lays some of its own. One pass leaves a gradient from the first
-  color to the second. Each pass back and forth fuses them more.
-- **The lift of a stroke takes the color.** The pen takes the paint under it
-  at the lift. Off the board, it takes the paint of the brush. So a mix is
-  the pen's color at once, with no tap.
+  page and on the board, and the brush is full of it. A tap on an empty
+  place fills the brush with the pen's color. A finger tap takes it too.
+- **The lift of a stroke takes no color:** a drag only mixes. Refused: the
+  lift that takes the color under the pen, since a drag then changed the
+  pen's color.
+
+These are the rules of the pen's mixing surface. The prototype of Try it
+still mixes at once and takes the color at the lift.
 
 **Boxes of brushes.** Under the paint, the board has five boxes. A box holds
 a brush: a width and an opacity.
@@ -843,9 +939,32 @@ button clears them. Undo starts empty after a reload.
 
 ## Wet paper: paint on the whole page
 
-In the pen of the Demo, a well with a drop makes the paper wet: see
-[The center of the ring](#the-center-of-the-ring). The rest of this section
-is the prototype of Try it.
+In the pen of the Demo, the option wet of the paint options makes the paper wet: see
+[The center of the ring](#the-center-of-the-ring). The pen's paint differs
+from the prototype below in a few rules:
+
+- **One brush.** The wet paper and the board share one brush, with its load:
+  a stroke on the board spends the load that the paper gets, and the other
+  way. The color button shows that load. The paper takes the paint rules of
+  [Board](#board-b-paint-on-the-page): a load of a half or more lays pure
+  paint and takes none, and under a half the brush takes more and more of
+  the paint under it. A full brush is empty after 1500 pad units. The drop
+  still says how the brush refills on wet paper: with "half", at each lift.
+- **The widest brush is 96 units.** A wider width lays paint 96 units wide,
+  and the width itself keeps no limit, so a line of ink keeps it. Refused: a
+  wider brush, which froze the phone; an iPad does the same work for each
+  cell. Refused: 48 units, too thin.
+- **Undo keeps at most 64 MB of paint.** The newest moments keep the paper
+  under them, in whole tiles. Past 64 MB, the oldest moments keep only the
+  points of their strokes. The undo of such a moment lays all the paint
+  again from the base, with those points: the bare paper, or the paint that
+  the host gave back last. Refused: a fixed count of moments, since 200
+  moments of whole tiles reach hundreds of MB on any device.
+- **The switch to wet keeps the strokes as ink** for the pencil, since a pen
+  file keeps strokes and cannot keep paint. With the option `finger`, it
+  turns all the ink into pixels: see [The finger](#the-finger).
+
+The rest of this section is the prototype of Try it.
 
 The board mixes paint in a small place. Wet paper does it on the whole page
 of [Try it](#try-it). The Paper switch chooses **strokes**, as before, or
@@ -853,7 +972,7 @@ of [Try it](#try-it). The Paper switch chooses **strokes**, as before, or
 in the settings ring, at the upper right, where it flips on contact. The bar
 shows it.
 
-**On wet paper, all the drawing is paint.** The switch to wet turns every
+**In the prototype, all the drawing is paint on wet paper.** The switch to wet turns every
 stroke of ink and every filled area into paint, so the brush mixes the whole
 drawing. One step of undo brings the strokes back. The pen then lays paint,
 not strokes. After a switch back to strokes, the paint stays, and new
@@ -862,12 +981,13 @@ strokes of ink are sharp above it.
 **The brush has a load.** The bar shows the color on the brush and its load.
 
 - **A pick fills the brush.** A lane, a tap on the board, or the lift of a
-  stroke on the board gives the brush its color and a full load.
+  stroke on the board gives the brush its color and a full load. In the pen,
+  only a tap on the board fills it.
 - **A touch lays paint from the load.** On bare paper it lays the color of
   the brush. On paint it mixes the brush into the paint that is there.
 - **The brush takes paint.** At each touch it takes some of the paint under
   its center. A full brush takes little. An empty brush takes most, 12% at
-  each touch.
+  each touch. In the pen, a brush with a load of a half or more takes none.
 - **The load runs out.** A full brush is empty after 1500 px of strokes. An
   empty brush lays nothing on bare paper. It only mixes the paint that it
   crosses: it is a mixer. A new pick fills it again.
@@ -1047,116 +1167,331 @@ Choose **W** in the ring of the Palette cell, at the bottom, then try it in
 of the bar leaves Wells: a click shows a hidden tray, or else goes back to
 the palette before. The button also enters Wells.
 
-**Two needs, one tray.**
+**The tray is the croquis's.** On top, four buttons only: undo, the color,
+the line and the eraser. Under them, rows of wells, seven a row, on the
+tray's white: no box and no paper under them. Then the rows of options,
+the paint options above the brush options, the help line, and the board of
+paint. A handle under the tray opens the board and sizes it. Everything else lies in the options: nothing on top but the four
+buttons, and no text on the tray but the help line.
 
-1. **Tools and brushes.** Colors to take, brushes to take, undo, switches
-   and modes. This is the tray itself. It is small: two rows of wells, with
-   the pen cell at the start of the second, and one row of tools.
-2. **A painter's palette.** A place to mix paint. This is the paint of
-   [Board](#board-b-paint-on-the-page). The tray shows it above its rows
-   while the B cell is on.
+**The tray takes the host's theme.** Its background, under the wells, the
+options, the help line and undo and the eraser, is the host's panel color
+(`--pen-tray-panel`, from `--pen-palette-bg`, white without it; the
+pages' light and dark themes give their own) at 85%, a little transparent.
+It takes no 15% of the text color, as the hexagons' tray color does: on a
+dark theme that tint looked like a white veil. The signs and the help line take the text color
+(`--pen-tray-text`), undo and the eraser at 80% of it; the thin edges, the
+dashes of an empty well and the handle take the border color
+(`--pen-tray-border`). Every selection, or thing that is on, has a ring of
+1.5 px in the contrast color (`--pen-tray-contrast`): a toggle, the
+eraser, a selected well, and the color and the line while their row
+shows. The line keeps its white face, the board is opaque, and the help
+mode keeps its blue. A host such as lea gives its palette colors, so the
+tray takes its look. Refused: a black or white veil that ignores the
+host's theme, with black or white icons and a black and white ring.
+Refused: settings for the tray's colors.
 
 ```
-┌───────────────────────────────────────────────┬──┐
-│                                               │  │
-│              mixing surface (B)               │  │
-│                                               │  │
-├─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┤  │
-│ ███ │ ███ │ ███ │ ███ │ ███ │  ·  │  ·  │  ·  │ g│  wells
-├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┤ r│
-│ pen │  ╱  │  ╱  │  ╱  │ ▬▬▬ │  ·  │  ·  │  ·  │ i│  pen, wells
-├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┤ p│
-│undo │redo │erase│paint│  R  │     │     │ ··· │  │  tools
-└─────┴─────┴─────┴─────┴─────┴─────┴─────┴─────┴──┘
+   (undo)       ( ● )( · )        (eraser)      the bar
+ ╭──────────────────────────────────────────╮
+ │  ●    ●    ●    ●    ●    ◌    ◌          │  wells, seven a row
+ │  ◌    ⊙    ⊙    ⊙    ⊙    ◌    ◌          │
+ │  ═    ⟋    ◕    ○    ▤    ◊    ◇          │  the paint options
+ │  ↷    ◣    ▯    ◎    ✋    ⌫    ☝          │  the brush options
+ │  Pressure                                 │  the help line
+ │  Press harder with the pen to draw a…     │
+ ├──────────────────────────────────────────┤
+ │              board of paint               │  under the handle
+ ╰──────────────────────────────────────────╯
+                   (···)                       the handle
 ```
 
-A cell is a square of 36 px. A row has eight cells. The tray is 306 px wide
-and 108 px high, and the mixing surface adds 180 px above it. The pen cell
-is the first cell of the second row. It is 10% darker than the tray. Undo is the first cell of the row of
-tools.
+**Floating or mobile.** On the iPad and the desktop, the tray floats, two
+rows of wells, at about 0.7 of the croquis's sizes, since a pen needs no
+large touch zones: undo, the color and the eraser are 38 px, the line 48, a
+well 26 and an option 28, on a tray as wide as the board, 288 px. A phone
+host passes `Pad.make(~mobile=true)`, and the play page `?mobile`: the tray
+is docked at the bottom and never moves. It takes the width of the window,
+shows one row of wells, and the board lies under it with the handle on its
+top. It keeps the croquis's sizes, spaces and touch zones, the croquis
+being the reference: undo 54, the line 68, a well 42 as a tube, an option
+44, seven a line, a panel padded 20 at its sides, 16 above and 12 between
+rows. They are px times the size unit, as the croquis's rem, so a phone
+that asks for the desktop site keeps the same size on the glass. Docked is
+only meaningful on a phone, so the option is named `mobile`. Refused: the
+name `docked`.
 
-**The tray is sober.** It is under the eyes all the time. It is flat, with
-thin lines and grey symbols, in the light theme and in the dark theme. Only
-the paint has color. A symbol is dark, with a short line under it, while its
-switch is on. An empty cell shows one small dot.
+**Mobile and the finger.** With `mobile`, the finger mode is always on,
+and the brush options show no finger switch: a phone has no pen, and two
+fingers already pan and zoom. Refused: the switch on a phone, where a tap on
+it left a finger that turned no option, and no pen to turn it back. The
+switch "zoom" (`screenWidth`) is on at the start, as on the croquis: the
+dial of the line is continuous, 80 px for each octave. The device keeps the
+person's later choice of the zoom (`zoomChosen`). A finger then draws, and acts on every
+part of the tray with the features and the gestures of the iPad: nothing
+else changes. A finger hides what it touches, so a ring for a finger is
+larger and lies up: 1.8 times the pen's on a mobile pad, where a phone is
+held close and the finger needs a wide band, as on the phone page, and 1.4
+in finger mode on the iPad. The lift of the dot and
+the small drop grow with it, and the thin dot just above the finger is the
+point that selects, with the small drop at the ring's top left showing the
+color. The ring of the color button lies so the dot starts on the pen's
+color, halfway out, as the pen on the iPad, inside the window.
+Refused: another design for the finger. Refused: the pen mode at the start
+of a phone, where a finger only moved a tray that cannot move. The phone
+page uses this tray: see [The finger](#the-finger).
+
+Every cell lies where `Tray` puts it: the view gives its place and its size
+from the pure layout, so the view, the machine and the scenarios agree.
+
+The tray and the ring have one size unit. It is 1 px, but a phone that asks for the desktop site
+lays the page out at 980 px and shrinks it. There the unit is the width of the layout over the
+width of the glass, so each thing keeps its size on the glass. The unit is 1 with no touch, and
+when it is 1.15 or less.
+
+Refused: the old tray, with the pen cell, a row of tools, a row of
+Settings, a page row under it and a grip: it held too much at once.
 
 ### The wells
 
-The fifteen wells all work the same. A well holds any of three things: a
-color, an opacity and a line. Each thing stands alone. A line is a width with
-its options: the pressure, and the drop on wet paper. One rule says what a
-well gives: **a well gives what it shows.**
+The tray keeps fifteen wells and shows the first fourteen: the fifteenth
+has no cell, and nothing migrates. A well holds any of three things: a
+color, an opacity and a line. Each thing stands alone. A line is a width
+with its options: the pressure, and the drop on wet paper. One rule says
+what a well gives: **a well gives what it shows.**
 
 | The well holds | It shows | A tap gives the pen | The pen keeps |
 | --- | --- | --- | --- |
-| a color | a square of the color | the color | its opacity and its line |
-| an opacity | its percent in the middle, as `35%` | the opacity | its color and its line |
-| a line | a grey horizontal line, and the width in small numbers | the width, the pressure on or off, wet or dry paper | its color and its opacity |
-| a color and a line | the color over the width | the color and the line | its opacity |
-| nothing | one small dot | nothing: the well takes the pen's color | all it holds |
+| a color | a disc filled with the color | the color | its opacity and its line |
+| an opacity | a circle half filled at that opacity | the opacity | its color and its line |
+| a line | a black dot on white | the width, the pressure on or off, wet or dry paper | its color and its opacity |
+| a color and a line | a dot of the color on white | the color and the line | its opacity |
+| nothing | a dashed circle | nothing: the well takes the pen's color | all it holds |
 
-**The opacity.** A well that holds an opacity with a color or a line shows
-them at that opacity, and writes it in small numbers at the top left: `35`.
-At 100%, it writes nothing, since most wells are opaque. A well with no
-opacity writes none.
+The dot of a line follows the logarithm of the width, from 18% of the well
+for the thinnest line of the wells that show to 60% for the widest, so the
+sizes read against each other: in the first tray, 1.5 is 18%, 3 is 30%, 8
+is 48% and the highlighter's 16 is 60%. The color shows, and a line never
+looks like a color alone. Refused: one scale from 0.5 to 32, where the lines
+of the first tray had dots of about one size. A color or a line shows at the opacity of the
+well. A well whose options show, or for which the eyedropper picks, has a
+ring around it.
 
 Refused: a brush, a width and an opacity in one thing. An opacity set on a
-color then gave the well a width too. Refused: a white dot for an opacity
-under 100%. It did not say the opacity. Refused: `100` at the top left. Cost:
-a red well with no opacity and a red well at 100% look the same, and only the
-second makes the pen opaque. Refused: a diagonal line in the color, which hid a thin or pale color.
+color then gave the well a width too. Refused: the signs in the corners of
+the old wells, the opacity written as `35`, the width as `1.25`, the
+pressure as a triangle: the well options show them. Refused: a
+box or a paper under the wells.
 
-**The line is a sign of the width.** Its thickness grows with the logarithm
-of the width: 1 px up to a width of 0.5, 14 px for a width of 1600 and for
-each wider one. So the thinnest line shows, and the widest still looks like
-a line.
+The tray starts with the five colors of the lanes, three lines at 100% and
+one highlighter: a wide amber line at 35%, from the ninth well.
 
-A well with a line writes the width at its bottom right, or under its color,
-in few characters: `.0625`, `1.25`, `32`, `800`, `1.6k`. The number has no
-background. It is dark on the light tray and white on the dark tray.
+A tap on a well with the pressure turns the pen's pressure on, and a tap on
+a line with no pressure turns it off. A tap on a well leaves the paper as
+it is. A tap on a well with no line keeps the pen's pressure. A saved well
+with a drop reads without it, and one with the pressure and no width reads
+without the pressure.
 
-The eye sees the difference before the tap. A well has an outline only
-while the eyedropper picks for it. The pen cell shows what the pen holds.
+### The well options
 
-Refused: the outline on the well whose look the pen holds. A tap on a well
-outlined it, and it was hard to see what had happened.
+A tap on a well chooses it: the pen takes what it holds. A hold on a well,
+150 ms for the pen, edits it: it opens the well options in place of the
+paint and the brush options, the well has a ring, and the pen stays as it
+is. The well options change the well only, never the pen. A well has no ring of colors and nothing
+else. The options are toggles of what the well keeps: its color, its line,
+its opacity, its pressure, its drop with wet paper, then empty.
 
-The tray starts with the five colors of the lanes, three grey lines at 100%
-and one highlighter: a wide amber line at 35%.
+- **A toggle that is on**, the well keeps that thing, has the ring;
+  off, it has none. Refused: a black background, much too visible.
+- **A tap on a toggle that is off** gives the well the pen's value.
+- **A tap on a toggle that is on** gives the well the pen's value again when
+  it differs, and else takes it away: take again, then drop.
+- **While a well is selected**, what the person changes on the pen goes into
+  it at once and turns its toggle on: a new color from the ring of the color
+  button or the pick, a width or an opacity from the line button, the
+  pressure from the brush options. The pen changes too, and the
+  well shows it during the move. The toggles then take back what she did not
+  want. A new color: hold the well, choose the color with the color button.
+  Refused: changes that do not reach the selected well.
+- **A well copies another through the pen:** tap the first well, hold the
+  second, tap its toggles.
+- **The pressure** is on or off: a tap turns it over. It gives a well with
+  no line the pen's width. A well keeps no drop: the drop is the pen's, in
+  the brush options.
+- **Empty** clears the well.
 
-### The ring of a well
+The color, the line and the opacity show the well's value while it keeps
+one, and the pen's while it does not. A tap on a well closes the well
+options, and the paint and the brush options show again as they were.
+Refused: a hold that loads the well into the pen, and well options that
+change the pen: a well could not take another's values. Under the Teacher colors, a hold on a Teacher
+well opens nothing.
 
-A hold of the pen on a well opens its ring at once. The hold is short,
-150 ms: the pen on a well has no stroke to wait for. A lift with no move is
-a tap, so a slow tap also selects.
+Refused: the ring of a well and its hexagons, its width and its opacity:
+the pen sets them, and the well takes them. Refused: the eyedropper of a
+well: the pen picks, and the well takes the pen's color.
 
-The pen starts halfway between the center and the outer edge of the ring, on
-the well's color. The circle goes down from the pen. It goes up when the
-window has no room below. So no first move chooses a direction.
+### The bar
 
-A move along the band changes the hue, and the well shows it at once. A
-crossing of the outer edge opens the square of lightness and strength, as
-under [Ring](#ring-one-band-and-a-square). A well with no color
-starts from a middle green. The lift sets the well and the pen.
+- **Undo.** A tap takes the last change back, and a hold repeats it, after
+  330 ms.
+- **The color.** A disc of the pen's color, with a thick edge, as on the
+  croquis. While the paint shows, on wet paper or under the Board, it fills
+  up to the load of the brush. With the eraser, it shows the ink that the
+  pen gets back, and with a selection, the pen's. While the ring of the pen
+  moves, it shows the color the ring reaches. A press opens the ring of the
+  pen's color at once, with the pen on its color, as a press on the line
+  starts its dial. A tap, a press and a lift with no move past 6 px, closes the
+  ring and opens the paint options, or closes them: the ring may blink. The
+  button has the ring while they show. Refused: the hold of 150 ms
+  before the ring, which made the color feel slow beside the line.
+- **The line.** A dot as wide as the pen's line writes now, in its color at
+  its opacity. A drag sets the width and the opacity, as under
+  [The line button](#the-line-button). A tap opens the brush options, or
+  closes them.
+- **The eraser.** A tap chooses it, and a second tap brings the pen back.
+  While it is on, its edge is the solid dark edge of the line button.
+  Refused: a dark fill, much too visible. Undo and the eraser have a light
+  background, `#fff6`, so a dark page does not show them much. A
+  tap on a well with a color also brings the pen back. A hold of the pen,
+  or of a finger on a phone, in finger mode or in pen mode, turns its width
+  with the dial of the line button, up and down only: the same round at
+  the top left of the pen or the finger, as wide as it erases, and the same
+  rule, four steps of 36 px an octave, or 80 px an octave with the switch
+  "zoom". A move to the side changes nothing. Refused: the line of the old
+  dial above the pen for the eraser.
 
-**The ring of the pen.** The pen cell, the first cell of the second row, is a
-well that holds the pen: it follows whatever the pen takes. A hold of the pen
-on it opens the ring of the pen, after 150 ms, as on a well. Its changes go
-to the pen, and to no well. The ring, the square and the hexagons of the
-center work as for a well, and the ring closes at the lift. A tap of the pen
-on the pen cell starts the eyedropper for the pen, and a second tap ends it
-with no change. A finger does nothing on it.
-The pen keeps a width and an opacity: its width and its opacity still go
-down to 0, and the 0 shows in red. With a selection, the changes go to the
-selected lines.
+### The options
 
-**The eyedropper.** A tap on the pen cell starts it for the pen, and a lift
-on the picker of a well or a swatch starts it for that well. The cell it
-picks for is on while it waits. The next touch of the pen picks:
+The paint options and the brush options may show at once, the paint options
+above, both under the wells. Their icons are all of one size, seven a line,
+in the thin lines of undo and the eraser. A row of more than seven goes on
+to a second line, and each row starts on a line of its own. A long press on
+an option starts the help mode. Refused: one row at a time, which closed the
+paint options at a tap on the line.
 
-- **On a well**, the color that the well holds. A well with no color clears
-  the color of the well that picks, and the pen keeps its color. The pen
-  cell, a swatch and a selection lose nothing. The well picked from keeps
+**The paint options**, from a tap on the color, on one line of seven: the
+most used first, on the strong side, then the things set once at the far
+end. For a right hand, from the left: **pick** (the eyedropper for the pen,
+the pipette of the hexagons; refused: the first sign, which looked like a
+crutch), **fill** (the filled area), **wet** when the host allows wet paper,
+**theme** when the host gives its switch; the empty places; then
+**palette**, **paper** and **rows** at the far right. A left hand mirrors
+them. Rows: two rows of wells, then one, then none; mobile, one, none, two.
+
+The paper opens its options under the paint options; a second tap closes
+them. The palette shows its kind, and a tap turns it: nothing else to set.
+
+- **The paper options.** The paper's sign is a sheet filled with the paper
+  color, or only its outline with none. Its options: the **paper color**, a
+  sheet that a tap gives the pen's color, a tap when it has it already
+  clears it, and a hold opens its ring; the **clear** sign, back to the
+  first paper; then the **pages**, the **page color** (a swatch, as the
+  paper), the **guides**, their **spacing** (a drag of the pen sets it, 36
+  px a step) and the **margin**, on one line of seven. The margin is one
+  sign that a tap turns from wide (20% of the width from each edge) to
+  narrow (10%), then to none, its line struck by a bar, and back to wide.
+  Refused: a margin switch and a separate width. Over the
+  images of a PDF there is no page.
+- **The palette**, one sign that a tap turns from the ring to the
+  Teacher colors and the hexagons:
+  - **Ring**: every well is free; a press on the color button opens the ring.
+  - **Teacher**: the first row is locked: its first five wells to the
+    Teacher colors, and its last two wells to lines of a fixed width, 1 and
+    1.75, with no color. A tap gives a locked well to the pen; a long press does
+    nothing. The other wells stay free.
+  - **Hexagons**: a press on the color button opens the hexagons of the
+    fixed colors around the press, in place of the ring; a slide to a
+    hexagon and a lift choose its color, and a finger selects with the dot
+    above it.
+
+  The board is no kind of palette: its handle opens it in each, and a saved
+  board reads as the ring. Refused: a lock sign on the locked wells.
+  Refused: a board mode, and a board that excluded the Teacher colors.
+
+Refused: settings for the tray's colors, its fill and its ink as wells:
+crazy hard to set, and a distraction; the tray takes the rule of the theme.
+Refused: a bare circle for the paper, which did not say "page". Refused: a
+paper color that cannot be cleared. Refused: the page as an option of its
+own, and its row in place of the paint options: the page settings are the
+paper's. Refused: the hexagons of the palettes around the pen.
+
+**The brush options**, from a tap on the line: **redo** (a tap; its long
+press is the help, so redo no longer repeats), **pressure**, **gravity**,
+the **drop** with wet paper (empty, half, full, in turn; the paper stays as
+it is), **zoom** (the setting `screenWidth`), **hand**, and the **finger**,
+a hand that points: the finger mode. With wet paper they are seven, one
+line. The width of the eraser is the hold on the eraser of the bar: the
+eraser keeps its own width. Refused: a second eraser in the brush options,
+useless beside the one of the bar. Refused: the line button setting the
+eraser's width.
+
+**The finger mode.** On, a finger draws as the pen does, as with the host's
+option `finger`, and acts on the tray as the pen. Off, the pen mode: a
+finger scrolls and zooms the page, and on the tray it only moves the tray,
+from a well, an option, the handle or the bar, and acts on nothing. The
+four buttons of the bar are the exception: a finger taps undo and holds it
+to repeat, taps the color for the paint options and presses it for the
+ring of a phone, 1.8 times larger with its dot and drop, dials the line and
+taps it for the brush options, and taps the eraser on and off; it taps the
+handle to open or close the board, and drags it to size the board. The
+device keeps the switch, in the setting `finger`, as what the pen holds;
+the host's options `finger` and `mobile` turn it on at the start. Refused:
+the croquis's rules for the finger, the ring in the middle of the window
+at a tap on the color, the sheet at a tap on the line and the ring of a
+tube at a hold: the phone uses the mobile tray. Refused: a finger that
+picks a well or turns an option in pen mode: a palm or the hand that holds
+the iPad changed the pen. Only the four buttons of the bar and the handle
+answer it.
+
+The rows of wells and the size of the board are saved, and sync with the
+rest of the tray. The open row of options and the help mode are not saved.
+
+A host that syncs sends only what stays once the tray is set up: the
+wells, the board, the palette, the hand, the rows, the size of the board,
+the drop, the paper and the width of the eraser. What changes all the time
+stays on the device: the pen's color, width, opacity and pressure, its
+tool, the gravity, the finger and zoom switches and the place of the tray.
+A color on the pen sends nothing; a color in a well goes with the well.
+The paper row (desk, pages, guides, spacing, margin) belongs to the
+drawing: the host hears it by `onPage`, not with the tray.
+
+### The help mode
+
+A long press on an option starts the help mode. A line under the rows shows
+the title of the option and what it does, for someone new: a short title,
+then one or two plain sentences that say what a tap, and a hold or a drag
+where it has one, does, with no word of the code (no toggle, no drop, no
+opacity). For example: "Pressure. Press harder with the pen to draw a wider
+line. Tap to turn it on or off." In the help
+mode, no toggle shows on or off, and the part chosen has a blue background;
+a well and the color keep their color inside a blue edge. A tap on any
+part of the tray, a button, a well, an option, the handle or the board,
+chooses it and shows its help, and does nothing else: no drag, no dial, no
+paint. A long press again leaves the help mode. The paper and the page color
+keep their hold for their ring.
+
+### The ring of the pen
+
+A press on the color button opens the ring of the pen at once, for the pen
+and, in finger mode, for a finger. Its changes go to the pen, and to no
+well. The hues stand still, red at 3 o'clock, as under
+[Ring](#ring-one-band-and-a-square), and the ring lies so the pen starts on
+the pen's color, halfway between the center and the outer edge: the person
+sees where the color was, and tunes it from there. A grey starts on red. At
+an edge of the window, the pen slides along its hue, then the ring is
+clamped inside; the color button lies in the middle of the tray, so this is
+rare. Refused: the ring centered on the button with the pen in its center:
+it looked nice, but the person did not see where the color was. A move along the band changes the hue, and the color button shows
+it at once. A crossing of the outer edge opens the square of lightness and
+strength. The ring closes at the lift. The paper and the page color open the
+same ring, with the same center.
+
+**The eyedropper.** The pick of the paint options starts it for the pen. The pick is on while it waits.
+The next touch of the pen picks:
+
+- **On a well**, the color that the well holds. A well with no color gives
+  nothing: the pen and a swatch keep their color. The well picked from keeps
   what it holds.
 - **On a line**, the topmost one under the pen, the line's whole look: its
   color, its width, its opacity and its pressure, as a well with the three
@@ -1167,12 +1502,12 @@ picks for is on while it waits. The next touch of the pen picks:
 - **On the board**, the paint under the pen. The place at the lift counts.
   An empty place gives nothing.
 
-The pen takes what was picked. A well takes it too, and a swatch takes only
-the color. With a selection, the selected lines take it, and the well keeps
-its own. The eyedropper then ends. Its touch draws nothing on the page: no
-stroke, no paint, no erase. On the board, it lays no paint and mixes none.
-A second tap on the pen cell ends it with no change. A touch of the pen on
-a tool, a switch or the grip ends it and acts as usual.
+The pen takes what was picked, and a swatch takes only the color. With a
+selection, the selected lines take it. The eyedropper then ends. Its touch
+draws nothing on the page: no stroke, no paint, no erase. On the board, it
+lays no paint and mixes none. A second tap on the color button ends it with
+no change. A touch of the pen on a button or an option ends it and acts as
+usual.
 
 While it is on, a disc at the tip of the pen shows the color under it, as a
 ring around the point so the pen does not hide it. Over a line, it shows the
@@ -1188,237 +1523,176 @@ canvas itself cannot be read: WebGL clears its buffer after each frame.
 
 ### The center of the ring
 
-When the pen enters the center, the well keeps the color it had before the
-hold. A hexagon opens on the center of the ring, once the pen is inside
-it, in that color, with six hexagons glued
-around it. A left hand mirrors them. A black disc at 50% lies behind every
-group of hexagons but the hexagons of colors, and under the ring, so the page and the tray around them do not distract.
+The center holds no hexagons and no eyedropper. Under a finger it does
+nothing: the dot there gives back the color before the press, and a lift
+there keeps it. The pen in the center opens the square of lightness and
+strength, on the hue it had before it entered, or the color before the hold
+when it never left it. A crossing of the outer edge still opens the square
+too. A ring clamped into the window that starts with the pen in its center
+waits until the pen has been on the band. The ring of the paper and the page
+color is the same.
 
-```
-                 width
-      options             opacity
-                  pen
-      palette              picker
-                 square
-```
+Refused: hexagons or an eyedropper in the center of the ring: the palette of
+fixed colors, the picker, the square hexagon, the width, the opacity and the
+options. The eyedropper is the pick of the paint options; the width and the
+opacity are the dial of the line button; the pressure and the drop are in the
+brush options.
 
-The options sit at the top left for a right hand: that is the place the pen
-reaches best. A left hand puts them at the top right.
+**The width.** The dial of the line button sets it. Up is wider and down is
+thinner: four steps double or halve the width, 9 px each, with no widest
+line. With the switch "zoom", 80 px double the width, with no steps, and
+right and left set the opacity, 10% for each 20 px, from 5% to 100%. The
+preview of the line shows at the top left of the pen, at its top right for a
+left hand. Refused: with the switch, 36 px for each octave in four steps, too
+fine for a finger. Refused: the steps with the switch, where a width on the
+screen at any zoom has no common widths to fall back on.
 
-- **Palette** opens six fixed colors around it. A move into one of them
-  opens six nearer colors around it, and the lift gives its color.
-- **Picker** starts the eyedropper for the well at the lift: the next touch
-  of the pen picks a color for it.
-- **Square** opens the square with the pen on the color before the hold.
-  A move up or down then changes only the lightness.
-- **Width** and **opacity** set each its own thing in the well.
-- **Options** open the pressure around them, and the drop with wet paper.
+The line shows above the pen, in the pen's color, and follows the pen, so the
+pen never hides it. The line shows at the zoom of the page: what shows is
+what the stroke will be on the screen. A width of 3 at zoom 2 shows 6 px
+wide, and a thin line shows thin. The width is in pad units, so the same
+drawing has the same width on the page at every zoom.
 
-A lift in the center, on the palette or on the options changes nothing. A
-swatch of the page row opens only the palette, the picker and the square.
+**The switch "zoom".** It is in the brush options: the setting
+`screenWidth`, off at the start, kept by the device. With it on, a width stays
+on the screen at any zoom: a new stroke takes the width divided by the zoom at
+its start, so a zoom in gives finer lines. A width of 3 then shows 3 px wide
+at zoom 2. The eraser keeps its width on the screen too. The finger turns it
+on. Refused: the switch on for everyone, since a text written at two zooms
+then had lines of two widths. Refused: with the switch, an eraser in units of
+the page.
 
-Refused: the color hexagon that opened the ring again: the ring is already
-open at the hold.
+On wet paper, the width of the pen and its line stop at 96, the widest brush,
+and a move back changes it at once. With the switch, the limit is that brush
+on the screen: 192 at zoom 2. The eraser and the selected lines keep no limit.
 
-**Width and opacity.** The place where the pen enters the hexagon is the
-start. A move up or right raises the value, and a move down or left lowers
-it. When the pen goes up and right, or down and left, the two moves add up:
-9 px up and 9 px right are two steps. When it goes up and left, or down and
-right, only the height counts. A left hand mirrors it: a move left raises
-the value. Each 9 px is one step. Four steps double or halve the width, with
-no widest line. A step of opacity is 10%, so ten steps go from 0% to 100%.
-The width of the eraser moves the same way. The width and the opacity start
-each from the well's value, or from the pen's when the well has none. The hexagon that the pen entered first holds
-until the lift: a move over another hexagon changes nothing. So the width
-never changes the opacity, and the opacity never changes the width. The lift
-sets that one value in the well and in the pen. An opacity set on a color
-gives the well no width, and a width gives it no opacity.
-
-The line shows above the pen, in the well's color, and follows
-the pen, so the pen never hides it. The line shows at the zoom of the page:
-what shows is what the stroke will be on the screen. A width of 3 at zoom 2
-shows 6 px wide, and a thin line shows thin. The width that the well keeps is
-in pad units, so the same drawing has the same width on the page at every
-zoom. With no room above, the line shows on the side away from the hand.
-
-**The ends.** Every dial goes down to 0. Under the thinnest step, 0.0625,
-the width is 0, and one step under 10% the opacity is 0. A width of 0 clears
-the line of the well: its width, its pressure and its drop. The opacity stops
-at 100%. An opacity of 0 clears the opacity of the well. The well keeps the
-other things. When the value reaches an end, the start slides with the pen. So a
-move back changes the value at once: one step up from 0 gives 0.0625 or 10%,
-and one step down from 100% gives 90%.
-
-**The refused 0.** The pen, the selected lines and the eraser need a line:
-there a 0 cannot hold. The dial still goes down to 0, and the 0 shows in
-red: the number written, and the line in the box above the pen. The red is
+**The refused 0.** Every dial goes down to 0. The pen, the selected lines
+and the eraser need a line: there a 0 cannot hold, and it shows in red: the
+number written, and the line in the box above the pen. The red is
 `--pen-refused`, `#e5484d` when the page gives none. The lift at that red 0
 gives the lowest value allowed: 0.0625 for a width, 10% for an opacity.
-While the pen is at that 0, the selected lines show that lowest value.
+While the pen is at that 0, the selected lines show that lowest value. When
+the value reaches an end, the start slides with the pen, so a move back
+changes the value at once.
 
-Refused: a dial that clears the color, since the dial then has two meanings.
-The picker clears it. Refused: steps of 5% for the opacity, which made the way from 0% to 100%
+Refused: steps of 5% for the opacity, which made the way from 0% to 100%
 too long. Refused: a pen, a selection or an eraser that stopped at 0.0625
-and at 10%: the dial stopped and did not say why.
-
-**Pressure.** A line's pressure is on, or the line has none: there is no
-pressure off. The lift on Pressure turns the well's pressure on, or removes
-it, and the pen takes the same. A well with no line takes the pen's width
-too, since the pressure is an option of a line. A drop does the same. In the ring of the pen, it turns the pen's
-pressure on or off.
-
-**The drop.** When the host allows wet paper, the options also hold the
-drop. A move onto the drop opens empty, half and full around it. The lift on
-one of them puts it on the well, and the pen paints on wet paper with it.
-The lift on the one that the well has removes it, and the pen draws ink. In
-the ring of the pen, a drop makes the pen paint on wet paper, or draw ink
-when the pen had that drop. Without the host's wet paper, no drop shows.
-
-**A tap gives the options.** A tap on a well with the pressure turns the
-pen's pressure on. A tap on a line with no pressure turns it off. A tap on
-a well with a drop makes the pen paint on wet paper with that drop. A tap on
-a line with no drop makes the pen draw ink. A tap on a well with no line keeps
-the pen's pressure and what the pen does. Saved settings with wet paper and
-no drop in a well read as dry. A saved well with the pressure or a drop and
-no width reads without them.
-
-**The well shows its options.** The pressure is a small triangle at 50% at
-the top right. The drop is a small sign at the bottom left, empty, half or
-full.
-
-Refused: the pressure alone in a well, since it is an option of the line.
-Refused: the pressure tool and the pressure off, since the pressure belongs
-to the line of a well. Refused: the water and the drop in the row of
-Settings, since wet paper belongs to the line of a well, as the pressure.
-
-Refused: the double tap on a well, which opened its tools: wider, thinner,
-more, less, pressure and clear. The double tap was hard to do, and it hid
-the width and the opacity.
+and at 10%: the dial stopped and did not say why. Refused: the double tap on
+a well, which opened its tools.
 
 ### A change with a selection
 
 While lines are selected, a change of color or width goes to the selected
-lines. The pen takes the new color too, at the lift, so the pen cell shows
-the color just chosen. The pen keeps its own width and opacity, and the wells
-keep what they hold. A tap on a well gives the selected lines the color, the
-opacity and the width that it holds. They keep the rest: a width with no
-opacity keeps the opacity of each line. A move on the ring, on the square, on the hexagons, or in
-the width or the opacity redraws the selected lines as the pen moves, and
-the lift
-keeps the last look as one step of the history. A cancel of the pen gives
-the lines back their look.
+lines. The pen takes the new color too, at the lift, so the color button
+shows the color just chosen. The pen keeps its own width and opacity, and
+the wells keep what they hold. A tap on a well gives the selected lines the
+color, the opacity and the width that it holds. They keep the rest: a width
+with no opacity keeps the opacity of each line. A move on the ring, on the
+square, on the hexagons, or in the width or the opacity redraws the selected
+lines as the pen moves, and the lift keeps the last look as one step of the
+history. A cancel of the pen gives the lines back their look.
 
 The tray shows the look of the selected lines. When they share one color,
 width and opacity, the width and the opacity start from it. When the
 selected lines differ, the change starts from the pen's width or opacity
 and goes to all of them. A new width keeps the opacity of each line, and a
-new opacity keeps its width. The ring
-still opens on the well's color. A line keeps a width and an opacity: with a
-selection, a 0 shows in red, and its lift gives 0.0625 or 10%.
+new opacity keeps its width. The ring still opens on the pen's color. A
+line keeps a width and an opacity: with a selection, a 0 shows in red, and
+its lift gives 0.0625 or 10%.
 
 A tap that clears the selection gives the tray back the pen, with its own
 width and opacity and the last color chosen.
 
-### The other gestures
+### The place of the tray
 
-- **A tap on a tool** does its action or changes its switch.
-- **A hold on Undo or Redo** repeats the step, after 330 ms.
-- **A finger drag moves the tray.** The pen and the mouse move it by the
-  grip. The grip is on the side of the hand that writes, so the pen reaches
-  it and does not cross the cells.
+The pen and a finger drag the tray by its bar, from the space around its
+buttons, or from the panel around the wells and the options. In pen mode, a
+finger drags it from any of its parts. A finger tap on the page hides the
+tray, and a second tap shows it above and to the right of the tap, one row
+of wells up and one well left of that: the tap lies one well right of the
+bottom left corner of the whole tray, its board and its handle with it, and
+one row under it, so under the board when it is open, inside the window. A
+left hand mirrors it: above and to the left, one well right. Refused: the color button over the
+finger, which put the wells far from the tap. Refused: the tap at the place
+of the eleventh well, under the hand. A hold on the page opens
+nothing. So the pen has nothing to wait for: its dot shows at the press, and
+the line goes on from it. A left hand mirrors the tray: undo on the right,
+the eraser on the left, the wells from the right.
 
-A finger tap on the page hides the tray, and a second tap shows it above the
-finger, with the pen cell over it. A hold on the page opens nothing. So the pen has nothing to wait
-for: its dot shows at the press, and the line goes on from it.
+The tray goes anywhere in the window, also far from the paper, over the
+text of the page. It cannot go out of the window, and it stays below the
+status bar of the iPad. A scroll of the page does not move it. With
+`mobile`, it always shows, docked at the bottom, and nothing drags it.
 
-**The tray has a place in the window.** It goes anywhere in the window, also
-far from the paper, over the text of the page. It cannot go out of the
-window. A scroll of the page does not move it. It goes away only while the
-whole paper is out of the window. The board of Board (B) has the same rule.
+### The palettes and the board
 
-### The picker and the tools
+The palettes name what changes the color of a well:
 
-The picker cell names what changes the color of a well. A tap opens its
-palettes around the pen:
-
-- **R** opens the ring of [Ring](#ring-one-band-and-a-square) at a hold.
+- **R**, the wells.
 - **T** shows the five Teacher colors in place of the first row of wells.
   They are fixed: a hold opens nothing on them. A stroke of a Teacher color
   follows the theme. The wells come back with R or B. The second row keeps
-  its wells, with the rings.
-- **B** opens the ring at a hold, and shows the mixing surface above the
-  wells.
+  its wells.
+- **B** shows the board of paint under the rows.
 
-Refused: All colors (P), a palette of the picker. It opened hexagons, and
+Refused: All colors (P), a palette of the palettes. It opened hexagons, and
 the wells could not reach their width and opacity. A saved P reads as R.
 
-**The pen cell.** It opens the second row of wells. It shows what the pen
-holds, with the signs of a well: its opacity in small numbers when it is under 100%,
-the pressure, and the drop on wet paper. A hold opens the ring of the pen, and a tap starts the eyedropper for
-the pen.
+**The board.** The handle opens it, as B does. A drag on the handle gives
+the board its exact size: its edge follows the handle, row by row, up to
+its 48 rows, and under 6 rows it closes. A tap opens the board at its last
+size, 32 rows at first, or closes it. The tray stays in place. The handle
+lies under the floating tray, where a drag down makes the board larger, and
+over the top edge of the docked board, where a drag up does. It lies at the
+right edge, inside the side of the panel, and at the left edge for a left
+hand. Docked, it is only its pill, 44 by 22 px in a zone 48 px high, with no
+strip behind it: the board starts right under the tray. Its zone, 48 px high, starts at the bottom of the cells and goes down, so it covers no option: over an open board, the pill lies on the board's edge at the top of the zone; over a closed board, the tray keeps a strip under its cells for the zone, and the pill lies in its middle. Refused: a zone centered on the edge, which covered the last row of options, so a tap on the paper opened the board. Its thin edge, as
+the edge of undo and the eraser, is at half its strength. Refused: a handle
+in the middle, too visible. Refused: a strip across the window for the
+handle. The size is saved and syncs with the tray. It moves and hides with the tray.
+Its rules are those of [Board](#board-b-paint-on-the-page): a tap fills the
+brush, a full brush lays pure paint, it mixes more as its load runs out,
+and the lift takes no color. Refused: a tap that cycles fixed sizes, and a
+drag that snaps to them. Refused: a drag on the handle that
+moved the tray. On the iPad the handle was taken to size the board, and the
+drag moved the tray instead: so the board seemed to neither resize nor
+close.
+Refused: the board above the wells, since the rows of options open between
+them and the board would move.
 
-**Tools.** From the left:
+### The line button
 
-1. **Undo** and **Redo.** A hold repeats the step.
-2. **Eraser.** A second tap, or a tap on a well with a color, brings the pen
-   back. A hold sets its width.
-3. **Paint.** The filled area.
-4. **Picker.** T, R or B.
-5. **Settings**, in the last column: the hand, the theme and the page.
+The line button shows the pen's line as a dot: its width as it writes at
+the zoom of the page, its color and its opacity. A drag from it sets the
+width and the opacity at once, each from the start of the drag, and fills
+no well:
 
-A tray saved with sixteen wells keeps its first fifteen. The last well went
-to make room for the pen cell.
-
-### The mixing surface
-
-While B is on, the paint of the board is above the rows. It moves and hides
-with the tray. Its rules do not change: the pen lays paint, a stroke between
-two colors mixes them, and the lift takes the color. A tap on an empty well
-then keeps the mix. A hold on the paint opens nothing. Without B, the tray is
-three rows and hides little of the page.
-
-### More cells later
-
-The tray is data: a place, a list of surfaces and a list of rows. A row is
-a list of cells, and a cell has a kind and a value.
-
-- **A new tool** is a new cell of a known kind. Its kind gives it the
-  gestures.
-- **A new option of a well** is a new hexagon around the options, and a new
-  sign.
-- **A new kind of cell** says four things: how it draws, and what a tap, a
-  hold and a move do.
-- **A new surface** is a new switch beside B, and a surface above the rows.
-- **A host can remove a row:** lea can show only the wells with T and the
-  tools.
-
-The room is the limit: the tools row is full, and each new row hides 36 px
-more of the page. Three cures are possible, and none is built: a row that
-folds to a thin line, a row with pages that a finger swipe turns, and rows
-that the person puts in order.
+- **Up widens the line and down thins it,** with no upper limit, down to
+  0.0625. In page units, it moves in the steps of [Width](#width): 36 px double
+  it, in four steps, so lines fall back on a few widths. With the switch
+  "zoom", 80 px double it, with no steps. On wet paper it stops at 96, the
+  widest brush. Refused: continuous widths for writing.
+- **Right raises the opacity and left lowers it:** 10% for each 20 px, from 5%
+  to 100%. A left hand keeps right for more.
+- **The preview** of the line moves with the pointer, at its top left, as wide
+  as a line drawn now. The lift gives the pen the width and the opacity, or
+  gives them to the selected lines.
+- **A tap** opens the brush options, or closes them.
 
 ### Not built
 
-- Undo does not change the tray: what a width of 0, an opacity of 0 or the
-  picker cleared does not come back.
-- A full well cannot be emptied in one gesture: a width of 0, an opacity of
-  0 and the picker on a well with no color each clear one thing.
-- A hold on a switch does not show its choices.
-- Mix (M) and Steps (N) have no cell on the tray.
-- The lanes, the rings of tools and the palette selector stay under the
-  other palettes. Wells does not use them.
-- A real pen and a finger have not tried the tray. A mouse did.
+- Undo does not change the wells: what the well options cleared does not
+  come back.
+- Anna tried the first tray on the iPad and the docked one on a phone;
+  these changes came from it. Playwright tried them, with a mouse, pen
+  events, and on `?mobile` with touch events only.
 
 ### Open
 
-- **The signs** are 7 px wide. A well may need a larger sign, or fewer
-  options.
-- **A tray that docks.** The tray could stick to the top or to the bottom
-  edge of the window. Today it only stays where the person puts it.
 - **Ink.** Water chooses between ink and paint here. A separate ink switch
   could put a line of ink over wet paper.
-- **The size of a cell.** 36 px is good for the pen. A finger is surer on
-  44 px.
+- **More options.** A row holds seven icons a line; an eighth, as the finger
+  with wet paper, opens a second line.
 
 ## Palettes
 
@@ -1601,7 +1875,7 @@ the defaults.
 | Ink | An index in the table of inks |
 | Brush | An index in the table of brushes |
 | Width | An index in the table of widths |
-| Flags | Straight pieces, paint area, single dot, width that follows the pressure |
+| Flags | Straight pieces (1), paint area (2), single dot (4), width that follows the pressure (8), width that follows the gravity (16) |
 | Box | Left, top, width and height, in whole pad units |
 | Count | The number of curves |
 | Length | The number of bytes of the curves and the channels |
@@ -1625,7 +1899,7 @@ channel that it does not know, so it still draws the stroke.
 
 | Id | Channel | Unit | When it exists |
 |---|---|---|---|
-| 1 | Pressure | Hundredths | The stroke uses pressure |
+| 1 | Pressure, or the factor of the gravity | Hundredths | The stroke uses pressure or the gravity. With the gravity flag, each value is the factor of the width at that point, also in a file with no pressure. |
 | 2 | Time | Milliseconds | The app turns it on, for example when a teacher records their voice while annotating a work |
 | 3 | Altitude | Hundredths of a radian | A brush asks for tilt |
 | 4 | Azimuth | Hundredths of a radian | A brush asks for tilt |
@@ -1709,9 +1983,14 @@ that meet the view again into one canvas the size of the view, over the page the
 into straight pieces. It counts the pieces on the screen with Wang's formula, so each piece
 stays within a quarter pixel of the curve. A zoom changes the count and builds nothing
 again, and a straight line is one piece. A curve takes 16 pieces at most: when the pen
-fits a curve, the CPU splits it in two until it needs 16 pieces or fewer at zoom 8 on a
-screen of pixel ratio 3. A straight line becomes curves with their controls at the thirds,
-and a dot is one curve of no length.
+fits a curve, the CPU splits it in two until it needs 16 pieces or fewer at zoom 32, the
+largest zoom (3200%), on a screen of pixel ratio 3. A straight line becomes curves with their controls at the thirds,
+and a dot is one curve of no length. A stroke whose points all lie within its width of
+the first one, such as a pen tap that trembles by a few tenths of a pixel, is kept in
+straight pieces through its points, not fitted: fitted, it was one short curve that turned
+sharply, its two half discs faced different ways, its strip was too short to join them, and
+the dot lost a wedge or a flat side. A straight piece is round at both ends, so the dot is
+whole.
 
 **The ribbon follows the curves** at half the width on each side. A half disc at each end
 of each curve makes a round cap at each end of the stroke, and a round outer side at each
@@ -1726,7 +2005,9 @@ them with `texelFetch`. A draw call gives each curve the same count of vertices 
 triangle strip: as many as the most pieces and the most sides that the zoom and the widest
 stroke of the call need. A vertex finds its curve, its place on the curve and its side from
 its number. A vertex that its curve does not need lies on the curve's end and draws nothing.
-At zoom 1 on an iPad, a curve of a thin line takes 18 vertices; at zoom 8, 44.
+When the largest zoom was 8, a curve of a thin line took 18 vertices at zoom 1 on an iPad,
+and 44 at zoom 8. The splits at zoom 32 give 1.65 times more curves, on 5 recorded cases,
+but each takes fewer pieces at zoom 1, so a frame there draws about 20% fewer pieces.
 
 **All the finished curves lie in one table,** in the order of the strokes. Translucent ink
 needs that order to blend right. A new stroke is always on top, so its curves are added at
@@ -1769,7 +2050,9 @@ the stencil, and one rectangle lays the area's color where the stencil is set.
 
 **While the pen writes,** the live stroke has two small textures of its own, drawn last.
 Each curve the pen freezes is written once. The tail of points behind the pen becomes
-straight curves, written again at each move, so a move sends only the tail.
+straight curves, written again at each move, so a move sends only the tail. A translucent
+stroke is light as a whole also while the pen writes: all its curves have one depth, and
+the depth test writes each pixel once.
 
 **A hit test** asks the R-tree for the strokes near the point, then measures the distance
 from the point to each of their curves. A ribbon covers a point within half the width of

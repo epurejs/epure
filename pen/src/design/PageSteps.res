@@ -74,14 +74,13 @@ given("a blank pad with pages", ({step}) => {
   step("the view is at ({number},{number}) with zoom {number}", (x, y, zoom) =>
     pad.contents.view = {x, y, zoom}
   )
-  // A tap of the pen on a well that holds a drop.
-  let wets = () => {
-    let index = 6
-    pad.contents.wells->Array.setUnsafe(index, Some({width: Ink.defaults.width, drop: "half"}))
-    let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: 0., y: 0.}
-    pad.contents.trays(Down(at, Well(index)))
-    pad.contents.trays(Up(at))
-  }
+  // A tap of the pen on the option wet of the paint options.
+  let wets = () =>
+    if pad.contents.settings.paper != "wet" {
+      let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: 0., y: 0.}
+      pad.contents.trays(Down(at, Extra(WetPaper)))
+      pad.contents.trays(Up(at))
+    }
   step("the paper becomes wet", wets)
   step("the paper became wet", wets)
   let fingerDraws = text => Fixture.traces(pad.contents, Fixture.points(text->String.replaceRegExp(/[()]/g, "")))
@@ -196,10 +195,13 @@ given("a blank pad with pages", ({step}) => {
   )
   step("the host sets the desk color {string}", desk => pad.contents.setsDesk(desk))
   // The tray takes its own pointer events, in window pixels, with the cell
-  // they started on.
-  let taps = (cell: Tray.cell, ~column, ~row) => {
-    let {x, y} = Pad.trayPlace(pad.contents)
-    let at = Tray.middleOf(~column, ~row, ~place={x, y}, ~hand=pad.contents.settings.hand)
+  // they started on: a cell that does not show is touched at the place of
+  // the tray, since the tray reads the cell.
+  let taps = (cell: Tray.cell) => {
+    let at = Pad.cellMiddle(pad.contents, cell)->Option.getOr({
+      let {x, y} = Pad.trayPlace(pad.contents)
+      {x, y}
+    })
     let pointer: Tray.pointer = {id: Fixture.pen, kind: Pen, x: at.x, y: at.y}
     pad.contents.trays(Down(pointer, cell))
     pad.contents.trays(Up(pointer))
@@ -208,7 +210,7 @@ given("a blank pad with pages", ({step}) => {
   let givesDesk = color => {
     pad.contents.sets({...pad.contents.settings, color})
     let desk: Tray.cell = Well(Tray.deskSwatch)
-    taps(desk, ~column=Tray.paneCells->Array.findIndex(cell => cell == desk), ~row=Tray.paneRow)
+    taps(desk)
   }
   step("the pen gives the desk swatch the color {string}", givesDesk)
   step("the pen gave the desk swatch the color {string}", givesDesk)
@@ -218,7 +220,7 @@ given("a blank pad with pages", ({step}) => {
     | "redo" => Redo
     | _ => JsError.throwWithMessage(`no tool named ${name}`)
     }
-    taps(Tool(tool), ~column=Tray.columnOf(tool), ~row=Tray.toolsRow)
+    taps(Tool(tool))
   }
   step("the pen taps the tool {string}", tapsTool)
   step("the pen tapped the tool {string}", tapsTool)

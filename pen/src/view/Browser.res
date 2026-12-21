@@ -152,9 +152,8 @@ let unitOf = ({width, height, screen, touch}: layout) =>
     unit > 1.15 ? unit : 1.
   }
 
-/** The size unit of this window. No view reads it yet: `--pen-unit` on the
- * root of the pen, and the pointer places divided by the unit before the
- * tray and the ring read them, are still to do. */
+/** The size unit of this window: the docked tray of a mobile pad grows with
+ * it, as the croquis's rem. The floating tray and the rings do not yet. */
 let unit = () =>
   unitOf(
     %raw(`{width: window.innerWidth, height: window.innerHeight, screen: {width: screen.width, height: screen.height}, touch: navigator.maxTouchPoints > 0}`),
@@ -201,5 +200,60 @@ let pageShows: (unit => unit) => unit => unit = %raw(`callback => {
   }
 }`)
 
+/** The rem of the page: 16 px of the design, times the unit, as on the
+ * croquis. `heard` gets the unit at each change. Answers a stop that gives
+ * the page its own rem back. */
+let followsUnit = (heard: float => unit) => {
+  let root: {"style": {"fontSize": string}} = %raw(`document.documentElement`)
+  let before = root["style"]["fontSize"]
+  let set: string => unit = %raw(`size => { document.documentElement.style.fontSize = size }`)
+  let follows = () => {
+    let unit = unit()
+    set(`${Float.toString(16. *. unit)}px`)
+    heard(unit)
+  }
+  follows()
+  let stops = windowResizes(follows)
+  () => {
+    stops()
+    set(before)
+  }
+}
+
 /** The element's parent. */
 @get external parent: Dom.element => Dom.element = "parentElement"
+
+/** The swipe from the edge of an Android phone goes back, and no page can
+ * stop the gesture itself. So while a drawing is open, the page puts one
+ * more step in the history, and puts it again each time a swipe takes it.
+ * The browser also asks before it leaves the page while `keeps` answers
+ * true. Off by default: a library that pushes steps breaks a host that
+ * routes, as lea in its pane. */
+let back: {"holds": (unit => bool) => unit, "frees": unit => unit} = %raw(`(() => {
+  let holds = false
+  let keeping = () => false
+  const step = () => history.pushState({drawing: true}, "")
+  if (typeof window !== "undefined") {
+    window.addEventListener("popstate", () => { if (holds) step() })
+    window.addEventListener("beforeunload", event => { if (holds && keeping()) event.preventDefault() })
+  }
+  return {
+    holds: keeps => {
+      keeping = keeps
+      if (holds) return
+      holds = true
+      step()
+    },
+    frees: () => {
+      if (!holds) return
+      holds = false
+      history.back()
+    },
+  }
+})()`)
+
+/** Call it from a tap: the browser skips a step that no tap made. */
+let holdsBack = (~keeps) => back["holds"](keeps)
+
+/** The drawing closed: the step that `holdsBack` put goes. */
+let freesBack = () => back["frees"]()

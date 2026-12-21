@@ -23,11 +23,16 @@ let settings = switch Browser.stored(settingsKey)->Option.flatMap(text =>
   )
 }
 
+/** `?mobile` is a phone: the tray is docked at the bottom of the window, and
+ * the finger draws. */
+let mobile: bool = %raw(`new URLSearchParams(location.search).has("mobile")`)
+
 let pad = Pad.make(
   ~settings,
   ~onSettings=settings => Browser.stores(settingsKey, JSON.stringify(settings)),
   ~pages=true,
   ~wet=true,
+  ~mobile,
 )
 
 /** White, cream, a light grey and a dark slate, as the desk keeps a color:
@@ -58,7 +63,7 @@ let ringBase = () => {
 }
 
 let opensRing = (at: Rings.spot) =>
-  setsRing(Some((Tray.ringAt(at, 1., ringBase(), ~window=pad.window), None)))
+  setsRing(Some((Tray.ringAt(at, ringBase(), ~window=pad.window), None)))
 
 /** The angle of the pen around the center gives the hue. */
 let movesRing = (at: Rings.spot) =>

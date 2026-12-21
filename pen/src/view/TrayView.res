@@ -1,11 +1,12 @@
 open TiliaReact
 
 // The tray in HTML, fixed in the window. A drag changes only the transform
-// of its frame. Each well is a leaf that reads only its own well, so a new
-// color draws one well again. Under the Board, the board of paint is a
-// canvas of its own above the wells: a stroke on it draws no well, and a
-// drag does not draw it. The ring of a well is an SVG layer of its own over
-// the window. The tray takes its own pointers: the surface never sees them.
+// of its frame. Every cell lies at the place that `Tray` gives it, so the
+// view and the machine agree. Each well is a leaf that reads only its own
+// well, so a new color draws one well again. The board of paint is a canvas
+// of its own under the rows: a stroke on it draws no well, and a drag does
+// not draw it. The ring is an SVG layer of its own over the window. The tray
+// takes its own pointers: the surface never sees them.
 
 let number = Ink.number
 
@@ -26,8 +27,8 @@ let palette =
   hole(3.5, -5., 1.7) ++
   hole(6.5, -1., 1.5)
 
-/** The signs of the tray, 24 px wide unless `size` says otherwise, in the
- * current color. */
+/** The signs of the hexagons and of the phone view, 24 px wide unless
+ * `size` says otherwise, in the current color. */
 let sign = (~size=24, name: string) => {
   let body = switch name {
   | "undo" | "redo" =>
@@ -70,8 +71,8 @@ let sign = (~size=24, name: string) => {
   | "less" => <circle cx="0" cy="0" r="6" fill="currentColor" fillOpacity="0.3" />
   | "dots" =>
     <g>
-      {Array.fromInitializer(~length=Tray.dots, index => {
-        let a = Int.toFloat(index) *. 2. *. Math.Constants.pi /. Int.toFloat(Tray.dots)
+      {Array.fromInitializer(~length=6, index => {
+        let a = Int.toFloat(index) *. 2. *. Math.Constants.pi /. 6.
         <circle
           key={index->Int.toString}
           cx={number(Math.sin(a) *. 7.)}
@@ -152,6 +153,28 @@ let sign = (~size=24, name: string) => {
       </g>
     }
   | "wet" | "full" | "drop" => <path d=drop fill="currentColor" />
+  // Signs drawn as on the croquis.
+  | "gravity" | "clean" | "close" | "check" | "home" =>
+    <g
+      transform="translate(-12 -12)"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {switch name {
+      | "gravity" =>
+        <>
+          <rect x="8" y="3" width="8" height="15" rx="2" transform="rotate(25 12 10.5)" />
+          <path d="M4 21H20" />
+        </>
+      | "clean" => <path d="M5 7H19M10 7V4.5H14V7M7 7L8 19.5H16L17 7M10.5 10.5V16M13.5 10.5V16" />
+      | "close" => <path d="M5 9L12 16L19 9" />
+      | "check" => <path d="M5 12.5L10 17.5L19 7" strokeWidth="2" />
+      | _ => <path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15" />
+      }}
+    </g>
   | "empty" => <path d=drop fill="none" stroke="currentColor" strokeWidth="1.5" />
   | "half" =>
     <g>
@@ -243,102 +266,197 @@ module Hexagons = {
 let cssOf = (pad: Pad.t, color: string) =>
   color == Tray.text ? "var(--pen-text)" : Ink.opaque(Pad.shownColor(pad, color))
 
-/** A color over a width: the color at its opacity in the top half, and the
- * width written in the bottom half. With a `load`, the color fills its half
- * up to that level, inside an outline of the color. */
-let split = (~color, ~width, ~opacity, ~load=?) =>
-  <span className="tray__split">
-    {switch load {
-    | Some(load) => {
-        let level = number(Math.round(load *. 100.))
-        <i
-          style={{
-            backgroundImage: `linear-gradient(to top, ${color} ${level}%, transparent ${level}%)`,
-            boxShadow: `inset 0 0 0 1px ${color}`,
-            opacity: number(opacity),
-          }}
-        />
-      }
-    | None => <i style={{backgroundColor: color, opacity: number(opacity)}} />
-    }}
-    <b> {React.string(Tray.short(width))} </b>
-  </span>
+let px = value => `${number(value)}px`
 
-/** The signs in the corners of a well or of the pen cell. */
-let marks = (marks: Tray.marks) => <>
-  {switch marks.opacity {
-  | Some(percent) => <b className="tray__opacity"> {React.string(percent)} </b>
-  | None => React.null
-  }}
-  {switch marks.drop {
-  | Some(drop) => <span className="tray__drop"> {sign(~size=12, drop)} </span>
-  | None => React.null
-  }}
-  {marks.pressure ? <i className="tray__mark tray__mark--pressure" /> : React.null}
-</>
-
-module Well = {
-  @react.component
-  let make = leaf((~pad: Pad.t, ~index: int) => {
-    let teacher = useComputed(() =>
-      Pad.fixed(pad, index) ? Some(index < 5 ? Pad.shownColor(pad, Tray.teacher(index)) : "") : None
-    )
-    let on = useComputed(() => Pad.outlines(pad, index))
-    let well = useComputed(() =>
-      Tray.shownWell(
-        pad.tray,
-        index,
-        pad.wells[index]->Option.flatMap(well => well),
-        ~selected=Pad.selects(pad),
-      )
-    )
-    let half = Tray.side /. 2.
-    let content = switch teacher {
-    | Some("") => React.null
-    | Some(color) => <i className="tray__square" style={{backgroundColor: Ink.opaque(color)}} />
-    | None =>
-      switch (Tray.picture(well), well) {
-      | (Square(color), Some(well)) =>
-        <i
-          className="tray__square"
-          style={{backgroundColor: cssOf(pad, color), opacity: number(Tray.opacityOf(well))}}
-        />
-      | (Split(color), Some({width} as well)) =>
-        split(~color=cssOf(pad, color), ~width, ~opacity=Tray.opacityOf(well))
-      | (Horizontal, Some({width} as well)) => {
-          let thick = Tray.thickness(width)
-          let inset = 7. +. thick /. 2.
-          <>
-            <svg className="tray__line" viewBox="0 0 36 36" width="36" height="36" ariaHidden=true>
-              <line
-                x1={number(inset)}
-                y1={number(half)}
-                x2={number(Tray.side -. inset)}
-                y2={number(half)}
-                stroke="currentColor"
-                strokeWidth={number(thick)}
-                strokeOpacity={number(Tray.opacityOf(well))}
-                strokeLinecap="round"
-              />
-            </svg>
-            <b className="tray__number"> {React.string(Tray.short(width))} </b>
-          </>
-        }
-      | (Percent(percent), _) => <b className="tray__percent"> {React.string(percent)} </b>
-      | _ => <i className="tray__dot" />
-      }
-    }
-    let signs = switch teacher {
-    | None => marks(Tray.marksOf(well, ~wet=pad.wet))
-    | Some(_) => React.null
-    }
-    <div className={on ? "tray__cell on" : "tray__cell"} dataTestId={`w${index->Int.toString}`}>
-      content
-      signs
-    </div>
-  })
+/** A box of the tray, from the top left corner of its frame. */
+let placeOf = ({x, y, w, h}: Tray.box): JsxDOM.style => {
+  left: px(x),
+  top: px(y),
+  width: px(w),
+  height: px(h),
 }
 
+/** A square of `size` around a middle. */
+let around = (at: Tray.spot, size) =>
+  placeOf({x: at.x -. size /. 2., y: at.y -. size /. 2., w: size, h: size})
+
+/** The tray at the corner of its frame. The cells read no place, so a drag
+ * draws none of them again. */
+let framed = (pad: Pad.t): Tray.layout => {
+  shape: Pad.trayShape(pad),
+  place: {x: 0., y: 0.},
+  width: Pad.trayWidth(pad),
+  hand: pad.settings.hand,
+}
+
+/** The classes of a cell: on, idle, and blue while its help shows. In the
+ * help mode, no toggle shows on or off. */
+let classOf = (pad: Pad.t, base, cell: Tray.cell, ~on=false, ~idle=false) =>
+  `${base}${on && !pad.help ? " on" : ""}${idle ? " idle" : ""}${pad.helped == Some(cell)
+      ? " asked"
+      : ""}`
+
+// The icons of the croquis: 24 units, drawn with a thin line in the current
+// color, as undo and the eraser.
+
+let icon = (body: React.element) =>
+  <svg className="tray__icon" viewBox="0 0 24 24" ariaHidden=true> body </svg>
+
+let path = d => icon(<path d />)
+
+let undoIcon = path("M8.5 5L4.5 9L8.5 13M4.5 9H14A5 5 0 0 1 14 19H8")
+let redoIcon = path("M15.5 5L19.5 9L15.5 13M19.5 9H10A5 5 0 0 0 10 19H16")
+let eraserIcon = path("M4 15L13.5 5.5L19.5 11.5L12.5 18.5H7.5ZM9 10L15 16M4.5 21H20")
+let gravityIcon = icon(
+  <>
+    <rect x="8" y="3" width="8" height="15" rx="2" transform="rotate(25 12 10.5)" />
+    <path d="M4 21H20" />
+  </>,
+)
+let wetPath = "M12 3.5C15 8 17.5 11 17.5 14.5A5.5 5.5 0 0 1 6.5 14.5C6.5 11 9 8 12 3.5Z"
+let wetIcon = path(wetPath)
+let pressureIcon = path("M3 13L21 8V18Z")
+/** The pipette of the hexagons, in the line of the croquis: its bulb, its
+ * collar and its tube, tilted. */
+let pipetteIcon = icon(
+  <g transform="translate(12 12) rotate(45)">
+    <rect x="-3" y="-10" width="6" height="5.5" rx="2.5" />
+    <path d="M-4.5 -4.5H4.5M-2 -4.5V5L0 8.5L2 5V-4.5" />
+  </g>,
+)
+/** A hand that points its finger up, as a finger on the glass. */
+let fingerIcon = path(
+  "M9.5 13.5V5.5A1.5 1.5 0 0 1 12.5 5.5V11.5M12.5 10.5A1.5 1.5 0 0 1 15.5 10.5V12M15.5 11.5A1.5 1.5 0 0 1 18.5 11.5V16C18.5 19 16.5 21 13.5 21H12C10 21 9 20 7.8 18.5L5.6 15.6C5 14.8 5.8 13.6 6.8 14.1L9.5 15.8",
+)
+let paletteIcon = icon(
+  <>
+    <path
+      d="M12 4A8 8 0 1 0 12 20C13.5 20 13.5 18 12.5 17C11.5 16 12.5 14 14 14H16A4 4 0 0 0 20 10C20 6.5 16.5 4 12 4Z"
+    />
+    <circle cx="8" cy="11" r="1" />
+    <circle cx="11" cy="7.5" r="1" />
+    <circle cx="15.5" cy="8" r="1" />
+  </>,
+)
+let pageIcon = icon(
+  <>
+    <rect x="5" y="3.5" width="14" height="17" rx="1.5" />
+    <path d="M8 8H16M8 11.5H16M8 15H13" />
+  </>,
+)
+/** The paper: a sheet in the line of the page sign, filled with the paper
+ * color, or only its outline while the paper has none. */
+let paperIcon = (color: option<string>) =>
+  <svg className="tray__icon tray__paper" viewBox="0 0 24 24" ariaHidden=true>
+    <path
+      d="M6.5 3.5H14L18.5 8V19A1.5 1.5 0 0 1 17 20.5H6.5A1.5 1.5 0 0 1 5 19V5A1.5 1.5 0 0 1 6.5 3.5ZM14 3.5V8H18.5"
+      fill={color->Option.getOr("none")}
+      dataTestId={color == None ? "paper-empty" : "paper-filled"}
+    />
+  </svg>
+/** The clearing of the paper: the sheet, crossed. */
+let clearPaperIcon = icon(
+  <path d="M6.5 3.5H14L18.5 8V19A1.5 1.5 0 0 1 17 20.5H6.5A1.5 1.5 0 0 1 5 19V5A1.5 1.5 0 0 1 6.5 3.5ZM9 11L15 17M15 11L9 17" />,
+)
+let pagesIcon = icon(
+  <>
+    <path d="M8.5 3.5H17.5A1.5 1.5 0 0 1 19 5V16.5" />
+    <rect x="5" y="6.5" width="11" height="14" rx="1.5" />
+  </>,
+)
+let zoomIcon = icon(
+  <>
+    <circle cx="10.5" cy="10.5" r="5.5" />
+    <path d="M15 15L20 20M8.5 10.5H12.5M10.5 8.5V12.5" />
+  </>,
+)
+let handPath = "M8 13V6.5A1.5 1.5 0 0 1 11 6.5V12M11 11V5A1.5 1.5 0 0 1 14 5V11M14 11V6A1.5 1.5 0 0 1 17 6V14C17 18 14.5 20.5 11.5 20.5C9 20.5 7.5 19 6 16.5L4.5 13.5A1.4 1.4 0 0 1 7 12.3L8 13.5"
+let trashIcon = path("M5 7H19M10 7V4.5H14V7M7 7L8 19.5H16L17 7")
+let themeIcon = icon(
+  <>
+    <circle cx="12" cy="12" r="7" />
+    <path d="M12 5A7 7 0 0 1 12 19Z" fill="currentColor" />
+  </>,
+)
+/** The filled area: a shape with paint dripping from it. */
+let fillIcon = icon(
+  <>
+    <path d="M4.5 11.5L11 5L17.5 11.5L11 18Z" />
+    <path d="M19.5 14.5C20.4 15.9 21 16.8 21 17.6A1.5 1.5 0 0 1 18 17.6C18 16.8 18.6 15.9 19.5 14.5Z" />
+  </>,
+)
+
+/** The drop of the brush: empty, half or full. */
+let dropIcon = (drop: string) =>
+  icon(
+    <>
+      <path d=wetPath fill=?{drop == "full" ? Some("currentColor") : None} />
+      {drop == "half"
+        ? <path d="M6.55 14H17.45A5.5 5.5 0 0 1 6.55 14Z" fill="currentColor" />
+        : React.null}
+    </>,
+  )
+
+/** The rows of wells: two lines, one, or a dotted line for none. */
+let rowsIcon = (rows: int) =>
+  switch rows {
+  | 2 => path("M5 9H19M5 15H19")
+  | 1 => path("M5 12H19")
+  | _ => icon(<path d="M5 12H19" strokeDasharray="1 3" />)
+  }
+
+let pageFrame = <rect x="5.5" y="3.5" width="13" height="17" rx="1.5" />
+
+/** The guides of the pages: lines, squares, or nothing. */
+let guidesIcon = (guides: string) =>
+  icon(
+    <>
+      pageFrame
+      {switch guides {
+      | "lines" => <path d="M8 8.5H16M8 12H16M8 15.5H16" />
+      | "squares" => <path d="M8 8.5H16M8 12H16M8 15.5H16M10.5 6V18M13.5 6V18" />
+      | _ => React.null
+      }}
+    </>,
+  )
+
+/** The spacing of the guides: three lines as far apart as the spacing. */
+let spacingIcon = (spacing: float) => {
+  let gap = Rings.clamp(spacing *. 0.6, 2., 5.)
+  path(
+    `M6 ${number(12. -. gap)}H18M6 12H18M6 ${number(12. +. gap)}H18`,
+  )
+}
+
+/** The margin of the pages, normal or wide. */
+/** The margin: the page with its margin line, wide or narrow, struck by a
+ * bar when there is none. */
+let marginIcon = (~wide, ~none=false) => {
+  let x = wide ? 10.5 : 9.
+  icon(
+    <>
+      pageFrame
+      <path d={`M${number(x)} 3.5V20.5`} />
+      {none ? <path d="M4 20L20 4" /> : React.null}
+    </>,
+  )
+}
+
+let handIcon = (~left) =>
+  left
+    ? icon(<path d=handPath transform="matrix(-1 0 0 1 24 0)" />)
+    : path(handPath)
+
+/** The opacity: a circle half filled at that opacity. */
+let opacityIcon = (opacity: float) =>
+  icon(
+    <>
+      <circle cx="12" cy="12" r="7" />
+      <path d="M12 5A7 7 0 0 1 12 19Z" fill="currentColor" fillOpacity={number(opacity)} />
+    </>,
+  )
+
+/** The name of a cell of the tray, as its pointers read it. */
 let toolName = (tool: Tray.tool) =>
   switch tool {
   | Undo => "undo"
@@ -347,173 +465,416 @@ let toolName = (tool: Tray.tool) =>
   | Paint => "paint"
   | PressureTool => "pressure"
   | Picker => "picker"
-  | Settings => "settings"
   }
 
 let extraName = (extra: Tray.extra) =>
   switch extra {
+  | Rows => "rows"
+  | Pick => "pick"
   | Hand => "hand"
   | Zoom => "zoom"
   | Theme => "theme"
-  | Page => "page"
+  | Paper => "paper"
+  | Palettes => "palettes"
+  | ClearPaper => "clear-paper"
   | Sheets => "pages"
   | Guides => "guides"
   | Spacing => "spacing"
   | Margin => "margin"
-  | MarginWidth => "margin-width"
+  | Gravity => "gravity"
+  | WetPaper => "wet"
+  | Drop => "drop"
+  | Fingers => "finger"
   }
 
-let extras: array<Tray.extra> = [Hand, Zoom, Theme, Page, Sheets, Guides, Spacing, Margin, MarginWidth]
+let extras: array<Tray.extra> = [
+  Rows,
+  Pick,
+  Hand,
+  Zoom,
+  Theme,
+  Paper,
+  Palettes,
+  ClearPaper,
+  Sheets,
+  Guides,
+  Spacing,
+  Margin,
+  Gravity,
+  WetPaper,
+  Drop,
+  Fingers,
+]
 
-module Tool = {
+let tools: array<Tray.tool> = [Undo, Redo, Eraser, Paint, PressureTool, Picker]
+
+let keepName = (keep: Tray.keep) =>
+  switch keep {
+  | KeepColor => "color"
+  | KeepLine => "line"
+  | KeepOpacity => "opacity"
+  | KeepPressure => "pressure"
+  | Clears => "empty"
+  }
+
+let keeps: array<Tray.keep> = [KeepColor, KeepLine, KeepOpacity, KeepPressure, Clears]
+
+let testIdOf = (cell: Tray.cell) =>
+  switch cell {
+  | PenCell => "pen"
+  | LineButton => "line"
+  | Board => "board"
+  | Grip => "grip"
+  | Bar => "bar"
+  | Page => "ring"
+  | Well(index) => `w${index->Int.toString}`
+  | Tool(tool) => `t:${toolName(tool)}`
+  | Extra(extra) => `x:${extraName(extra)}`
+  | Keep(keep) => `k:${keepName(keep)}`
+  | Palette(picker) => `p:${picker}`
+  | Gap => "gap"
+  }
+
+/** Undo, or the eraser: a round button of the bar. */
+module Round = {
   @react.component
   let make = leaf((~pad: Pad.t, ~tool: Tray.tool) => {
-    let picking = useComputed(() => Tray.palettesOf(pad.tray, ~hand=pad.settings.hand) != None)
-    let (on, idle) = switch tool {
-    | Undo => (false, !pad.undoable)
-    | Redo => (false, !pad.redoable)
-    | Eraser => (pad.settings.tool == "eraser", false)
-    | Paint => (pad.settings.tool == "paint", false)
-    | PressureTool => (pad.settings.pressure, false)
-    | Picker => (picking, false)
-    | Settings => (pad.panel, false)
-    }
+    let layout = framed(pad)
+    let cell = Tray.Tool(tool)
+    let on = tool == Eraser && pad.settings.tool == "eraser"
     <div
-      className={`tray__cell tray__tool${on ? " on" : ""}${idle ? " idle" : ""}`}
-      dataTestId={`t:${toolName(tool)}`}
+      className={classOf(pad, "tray__round tray__tool", cell, ~on, ~idle=tool == Undo && !pad.undoable)}
+      dataTestId={testIdOf(cell)}
+      style={around(Tray.barMiddle(layout, cell), Tray.metricsOf(layout.shape).button)}
     >
-      {sign(Tray.signOf(tool, ~picker=pad.settings.picker))}
+      {tool == Eraser ? eraserIcon : undoIcon}
     </div>
   })
 }
 
-/** The pen cell, the color button: a circle of the pen's color, as on the
- * croquis. While the paint shows, it is filled up to the load of the
- * brush. The line button beside it shows the width and the opacity, so the
- * circle shows neither. It keeps the drop and the pressure of a well, and
- * is on while the eyedropper picks for the pen. */
-module PenCell = {
+/** The color button: a disc of the pen's color, with a thick edge. While
+ * the paint shows, it fills up to the load of the brush. While the ring of
+ * the pen moves, it shows the color the ring reaches. It is on while the
+ * paint options show. */
+module ColorButton = {
   @react.component
   let make = leaf((~pad: Pad.t) => {
+    let layout = framed(pad)
     let pen = Pad.penCell(pad)
-    let on = useComputed(() => Tray.picksFor(pad.tray, Tray.penWell))
-    let signs = useComputed(() => Pad.penMarks(pad))
     let load = useComputed(() => Pad.penLoad(pad))
-    let color = cssOf(pad, pen.color)
-    <div className={on ? "tray__cell tray__pen on" : "tray__cell tray__pen"} dataTestId="pen">
-      {switch load {
-      | Some(load) => {
-          let level = number(Math.round(load *. 100.))
-          <i
-            className="tray__disc"
-            style={{
-              backgroundImage: `linear-gradient(to top, ${color} ${level}%, transparent ${level}%)`,
-              boxShadow: `inset 0 0 0 1.5px ${color}`,
-            }}
-          />
-        }
-      | None => <i className="tray__disc" style={{backgroundColor: color}} />
-      }}
-      {marks({...signs, opacity: None})}
-    </div>
+    let reached = useComputed(() =>
+      switch Tray.menuOf(pad.tray) {
+      | Some({well}) if well == Tray.penWell =>
+        Tray.shownWell(pad.tray, Tray.penWell, None)->Option.flatMap(well => well.color)
+      | _ => None
+      }
+    )
+    let color = reached->Option.mapOr(cssOf(pad, pen.color), Ink.opaque)
+    let background = switch (load, reached) {
+    | (Some(load), None) => {
+        let level = `${number(Math.round(load *. 100.))}%`
+        `linear-gradient(to top, ${color} ${level}, var(--pen-tray-panel) ${level})`
+      }
+    | _ => color
+    }
+    let on = pad.wellRow == None && pad.paintRow != None
+    <div
+      className={classOf(pad, "tray__round tray__color", PenCell, ~on)}
+      dataTestId="pen"
+      style={{...around(Tray.barMiddle(layout, PenCell), Tray.metricsOf(layout.shape).button), background}}
+    />
   })
 }
 
-/** The line button, after the pen cell: a dot as wide as the pen's line
- * writes at the zoom of the page, in its color at its opacity. */
+/** The line button: a dot as wide as the pen's line writes now, in its
+ * color at its opacity, and while it turns, as the dial gives it. The dot
+ * stops at its button. It is on while the brush options show. */
 module LineButton = {
   @react.component
   let make = leaf((~pad: Pad.t) => {
+    let layout = framed(pad)
+    let size = Tray.metricsOf(layout.shape).line
     let pen = Pad.ownPen(pad)
-    // The cell holds the dot up to its size.
-    let shown = Rings.clamp(Pad.lineDot(pad), 1., Tray.side -. 8.)
-    <div className="tray__cell tray__button" dataTestId="line">
+    let (shown, opacity) = switch pad.tray {
+    | Dialing({line, kind, well}) if well == Tray.penWell => (Pad.dialShown(pad, line, kind), line.opacity)
+    | _ => (Pad.lineDot(pad), pen.opacity)
+    }
+    let dot = Rings.clamp(shown, 1., size -. 8.)
+    <div
+      className={classOf(pad, "tray__round tray__line", LineButton, ~on=pad.wellRow == None && pad.brushRow)}
+      dataTestId="line"
+      style={around(Tray.barMiddle(layout, LineButton), size)}
+    >
       <i
         className="tray__nib"
         style={{
-          width: `${number(shown)}px`,
-          height: `${number(shown)}px`,
+          width: px(dot),
+          height: px(dot),
           backgroundColor: cssOf(pad, pen.color),
-          opacity: number(pen.opacity),
+          opacity: number(opacity),
         }}
       />
     </div>
   })
 }
 
-module Extra = {
-  @react.component
-  let make = leaf((~pad: Pad.t, ~extra: Tray.extra) => {
-    let (name, on) = Pad.extraSign(pad, extra)
-    <div
-      className={on ? "tray__cell tray__tool on" : "tray__cell tray__tool"}
-      dataTestId={`x:${extraName(extra)}`}
-    >
-      {sign(name)}
-    </div>
-  })
-}
-
-/** A swatch of the page row: the desk fills its square, and the page color
- * fills a small page. While the pen moves on its ring, it shows the color
- * under the pen. */
-module Swatch = {
+/** A well: a disc of its color, a dot of its line on white, its opacity as a
+ * sign, or a dashed circle when it is empty. A ring around it while its
+ * options show or while the eyedropper picks for it. Under the Teacher
+ * colors, the first row shows them. */
+module Well = {
   @react.component
   let make = leaf((~pad: Pad.t, ~index: int) => {
-    let color = useComputed(() =>
-      Tray.shownWell(pad.tray, index, Pad.wellOf(pad, index))->Option.flatMap(well => well.color)
+    let layout = framed(pad)
+    let size = Tray.metricsOf(layout.shape).well
+    let teacher = useComputed(() =>
+      Pad.fixed(pad, index) && Pad.fixedLine(pad, index) == None && index < Tray.perRow
+        ? Some(index < 5 ? Pad.shownColor(pad, Tray.teacher(index)) : "")
+        : None
     )
-    let fill = color->Option.mapOr("var(--bg, transparent)", Ink.opaque)
-    let on = useComputed(() => Tray.picksFor(pad.tray, index))
-    <div className={on ? "tray__cell on" : "tray__cell"} dataTestId={`w${index->Int.toString}`}>
-      <i
-        className={index == Tray.deskSwatch ? "tray__square tray__desk" : "tray__sheet"}
-        style={{backgroundColor: fill}}
-      />
-    </div>
+    let selected = useComputed(() => pad.wellRow == Some(index) || Pad.outlines(pad, index))
+    // The selected well shows at once what the ring or the line button give
+    // it.
+    let well = useComputed(() =>
+      switch Pad.fixedLine(pad, index) {
+      | Some(width) => Some(({width: width}: Tray.well))
+      | None =>
+      pad.wellRow == Some(index) && !Pad.selects(pad)
+        ? Pad.liveWell(pad, index)
+        : Tray.shownWell(
+            pad.tray,
+            index,
+            pad.wells[index]->Option.flatMap(well => well),
+            ~selected=Pad.selects(pad),
+          )
+      }
+    )
+    switch Tray.wellMiddle(layout, index) {
+    | None => React.null
+    | Some(at) => {
+        let place = around(at, size)
+        let dot = (color, opacity) =>
+          <i
+            className="tray__dot"
+            style={{
+              width: px(Pad.dotOf(pad, well->Option.flatMap(well => well.width)->Option.getOr(1.)) *. size),
+              height: px(Pad.dotOf(pad, well->Option.flatMap(well => well.width)->Option.getOr(1.)) *. size),
+              background: color,
+              opacity: number(opacity),
+            }}
+          />
+        let opacity = well->Option.flatMap(well => well.opacity)->Option.getOr(1.)
+        let (look, style, content) = switch (teacher, Tray.lookOf(well)) {
+        | (Some(""), _) => ("blank", place, React.null)
+        | (Some(color), _) => ("filled", {...place, background: Ink.opaque(color)}, React.null)
+        | (None, Filled(color)) => (
+            "filled",
+            {...place, background: cssOf(pad, color), opacity: number(opacity)},
+            React.null,
+          )
+        | (None, Dotted(color)) => ("dotted", place, dot(cssOf(pad, color), opacity))
+        | (None, Lined) => ("dotted", place, dot("#111", opacity))
+        | (None, Shaded(opacity)) => ("dotted", place, opacityIcon(opacity))
+        | (None, Dashed) => ("empty", place, React.null)
+        }
+        <div
+          className={`${classOf(pad, `tray__well ${look}`, Well(index))}${selected ? " selected" : ""}`}
+          dataTestId={testIdOf(Well(index))}
+          style
+        >
+          content
+        </div>
+      }
+    }
   })
 }
 
-/** The page row: the desk, the pages, their color, the guides, their
- * spacing, the margin and its width. */
-module Pane = {
+/** What an option shows: its icon, or for a swatch and a toggle of color,
+ * the color itself. */
+let optionFace = (pad: Pad.t, cell: Tray.cell) =>
+  switch cell {
+  | Tool(Redo) => redoIcon
+  | Tool(PressureTool) => pressureIcon
+  | Tool(Paint) => fillIcon
+  | Tool(Picker) => paletteIcon
+  | Well(index) => {
+      let color =
+        Tray.shownWell(pad.tray, index, Pad.wellOf(pad, index))->Option.flatMap(well => well.color)
+      index == Tray.deskSwatch
+        ? paperIcon(color->Option.map(Ink.opaque))
+        : <i
+            className="tray__chip tray__sheet"
+            style={{background: color->Option.mapOr("var(--bg, #fff)", Ink.opaque)}}
+          />
+    }
+  | Extra(extra) =>
+    switch extra {
+    | Rows => rowsIcon(pad.wellRows)
+    | Pick => pipetteIcon
+    | Hand => handIcon(~left=pad.settings.hand == "left")
+    | Zoom => zoomIcon
+    | Theme => themeIcon
+    | Paper => paperIcon(Pad.wellOf(pad, Tray.deskSwatch)->Option.flatMap(well => well.color)->Option.map(Ink.opaque))
+    // The palette shows its kind: the ring, the Teacher colors or the
+    // hexagons.
+    | Palettes =>
+      <span className="tray__kind">
+        {sign(
+          ~size=18,
+          Tray.palettes
+          ->Array.find(palette => palette.picker == pad.settings.picker)
+          ->Option.mapOr("ring", palette => palette.sign),
+        )}
+      </span>
+
+    | ClearPaper => clearPaperIcon
+    | Sheets => pagesIcon
+    | Guides => guidesIcon(pad.page.guides)
+    | Spacing => spacingIcon(pad.page.spacing)
+    | Margin => marginIcon(~wide=pad.page.marginWidth == "wide", ~none=!pad.page.margin)
+    | Gravity => gravityIcon
+    | WetPaper => wetIcon
+    | Drop => dropIcon(pad.settings.drop)
+    | Fingers => fingerIcon
+    }
+  | Keep(keep) => {
+      let held = pad.wellRow->Option.flatMap(index => Pad.wellOf(pad, index))
+      let kept = Pad.wellKeeps(pad, keep)
+      let {color, width, opacity} = pad.settings
+      switch keep {
+      | KeepColor => {
+          let color = kept ? held->Option.flatMap(well => well.color)->Option.getOr(color) : color
+          <i className="tray__chip" style={{background: cssOf(pad, color)}} />
+        }
+      | KeepLine => {
+          let width = kept ? held->Option.flatMap(well => well.width)->Option.getOr(width) : width
+          <i className="tray__bar" style={{height: px(Rings.clamp(Pad.dotOf(pad, width) *. 10., 1.5, 6.))}} />
+        }
+      | KeepOpacity =>
+        opacityIcon(kept ? held->Option.flatMap(well => well.opacity)->Option.getOr(opacity) : opacity)
+      | KeepPressure => pressureIcon
+      | Clears => trashIcon
+      }
+    }
+  | _ => React.null
+  }
+
+/** A toggle is on while what it turns on is: a thin circle shows it. */
+let optionOn = (pad: Pad.t, cell: Tray.cell) =>
+  switch cell {
+  | Tool(PressureTool) => pad.settings.pressure
+  | Tool(Paint) => pad.settings.tool == "paint"
+  | Tool(Picker) => Tray.palettesOf(pad.tray, ~hand=pad.settings.hand) != None
+  | Well(index) => Tray.picksFor(pad.tray, index) || pad.wellRow == Some(index)
+  | Extra(extra) => Pad.extraSign(pad, extra)->Pair.second
+  | Keep(keep) => Pad.wellKeeps(pad, keep)
+  | _ => false
+  }
+
+/** An option of the row that shows, at its place: seven a line, all of one
+ * size. */
+module Choice = {
+  @react.component
+  let make = leaf((~pad: Pad.t, ~cell: Tray.cell, ~index: int) => {
+    let layout = framed(pad)
+    switch Tray.optionMiddle(layout, index) {
+    | None => React.null
+    | Some(at) =>
+      <div
+        className={classOf(
+          pad,
+          "tray__option",
+          cell,
+          ~on=optionOn(pad, cell),
+          ~idle=cell == Tool(Redo) && !pad.redoable,
+        )}
+        dataTestId={testIdOf(cell)}
+        style={around(at, Tray.metricsOf(layout.shape).icon)}
+      >
+        {optionFace(pad, cell)}
+      </div>
+    }
+  })
+}
+
+/** The help line: the title of the cell chosen, and what it does. */
+module HelpLine = {
   @react.component
   let make = leaf((~pad: Pad.t) =>
-    <div className="tray__row">
-      {Tray.paneCells
-      ->Array.map(cell =>
-        switch cell {
-        | Well(index) => <Swatch key={index->Int.toString} pad index />
-        | Extra(extra) => <Extra key={extraName(extra)} pad extra />
-        | _ => React.null
-        }
-      )
-      ->React.array}
-    </div>
+    switch (Tray.helpBox(framed(pad)), pad.helped) {
+    | (Some(box), Some(cell)) => {
+        let (title, text) = Tray.helpOf(cell)
+        let shape = Pad.trayShape(pad)
+        let style = placeOf(box)
+        // Docked, the help follows the size unit, as the croquis.
+        let style = shape.docked ? {...style, fontSize: px(14. *. shape.unit)} : style
+        <div className="tray__help" style>
+          <b> {React.string(title)} </b>
+          {React.string(text)}
+        </div>
+      }
+    | (Some(box), None) => <div className="tray__help" style={placeOf(box)} />
+    | _ => React.null
+    }
   )
 }
 
-/** The board of paint: one pixel of its canvas for each cell. It reads the
- * paint and its count of changes, and no place. */
+/** The board of paint under the rows: one pixel of its canvas for each
+ * cell, and only the rows that show. It reads the paint and its count of
+ * changes, and no place. */
 module Paint = {
   @react.component
   let make = leaf((~pad: Pad.t) => {
     let canvas = React.useRef(Nullable.null)
     let board = pad.board
     let painted = pad.painted
-    React.useEffect2(() => {
+    let rows = Pad.boardRows(pad)
+    React.useEffect3(() => {
       canvas.current
       ->Nullable.toOption
       ->Option.forEach(element => Browser.putsPixels(element, board.rgba, Board.cols, Board.rows))
       None
-    }, (board, painted))
+    }, (board, painted, rows))
     <canvas
       ref={ReactDOM.Ref.domRef(canvas)}
-      className="tray__board"
+      className={classOf(pad, "tray__board", Board)}
       width={Board.cols->Int.toString}
-      height={Board.rows->Int.toString}
+      height={rows->Int.toString}
       dataTestId="board"
+      style={placeOf(Tray.boardOf(framed(pad)))}
     />
+  })
+}
+
+/** The handle: a small pill with three dots, in the zone that takes a
+ * touch. Docked over an open board, the pill lies on the board's edge, at
+ * the top of its zone. */
+module Handle = {
+  @react.component
+  let make = leaf((~pad: Pad.t) => {
+    let layout = framed(pad)
+    let zone = Tray.handleZone(layout)
+    let pill = Tray.handleMiddle(layout)
+    let left = pad.settings.hand == "left"
+    <div
+      className={classOf(pad, left ? "tray__handle left" : "tray__handle", Grip)}
+      dataTestId="grip"
+      style={placeOf(zone)}
+    >
+      <span
+        style={{
+          position: "absolute",
+          top: px(pill.y -. zone.y),
+          transform: "translateY(-50%)",
+          right: ?(left ? None : Some("0")),
+          left: ?(left ? Some("0") : None),
+        }}
+      >
+        <i />
+        <i />
+        <i />
+      </span>
+    </div>
   })
 }
 
@@ -521,50 +882,35 @@ module Paint = {
 module Body = {
   @react.component
   let make = leaf((~pad: Pad.t) => {
-    let left = useComputed(() => pad.settings.hand == "left")
-    let board = useComputed(() => Pad.boardOn(pad))
-    let panel = pad.panel
-    let pane = panel && pad.pageRow
-    let grip =
-      <div className="tray__grip" dataTestId="grip">
-        <i />
-        <i />
-        <i />
-      </div>
+    let layout = framed(pad)
+    let shape = layout.shape
+    let panel = Tray.panelHeight(shape)
     <>
-      {left ? grip : React.null}
-      <div className="tray__rows">
-        {board ? <Paint pad /> : React.null}
-        <div className="tray__row">
-          {Array.fromInitializer(~length=Tray.cols, index =>
-            <Well key={index->Int.toString} pad index />
-          )->React.array}
-        </div>
-        <div className="tray__row">
-          <PenCell pad />
-          <LineButton pad />
-          {Array.fromInitializer(~length=Tray.shown - Tray.cols, index =>
-            <Well key={index->Int.toString} pad index={index + Tray.cols} />
-          )->React.array}
-        </div>
-        <div className="tray__row">
-          {Array.fromInitializer(~length=Tray.cols, column =>
-            switch Tray.tools->Array.find(tool => Tray.columnOf(tool) == column) {
-            | Some(tool) => <Tool key={toolName(tool)} pad tool />
-            | None => <div key={`free${column->Int.toString}`} className="tray__cell" />
-            }
-          )->React.array}
-        </div>
-        {panel
-          ? <div className="tray__row">
-              {Pad.extrasOf(pad)
-              ->Array.map(extra => <Extra key={extraName(extra)} pad extra />)
-              ->React.array}
-            </div>
-          : React.null}
-        {pane ? <Pane pad /> : React.null}
-      </div>
-      {left ? React.null : grip}
+      <div
+        className="tray__grab" dataTestId="bar" style={placeOf({x: 0., y: 0., w: layout.width, h: Tray.barHeight(shape)})}
+      />
+      {panel > 0.
+        ? <div
+            className={shape.board > 0 ? "tray__panel over" : "tray__panel"}
+            dataTestId="panel"
+            style={placeOf({x: 0., y: Tray.barHeight(shape), w: layout.width, h: panel})}
+          />
+        : React.null}
+      <Round pad tool=Undo />
+      <ColorButton pad />
+      <LineButton pad />
+      <Round pad tool=Eraser />
+      {Array.fromInitializer(~length=Tray.shown, index =>
+        <Well key={index->Int.toString} pad index />
+      )->React.array}
+      {Pad.optionCells(pad)
+      ->Array.mapWithIndex((cell, index) =>
+        cell == Gap ? React.null : <Choice key={testIdOf(cell)} pad cell index />
+      )
+      ->React.array}
+      <HelpLine pad />
+      {shape.board > 0 ? <Paint pad /> : React.null}
+      <Handle pad />
     </>
   })
   let make = React.memo(make)
@@ -573,6 +919,8 @@ module Body = {
 let cellOf = (name: string): option<Tray.cell> =>
   if name == "grip" {
     Some(Grip)
+  } else if name == "bar" || name == "panel" {
+    Some(Bar)
   } else if name == "pen" {
     Some(PenCell)
   } else if name == "board" {
@@ -586,25 +934,32 @@ let cellOf = (name: string): option<Tray.cell> =>
   } else if name->String.startsWith("p:") {
     Some(Palette(name->String.slice(~start=2)))
   } else if name->String.startsWith("t:") {
-    Tray.tools
+    tools
     ->Array.find(tool => toolName(tool) == name->String.slice(~start=2))
     ->Option.map(tool => Tray.Tool(tool))
+  } else if name->String.startsWith("k:") {
+    keeps
+    ->Array.find(keep => keepName(keep) == name->String.slice(~start=2))
+    ->Option.map(keep => Tray.Keep(keep))
   } else {
     extras
     ->Array.find(extra => extraName(extra) == name->String.slice(~start=2))
     ->Option.map(extra => Tray.Extra(extra))
   }
 
+/** The corner of the frame of the tray in the window. */
+let frameCorner = (pad: Pad.t): Ink.place => Pad.trayPlace(pad)
+
 /** The hexagons of the palettes, in the tray so that its pointers reach
  * them. */
 module Palettes = {
   @react.component
-  let make = leaf((~pad: Pad.t) =>
+  let make = leaf((~pad: Pad.t, ~corner: option<Ink.place>=?) =>
     switch Tray.palettesOf(pad.tray, ~hand=pad.settings.hand) {
     | None => React.null
     | Some(form) => {
-        let at = Pad.trayPlace(pad)
-        let top = at.y -. (Pad.boardOn(pad) ? Board.height : 0.)
+        let {x, y: top}: Ink.place = corner->Option.getOr(frameCorner(pad))
+        let at: Ink.place = {x, y: top}
         let on = Tray.paletteOn(pad.tray)
         <svg className="tray__palettes">
           <g transform={`translate(${number(-.at.x)} ${number(-.top)})`}>
@@ -624,32 +979,99 @@ module Palettes = {
   )
 }
 
-/** While the ring of the color button waits, the whole window is the
- * tray's: the next touch goes to the ring, and draws nothing. */
-module Catch = {
-  @react.component
-  let make = leaf((~pad: Pad.t) =>
-    switch pad.tray {
-    | Ringing(_) => {
-        let at = Pad.trayPlace(pad)
-        let top = at.y -. (Pad.boardOn(pad) ? Board.height : 0.)
-        <div
-          className="tray__catch"
-          dataTestId="ring"
-          style={{
-            left: `${number(-.at.x)}px`,
-            top: `${number(-.top)}px`,
-            width: `${number(pad.window.width)}px`,
-            height: `${number(pad.window.height)}px`,
-          }}
-        />
+
+/** The pointers of the tray, on its root: each goes to the pad with the cell
+ * it started on, with the timers of the hold, of undo's repeats and of a
+ * finger's rest on the board. `fits` reads the window's size again. Answers
+ * a stop. */
+let listens = (pad: Pad.t, element: Dom.element, ~fits: unit => unit) => {
+  let timers = Dict.make()
+  let stops = (id: int) => {
+    let key = id->Int.toString
+    timers->Dict.get(key)->Option.forEach(stop => stop())
+    timers->Dict.delete(key)
+  }
+  let pointer = (event: Browser.pointerEvent): Tray.pointer => {
+    id: event.pointerId,
+    kind: event.pointerType == "touch" ? Touch : Pen,
+    x: event.clientX,
+    y: event.clientY,
+  }
+  let down = (event: Browser.pointerEvent) =>
+    switch Browser.cellOf(event)->Option.flatMap(cellOf) {
+    | None => ()
+    | Some(cell) => {
+        event->Browser.preventDefault
+        try element->Browser.capture(event.pointerId) catch {
+        | _ => ()
+        }
+        fits()
+        let at = pointer(event)
+        let id = at.id
+        stops(id)
+        pad.trays(Down(at, cell))
+        // The hold, then the repeats of undo while its cell is held.
+        let held = setTimeout(
+          () => {
+            pad.trays(Held(id))
+            let repeat = setInterval(() => pad.trays(Again(id)), Tray.again)
+            timers->Dict.set(id->Int.toString, () => clearInterval(repeat))
+          },
+          Tray.holdOf(cell, at.kind),
+        )
+        // With `finger`, a finger on the board: the view tells the
+        // tray, frame by frame, how long it stays.
+        let resting = ref(pad.finger && at.kind == Touch && cell == Board)
+        if resting.contents {
+          let start = Browser.now()
+          let rec rests = () =>
+            Browser.frame(
+              now =>
+                if resting.contents && now -. start < Gesture.restsFor {
+                  pad.trays(Rests(id, now -. start))
+                  rests()
+                },
+            )
+          rests()
+        }
+        timers->Dict.set(
+          id->Int.toString,
+          () => {
+            clearTimeout(held)
+            resting := false
+          },
+        )
       }
-    | _ => React.null
     }
-  )
+  let move = (event: Browser.pointerEvent) => {
+    event->Browser.preventDefault
+    pad.trays(Move(pointer(event)))
+  }
+  let up = (event: Browser.pointerEvent) => {
+    stops(event.pointerId)
+    pad.trays(Up(pointer(event)))
+  }
+  let cancel = (event: Browser.pointerEvent) => {
+    stops(event.pointerId)
+    pad.trays(Cancel(pointer(event)))
+  }
+  let unblocks = Browser.blocksGestures(element)
+  element->Browser.listen("pointerdown", down, {"passive": false})
+  element->Browser.listen("pointermove", move, {"passive": false})
+  element->Browser.listen("pointerup", up, {"passive": false})
+  element->Browser.listen("pointercancel", cancel, {"passive": false})
+  () => {
+    unblocks()
+    element->Browser.unlisten("pointerdown", down)
+    element->Browser.unlisten("pointermove", move)
+    element->Browser.unlisten("pointerup", up)
+    element->Browser.unlisten("pointercancel", cancel)
+  }
 }
 
-/** The frame of the tray: its place, and its pointers. */
+
+/** The frame of the tray: its place, its size, and its pointers. Docked, it
+ * lies at the bottom of the window. */
 module Frame = {
   @react.component
   let make = leaf((~pad: Pad.t) => {
@@ -659,14 +1081,18 @@ module Frame = {
     let fits = element => {
       let window = Browser.windowSize()
       let box = element->Browser.parent->Browser.rect
-      let {width} = Tray.size(~panel=false)
       pad.home = {
-        x: pad.settings.hand == "left" ? box.left +. 16. : box.left +. box.width -. width -. 16.,
+        x: pad.settings.hand == "left" ? box.left +. 16. : box.left +. box.width -. Tray.width -. 16.,
         y: box.top +. 16.,
       }
       let insets = Browser.insets()
       if insets != pad.insets {
         pad.insets = insets
+      }
+      // The docked tray of a phone follows the size unit, as the croquis.
+      let unit = pad.mobile ? Browser.unit() : 1.
+      if unit != pad.unit {
+        pad.unit = unit
       }
       pad.fits({width: window.width, height: window.height})
     }
@@ -692,107 +1118,23 @@ module Frame = {
     React.useEffect0(() =>
       root.current
       ->Nullable.toOption
-      ->Option.map(
-        element => {
-          let timers = Dict.make()
-          let stops = (id: int) => {
-            let key = id->Int.toString
-            timers->Dict.get(key)->Option.forEach(stop => stop())
-            timers->Dict.delete(key)
-          }
-          let pointer = (event: Browser.pointerEvent): Tray.pointer => {
-            id: event.pointerId,
-            kind: event.pointerType == "touch" ? Touch : Pen,
-            x: event.clientX,
-            y: event.clientY,
-          }
-          let down = (event: Browser.pointerEvent) =>
-            switch Browser.cellOf(event)->Option.flatMap(cellOf) {
-            | None => ()
-            | Some(cell) => {
-                event->Browser.preventDefault
-                try element->Browser.capture(event.pointerId) catch {
-                | _ => ()
-                }
-                fits(element)
-                let at = pointer(event)
-                let id = at.id
-                stops(id)
-                pad.trays(Down(at, cell))
-                // The hold, then the repeats of undo while its cell is held.
-                let held = setTimeout(
-                  () => {
-                    pad.trays(Held(id))
-                    let repeat = setInterval(() => pad.trays(Again(id)), Tray.again)
-                    timers->Dict.set(id->Int.toString, () => clearInterval(repeat))
-                  },
-                  Tray.holdOf(cell, at.kind),
-                )
-                // With `finger`, a finger on the board: the view tells the
-                // tray, frame by frame, how long it stays.
-                let resting = ref(pad.finger && at.kind == Touch && cell == Board)
-                if resting.contents {
-                  let start = Browser.now()
-                  let rec rests = () =>
-                    Browser.frame(
-                      now =>
-                        if resting.contents && now -. start < Gesture.restsFor {
-                          pad.trays(Rests(id, now -. start))
-                          rests()
-                        },
-                    )
-                  rests()
-                }
-                timers->Dict.set(
-                  id->Int.toString,
-                  () => {
-                    clearTimeout(held)
-                    resting := false
-                  },
-                )
-              }
-            }
-          let move = (event: Browser.pointerEvent) => {
-            event->Browser.preventDefault
-            pad.trays(Move(pointer(event)))
-          }
-          let up = (event: Browser.pointerEvent) => {
-            stops(event.pointerId)
-            pad.trays(Up(pointer(event)))
-          }
-          let cancel = (event: Browser.pointerEvent) => {
-            stops(event.pointerId)
-            pad.trays(Cancel(pointer(event)))
-          }
-          let unblocks = Browser.blocksGestures(element)
-          element->Browser.listen("pointerdown", down, {"passive": false})
-          element->Browser.listen("pointermove", move, {"passive": false})
-          element->Browser.listen("pointerup", up, {"passive": false})
-          element->Browser.listen("pointercancel", cancel, {"passive": false})
-          () => {
-            unblocks()
-            element->Browser.unlisten("pointerdown", down)
-            element->Browser.unlisten("pointermove", move)
-            element->Browser.unlisten("pointerup", up)
-            element->Browser.unlisten("pointercancel", cancel)
-          }
-        },
-      )
+      ->Option.map(element => listens(pad, element, ~fits=() => fits(element)))
     )
-    // The place is the corner of the wells: the board of paint is above it.
     let at = Pad.trayPlace(pad)
-    let top = at.y -. (Pad.boardOn(pad) ? Board.height : 0.)
+    let shape = Pad.trayShape(pad)
+    let width = Pad.trayWidth(pad)
     <div
-      className="tray"
+      className={`tray${shape.docked ? " tray--docked" : ""}${pad.help ? " tray--help" : ""}`}
       ref={ReactDOM.Ref.domRef(root)}
       style={{
-        transform: `translate3d(${number(at.x)}px, ${number(top)}px, 0)`,
+        transform: `translate3d(${number(at.x)}px, ${number(at.y)}px, 0)`,
+        width: px(width),
+        height: px(Tray.heightOf(shape, ~width)),
         display: ?(Pad.trayShows(pad) ? None : Some("none")),
       }}
     >
       <Body pad />
       <Palettes pad />
-      <Catch pad />
     </div>
   })
 }
@@ -831,13 +1173,24 @@ let lining = (pad: Pad.t, {width, opacity} as line: Tray.line, ~stroke) => {
 
 /** The ring of a well, over the window: the ring of hues and its center,
  * the square, the hexagons of the palette or of a choice, and the line of a
- * width or an opacity. A hold on the eraser shows the line of its width. */
+ * width or an opacity. A hold on the eraser shows the round of its width,
+ * as the dial of the line button. */
 module Ring = {
   @react.component
   let make = leaf((~pad: Pad.t) =>
     switch (pad.tray, Tray.menuOf(pad.tray)) {
-    | (Sizing({line}), _) =>
-      <svg className="tray__ring"> {lining(pad, line, ~stroke="var(--pen-text)")} </svg>
+    | (Sizing({line}), _) => {
+        let shown = Pad.dialShown(pad, line, Pen)
+        let {x, y, w} = Tray.previewBox(line, ~shown, ~hand=pad.settings.hand, ~window=pad.window)
+        <svg className="tray__ring">
+          <circle
+            className={Tray.refuses(line) ? "tray__preview eraser refused" : "tray__preview eraser"}
+            cx={number(x +. w /. 2.)}
+            cy={number(y +. w /. 2.)}
+            r={number(Math.max(w, Tray.refuses(line) ? 4. : 1.) /. 2.)}
+          />
+        </svg>
+      }
     // The preview of the dial, at the top left of the pointer, in the color
     // of the well, or of the pen.
     | (Dialing({line, kind, well}), _) => {
@@ -860,18 +1213,25 @@ module Ring = {
         </svg>
       }
     | (_, None) => React.null
+    // A ring for a finger is larger: its places are the window's divided by
+    // its scale. The line of a width shows at its real width.
     | (_, Some(menu)) => {
         let hand = pad.settings.hand
         let well = Pad.wellOf(pad, menu.well)
+        let scale = Tray.scaleOf(menu)
+        let window: Tray.size = {
+          width: pad.window.width /. scale,
+          height: pad.window.height /. scale,
+        }
         let swatch = (value: option<Color.t>) =>
           switch value {
           | Some(color) => {
               let x = Rings.clamp(
                 menu.origin.x +. (hand == "left" ? 190. : -190.),
                 30.,
-                pad.window.width -. 30.,
+                window.width -. 30.,
               )
-              let y = Rings.clamp(menu.origin.y -. menu.way *. 30., 30., pad.window.height -. 30.)
+              let y = Rings.clamp(menu.origin.y -. menu.way *. 30., 30., window.height -. 30.)
               <circle
                 className="tray__swatch"
                 cx={number(x)}
@@ -926,7 +1286,7 @@ module Ring = {
         | Lining(line) =>
           lining(
             pad,
-            line,
+            {...line, pen: Rings.scale(line.pen, scale)},
             ~stroke=Pad.selects(pad)
               ? cssOf(pad, Pad.trayPen(pad).color)
               : well
@@ -934,7 +1294,71 @@ module Ring = {
                 ->Option.mapOr("var(--pen-text)", color => cssOf(pad, color)),
           )
         }
-        <svg className="tray__ring"> body </svg>
+        switch menu.phase {
+        | Lining(_) => <svg className="tray__ring"> body </svg>
+        | _ if scale == 1. => <svg className="tray__ring"> body </svg>
+        | _ =>
+          <svg className="tray__ring">
+            <g transform={`scale(${number(scale)})`}> body </g>
+          </svg>
+        }
+      }
+    }
+  )
+}
+
+/** The marks of a finger on a ring: the thin dot of the selector above the
+ * finger, black or white on a dark color, and the drop of the chosen color
+ * at the top left of the ring. */
+let fingerMarks = (~dot: Rings.spot, ~chosen: Rings.spot, ~radius: float, ~color: string) => {
+  let stroke = Tray.dotIsWhite(Color.ofHex(color)) ? "#fff" : "#000"
+  <>
+    <circle
+      cx={number(chosen.x)}
+      cy={number(chosen.y)}
+      r={number(radius)}
+      fill="#fff"
+      stroke="#0003"
+      strokeWidth="1"
+    />
+    <circle
+      cx={number(chosen.x)}
+      cy={number(chosen.y)}
+      r={number(radius -. 3.)}
+      fill={Ink.opaque(color)}
+    />
+    <circle
+      cx={number(dot.x)}
+      cy={number(dot.y)}
+      r={number(Tray.dotRadius)}
+      fill="none"
+      stroke
+      strokeWidth={number(Tray.dotStroke)}
+    />
+  </>
+}
+
+/** With `finger`, the drop above the finger: the color a still finger
+ * picks, or the paint that a rest loads. A finger hides what it touches. On
+ * a ring, a thin dot above the finger selects, and a drop at the top left
+ * of the ring shows the chosen color. */
+module Drop = {
+  @react.component
+  let make = leaf((~pad: Pad.t) =>
+    switch (pad.fingerDrop, Tray.fingerMarks(pad.tray)) {
+    | (None, _) => React.null
+    | (Some({at, color}), Some((dot, chosen, radius))) =>
+      <svg className="tray__ring">
+        {fingerMarks(~dot, ~chosen, ~radius, ~color)}
+        <circle className="tray__drop-finger" cx={number(at.x)} cy={number(at.y)} r="8" />
+      </svg>
+    | (Some({at, color}), None) => {
+        let above = Tray.dropAbove(at)
+        <svg className="tray__ring">
+          <circle className="tray__drop-edge" cx={number(above.x)} cy={number(above.y)} r="25" />
+          <circle cx={number(above.x)} cy={number(above.y)} r="21" fill={Ink.opaque(color)} />
+          <circle className="tray__drop-finger" cx={number(at.x)} cy={number(at.y)} r="8" />
+        </svg>
       }
     }
   )
@@ -978,5 +1402,6 @@ let make = leaf((~pad: Pad.t) =>
     <Frame pad />
     <Ring pad />
     <Disc pad />
+    <Drop pad />
   </div>
 )

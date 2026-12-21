@@ -31,11 +31,24 @@ let asksForTilt = (brush: t) =>
 let freezes = (_brush: t, freezer: Ink.freezer, raw, settings, ~lifted) =>
   Ink.freezes(freezer, raw, settings, ~lifted)
 
-/** The whole stroke, fitted once at this zoom: a single point is a dot. */
-let line = (brush: t, raw: array<Ink.point>, settings, ~zoom): Ink.line =>
+/** A stroke whose points all lie within its width of the first one, such as
+ * a pen tap that trembles. Fitted, it is a short curve that turns sharply,
+ * and its ends leave a wedge out of the dot: it is drawn through its points,
+ * in straight pieces, each round at both ends. */
+let short = (raw: array<Ink.point>, ~width) =>
+  switch raw[0] {
+  | Some(first) =>
+    raw->Array.every(point => Math.hypot(point.x -. first.x, point.y -. first.y) <= width)
+  | None => false
+  }
+
+/** The whole stroke, fitted once at this zoom: a single point is a dot, a
+ * short stroke straight pieces. */
+let line = (brush: t, raw: array<Ink.point>, settings: Ink.settings, ~zoom, ~width=settings.width): Ink.line =>
   switch raw {
   | [] => Bezier([])
   | [one] => Single(one)
+  | _ if short(raw, ~width) => Straight(raw)
   | _ => {
       let freezer = Ink.freezer(~zoom)
       freezes(brush, freezer, raw, settings, ~lifted=true)

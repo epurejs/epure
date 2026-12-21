@@ -1,7 +1,10 @@
 Feature: Wet paper
 
-  A tap on a well with a drop makes the paper wet, and the pen takes the
-  drop. A tap on a line with no drop makes the paper dry. On wet paper,
+  The option wet of the paint options makes the whole page wet, and a
+  second tap makes it dry. A well keeps no drop, and a tap on a well
+  leaves the paper as it is. Refused: a drop in a well, which made the
+  paper wet or dry at each tap on a well: wet paper is the whole page's,
+  or none. On wet paper,
   the pen lays paint, not strokes. The paint lies under the ink, in square
   cells of one pad unit. At zoom 1 a cell is about one pixel of the
   screen, and a zoom shows the cells as larger squares. The cells come in
@@ -25,8 +28,9 @@ Feature: Wet paper
   Refused: a wider brush, which froze the phone; an iPad does the same work
   for each cell. Refused: 48 units, too thin.
 
-  The drop says how the brush refills. Empty: never. A tap on a well with
-  the empty drop empties the brush at once, and a tap on a color fills it. Half: at each pen
+  The drop of the brush options says how the brush refills. Empty: never.
+  The choice of the empty drop empties the brush at once, and a tap on a
+  color fills it. Half: at each pen
   up, with the pen's color and a full load. Full: the load never runs out,
   and the pen up refills the color as with half. Half is the default.
 
@@ -84,7 +88,7 @@ Feature: Wet paper
   Scenario: Ink drawn on dry paper stays a stroke when the paper gets wet
     Given the paper is dry
     And the pen drew through "(10,30) (60,30)"
-    When the pen taps a well with the drop "half"
+    When the pen makes the paper wet with the drop "half"
     Then the paper is "wet"
     And the pad has 1 stroke
 
@@ -145,10 +149,10 @@ Feature: Wet paper
   Scenario: The drop is half at the start
     Then the brush drops "half" after a stroke
 
-  Scenario: A tap on a well with the empty drop empties the brush at once
+  Scenario: The choice of the empty drop empties the brush at once
     Given the drop is "full"
     And the pen tapped the "red" well
-    When the pen taps a well with the drop "empty"
+    When the pen chooses the drop "empty"
     Then the brush drops "empty" after a stroke
     And the brush holds no paint
     And the brush is empty
@@ -233,7 +237,7 @@ Feature: Wet paper
   Scenario: Dry paper keeps the paint, and new ink lies above it
     Given the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
-    When the pen taps the "brush 3" well
+    When the paper is dry
     And the pen draws through "(10,10) (60,10)"
     Then the pad has 1 stroke
     And the paper holds the color of the "red" well at (35,10)
@@ -253,7 +257,7 @@ Feature: Wet paper
     And the paper is dry
     And the pen tapped the "red" well
     And the pen drew through "(10,30) (60,30)"
-    When the pen taps a well with the drop "half"
+    When the pen makes the paper wet with the drop "half"
     Then the paper is "wet"
     And the pad has 0 strokes
     And the paper holds the color of the "red" well at (35,30)
@@ -262,7 +266,7 @@ Feature: Wet paper
     Given a pad where the finger draws
     And the paper is dry
     And the pen drew through "(10,30) (60,30)"
-    When the pen taps a well with the drop "half"
+    When the pen makes the paper wet with the drop "half"
     Then the screen shows the same pixels as before the switch
 
   Scenario: With the finger, a brush mixes only the cells it touches
@@ -270,7 +274,7 @@ Feature: Wet paper
     And the paper is dry
     And the pen tapped the "red" well
     And the pen drew through "(10,30) (60,30)"
-    And the pen tapped a well with the drop "half"
+    And the pen made the paper wet with the drop "half"
     And the pen tapped the "blue" well
     When the pen draws through "(35,0) (35,60)"
     Then the paper holds the color of the "blue" well at (35,30)
@@ -280,7 +284,7 @@ Feature: Wet paper
     Given a pad where the finger draws
     And the paper is dry
     And the pen drew through "(10,30) (60,30)"
-    And the pen tapped a well with the drop "half"
+    And the pen made the paper wet with the drop "half"
     When the pen taps the tool "undo"
     Then the pad has 1 stroke
     And the paper is "strokes"
@@ -305,7 +309,7 @@ Feature: Wet paper
     Given a pad where the finger draws
     And the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
-    And the pen tapped a well with the drop "empty"
+    And the pen made the paper wet with the drop "empty"
     When one finger stays 580 ms at (35,10)
     Then the brush holds the color of the "red" well with a full load
     And a drop above the finger shows the color of the "red" well
@@ -314,14 +318,14 @@ Feature: Wet paper
     Given a pad where the finger draws
     And the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
-    And the pen tapped a well with the drop "empty"
+    And the pen made the paper wet with the drop "empty"
     When one finger stays 380 ms at (35,10)
     Then the brush has a load of about 0.5
 
   Scenario: With the finger, a rest on bare paper loads the color of the pen
     Given a pad where the finger draws
     And the pen tapped the "blue" well
-    And the pen tapped a well with the drop "empty"
+    And the pen made the paper wet with the drop "empty"
     When one finger stays 580 ms at (200,200)
     Then the brush holds the color of the "blue" well with a full load
     And the paper is bare at (200,200)
