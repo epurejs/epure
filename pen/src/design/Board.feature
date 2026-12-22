@@ -18,11 +18,12 @@ Feature: Board
   wide as the tray. It moves, hides and stays in the window with the tray.
   Shut, it keeps its paint and its size. Docked, with the host's option `mobile`, the board
   lies under the tray at the bottom of the phone, open at the start, and
-  the handle lies over its top edge: a drag up makes it larger, down
-  smaller. The handle lies at the right edge, at the left for a left hand.
-  Refused: a handle in the middle, too visible. Docked, the handle is only
-  its pill, larger for a finger, with no strip behind it: the board starts
-  right under the tray.
+  the handle has its strip over it, between it and the panel, so the board
+  reaches the bottom of the window: a drag up makes it larger, down
+  smaller. The handle lies at the right edge, at the left for
+  a left hand. Refused: a handle in the middle, too visible. Refused: the
+  pill alone over the top edge of the board, which a finger could not drag
+  on the phone.
   Refused: a strip across the window for the handle, quite ugly.
   Refused: the board above the wells: the rows of options open between
   them, and the board would move.
@@ -60,12 +61,14 @@ Feature: Board
   In finger mode, with the option `finger` or the switch of the brush
   options, a finger paints the board, as the pen does: a
   tap takes the color, and a drag mixes. A finger that rests on the board
-  loads the brush, the longer the more, until it moves. The load starts
-  after 180 ms and is full 400 ms later. The new paint mixes with the
+  loads an empty brush, the longer the more, until it moves, and empties a
+  brush with paint at the same speed. The load starts after 330 ms and is
+  full 1000 ms later (Anna, 2026-12-22: 180 and 400 ms, then 600 ms, were
+  too fast). The new paint mixes with the
   paint that the brush still has, each by its amount. On paint, the brush
   takes that paint. On an empty place, it takes the color of the pen.
   After the first move, nothing loads until the lift.
-  Refused: 250 ms and 1200 ms, too slow.
+  Refused before: 250 ms and 1200 ms, too slow.
 
   The scenarios place a point of the board from its top left corner, in
   pixels of the board. Floating, the board is 288 px wide, as the tray, and
@@ -263,27 +266,34 @@ Feature: Board
     Then the pen has the color of the "red" well
     And the brush holds the color of the "red" well with a full load
 
-  Scenario: With the finger, a rest of 580 ms on paint fills an empty brush with it
+  Scenario: With the finger, a rest of 1330 ms on paint fills an empty brush with it
     Given a pad where the finger draws
     And the pen laid the "red" well at (60,60) on the board
     And the brush was emptied
-    When a finger stays 580 ms on the board at (60,60)
+    When a finger stays 1330 ms on the board at (60,60)
     Then the brush holds the color of the "red" well with a full load
 
-  Scenario: With the finger, a rest of 380 ms gives half a load
+  Scenario: With the finger, a rest of 830 ms gives half a load
     Given a pad where the finger draws
     And the pen laid the "red" well at (60,60) on the board
     And the brush was emptied
-    When a finger stays 380 ms on the board at (60,60)
+    When a finger stays 830 ms on the board at (60,60)
     Then the brush has a load of about 0.5
 
   Scenario: With the finger, a rest on an empty place loads the color of the pen
     Given a pad where the finger draws
     And the pen tapped the "blue" well
     And the brush was emptied
-    When a finger stays 580 ms on the board at (200,100)
+    When a finger stays 1330 ms on the board at (200,100)
     Then the brush holds the color of the "blue" well with a full load
     And the board is empty at (200,100)
+
+  Scenario: With the finger, a rest with paint in the brush empties it
+    Given a pad where the finger draws
+    And the pen laid the "red" well at (60,60) on the board
+    And the pen tapped the "blue" well
+    When a finger stays 830 ms on the board at (60,60)
+    Then the brush has a load of about 0.5
 
   # The wells under the Board
 

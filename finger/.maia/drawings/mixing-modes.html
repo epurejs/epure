@@ -1,0 +1,125 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Mixing modes</title><style>
+body{margin:0;font-family:-apple-system,system-ui,sans-serif;color:#333;background:#e9e9e9}
+svg.i{width:1.1rem;height:1.1rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.grid{display:flex;gap:28px;padding:24px;align-items:flex-start;flex-wrap:wrap}
+.cap{font:600 15px system-ui;margin:0 0 8px 4px}
+.sub{font:13px system-ui;color:#666;margin:6px 4px 0;max-width:330px}
+.stage{position:relative;width:380px;height:340px;background:#fffdf7;box-shadow:0 0 0 1px #ccc;overflow:hidden}
+.bar{position:absolute;left:20px;right:20px;bottom:40px;display:flex;justify-content:space-between;align-items:end}
+.b{width:42px;height:42px;border-radius:50%;background:#fffc;border:1px solid #bbb;display:grid;place-items:center;box-sizing:border-box}
+.color{width:52px;height:52px;border:3px solid #333;background:#2f6fd0}
+.line{width:66px;height:66px;border:2px solid #333;background:#fff}
+.line i{display:block;width:8px;height:8px;border-radius:50%;background:#2f6fd0}
+.held{background:#dbe8ff;border-color:#2f6fd0}
+.veiled .bar>.b:not(.held){opacity:.3}
+.m{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:#fff;border:1px solid #bbb;display:grid;place-items:center;font:500 17px "Times New Roman",serif;box-sizing:border-box}
+.m.on{border:2px solid #2f6fd0;color:#2f6fd0}
+.m.at{box-shadow:0 0 0 4px #2f6fd055}
+.tip{position:absolute;font:12px system-ui;color:#2f6fd0}
+table{border-collapse:collapse;background:#fff;font:13px system-ui}
+td,th{padding:6px 10px;border-bottom:1px solid #eee;text-align:left;vertical-align:middle}
+th{font-weight:600;color:#666}
+td.s{font:500 20px "Times New Roman",serif;text-align:center;width:34px}
+canvas{display:block;border-radius:4px;box-shadow:0 0 0 1px #ddd}
+code{font:12px ui-monospace,monospace;color:#555}
+</style></head><body>
+<div class="grid">
+  <div>
+    <p class="cap">1. The bar, wet paper on</p>
+    <div class="stage" id="closed"></div>
+    <p class="sub">The wet button shows the sign of its mode under the drop. A tap still turns wet paper on and off.</p>
+  </div>
+  <div>
+    <p class="cap">2. A long press on the wet button</p>
+    <div class="stage" id="open"></div>
+    <p class="sub">The modes open around the button, as little rounds with a math sign; the rest of the bar fades. The finger slides onto one and lifts: the brush takes it. The current mode has the ring; the one under the finger, the halo. The mode is a brush option: a well keeps it, as it keeps the line.</p>
+  </div>
+</div>
+<div class="grid">
+  <div>
+    <p class="cap">3. The modes: a blue line across a yellow band, then across bare paper</p>
+    <table id="modes"><tr><th></th><th>Mode</th><th>What the paint does</th><th>Opacity 100%</th><th>Opacity 50%</th></tr></table>
+    <p class="sub" style="max-width:none">After a touch, a cell holds one color and one amount: one layer, whatever the mode. The swatches here use plain sRGB maths; the pen would mix in OKLab, as the board does.</p>
+  </div>
+</div>
+<script>
+const modes = [
+  ["=", "Over", "Covers by its opacity: the board's rule. The default.", (a, b) => b],
+  ["×", "Multiply", "Darkens like a glaze of ink: white leaves it, black stays black.", (a, b) => a * b],
+  ["+", "Add", "Adds light: colors burn to white.", (a, b) => Math.min(1, a + b)],
+  ["−", "Subtract", "Takes the paint's light away from what is there.", (a, b) => Math.max(0, a + b - 1)],
+  ["∨", "Lighten", "Keeps the lighter of the two, channel by channel.", (a, b) => Math.max(a, b)],
+  ["∧", "Darken", "Keeps the darker of the two.", (a, b) => Math.min(a, b)],
+  ["Δ", "Difference", "The distance of the two colors: neon on dark, negative on light.", (a, b) => Math.abs(a - b)],
+  ["√", "Soft light", "Lifts or deepens the contrast of what is there, gently.", (a, b) => b < 0.5 ? a - (1 - 2 * b) * a * (1 - a) : a + (2 * b - 1) * (Math.sqrt(a) - a)],
+  ["∠", "Hue", "Takes only the hue of the paint: the light and the strength stay.", null],
+  ["λ", "Pigment", "Mixes as real paint: blue and yellow give green.", null],
+  ["∴", "Dissolve", "Scatters grains of paint, as many as the opacity.", null],
+]
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+const paper = hex("#fffdf7"), yellow = hex("#f2c230"), blue = hex("#2f6fd0")
+// The hue of b with the light and the chroma of a, in a simple HSL.
+const hsl = ([r, g, b]) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn; if (!d) return [0, 0, l]; const s = d / (1 - Math.abs(2 * l - 1)); let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [h * 60, s, l] }
+const rgb = ([h, s, l]) => { const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2; const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x]; return [r + m, g + m, b + m] }
+// A rough pigment mix: in the space of absorbance, as Kubelka-Munk would.
+const ks = v => (1 - v) ** 2 / (2 * Math.max(v, 1e-3)), unks = k => 1 + k - Math.sqrt(k * k + 2 * k)
+const mixOf = (name, f, a, b, x, y) => {
+  if (name === "Hue") { const [, s, l] = hsl(a), [h] = hsl(b); return a === paper ? b : rgb([h, s, l]) }
+  if (name === "Pigment") return a.map((v, i) => unks((ks(v) + ks(b[i])) / 2))
+  if (name === "Dissolve") return b
+  return a.map((v, i) => f(v, b[i]))
+}
+const swatch = (name, f, opacity) => {
+  const c = document.createElement("canvas"); c.width = 160; c.height = 64
+  const g = c.getContext("2d"), img = g.createImageData(160, 64)
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 160; x++) {
+    const band = y > 16 && y < 48 && x < 110
+    const under = band ? yellow : paper
+    const inLine = x % 50 > 20 && x % 50 < 34
+    let out = under
+    if (inLine) {
+      const mixed = mixOf(name, f, under, blue, x, y)
+      if (name === "Dissolve") out = Math.random() < opacity ? blue : under
+      else out = under.map((v, i) => v + (mixed[i] - v) * opacity)
+    }
+    const k = 4 * (y * 160 + x); img.data.set([...out.map(v => Math.round(Math.max(0, Math.min(1, v)) * 255)), 255], k)
+  }
+  g.putImageData(img, 0, 0); return c
+}
+const table = document.getElementById("modes")
+modes.forEach(([sign, name, text, f]) => {
+  const tr = document.createElement("tr")
+  tr.innerHTML = `<td class="s">${sign}</td><td>${name}</td><td>${text}</td><td></td><td></td>`
+  tr.children[3].append(swatch(name, f, 1)); tr.children[4].append(swatch(name, f, 0.5)); table.append(tr)
+})
+// The bar.
+const drop = '<svg class="i" viewBox="0 0 24 24"><path d="M12 3.5C15 8 17.5 11 17.5 14.5A5.5 5.5 0 0 1 6.5 14.5C6.5 11 9 8 12 3.5Z"/></svg>'
+const undo = '<svg class="i" viewBox="0 0 24 24"><path d="M8.5 5L4.5 9L8.5 13M4.5 9H14A5 5 0 0 1 14 19H8"/></svg>'
+const eraser = '<svg class="i" viewBox="0 0 24 24"><path d="M4 15L13.5 5.5L19.5 11.5L12.5 18.5H7.5ZM9 10L15 16M4.5 21H20"/></svg>'
+const fill = '<svg class="i" viewBox="0 0 24 24"><path d="M12 2.5V8.5"/><path d="M7 8.5H17V12H7Z"/><path d="M7 12C6.5 15 6 18 6.5 21.5H17.5C18 18 17.5 15 17 12"/><path d="M10 15V19M14 15V19"/></svg>'
+const bar = (held, mode) => `<div class="bar"><div class="b">${undo}</div><div class="b">${fill}</div><div class="b color"></div><div class="b line"><i></i></div><div class="b ${held ? "held" : ""}" id="${held ? "wet" : ""}" style="position:relative">${drop}<span style="position:absolute;bottom:-14px;font:500 13px 'Times New Roman',serif">${mode}</span></div><div class="b">${eraser}</div></div>`
+document.getElementById("closed").innerHTML = bar(false, "×")
+const open = document.getElementById("open")
+open.innerHTML = bar(true, "×")
+requestAnimationFrame(() => {
+  const w = open.querySelector("#wet").getBoundingClientRect(), s = open.getBoundingClientRect()
+  const cx = w.left - s.left + w.width / 2, cy = w.top - s.top + w.height / 2
+  open.classList.add("veiled")
+  const r1 = 90, r2 = 140
+  modes.forEach(([sign], i) => {
+    // Two arcs above the button, the first five near it.
+    const inner = i < 5, k = inner ? i : i - 5, n = inner ? 5 : modes.length - 5
+    const r = inner ? r1 : r2
+    // The wet button lies at the right of the bar: the arcs lean left.
+    const deg = inner ? -165 + k * (125 / (n - 1)) : -170 + k * (110 / (n - 1))
+    const a = deg * Math.PI / 180
+    const m = document.createElement("div")
+    m.className = "m" + (sign === "×" ? " on" : "") + (sign === "λ" ? " at" : "")
+    m.textContent = sign
+    m.style.left = cx + r * Math.cos(a) + "px"; m.style.top = cy + r * Math.sin(a) + "px"
+    open.append(m)
+  })
+  const t = document.createElement("div"); t.className = "tip"; t.textContent = "λ Pigment"; t.style.left = "40px"; t.style.top = "40px"; open.append(t)
+})
+</script>
+</body></html>

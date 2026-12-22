@@ -105,8 +105,14 @@ let blend = (a: Color.t, b: Color.t, w) =>
     ({l, c: Color.fit(l, (mix(a.c, b.c, w) +. straight) /. 2., h), h}: Color.t)
   }
 
-/** The ms of a rest that loads an empty brush to the full. */
-let full = 400.
+/** With `finger`, a rest on the board or on wet paper loads the brush, or
+ * empties it, after this many ms: the hold of a ring. */
+let chargesAfter = 330.
+
+/** The ms of a rest that loads an empty brush to the full, or empties a full
+ * one, on the board and on wet paper. Refused (Anna, 2026-12-22): 400 and
+ * 600 ms, too fast. Refused before: 1200 ms on the board, too slow. */
+let full = 1000.
 
 /** The brush after a rest of `ms` on a paint: the new paint mixes with the
  * paint that the brush still has, each by its amount. */
@@ -122,6 +128,9 @@ let soak = (held: brush, color: Color.t, ms) => {
 
 /** The brush after a rest of `ms` that gives it this paint alone. */
 let loaded = (held: brush, color: Color.t, ms) => {color: Some(color), load: Math.min(1., held.load +. ms /. full)}
+
+/** The brush after a rest of `ms` that empties it. */
+let emptied = (held: brush, ms) => {...held, load: Math.max(0., held.load -. ms /. full)}
 
 /** How much a brush covers: 1 from a half load up, where it lays its pure
  * paint, then less and less, down to 0 for an empty brush that only mixes. */

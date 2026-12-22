@@ -90,23 +90,30 @@ given("a blank pad with pages", ({step}) => {
   step("the pad declares one page of {number} by {number} at ({number},{number})", (width, height, x, y) =>
     expect(wetPage()).toEqual({x, y, width, height})
   )
-  // The page holds the ink, its half width, and the margin, in whole units.
-  step("the page holds the ink from ({number},{number}) to ({number},{number}), with a margin of {number}%", (
-    x0,
-    y0,
-    x1,
-    y1,
-    percent,
-  ) => {
-    let page = wetPage()
-    let half = Pad.lineWidth(pad.contents) /. 2.
-    let margin = percent /. 100. *. Math.max(x1 -. x0, y1 -. y0)
-    let reach = margin +. 2. *. half +. 2.
-    expect(page.x <= x0 -. margin && page.x >= x0 -. reach).toBe(true)
-    expect(page.y <= y0 -. margin && page.y >= y0 -. reach).toBe(true)
-    expect(page.x +. page.width >= x1 +. margin && page.x +. page.width <= x1 +. reach).toBe(true)
-    expect(page.y +. page.height >= y1 +. margin && page.y +. page.height <= y1 +. reach).toBe(true)
+  // The page that the ground shows, on the desk of the wet page.
+  step("the ground shows a page of {number} by {number} at ({number},{number})", (width, height, x, y) => {
+    let {desk, rects} = ground()
+    expect(desk).toBe(Pad.wetDesk)
+    expect(rects->Array.map(({x, y, width, height}) => (x, y, width, height))).toEqual([(x, y, width, height)])
   })
+  // The view's frames wait until a step runs them.
+  let waiting: array<unit => unit> = []
+  step("the view of the pad gives it frames", () => pad.contents.frames = Some(next => waiting->Array.push(next)))
+  step("the next frame comes", () =>
+    switch waiting->Array.shift {
+    | Some(next) => next()
+    | None => JsError.throwWithMessage("no frame waits")
+    }
+  )
+  step("the switch to wet is at {number}%", percent =>
+    expect(pad.contents.soaking).toEqual(Some(percent /. 100.))
+  )
+  step("the switch to wet is done", () => {
+    expect(pad.contents.soaking).toEqual(None)
+    expect(pad.contents.settings.paper).toBe("wet")
+  })
+  step("the paper is still dry", () => expect(pad.contents.settings.paper).toBe("strokes"))
+  step("the pad has {number} stroke(s)", (count: int) => expect(pad.contents.strokes->Array.length).toBe(count))
   step("the paper holds paint at ({number},{number})", (x, y) =>
     expect(Wet.at(pad.contents.paper, {x, y})->Option.isSome).toBe(true)
   )

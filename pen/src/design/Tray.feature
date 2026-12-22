@@ -1,17 +1,29 @@
 Feature: Tray
 
   The tray is the pen's palette, in the style of the croquis. On top, four
-  buttons only: undo, the color, the line and the eraser. Under them lie
+  buttons only: undo, the color, the line and the eraser. Floating, the bar
+  takes the columns of the wells, and adds the fill and, with wet paper, the
+  drop: undo, the fill, the color and the line together, the drop and the
+  eraser. The side buttons have the size of a well (Anna, 2026-12-21).
+  Floating, each option stands under the middle of a well. Under them lie
   rows of wells, seven a row, on the tray's white: no box and no paper under
   them. Then the rows of options, the help line, and the board of paint.
   Floating, on the iPad and on the desktop, the tray shows two rows of
   wells, and a handle under it opens the board. With the host's option
-  `mobile`, for a phone, the tray is docked at the bottom: it takes the
-  width of the window, shows one row of wells, and the board lies right
-  under it, with the handle over its top edge: only its pill, with no
-  strip behind it. The handle lies at the right edge, inside the side of
-  the panel, and a left hand mirrors it to the left edge.
-  Its zone, 48 px high, starts at the bottom of the cells and goes down, so it covers no option: over an open board, the pill lies on the board's edge at the top of the zone; over a closed board, the tray keeps a strip under its cells for the zone, and the pill lies in its middle. Refused: a zone centered on the edge, which covered the last row of options, so a tap on the paper opened the board.
+  `mobile`, for a phone, the tray is the same, docked at the bottom (Anna,
+  2026-12-22): it takes the width of the window, shows one row of wells,
+  and the board lies under it, down to the bottom of the window. The
+  handle has its strip under the floating tray. Docked, it takes the place
+  of the last well that shows, with a pill as wide as the cell: the right
+  well of one row, the bottom right well of two (Anna, 2026-12-22). That
+  well does not show. With no row of wells, it has its strip between the
+  panel and the board. A drag up on it makes the docked board larger.
+  Refused: the strip between the panel and the board under a row of wells. The fill and wet paper lie in the bar,
+  docked too: an option shows only once. The handle lies at the right
+  edge, inside the side of the panel, and a left hand mirrors it to the
+  left edge. Refused: the pill of the handle over
+  the top edge of the board, and the handle in the last well over a closed
+  board: a finger could not drag the board on the phone.
   Refused: a handle in the middle, too visible. A docked tray never moves. The tray keeps
   fifteen wells and
   shows the first fourteen: the fifteenth has no cell, and nothing
@@ -174,7 +186,8 @@ Feature: Tray
   help mode, no toggle shows on or off, and the part of the tray chosen has a
   blue background. A tap on any part of the tray, the buttons, the wells,
   the options, the handle or the board, chooses it and shows its help, and
-  does nothing else. A long press again leaves the help mode. A long press
+  does nothing else. A tap on the part whose help shows, or a long press
+  again, leaves the help mode (Anna, 2026-12-22). A long press
   on redo starts the help mode: redo no longer repeats.
 
   A press on the color button opens the ring of the pen: its changes go to
@@ -364,12 +377,19 @@ Feature: Tray
 
   Floating, the tray is about 0.7 of the croquis, since a pen needs no large
   touch zones: undo, the color and the eraser are 38 px wide, the line 48,
-  a well 26 and an option 28, on a tray as wide as the board, 288 px.
-  With `mobile`, it keeps the sizes, the spaces and the touch zones of the
-  croquis, its reference: 54, 68, a well 42 as a tube, an option 44, seven
-  a line, a panel padded 20 at its sides, 16 above, and 12 between the
-  rows. Those are px times the size unit, as the croquis's rem: a phone that
-  asks for the desktop site keeps the same size on the glass.
+  a well 30, on a tray as wide as the board, 288 px, padded 8, with 6
+  between the rows: small gaps (Anna's drawing of 2026-12-21). The wells
+  and the options lie on one grid: every cell is as large as a well, and
+  every line one pitch below the one above. The ring of a selected well
+  lies 3 px out of it, and the ring of an option that is on lies on its
+  edge, as large as a well (Anna's drawings of 2026-12-22). Refused:
+  options of 24, which made the lines of options closer than the lines of
+  wells. The hand, the finger and the trash take more of their box, as
+  they draw small.
+  With `mobile`, it is the same tray, 1.4 times larger, so a well is 42,
+  as a tube of the croquis, and the tray takes about the width of a 390 px
+  phone. Those are px times the size unit, as the croquis's rem: a phone
+  that asks for the desktop site keeps the same size on the glass.
 
   With `mobile`, the finger mode is always on, and the brush options show
   no finger switch: a phone has no pen, and two fingers already pan and
@@ -405,10 +425,10 @@ Feature: Tray
   finer, as it draws finer. The switch is off at the start: a pen that
   writes keeps one width across the zooms of its text, and a phone that
   draws turns it on.
-  On wet paper, the width of the pen and its line stop at 96, the widest
-  brush. The width stays at that limit, so a move back changes it at once.
-  With the switch, the limit is that brush on the screen: 192 at zoom 2. The
-  eraser and the selected lines keep no limit.
+  The width keeps no limit, on wet paper too, and its preview is a circle
+  as wide as the line, wider than the window if need be. Refused: a wet
+  brush that stopped at 96, which the CPU needed: the GPU mixes a wide
+  brush. Refused: a preview that stopped at 200 px.
   Refused: with the switch, an eraser in units of the page, twice as wide
   at zoom 2. Refused: the switch on for everyone, since a text written at
   two zooms then had lines of two widths.
@@ -556,11 +576,23 @@ Feature: Tray
     When the pen taps the "red" well
     Then the color button shows the color of the "red" well
 
-  # The bar: undo, the color, the line and the eraser
+  # The bar: undo, the color, the line and the eraser; floating, the fill
+  # and the drop too
 
-  Scenario: The bar holds undo, the color, the line and the eraser
-    Then the bar holds "undo, color, line, eraser"
+  Scenario: The floating bar holds undo, the fill, the color, the line and the eraser
+    Then the bar holds "undo, fill, color, line, eraser"
     And the bar is above the wells
+
+  Scenario: With wet paper, the floating bar holds the drop
+    Given the host allows wet paper
+    Then the bar holds "undo, fill, color, line, wet, eraser"
+
+  Scenario: Floating, the side buttons of the bar stand over the columns of the wells
+    Given the host allows wet paper
+    Then the "undo" button of the bar is over column 1 of the wells
+    And the "fill" button of the bar is over column 2 of the wells
+    And the "wet" button of the bar is over column 6 of the wells
+    And the "eraser" button of the bar is over column 7 of the wells
 
   Scenario: A tap on the color opens the paint options
     When the pen taps the color button
@@ -761,12 +793,11 @@ Feature: Tray
 
   Scenario: The paint options hold the most used first, then the palette, the paper and the rows
     When the pen taps the color button
-    Then the paint options hold "pick, fill, palette, paper, rows"
+    Then the paint options hold "pick, palette, paper, rows"
 
   Scenario: For a right hand, the most used stand at the left and the rows at the far right
     When the pen taps the color button
     Then the option "pick" is in column 1 of line 1 of the options
-    And the option "fill" is in column 2 of line 1 of the options
     And the option "palette" is in column 5 of line 1 of the options
     And the option "rows" is in column 7 of line 1 of the options
 
@@ -779,7 +810,7 @@ Feature: Tray
     Given the host allows wet paper
     And the host gives the theme switch
     When the pen taps the color button
-    Then the paint options hold "pick, fill, wet, theme, palette, paper, rows"
+    Then the paint options hold "pick, theme, palette, paper, rows"
     And the option "rows" is in column 7 of line 1 of the options
 
   # The paper options
@@ -870,7 +901,11 @@ Feature: Tray
     Given the host allows wet paper
     And the host gives the theme switch
     When the pen taps the color button
-    Then every option is 28 px wide, seven a line
+    Then every option is 30 px wide, seven a line
+
+  Scenario: The wells and the options lie on one grid
+    When the pen taps the color button
+    Then the lines of wells and of options are one pitch apart
 
   Scenario: The pick starts the eyedropper for the pen
     Given the pen opened the paint options
@@ -885,18 +920,16 @@ Feature: Tray
     Then the pen has the color of the "blue" well
     And the eyedropper is off
 
-  Scenario: A tap on wet paper makes the pen paint on wet paper
+  Scenario: A tap on the drop of the bar makes the pen paint on wet paper
     Given the host allows wet paper
-    And the pen opened the paint options
-    When the pen taps the option "wet"
+    When the pen taps the button "wet" of the bar
     Then the paper is "wet"
-    And the option "wet" is on
+    And the button "wet" of the bar is on
 
-  Scenario: A tap on the fill chooses the filled area
-    Given the pen opened the paint options
-    When the pen taps the option "fill"
+  Scenario: A tap on the fill of the bar chooses the filled area
+    When the pen taps the button "fill" of the bar
     Then the tool is "paint"
-    And the option "fill" is on
+    And the button "fill" of the bar is on
 
   Scenario: A toggle that is off has no circle
     Given the pen opened the paint options
@@ -1300,6 +1333,13 @@ Feature: Tray
     When the pen holds the option "hand"
     Then the help mode is off
 
+  Scenario: In the help mode, a tap on the part whose help shows leaves the help mode
+    Given the pen opened the brush options
+    And the pen held the option "hand"
+    And the pen lifted
+    When the pen taps the option "hand"
+    Then the help mode is off
+
   Scenario: A long press on redo starts the help mode
     Given the pen opened the brush options
     When the pen holds the option "redo"
@@ -1371,16 +1411,17 @@ Feature: Tray
     Given a left hand
     Then the handle lies at the left edge of the tray
 
-  Scenario: Mobile, a left hand has the handle at the left edge of the board
+  Scenario: Mobile, a left hand has the handle in the left well
     Given a mobile pad in a window of 390 by 844
     And a left hand
-    Then the handle lies at the left edge of the tray
+    Then the handle takes the cell of well 7
+    And the handle lies left of well 1
 
   Scenario: Floating, the tray is smaller than the croquis
     Then the color button is 38 px wide
     And the line button is 48 px wide
-    And a well is 26 px wide
-    And an option is 28 px wide
+    And a well is 30 px wide
+    And an option is 30 px wide
 
   Scenario: Floating, the bar is about 0.7 of the croquis's
     Then the floating bar is about 0.7 of the mobile bar
@@ -1395,11 +1436,31 @@ Feature: Tray
     Given a mobile pad in a window of 390 by 844
     Then the tray shows 1 rows of wells
 
-  Scenario: Mobile, the board lies under the wells, with the handle over its top edge
+  Scenario: Mobile, the handle takes the place of the right well
     Given a mobile pad in a window of 390 by 844
     Then the board shows under the wells
-    And the handle lies over the top edge of the board
-    And the handle lies at the right edge of the tray
+    And the handle takes the cell of well 7
+    And well 7 does not show
+
+  Scenario: Mobile, with two rows, the handle takes the place of the bottom right well
+    Given a mobile pad in a window of 390 by 844
+    And the pen opened the paint options
+    And the pen tapped the option "rows"
+    And the pen tapped the option "rows"
+    Then the tray shows 2 rows of wells
+    And the handle takes the cell of well 14
+
+  Scenario: Mobile, with no row of wells, the handle lies over the board
+    Given a mobile pad in a window of 390 by 844
+    And the pen opened the paint options
+    When the pen taps the option "rows"
+    Then the tray shows 0 rows of wells
+    And the handle lies over the board
+
+  Scenario: Mobile, a drag up from the handle's cell makes the board larger
+    Given a mobile pad in a window of 390 by 844
+    When a finger drags the handle by (0,-40)
+    Then the board shows 42 rows
 
   Scenario: Mobile, with the board closed, the handle lies inside the window
     Given a mobile pad in a window of 390 by 844
@@ -1407,21 +1468,27 @@ Feature: Tray
     Then the board shows 0 rows
     And the handle lies inside the window
 
-  Scenario: Mobile, the handle takes no strip: the board starts right under the tray
+  Scenario: Mobile, the board reaches the bottom of the window
     Given a mobile pad in a window of 390 by 844
-    Then the board starts right under the panel
-    And the zone of the handle is at least 48 px high
+    Then the board starts right under the strip of the handle
+    And the board reaches the bottom of the window
 
-  Scenario: Mobile, the tray keeps the sizes of the croquis
+  Scenario: Mobile, the paint options show neither the fill nor wet paper: they lie in the bar
+    Given the host allows wet paper
+    And a mobile pad in a window of 390 by 844
+    When a finger taps the color button
+    Then the paint options hold "pick, palette, paper, rows"
+
+  Scenario: Mobile, the tray is the floating one, 1.4 times larger
     Given a mobile pad in a window of 390 by 844
-    Then the color button is 54 px wide
-    And the line button is 68 px wide
+    Then the color button is 53.2 px wide
+    And the line button is 67.2 px wide
     And a well is 42 px wide
-    And an option is 44 px wide
+    And an option is 42 px wide
 
   Scenario: Mobile, the sizes follow the size unit
     Given a mobile pad in a window of 980 by 2117 with a size unit of 2.5
-    Then the color button is 135 px wide
+    Then the color button is 133 px wide
     And a well is 105 px wide
 
   Scenario: Mobile starts with the finger
@@ -1451,11 +1518,11 @@ Feature: Tray
     When a mobile pad in a window of 390 by 844
     Then the finger mode is on
 
-  Scenario: Mobile, with the board closed, the zone of the handle covers no option
+  Scenario: Mobile, with the board closed, a drag up on the handle opens it
     Given a mobile pad in a window of 390 by 844
     And a finger tapped the handle
-    When a finger taps the color button
-    Then the zone of the handle covers no option and no well
+    When a finger drags the handle by (0,-200)
+    Then the board shows some rows
 
   Scenario: Mobile, with the board open, the zone of the handle covers no option
     Given a mobile pad in a window of 390 by 844
@@ -2637,8 +2704,7 @@ Feature: Tray
     Then the host heard the tool "ink"
 
   Scenario: A tap on paint chooses the filled area
-    Given the pen opened the paint options
-    When the pen taps the option "fill"
+    When the pen taps the button "fill" of the bar
     Then the tool is "paint"
 
   Scenario: A tap on undo takes the last stroke away
@@ -2955,12 +3021,12 @@ Feature: Tray
   Scenario: The tray stops at the edge of the window
     Given the tray is at (700,16) in a window of 1024 by 768
     When a finger drags from the "red" well by (-900,900)
-    Then the tray is at (0,608)
+    Then the tray is at (0,604)
 
   Scenario: A smaller window brings the tray back in
     Given the tray is at (700,600) in a window of 1024 by 768
     When the window becomes 800 by 600
-    Then the tray is at (512,440)
+    Then the tray is at (512,436)
 
   Scenario: A wide window again lets the tray leave the left edge
     Given the tray is at (700,16) in a window of 1024 by 768
@@ -3004,9 +3070,11 @@ Feature: Tray
     And the pen opened the paint options
     And the option "palette" shows "palette R"
 
-  Scenario: Undo and the eraser take the icons' color, a little transparent
+  Scenario: The buttons of the bar show their icon at 70%, at 100% when on, at 25% when they can do nothing
     Then the rule ".tray__tool" sets "color" to "var(--tray-ink)"
-    And the rule ".tray__tool .tray__icon" sets "opacity" to ".8"
+    And the rule ".tray__tool .tray__icon" sets "opacity" to ".7"
+    And the rule ".tray__tool.on .tray__icon" sets "opacity" to "1"
+    And the rule ".tray__tool.idle .tray__icon" sets "opacity" to ".25"
 
   Scenario: The place stays across a reload
     Given the tray is at (700,16) in a window of 1024 by 768
@@ -3048,7 +3116,7 @@ Feature: Tray
   Scenario: A tap shows the tray above and to the right of the tap, up one row and left one well
     Given the tray is at (700,16) in a window of 1024 by 768
     When one finger taps the page at (300,400)
-    Then the tray is at (260.33,206) to a hundredth
+    Then the tray is at (259.67,200) to a hundredth
     And the bottom left corner of the tray is one well left and one row up from (300,400)
 
   Scenario: With the board open, the tap lies under the board
@@ -3068,13 +3136,13 @@ Feature: Tray
     Given the tray is at (700,16) in a window of 1024 by 768
     And the pen tapped the "red" well
     When one finger taps the page at (300,400)
-    Then the tray is at (260.33,206) to a hundredth
+    Then the tray is at (259.67,200) to a hundredth
 
   Scenario: The tray shows above and to the right of the tap in a pane away from the corner
     Given the tray is at (700,16) in a window of 1024 by 768
     And the pane is at (100,50) in the window
     When one finger taps the page at (300,400)
-    Then the tray is at (360.33,256) to a hundredth
+    Then the tray is at (359.67,250) to a hundredth
 
   Scenario: A tap near the edge shows the tray inside the window
     Given the tray is at (700,16) in a window of 1024 by 768
@@ -3094,12 +3162,12 @@ Feature: Tray
 
   Scenario: A left hand has undo on the right
     Given a left hand
-    Then the middle of the "undo" button is 261 px from the left of the tray
+    Then the middle of the "undo" button is 265 px from the left of the tray
 
   Scenario: A left hand has the eraser on the left, and the first well on the right
     Given a left hand
-    Then the middle of the "eraser" button is 27 px from the left of the tray
-    And the middle of the "text" well is 263 px from the left of the tray
+    Then the middle of the "eraser" button is 23 px from the left of the tray
+    And the middle of the "text" well is 265 px from the left of the tray
 
   Scenario: The tray shows inside the window
     Given the tray is at (700,16) in a window of 1024 by 768
@@ -3131,7 +3199,7 @@ Feature: Tray
     And one finger tapped the page at (300,400)
     When one finger taps the page at (600,600)
     Then the tray is hidden
-    And the tray is at (260.33,206) to a hundredth
+    And the tray is at (259.67,200) to a hundredth
 
   Scenario: The pen on the page keeps the tray
     Given one finger tapped the page
@@ -3525,12 +3593,12 @@ Feature: Tray
     And the pen lifts
     Then the pen has the width 6 at 100%
 
-  Scenario: On wet paper, the width of the pen stops at 96
+  Scenario: On wet paper, the width of the pen keeps no limit
     Given the host allows wet paper
     And the pen paints on wet paper
     And the pen opened the width of the pen
     When the pen moves up 400 px
-    Then the line shows the width 96
+    Then the line shows the width 2560
 
   # One size unit keeps the size on the glass
 
@@ -3563,8 +3631,7 @@ Feature: Tray
     Then the pen has the width 16 at 35%
 
   Scenario: A reload keeps the paint tool
-    Given the pen opened the paint options
-    And the pen tapped the option "fill"
+    Given the pen tapped the button "fill" of the bar
     When the host loads the pad again from its settings
     Then the tool is "paint"
 
@@ -3666,7 +3733,7 @@ Feature: Tray
   # In page units, the width moves in the steps of the width of the ring: 36
   # px double it, in four steps, so lines fall back on a few widths. With the
   # switch zoom, 80 px double it, with no steps. On wet paper, the width
-  # stops at the widest brush. Right raises the opacity and left lowers it:
+  # keeps no limit. Right raises the opacity and left lowers it:
   # 10% for each 20 px, from 5% to 100%. A left hand keeps right for more.
   # The preview of the line moves with the pointer, at its top left, as wide
   # as a line drawn now. The lift gives the pen the width and the opacity, or
@@ -3734,12 +3801,12 @@ Feature: Tray
     When the pen drags the line button by (0,-360)
     Then the pen has the width 4096 at 100%
 
-  Scenario: On wet paper, the line button stops at 96
+  Scenario: On wet paper, the line button keeps no limit
     Given the host allows wet paper
     And the pen paints on wet paper
     And the pen is set to the width 64 at 100%
     When the pen drags the line button by (0,-80)
-    Then the pen has the width 96 at 100%
+    Then the pen has the width 256 at 100%
 
   Scenario: A drag of 20 px right adds 10% of opacity
     Given the pen is set to the width 4 at 50%

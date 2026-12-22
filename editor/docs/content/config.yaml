@@ -24,6 +24,8 @@ var:
   imageToc: ""
   penCurrent: ""
   penToc: ""
+  penIconsCurrent: ""
+  penIconsToc: ""
   labCurrent: ""
   labToc: ""
   writtenCurrent: ""
@@ -47,6 +49,7 @@ var:
         <li><a href="./editor.html"{{indexCurrent}}>The editor</a>{{indexToc}}</li>
         <li><a href="./image.html"{{imageCurrent}}>Images</a>{{imageToc}}</li>
         <li><a href="./pen.html"{{penCurrent}}>Pen</a>{{penToc}}</li>
+        <li><a href="./pen-icons.html"{{penIconsCurrent}}>Pen icons</a>{{penIconsToc}}</li>
         <li><a href="./lab.html"{{labCurrent}}>Ink lab</a>{{labToc}}</li>
         <li><a href="./written.html"{{writtenCurrent}}>Written lab</a>{{writtenToc}}</li>
       </ol>
@@ -222,6 +225,14 @@ build:
       pageBody: { file: pages/PEN.md, transform: docsMd }
       penToc: { file: pages/PEN.md, transform: docsToc }
       penCurrent: ' aria-current="page"'
+  - output: "{{output}}/pen-icons.html"
+    input: "{{shell}}"
+    var:
+      title: Pen icons — Editor
+      running: Pen icons
+      pageBody: { file: pages/PEN-ICONS.md, transform: docsMd }
+      penIconsToc: { file: pages/PEN-ICONS.md, transform: docsToc }
+      penIconsCurrent: ' aria-current="page"'
   - output: "{{output}}/lanes.js"
     input: { copy: ../assets/lanes.js }
   - output: "{{output}}/palettes.js"

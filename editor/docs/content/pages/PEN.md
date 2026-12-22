@@ -202,17 +202,24 @@ wet paper and `mobile`. Refused: one option for each finger rule.
   width and its opacity. Bare paper gives nothing. The finger then draws nothing until it
   lifts. Refused: the whole look of the line, as the eyedropper takes it.
 - **A rest loads the brush.** On wet paper and on the board, a finger that rests loads the
-  brush, the longer the more, until it moves. The load starts after 180 ms and is full 400 ms
-  later. On paint, the brush takes that paint; on an empty place, the color of the pen. A drop
+  brush, the longer the more, until it moves. On wet paper, an empty brush loads, and a
+  brush with paint empties at the same speed, on the board too: it starts after 330 ms
+  and takes 1000 ms. On paint, the brush takes that paint; on an empty place, the color of the pen. A drop
   above the finger shows the paint of the brush. The drop is empty, and a tap of a finger
   lays a dot of paint.
 - **The switch to wet turns the ink into pixels,** at the sharpness of the screen, with no
   visible change: a small drawing for a chat is an image, not a pen file. A brush mixes only
   the cells it touches. The switch is one moment of undo, and its undo gives the strokes back.
-- **The wet paper is one page** of a fixed size: the first screen, or all the ink with a
-  margin of 5% when some of it is out of that screen. The paint stops at its edges, the desk
-  around it takes none, and the view stays inside it. The image that the pad gives is that
-  page.
+- **The wet paper is one page** of a fixed size: the first screen, fixed at the first stroke.
+  It shows on dry paper too, on the desk of the wet page, so the person sees what the switch to
+  wet keeps. The pen draws out of it, and the switch drops that ink. Refused: a page that grew
+  at the switch to hold all the ink, which changed the size of the chat's image. The switch
+  takes three frames: a ring turns and fills around the wet option, and the pad takes no stroke
+  meanwhile. On the GPU, the picture of the page stays there: each tile copies its part, and a
+  shader takes the mean of each cell. The paint stops at its edges, the desk
+  around it takes none. The view goes anywhere: a pan or a zoom keeps no limit, and the home
+  button brings the page back. Refused: a view kept inside the page. The image that the pad
+  gives is that page.
 - **The ring is 1.4 times larger,** 1.8 on a mobile pad, since a finger hides what it touches
   and is wider than a tip. A thin dot above the finger is the selector, black or white on a dark color: the ring
   reads the color at the dot, and opens with the dot on the hue it had. A small drop touching
@@ -234,7 +241,7 @@ The croquis stays beside it, under `pen/croquis/`, to compare them.
 phone. With its top up by 50°, the line is 5 times the width; flat, the width; with its top down
 by 50°, a twelfth. Between, the factor is a power of the tilt, and past 50° it stops. The
 gravity has its own cap of 5 times, and the pressure keeps 4 times. Each point keeps its factor,
-so a file keeps the line. A pencil keeps its pressure. The device keeps the setting, as it has
+so a file keeps the line. On wet paper, the brush takes the same width. A pencil keeps its pressure. The device keeps the setting, as it has
 the sensor, so a host that syncs the settings does not send it.
 
 **The back guard.** The phone page holds the back (`Browser.holdsBack`): a swipe to go back does not leave the
@@ -943,6 +950,18 @@ In the pen of the Demo, the option wet of the paint options makes the paper wet:
 [The center of the ring](#the-center-of-the-ring). The pen's paint differs
 from the prototype below in a few rules:
 
+- **On the GPU.** The mix of the brush into the paint runs in shaders when
+  the GPU can draw into float textures: each tile of 256 by 256 cells is a
+  texture, and the brush stays on the GPU during a stroke and comes back at
+  the lift. A piece of a stroke is a few passes, whatever its number of
+  touches: one follows the brush through the touches, one lays them on each
+  tile. The cells come back to the CPU only when something reads them: the
+  eyedropper, a rest of the finger, the save. The rules stay in `Wet.res`,
+  where the scenarios check them; `wet.html` paints the same strokes on the
+  CPU and the GPU, compares the cells and times them. Refused: the mix on
+  the CPU, which froze a phone under a wide brush. A lost GPU context loses
+  the paint that only the GPU held.
+
 - **One brush.** The wet paper and the board share one brush, with its load:
   a stroke on the board spends the load that the paper gets, and the other
   way. The color button shows that load. The paper takes the paint rules of
@@ -950,10 +969,9 @@ from the prototype below in a few rules:
   paint and takes none, and under a half the brush takes more and more of
   the paint under it. A full brush is empty after 1500 pad units. The drop
   still says how the brush refills on wet paper: with "half", at each lift.
-- **The widest brush is 96 units.** A wider width lays paint 96 units wide,
-  and the width itself keeps no limit, so a line of ink keeps it. Refused: a
-  wider brush, which froze the phone; an iPad does the same work for each
-  cell. Refused: 48 units, too thin.
+- **The brush is as wide as the width,** with no limit. Refused: a brush
+  that stopped at 96 units, which froze the phone while the mix ran on the
+  CPU.
 - **Undo keeps at most 64 MB of paint.** The newest moments keep the paper
   under them, in whole tiles. Past 64 MB, the oldest moments keep only the
   points of their strokes. The undo of such a moment lays all the paint
@@ -1067,6 +1085,11 @@ a finger has one width.
 The pen's width is the width of the brush at the normal pressure. The opacity is
 how much a touch lays: half of the brush's paint in the center at full opacity, less toward
 the edge. The mix is the mix of [Mix](#mix-m-a-painters-palette).
+
+One stroke covers at most its opacity over the paint that was there before
+it, and moves the color toward its paint by the opacity at most. A tap, or a
+finger at rest, is then as light as the preview of the width; a second
+stroke adds more.
 
 The eraser takes the paint off its band, and it cuts the ink as before.
 Undo and redo bring the paint back, for the last 30 steps. A reload keeps
@@ -1208,15 +1231,18 @@ Refused: settings for the tray's colors.
 
 **Floating or mobile.** On the iPad and the desktop, the tray floats, two
 rows of wells, at about 0.7 of the croquis's sizes, since a pen needs no
-large touch zones: undo, the color and the eraser are 38 px, the line 48, a
-well 26 and an option 28, on a tray as wide as the board, 288 px. A phone
+large touch zones: the color is 38 px, undo, the fill, the drop and the eraser 30, the line 48, a
+well 30, on a tray as wide as the board, 288 px, padded 8, with 6 between
+the rows. The wells and the options lie on one grid: one cell size, the
+well's, and one pitch; an option that is on has its ring on its edge. A phone
 host passes `Pad.make(~mobile=true)`, and the play page `?mobile`: the tray
-is docked at the bottom and never moves. It takes the width of the window,
-shows one row of wells, and the board lies under it with the handle on its
-top. It keeps the croquis's sizes, spaces and touch zones, the croquis
-being the reference: undo 54, the line 68, a well 42 as a tube, an option
-44, seven a line, a panel padded 20 at its sides, 16 above and 12 between
-rows. They are px times the size unit, as the croquis's rem, so a phone
+is docked at the bottom and never moves. It is the iPad's tray, 1.4 times
+larger, so a well is 42 as a tube of the croquis: it takes the width of the
+window, shows one row of wells, and the board reaches the bottom of the
+window. The handle takes the place of the last well that shows, with a
+pill as wide as the cell. Refused: the pill alone over the top of the
+board, which a finger could not drag, and a strip between the panel and
+the board. The fill and wet paper lie only in the bar: no option repeats. The sizes are px times the size unit, as the croquis's rem, so a phone
 that asks for the desktop site keeps the same size on the glass. Docked is
 only meaningful on a phone, so the option is named `mobile`. Refused: the
 name `docked`.
@@ -1336,8 +1362,9 @@ well: the pen picks, and the well takes the pen's color.
 - **Undo.** A tap takes the last change back, and a hold repeats it, after
   330 ms.
 - **The color.** A disc of the pen's color, with a thick edge, as on the
-  croquis. While the paint shows, on wet paper or under the Board, it fills
-  up to the load of the brush. With the eraser, it shows the ink that the
+  croquis. While the paint shows, on wet paper or under the Board, it shows
+  the brush's color, as a rest loaded it or the paper mixed it, and the line
+  button's dot too; it fills up to the load of the brush. With the eraser, it shows the ink that the
   pen gets back, and with a selection, the pen's. While the ring of the pen
   moves, it shows the color the ring reaches. A press opens the ring of the
   pen's color at once, with the pen on its color, as a press on the line
@@ -1361,11 +1388,23 @@ well: the pen picks, and the well takes the pen's color.
   "zoom". A move to the side changes nothing. Refused: the line of the old
   dial above the pen for the eraser.
 
+**The floating bar.** Floating, the bar takes the seven columns of the
+wells (Anna, 2026-12-21): undo over the first, **the fill** over the
+second, the color and the line together in the middle, **the drop** over
+the sixth when the host allows wet paper, and the eraser over the last. The
+fill and the drop leave the paint options. A tap on the fill chooses the
+filled area: draw around a shape, and the pen fills it. A tap on the drop
+switches the page between dry and wet paper, and its ring turns while the
+paper soaks. The four side buttons are as wide as a well, 30 px. Docked,
+on a phone, the bar keeps its four buttons, and the fill and the drop stay
+in the paint options.
+
 ### The options
 
 The paint options and the brush options may show at once, the paint options
 above, both under the wells. Their icons are all of one size, seven a line,
-in the thin lines of undo and the eraser. A row of more than seven goes on
+in the thin lines of undo and the eraser. Floating, each stands under the
+middle of a well. A row of more than seven goes on
 to a second line, and each row starts on a line of its own. A long press on
 an option starts the help mode. Refused: one row at a time, which closed the
 paint options at a tap on the line.
@@ -1374,8 +1413,8 @@ paint options at a tap on the line.
 most used first, on the strong side, then the things set once at the far
 end. For a right hand, from the left: **pick** (the eyedropper for the pen,
 the pipette of the hexagons; refused: the first sign, which looked like a
-crutch), **fill** (the filled area), **wet** when the host allows wet paper,
-**theme** when the host gives its switch; the empty places; then
+crutch), **fill** (the filled area) and **wet** when the host allows wet
+paper, both only docked, **theme** when the host gives its switch; the empty places; then
 **palette**, **paper** and **rows** at the far right. A left hand mirrors
 them. Rows: two rows of wells, then one, then none; mobile, one, none, two.
 
@@ -1468,7 +1507,7 @@ mode, no toggle shows on or off, and the part chosen has a blue background;
 a well and the color keep their color inside a blue edge. A tap on any
 part of the tray, a button, a well, an option, the handle or the board,
 chooses it and shows its help, and does nothing else: no drag, no dial, no
-paint. A long press again leaves the help mode. The paper and the page color
+paint. A tap on the part whose help shows, or a long press again, leaves the help mode. The paper and the page color
 keep their hold for their ring.
 
 ### The ring of the pen
@@ -1562,9 +1601,9 @@ on. Refused: the switch on for everyone, since a text written at two zooms
 then had lines of two widths. Refused: with the switch, an eraser in units of
 the page.
 
-On wet paper, the width of the pen and its line stop at 96, the widest brush,
-and a move back changes it at once. With the switch, the limit is that brush
-on the screen: 192 at zoom 2. The eraser and the selected lines keep no limit.
+The width keeps no limit, on wet paper too, and its preview is a circle as
+wide as the line, wider than the window if need be. Refused: a preview that
+stopped at 200 px.
 
 **The refused 0.** Every dial goes down to 0. The pen, the selected lines
 and the eraser need a line: there a 0 cannot hold, and it shows in red: the
@@ -1646,10 +1685,12 @@ lies under the floating tray, where a drag down makes the board larger, and
 over the top edge of the docked board, where a drag up does. It lies at the
 right edge, inside the side of the panel, and at the left edge for a left
 hand. Docked, it is only its pill, 44 by 22 px in a zone 48 px high, with no
-strip behind it: the board starts right under the tray. Its zone, 48 px high, starts at the bottom of the cells and goes down, so it covers no option: over an open board, the pill lies on the board's edge at the top of the zone; over a closed board, the tray keeps a strip under its cells for the zone, and the pill lies in its middle. Refused: a zone centered on the edge, which covered the last row of options, so a tap on the paper opened the board. Its thin edge, as
+strip behind it: the board starts right under the tray. Its zone, 48 px high, starts at the bottom of the cells and goes down, so it covers no option: over an open board, the pill lies on the board's edge at the top of the zone; Refused: a zone centered on the edge, which covered the last row of options, so a tap on the paper opened the board. Over a closed board, the tray ends a padding under its cells, and the pill lies on the bottom edge of the last well: a drag up from that well opens the board, and its tap and press stay the well's. Refused: a strip under the cells for the handle, which took the room of the page. Its thin edge, as
 the edge of undo and the eraser, is at half its strength. Refused: a handle
 in the middle, too visible. Refused: a strip across the window for the
 handle. The size is saved and syncs with the tray. It moves and hides with the tray.
+Floating, its bottom corners are round. The paint shows up to its edges:
+no line on top. Refused: a line on top, which hid the first row.
 Its rules are those of [Board](#board-b-paint-on-the-page): a tap fills the
 brush, a full brush lays pure paint, it mixes more as its load runs out,
 and the lift takes no color. Refused: a tap that cycles fixed sizes, and a
@@ -1670,8 +1711,8 @@ no well:
 - **Up widens the line and down thins it,** with no upper limit, down to
   0.0625. In page units, it moves in the steps of [Width](#width): 36 px double
   it, in four steps, so lines fall back on a few widths. With the switch
-  "zoom", 80 px double it, with no steps. On wet paper it stops at 96, the
-  widest brush. Refused: continuous widths for writing.
+  "zoom", 80 px double it, with no steps. Refused: continuous widths for
+  writing.
 - **Right raises the opacity and left lowers it:** 10% for each 20 px, from 5%
   to 100%. A left hand keeps right for more.
 - **The preview** of the line moves with the pointer, at its top left, as wide

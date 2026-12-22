@@ -12,6 +12,7 @@ const design = [
   "editor.html",
   "image.html",
   "pen.html",
+  "pen-icons.html",
   "lab.html",
   "written.html",
 ]

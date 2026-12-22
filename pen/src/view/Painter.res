@@ -149,11 +149,15 @@ type context = {
   mutable stage: option<Stage.t>,
   /** The pixel the eyedropper draws off screen, made at its first read. */
   mutable probe: option<Gl.probe>,
-  /** The textures of the tiles of paint sent, by key, with the version of
-   * the tile each holds. */
+  /** Without an engine, the textures of the tiles of paint sent, by key,
+   * with the version of the tile each holds. */
   paint: Dict.t<(Gl.texture, int)>,
   /** The textures of the pictures that a soak gave the tiles, by key. */
   crisp: Dict.t<(Gl.texture, int)>,
+  /** The program that turns the cells of a tile into screen colors. */
+  cells: backs,
+  /** Wet paper on the GPU, when it can draw into float textures. */
+  engine: option<Wet.engine>,
 }
 
 /** What a frame draws for a view, as the R-tree found it: the ranges of
@@ -635,9 +639,11 @@ let dropsBackdrop = (painter: t, context: context) =>
 
 /** The paint of wet paper, after the backdrop: each tile is a quad of the
  * pad, with a texel for each cell, read texel by texel, so a zoom shows
- * square cells. Then the picture that a soak gave it, smooth, over it: its
- * cells that a brush touched are clear. Only a tile that changed is sent
- * again, and the texture of a tile that went goes too. */
+ * square cells, and turned into screen colors by the shader. Then the
+ * picture that a soak gave it, smooth, over it: its cells that a brush
+ * touched are clear. With an engine, the tiles live on the GPU. Without
+ * one, only a tile that changed is sent again, and the texture of a tile
+ * that went goes too. */
 let drawsPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
   let gl = painter.gl
   let tiles = painter.pad.paper.tiles
@@ -645,7 +651,7 @@ let drawsPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
   sent
   ->Dict.toArray
   ->Array.forEach(((key, (texture, _))) =>
-    if tiles->Dict.get(key)->Option.isNone {
+    if tiles->Dict.get(key)->Option.isNone || context.engine != None {
       Gl.deleteTexture(gl, texture)
       sent->Dict.delete(key)
     }
@@ -653,61 +659,93 @@ let drawsPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
   context.crisp
   ->Dict.toArray
   ->Array.forEach(((key, (texture, _))) =>
-    if tiles->Dict.get(key)->Option.flatMap(tile => tile.crisp)->Option.isNone {
+    if tiles->Dict.get(key)->Option.flatMap(tile => tile.crisp)->Option.isNone || context.engine != None {
       Gl.deleteTexture(gl, texture)
       context.crisp->Dict.delete(key)
     }
   )
   if tiles->Dict.keysToArray->Array.length > 0 {
-    let back = context.back
-    Gl.useProgram(gl, back.program)
-    Gl.uniform2f(gl, back.at("u_origin"), frame.x, frame.y)
-    Gl.uniform1f(gl, back.at("u_k"), frame.k)
-    Gl.uniform2f(gl, back.at("u_size"), Int.toFloat(w), Int.toFloat(h))
-    Gl.uniform1i(gl, back.at("u_image"), 0)
+    let view = viewOf(frame, ~w, ~h)
+    let shown =
+      tiles
+      ->Dict.toArray
+      ->Array.filter(((_, tile)) => {
+        let left = Int.toFloat(tile.column) *. Wet.side
+        let top = Int.toFloat(tile.row) *. Wet.side
+        Rtree.touches(view, {left, top, right: left +. Wet.side, bottom: top +. Wet.side})
+      })
+    // The textures of each tile: its cells and its picture.
+    let textures = shown->Array.map(((key, tile)) =>
+      switch context.engine {
+      | Some(engine) => {
+          let handle = Wet.gpuOf(engine, tile).handle
+          (tile, WetGpu.paintOf(handle), WetGpu.crispOf(handle)->Option.map(texture => (texture, WetGpu.scaleOf(handle))))
+        }
+      | None => {
+          Wet.cpu(tile)
+          let (texture, version) = switch sent->Dict.get(key) {
+          | Some(known) => known
+          | None => (textureOf(gl, ~filter=Gl.nearest), 0)
+          }
+          Gl.bindTexture(gl, Gl.texture2d, texture)
+          if version != tile.version {
+            Gl.texImageFloats(gl, Wet.size, Wet.size, tile.cells)
+            sent->Dict.set(key, (texture, tile.version))
+          }
+          let crisp = tile.crisp->Option.map(({scale, pixels}) => {
+            let (texture, version) = switch context.crisp->Dict.get(key) {
+            | Some(known) => known
+            | None => (textureOf(gl, ~filter=Gl.linear), 0)
+            }
+            Gl.bindTexture(gl, Gl.texture2d, texture)
+            if version != tile.version {
+              Gl.texImageBytes(gl, Wet.size * scale, Wet.size * scale, pixels)
+              context.crisp->Dict.set(key, (texture, tile.version))
+            }
+            (texture, scale)
+          })
+          (tile, texture, crisp)
+        }
+      }
+    )
+    let uses = (one: backs) => {
+      Gl.useProgram(gl, one.program)
+      Gl.uniform2f(gl, one.at("u_origin"), frame.x, frame.y)
+      Gl.uniform1f(gl, one.at("u_k"), frame.k)
+      Gl.uniform2f(gl, one.at("u_size"), Int.toFloat(w), Int.toFloat(h))
+      Gl.uniform1i(gl, one.at("u_image"), 0)
+    }
+    let rect = (one: backs, tile: Wet.tile) =>
+      Gl.uniform4f(
+        gl,
+        one.at("u_rect"),
+        Int.toFloat(tile.column) *. Wet.side,
+        Int.toFloat(tile.row) *. Wet.side,
+        Wet.side,
+        Wet.side,
+      )
     Gl.disable(gl, Gl.depthTest)
     Stage.masks(gl, painter.holed)
     Gl.enable(gl, Gl.blend)
     Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
     Gl.activeTexture(gl, Gl.textureUnit0)
     Gl.bindVertexArray(gl, context.fx.empty)
-    let view = viewOf(frame, ~w, ~h)
-    tiles
-    ->Dict.toArray
-    ->Array.filter(((_, tile)) => {
-      let left = Int.toFloat(tile.column) *. Wet.side
-      let top = Int.toFloat(tile.row) *. Wet.side
-      Rtree.touches(view, {left, top, right: left +. Wet.side, bottom: top +. Wet.side})
-    })
-    ->Array.forEach(((key, tile)) => {
-      let (texture, version) = switch sent->Dict.get(key) {
-      | Some(known) => known
-      | None => (textureOf(gl, ~filter=Gl.nearest), 0)
-      }
-      Gl.bindTexture(gl, Gl.texture2d, texture)
-      if version != tile.version {
-        Gl.texImageBytes(gl, Wet.size, Wet.size, tile.rgba)
-        sent->Dict.set(key, (texture, tile.version))
-      }
-      Gl.uniform4f(
-        gl,
-        back.at("u_rect"),
-        Int.toFloat(tile.column) *. Wet.side,
-        Int.toFloat(tile.row) *. Wet.side,
-        Wet.side,
-        Wet.side,
-      )
-      Gl.drawArrays(gl, Gl.triangleStrip, 0, 4)
-      tile.crisp->Option.forEach(({scale, pixels}) => {
-        let (texture, version) = switch context.crisp->Dict.get(key) {
-        | Some(known) => known
-        | None => (textureOf(gl, ~filter=Gl.linear), 0)
-        }
+    textures->Array.forEach(((tile, cells, crisp)) => {
+      uses(context.cells)
+      rect(context.cells, tile)
+      Gl.uniform1i(gl, context.cells.at("u_crisp"), 1)
+      Gl.uniform1i(gl, context.cells.at("u_scale"), crisp->Option.mapOr(0, Pair.second))
+      crisp->Option.forEach(((texture, _)) => {
+        Gl.activeTexture(gl, Gl.textureUnit0 + 1)
         Gl.bindTexture(gl, Gl.texture2d, texture)
-        if version != tile.version {
-          Gl.texImageBytes(gl, Wet.size * scale, Wet.size * scale, pixels)
-          context.crisp->Dict.set(key, (texture, tile.version))
-        }
+        Gl.activeTexture(gl, Gl.textureUnit0)
+      })
+      Gl.bindTexture(gl, Gl.texture2d, cells)
+      Gl.drawArrays(gl, Gl.triangleStrip, 0, 4)
+      crisp->Option.forEach(((texture, _)) => {
+        uses(context.back)
+        rect(context.back, tile)
+        Gl.bindTexture(gl, Gl.texture2d, texture)
         Gl.drawArrays(gl, Gl.triangleStrip, 0, 4)
       })
     })
@@ -767,6 +805,27 @@ let setsUp = (painter: t) => {
     links: linksOf(gl),
     paint: Dict.make(),
     crisp: Dict.make(),
+    cells: {
+      let program = Gl.program(gl, ~vertex=backVertex, ~fragment=WetGpu.displayFragment, ~attributes=[])
+      let places = Dict.make()
+      let at = name =>
+        switch places->Dict.get(name) {
+        | Some(place) => place
+        | None => {
+            let place = Gl.uniformLocation(gl, program, name)
+            places->Dict.set(name, place)
+            place
+          }
+        }
+      {program, at, images: Dict.make(), paper: ("", [])}
+    },
+    engine: {
+      // A new context loses the textures of the old one: their paint goes.
+      Wet.forgets(painter.pad.paper)
+      let engine = WetGpu.make(gl)
+      painter.pad.paper.engine := engine
+      engine
+    },
     probe: None,
     stage: None,
   })
@@ -1594,18 +1653,32 @@ let rasters = (painter: t, ~x, ~y, ~columns, ~rows): option<Wet.raster> =>
       let sharp = Math.ceil(painter.pad.view.zoom *. painter.ratio -. 0.01)->Float.toInt
       let scale = Math.Int.max(1, Math.Int.min(8, sharp))
       let (w, h) = (columns * scale, rows * scale)
-      Gl.bytesOff(gl, w, h)->Option.map(off => {
+      let frame = {x: Int.toFloat(x), y: Int.toFloat(y), k: Int.toFloat(scale)}
+      let draws = binds => {
         sendsMeshes(painter, context)
-        let frame = {x: Int.toFloat(x), y: Int.toFloat(y), k: Int.toFloat(scale)}
-        off.binds()
+        binds()
         prepares(painter, context, ~frame, ~w, ~h)
         clears(gl, ~w, ~h, (0., 0., 0., 0.))
         drawsPaint(painter, context, ~frame, ~w, ~h)
         inks(painter, context, ~frame, ~w, ~h)
-        let pixels = off.reads()
-        asks(painter)
-        ({x, y, columns, rows, scale, pixels}: Wet.raster)
-      })
+      }
+      // With an engine, the picture stays on the GPU: no read back.
+      switch context.engine {
+      | Some(_) =>
+        WetGpu.picture(gl, w, h)->Option.map(off => {
+          draws(off.binds)
+          let picture = off.keeps()
+          asks(painter)
+          ({x, y, columns, rows, scale, pixels: Uint8Array.fromLength(0), picture}: Wet.raster)
+        })
+      | None =>
+        Gl.bytesOff(gl, w, h)->Option.map(off => {
+          draws(off.binds)
+          let pixels = off.reads()
+          asks(painter)
+          ({x, y, columns, rows, scale, pixels}: Wet.raster)
+        })
+      }
     }
   | _ => None
   }
@@ -1764,6 +1837,7 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
     syncsStrokes(painter)
     pad.shoots = Some(shot => shoots(painter, shot))
     pad.rasters = Some((~x, ~y, ~columns, ~rows) => rasters(painter, ~x, ~y, ~columns, ~rows))
+    pad.frames = Some(frame)
     pad.samples = Some((at, ~exact) => samples(painter, at, ~exact))
     let dark = () => Canvas.setClass(host, "scribble__ink--dark", pad.theme == "dark")
     dark()
@@ -1815,8 +1889,11 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
   })
 
 let dispose = (painter: t) => {
+  // The paint comes back to the CPU before the context goes.
+  Wet.leaves(painter.pad.paper)
   painter.pad.shoots = None
   painter.pad.rasters = None
+  painter.pad.frames = None
   painter.pad.samples = None
   painter.stops->Array.forEach(stop => stop())
   painter.context->Option.forEach(context => {

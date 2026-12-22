@@ -160,8 +160,9 @@ let widthStep = Rings.double /. 4.
 let spacingStep = Rings.double
 
 /** The cells of the bar, from the left: undo, the color, the line and the
- * eraser. A left hand mirrors it. */
-let bar: array<cell> = [Tool(Undo), PenCell, LineButton, Tool(Eraser)]
+ * eraser. A left hand mirrors it. The floating tray adds the fill and the
+ * drop of wet paper (Anna, 2026-12-21): they leave the paint options. */
+let bar: array<cell> = [Tool(Undo), Tool(Paint), PenCell, LineButton, Extra(WetPaper), Tool(Eraser)]
 
 /** The hexagons of the center, in their order. A swatch of the page row
  * holds only a color. */
@@ -245,17 +246,13 @@ let penWell =
   wells + 2
 
 /** The paint options, the most used first, on the strong side: the
- * eyedropper, the filled area, wet paper when the host allows it, and the
- * theme when the host gives its switch. The things set once stand apart, at
- * the far end: the palette, the paper and the rows of wells. A left hand
- * mirrors them. They always fit one line of seven. */
-let paintCells = (~wet, ~themeSwitch): array<cell> => {
-  let most = [
-    Extra(Pick),
-    Tool(Paint),
-    ...wet ? [Extra(WetPaper)] : [],
-    ...themeSwitch ? [Extra(Theme)] : [],
-  ]
+ * eyedropper, and the theme when the host gives its switch. The fill and
+ * wet paper lie in the bar, docked too, and an option shows only once
+ * (Anna, 2026-12-22). The things set once stand apart, at the far end: the
+ * palette, the paper and the rows of wells. A left hand mirrors them. They
+ * always fit one line of seven. */
+let paintCells = (~themeSwitch): array<cell> => {
+  let most = [Extra(Pick), ...themeSwitch ? [Extra(Theme)] : []]
   let once = [Extra(Palettes), Extra(Paper), Extra(Rows)]
   let free = perRow - Array.length(most) - Array.length(once)
   [...most, ...Array.make(~length=Math.Int.max(free, 0), Gap), ...once]
@@ -329,44 +326,35 @@ type metrics = {
   bottom: float,
   /** The space between two parts of the panel, and between two rows. */
   space: float,
+  /** The size of a cell of the grid under the bar: a well or an option. One
+   * size and one pitch for both (Anna, 2026-12-22). */
   well: float,
-  icon: float,
   /** The height of the help line: its title and three lines. */
   help: float,
-  /** The height of the handle: under the floating tray. Docked, the height
-   * of its zone over the top edge of the board, where it takes no room. */
+  /** The height of the handle's strip, under the board. */
   handle: float,
 }
 
+// Anna's drawing of 2026-12-21: smaller gaps, larger wells, and lower rows
+// of options with a smaller ring.
 let floating = {
   edge: 8.,
   button: 38.,
   line: 48.,
   gap: 8.,
-  top: 10.,
-  side: 12.,
+  top: 8.,
+  side: 8.,
   bottom: 8.,
-  space: 8.,
-  well: 26.,
-  icon: 28.,
+  space: 6.,
+  well: 30.,
   help: 66.,
   handle: 18.,
 }
 
-let docked = {
-  edge: 12.,
-  button: 54.,
-  line: 68.,
-  gap: 12.,
-  top: 16.,
-  side: 20.,
-  bottom: 12.,
-  space: 12.,
-  well: 42.,
-  icon: 44.,
-  help: 80.,
-  handle: 48.,
-}
+/** Docked, on a phone, the tray is the floating one, larger: 1.4 times its
+ * sizes, so it takes about the width of a 390 px phone (Anna, 2026-12-22:
+ * the same tray as on the iPad, just docked). */
+let dockedScale = 1.4
 
 /** The sizes times the size unit. */
 let scaled = (m: metrics, unit: float) =>
@@ -382,7 +370,6 @@ let scaled = (m: metrics, unit: float) =>
         bottom: m.bottom *. unit,
         space: m.space *. unit,
         well: m.well *. unit,
-        icon: m.icon *. unit,
         help: m.help *. unit,
         handle: m.handle *. unit,
       }
@@ -410,7 +397,7 @@ let closed = {docked: false, rows: 2, icons: [], help: false, board: 0, unit: 1.
  * the hand. */
 type layout = {shape: shape, place: spot, width: float, hand: string}
 
-let metricsOf = (shape: shape) => shape.docked ? scaled(docked, shape.unit) : floating
+let metricsOf = (shape: shape) => shape.docked ? scaled(floating, dockedScale *. shape.unit) : floating
 
 let lines = (count: int) => (count + perRow - 1) / perRow
 
@@ -434,7 +421,7 @@ let partsOf = (shape: shape) => {
   let m = metricsOf(shape)
   [
     shape.rows > 0 ? Some((WellsPart, block(shape.rows, m.well, m.space))) : None,
-    optionLines(shape) > 0 ? Some((OptionsPart, block(optionLines(shape), m.icon, m.space))) : None,
+    optionLines(shape) > 0 ? Some((OptionsPart, block(optionLines(shape), m.well, m.space))) : None,
     shape.help ? Some((HelpPart, m.help)) : None,
   ]->Array.filterMap(part => part)
 }
@@ -452,16 +439,19 @@ let panelHeight = (shape: shape) => {
 let boardHeight = (shape: shape, ~width) =>
   width *. Int.toFloat(shape.board) /. Int.toFloat(Board.cols)
 
-/** Under the floating tray, the handle takes its height. Docked over a
- * closed board, it takes a strip under the cells, so its zone covers none. */
-let handleStrip = (shape: shape) => {
-  let m = metricsOf(shape)
-  switch (shape.docked, shape.board > 0) {
-  | (false, _) => m.handle
-  | (true, false) => m.handle -. m.bottom
-  | (true, true) => 0.
-  }
-}
+/** Docked, the handle takes the place of the last well that shows: the
+ * right one of a row, the bottom right one of two rows, the left one for a
+ * left hand. That well does not show, and a drag from its cell sizes the
+ * board (Anna, 2026-12-22). Refused: the handle's strip between the panel
+ * and the board, and its pill alone over the top edge of the board, which a
+ * finger could not drag on the phone. */
+let handleWell = (shape: shape) =>
+  shape.docked && shape.rows > 0 ? Some(Math.Int.min(shape.rows * perRow, shown) - 1) : None
+
+/** The handle takes the height of its strip under the floating tray.
+ * Docked, it lies in a cell, and with no row of wells, in a strip between
+ * the panel and the board: the board reaches the bottom of the window. */
+let handleStrip = (shape: shape) => handleWell(shape) == None ? metricsOf(shape).handle : 0.
 
 let heightOf = (shape: shape, ~width) =>
   barHeight(shape) +. panelHeight(shape) +. boardHeight(shape, ~width) +. handleStrip(shape)
@@ -504,30 +494,54 @@ let mirrors = (layout: layout, x) =>
   layout.hand == "left" ? 2. *. layout.place.x +. layout.width -. x : x
 
 /** The middle of a column of seven, of things `size` wide, spread from edge
- * to edge of the panel. */
-let columnX = (layout: layout, column: int, size: float) => {
+ * to edge of the panel, before a left hand mirrors it. */
+let columnAt = (layout: layout, column: int, size: float) => {
   let m = metricsOf(layout.shape)
   let inner = layout.width -. 2. *. m.side
-  mirrors(
-    layout,
-    layout.place.x +. m.side +. size /. 2. +. Int.toFloat(column) *. (inner -. size) /. Int.toFloat(perRow - 1),
-  )
+  layout.place.x +. m.side +. size /. 2. +. Int.toFloat(column) *. (inner -. size) /. Int.toFloat(perRow - 1)
 }
+
+let columnX = (layout: layout, column: int, size: float) => mirrors(layout, columnAt(layout, column, size))
+
+/** The fill and the drop lie in the bar. */
+let inBar = (_: shape, cell: cell) => cell == Tool(Paint) || cell == Extra(WetPaper)
+
+/** The cells of the bar that show: the drop only with wet paper. */
+let barCells = (shape: shape, ~wet) =>
+  bar->Array.filter(cell =>
+    switch cell {
+    | Tool(Paint) => inBar(shape, cell)
+    | Extra(WetPaper) => wet && inBar(shape, cell)
+    | _ => true
+    }
+  )
+
+/** The size of the round buttons at the sides of the bar: undo and the
+ * eraser, and floating, the fill and the drop. Floating, a well's. */
+let sideButton = (shape: shape) => metricsOf(shape).well
 
 /** The middle of a button of the bar: undo at the left, the eraser at the
  * right, the color and the line in the middle. Undo, the color and the
- * eraser stand on the bottom line of the line button. */
+ * eraser stand on the bottom line of the line button. Floating, the side
+ * buttons take the columns of the wells (Anna, 2026-12-21): undo the first,
+ * the fill the second, the drop the sixth and the eraser the last; the
+ * color and the line stay together in the middle. */
 let barMiddle = (layout: layout, cell: cell): spot => {
   let m = metricsOf(layout.shape)
   let {x: left, y: top} = layout.place
   let low = top +. m.edge +. m.line
   let pair = m.button +. m.gap +. m.line
   let middle = left +. layout.width /. 2.
+  let side = sideButton(layout.shape)
+  let column = index => Some(columnAt(layout, index, m.well))
+  let edgeOr = (index, x) => (column(index)->Option.getOr(x), low -. side /. 2.)
   let (x, y) = switch cell {
-  | Tool(Undo) => (left +. m.edge +. m.button /. 2., low -. m.button /. 2.)
+  | Tool(Undo) => edgeOr(0, left +. m.edge +. m.button /. 2.)
+  | Tool(Paint) => edgeOr(1, left +. m.edge +. m.button /. 2.)
   | PenCell => (middle -. pair /. 2. +. m.button /. 2., low -. m.line /. 2.)
   | LineButton => (middle +. pair /. 2. -. m.line /. 2., low -. m.line /. 2.)
-  | _ => (left +. layout.width -. m.edge -. m.button /. 2., low -. m.button /. 2.)
+  | Extra(WetPaper) => edgeOr(perRow - 2, left +. layout.width -. m.edge -. m.button /. 2.)
+  | _ => edgeOr(perRow - 1, left +. layout.width -. m.edge -. m.button /. 2.)
   }
   {x: mirrors(layout, x), y}
 }
@@ -539,29 +553,39 @@ let wellPitch = (layout: layout) => {
   ((layout.width -. 2. *. m.side -. m.well) /. Int.toFloat(perRow - 1), m.well +. m.space)
 }
 
-/** A place of the bar between undo and the color button: a drag there
- * moves the tray. */
+/** A place of the bar between undo and the color button, or above the fill:
+ * a drag there moves the tray. */
 let barSpace = (layout: layout): spot => {
   let undo = barMiddle(layout, Tool(Undo))
   let color = barMiddle(layout, PenCell)
-  {x: (undo.x +. color.x) /. 2., y: color.y}
+  // Floating, the fill takes that place: the space above the side buttons
+  // stays free.
+  let m = metricsOf(layout.shape)
+  let above = layout.place.y +. (m.edge +. m.line -. sideButton(layout.shape)) /. 2.
+  {x: (undo.x +. color.x) /. 2., y: above}
+}
+
+/** The middle of a cell of the grid under the bar: a well or an option,
+ * on the line `line` of a part that starts at `top`, in the column
+ * `column`. Every cell has one size and every line one pitch. */
+let cellMiddle = (layout: layout, top: float, line: int, column: int): spot => {
+  let m = metricsOf(layout.shape)
+  {
+    x: columnX(layout, column, m.well),
+    y: top +. m.well /. 2. +. Int.toFloat(line) *. (m.well +. m.space),
+  }
 }
 
 /** The middle of a well that shows: seven a row. */
 let wellMiddle = (layout: layout, index: int): option<spot> => {
-  let m = metricsOf(layout.shape)
   index < layout.shape.rows * perRow
-    ? topOf(layout, WellsPart)->Option.map((top): spot => {
-        x: columnX(layout, mod(index, perRow), m.well),
-        y: top +. m.well /. 2. +. Int.toFloat(index / perRow) *. (m.well +. m.space),
-      })
+    ? topOf(layout, WellsPart)->Option.map(top => cellMiddle(layout, top, index / perRow, mod(index, perRow)))
     : None
 }
 
 /** The middle of the option `index` of the rows that show, counted across
  * them: seven a line, and each row on lines of its own. */
 let optionMiddle = (layout: layout, index: int): option<spot> => {
-  let m = metricsOf(layout.shape)
   let rec find = (row, index, line) =>
     switch layout.shape.icons[row] {
     | None => None
@@ -569,11 +593,7 @@ let optionMiddle = (layout: layout, index: int): option<spot> => {
     | Some(_) => Some((mod(index, perRow), line + index / perRow))
     }
   switch (index >= 0 ? find(0, index, 0) : None, topOf(layout, OptionsPart)) {
-  | (Some((column, line)), Some(top)) =>
-    Some({
-      x: columnX(layout, column, m.icon),
-      y: top +. m.icon /. 2. +. Int.toFloat(line) *. (m.icon +. m.space),
-    })
+  | (Some((column, line)), Some(top)) => Some(cellMiddle(layout, top, line, column))
   | _ => None
   }
 }
@@ -583,41 +603,38 @@ let boardOf = (layout: layout): box => {
   let high = boardHeight(layout.shape, ~width=layout.width)
   {
     x: layout.place.x,
-    y: layout.place.y +. barHeight(layout.shape) +. panelHeight(layout.shape),
+    y: layout.place.y +. barHeight(layout.shape) +. panelHeight(layout.shape) +. (layout.shape.docked ? handleStrip(layout.shape) : 0.),
     w: layout.width,
     h: high,
   }
 }
 
-/** The width of the handle's zone: docked, as wide as a thumb needs. */
-let handleWidth = (shape: shape) => shape.docked ? 120. *. shape.unit : 48.
+/** The width of the handle's zone in its strip. */
+let handleWidth = (shape: shape) => 48. *. metricsOf(shape).well /. floating.well
 
-/** The zone of the handle, where a touch takes it: under the floating
- * tray; docked, from the bottom of the cells down, so it covers no cell. It
- * lies at the right edge, inside the side of the panel, and a left hand
+/** The zone of the handle, where a touch takes it. Docked, the cell of the
+ * well it replaces. Else its strip, under the floating tray or over the
+ * docked board, at the right edge inside the side of the panel. A left hand
  * mirrors it. */
 let handleZone = (layout: layout): box => {
   let board = boardOf(layout)
   let m = metricsOf(layout.shape)
   let w = handleWidth(layout.shape)
-  {
-    x: mirrors(layout, layout.place.x +. layout.width -. m.side -. w /. 2.) -. w /. 2.,
-    y: layout.shape.docked ? board.y -. m.bottom : board.y +. board.h,
-    w,
-    h: m.handle,
+  switch handleWell(layout.shape)->Option.flatMap(index => wellMiddle(layout, index)) {
+  | Some({x, y}) => {x: x -. m.well /. 2., y: y -. m.well /. 2., w: m.well, h: m.well}
+  | None => {
+      x: mirrors(layout, layout.place.x +. layout.width -. m.side -. w /. 2.) -. w /. 2.,
+      y: layout.shape.docked ? board.y -. m.handle : board.y +. board.h,
+      w,
+      h: m.handle,
+    }
   }
 }
 
-/** The middle of the pill of the handle: in its zone; docked over an open
- * board, on the top edge of the board, with no strip behind it, so the edge
- * follows it. */
+/** The middle of the pill of the handle: in the middle of its zone. */
 let handleMiddle = (layout: layout): spot => {
   let zone = handleZone(layout)
-  let m = metricsOf(layout.shape)
-  {
-    Gesture.x: zone.x +. zone.w /. 2.,
-    y: layout.shape.docked && layout.shape.board > 0 ? zone.y +. m.bottom : zone.y +. zone.h /. 2.,
-  }
+  {Gesture.x: zone.x +. zone.w /. 2., y: zone.y +. zone.h /. 2.}
 }
 
 /** The top left corner of the board of paint, for a floating tray with two
@@ -719,7 +736,7 @@ let helpOf = (cell: cell) =>
     )
   | Extra(Drop) => (
       "Paint in the brush",
-      "How much paint the brush takes again each time you lift it: none, half or full. Tap to change it.",
+      "Full never runs out, half fills the brush again at each lift, and empty does not fill it again. Tap to change it.",
     )
   | Extra(Zoom) => (
       "Same size on screen",
@@ -1174,9 +1191,6 @@ type context = {
   selected: bool,
   /** The width of the eraser. */
   eraser: float,
-  /** The widest width of the pen: on wet paper, the widest brush on the
-   * screen, and with no limit on dry paper. */
-  widest: float,
   /** The distance of the page guides, in mm. */
   spacing: float,
   color: int => Color.t,
@@ -1206,6 +1220,9 @@ type context = {
   /** The help mode: a tap on any part of the tray shows its help, and does
    * nothing else. */
   help: bool,
+  /** In the help mode, the part whose help shows: a tap on it again leaves
+   * the help mode. */
+  helped: option<cell>,
 }
 
 let wellAt = (context: context, index) => context.wells[index]->Option.flatMap(well => well)
@@ -1394,14 +1411,13 @@ let choicesOf = (menu: menu) =>
 /** The width and the opacity start each from the well's, or else from the
  * pen's. With a selection, they start from the look the tray shows. Only a
  * well takes a 0: the pen and the selected lines keep a width and an
- * opacity. On wet paper, the width stops at the widest brush. */
+ * opacity. The width keeps no limit, on wet paper too. */
 let lining = (menu: menu, sets, p: spot, context: context) => {
   let held = context.selected ? None : wellAt(context, menu.well)
   let width = held->Option.flatMap(well => well.width)->Option.getOr(context.pen.width)
   let opacity = held->Option.flatMap(well => well.opacity)->Option.getOr(context.pen.opacity)
   let clears = !context.selected && menu.well != penWell
-  let top = context.selected ? infinity : context.widest
-  let width = Math.min(width, top)
+  let top = infinity
   Lining({
     sets,
     pen: p,
@@ -1416,13 +1432,14 @@ let lining = (menu: menu, sets, p: spot, context: context) => {
 }
 
 
-/** The widest line that shows, in pixels. */
+/** The widest dot of the line button, in pixels: the button holds it. */
 let widestShown = 200.
 
-/** The width of the line as it shows, in pixels, at the zoom of the page.
+/** The width of the line as it shows, in pixels, at the zoom of the page,
+ * with no limit: a wide line is a circle as wide as the window or more.
  * With the setting "screenWidth", the view gives a zoom of 1: the width is
  * on the screen, as a new stroke is drawn at any zoom. */
-let shownWidth = (line: line, ~zoom: float) => Math.min(line.width *. zoom, widestShown)
+let shownWidth = (line: line, ~zoom: float) => line.width *. zoom
 
 /** The gap between the pen and the box of its line. */
 let lift = 24.
@@ -1834,6 +1851,12 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       Asking({id: pointer.id, cell, start: spotOf(pointer)}),
       [],
     )
+  // A tap on the part whose help shows leaves the help mode (Anna,
+  // 2026-12-22).
+  | (Asking({id, cell}), Up(pointer)) if pointer.id == id && context.helped == Some(cell) => (
+      Idle,
+      [LeavesHelp],
+    )
   | (Asking({id, cell}), Up(pointer)) if pointer.id == id => (Idle, [Helps(cell)])
   | (Asking({id}), Held(held)) if held == id => (Spent({id: id}), [LeavesHelp])
   | (Asking({id, start}), Move(pointer)) if pointer.id == id && Rings.dist(spotOf(pointer), start) > slop => (
@@ -1854,8 +1877,8 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     )
   // The line button dials at once, as the color button opens its ring.
   | (Idle | Picking({id: None}), Down(pointer, LineButton)) => {
-      let top = context.selected ? infinity : context.widest
-      let width = Math.min(context.pen.width, top)
+      let top = infinity
+      let width = context.pen.width
       let p = spotOf(pointer)
       (
         Dialing({
@@ -2018,13 +2041,13 @@ let rec step = (state: state, event: event, context: context): (state, array<act
   // With `finger`, a finger that rests on the board loads the brush, the
   // longer the more, until it moves. Its lift is no tap.
   | (Pressing({id, kind: Touch, cell: Board, start}), Rests(rested, ms))
-    if rested == id && context.finger && ms > Gesture.loadsAfter => (
+    if rested == id && context.finger && ms > Board.chargesAfter => (
       Charging({id, start}),
-      [Charges(start, ms -. Gesture.loadsAfter)],
+      [Charges(start, ms -. Board.chargesAfter)],
     )
   | (Charging({id, start}), Rests(rested, ms)) if rested == id => (
       state,
-      [Charges(start, ms -. Gesture.loadsAfter)],
+      [Charges(start, ms -. Board.chargesAfter)],
     )
   | (Charging({id, start}), Move(pointer)) if pointer.id == id =>
     Rings.dist(spotOf(pointer), start) <= slop

@@ -14,7 +14,11 @@ Feature: Wet paper
   stroke on the board spends the load that the paper gets, and the other
   way. A tap on a well fills the brush with the color of the well. The
   paper takes the paint rules of the board. Each touch lays paint from the
-  load and mixes it into the paint that is there. A brush with a load of a
+  load and mixes it into the paint that is there: a full brush covers it,
+  and a brush with less paint mixes into it, the less the farther from its
+  center. A cell holds one layer of paint, with its amount. Refused (Anna,
+  2026-12-22): a touch that laid at most 70% over paint, so the paint under
+  it showed through each new stroke, as layers. A brush with a load of a
   half or more keeps its pure color: it takes none of the paint under it.
   Under a half, it takes more and more of that paint. A full brush is
   empty after 1500 pad units of strokes. An empty brush lays nothing on
@@ -23,10 +27,9 @@ Feature: Wet paper
   rule for the start of a contact: the brush waits for the pen's first
   true pressure, at most 50 ms, before it lays paint.
 
-  The brush is at most 96 units wide. A wider width lays paint 96 units
-  wide, and the width itself keeps no limit, so a line of ink keeps it.
-  Refused: a wider brush, which froze the phone; an iPad does the same work
-  for each cell. Refused: 48 units, too thin.
+  The brush is as wide as the width, with no limit. Refused: a brush that
+  stopped at 96 units, which froze a phone on the CPU: the GPU mixes a
+  wide brush.
 
   The drop of the brush options says how the brush refills. Empty: never.
   The choice of the empty drop empties the brush at once, and a tap on a
@@ -37,6 +40,15 @@ Feature: Wet paper
   The eraser takes the paint off its band. Undo and redo bring the paint
   back. When the paper dries, the paint stays, and new ink lies above it.
   The play page allows wet paper, and keeps the paint in the browser.
+
+  The view runs these rules on the GPU when it can draw into float
+  textures (`EXT_color_buffer_float`): each tile is a texture, and the brush
+  stays there during a stroke and comes back at the lift. The cells come
+  back to the CPU only when something reads them: the eyedropper, a rest of
+  the finger, the save. The scenarios run the rules on the CPU, and the
+  page `wet.html` paints the same strokes both ways and compares them.
+  Refused: the mix on the CPU, which froze a phone under a wide brush.
+  A lost GPU context loses the paint that only the GPU held.
 
   Undo keeps at most 64 MB of paint. The newest moments keep the paper
   under them, in whole tiles. Past 64 MB, the oldest moments lose that
@@ -63,7 +75,9 @@ Feature: Wet paper
 
   With the option `finger`, the drop is empty. A tap of a finger lays a
   dot of paint. A finger that rests loads the brush, the longer the more,
-  until it moves: the load starts after 180 ms and is full 400 ms later.
+  until it moves: the load starts after 330 ms, the hold of a ring, and is
+  full 1000 ms later. A finger that rests with paint in the brush empties it
+  at the same speed (Anna, 2026-12-22: 180 and 400 ms, then 600 ms, were too fast).
   On paint, the brush takes that paint alone. On bare paper, it takes the
   color of the pen. A drop above the finger shows the paint of the brush.
   Refused: a tap on the page that picks a color. Refused: a full brush at
@@ -123,6 +137,13 @@ Feature: Wet paper
     When the pen writes through "(35,10) (60,10)" without lifting
     Then the brush holds the color of the "blue" well
 
+  Scenario: A full brush covers the paint under it, as on the board
+    Given the pen tapped the "red" well
+    And the pen drew through "(10,10) (60,10)"
+    And the pen tapped the "blue" well
+    When the pen draws through "(35,0) (35,20)"
+    Then the paper holds the color of the "blue" well at (35,10)
+
   Scenario: A brush under half a load takes some of the paint it crosses
     Given the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
@@ -136,12 +157,12 @@ Feature: Wet paper
     When the pen strokes the board through "(10,20) (280,20) (280,50)"
     Then the brush has a load of about 0.5
 
-  Scenario: A brush 200 wide lays paint 96 wide
+  Scenario: A brush 200 wide lays paint 200 wide
     Given the setting "width" is 200
     And the pen tapped the "red" well
     When the pen draws through "(0,200) (300,200)"
-    Then the paper holds the color of the "red" well at (150,240)
-    And the paper is bare at (150,250)
+    Then the paper holds the color of the "red" well at (150,290)
+    And the paper is bare at (150,305)
     And the setting "width" reads 200
 
   # The drop: how the brush refills
@@ -218,7 +239,7 @@ Feature: Wet paper
 
   Scenario: Undo keeps the paper of 64 MB at most
     Given the pen tapped the "red" well
-    When the pen draws 60 lines of paint, 256 units apart, from (10,300) down
+    When the pen draws 70 lines of paint, 256 units apart, from (10,300) down
     Then the moments of undo keep 64 MB of paper at most
     And the first moment keeps the points of its stroke and no paper
 
@@ -290,7 +311,50 @@ Feature: Wet paper
     And the paper is "strokes"
     And the paper is bare at (35,30)
 
-  # With the finger, a tap paints and a rest loads the brush
+  # Opacity: a stroke covers at most its opacity over the paint it had
+  # before, as the preview of the width shows it. A second stroke adds
+  # more (Anna, 2026-12-21).
+
+  Scenario: A tap at 40% covers 40% of bare paper
+    Given the pen tapped the "red" well
+    And the setting "opacity" is 0.4
+    When the pen taps at (40,40)
+    Then the paper at (40,40) holds 0.4 of paint
+
+  Scenario: A finger that stays 300 ms at 40% covers no more than a tap
+    Given a pad where the finger draws
+    And the pen tapped the "red" well
+    And the setting "opacity" is 0.4
+    When one finger stays 300 ms at (40,40) and lifts
+    Then the paper at (40,40) holds 0.4 of paint
+
+  Scenario: A second tap at 40% covers 64%
+    Given the pen tapped the "red" well
+    And the setting "opacity" is 0.4
+    And the pen tapped at (40,40)
+    When the pen taps at (40,40)
+    Then the paper at (40,40) holds 0.64 of paint
+
+  Scenario: A line at 40% over paint moves its color by 40% at most
+    Given the pen tapped the "red" well
+    And the pen drew through "(10,10) (60,10)"
+    And the pen tapped the "blue" well
+    And the setting "opacity" is 0.4
+    When the pen draws through "(35,0) (35,20)"
+    Then the paper at (35,10) holds a color at most 0.4 of the way from the "red" to the "blue" well
+
+  # With the finger, a tap paints and a rest loads the brush. On the paper,
+  # only an empty brush loads: a brush with paint lays it (Anna,
+  # 2026-12-21).
+
+  Scenario: With the finger and the gravity, the tilt gives the brush its width, as the preview
+    Given a pad where the finger draws
+    And the setting "gravity" is on
+    And the setting "width" is 4
+    And the pen tapped the "red" well
+    When the finger draws through "(10,40) (100,40)" with the phone 50° up
+    Then the paper holds the color of the "red" well at (50,48)
+    And the paper is bare at (50,52)
 
   Scenario: With the finger, the drop is empty
     Given a pad where the finger draws
@@ -305,27 +369,49 @@ Feature: Wet paper
     Then the paper holds the color of the "blue" well at (35,10)
     And the brush holds the color of the "blue" well
 
-  Scenario: With the finger, a rest of 580 ms on paint loads a full brush of it
+  Scenario: With the finger, a rest of 1330 ms on paint loads a full brush of it
     Given a pad where the finger draws
     And the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
     And the pen made the paper wet with the drop "empty"
-    When one finger stays 580 ms at (35,10)
+    When one finger stays 1330 ms at (35,10)
     Then the brush holds the color of the "red" well with a full load
     And a drop above the finger shows the color of the "red" well
 
-  Scenario: With the finger, a rest of 380 ms loads half the brush
+  Scenario: With the finger, a rest with paint in the brush empties it
+    Given a pad where the finger draws
+    And the pen tapped the "blue" well
+    When one finger stays 1330 ms at (200,200) and lifts
+    Then the brush has a load of about 0
+    And the paper is bare at (200,200)
+
+  Scenario: With the finger, a rest empties the brush as fast as a rest fills it
+    Given a pad where the finger draws
+    And the pen tapped the "blue" well
+    When one finger stays 830 ms at (200,200)
+    Then the brush has a load of about 0.5
+
+  Scenario: With the finger, a rest of 830 ms loads half the brush
     Given a pad where the finger draws
     And the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
     And the pen made the paper wet with the drop "empty"
-    When one finger stays 380 ms at (35,10)
+    When one finger stays 830 ms at (35,10)
     Then the brush has a load of about 0.5
+
+  Scenario: With the finger, the color and line buttons show the paint of the brush
+    Given a pad where the finger draws
+    And the pen tapped the "red" well
+    And the pen drew through "(10,10) (60,10)"
+    And the pen tapped the "blue" well
+    And the pen made the paper wet with the drop "empty"
+    When one finger stays 1330 ms at (35,10)
+    Then the color button shows the color of the "red" well
 
   Scenario: With the finger, a rest on bare paper loads the color of the pen
     Given a pad where the finger draws
     And the pen tapped the "blue" well
     And the pen made the paper wet with the drop "empty"
-    When one finger stays 580 ms at (200,200)
+    When one finger stays 1330 ms at (200,200)
     Then the brush holds the color of the "blue" well with a full load
     And the paper is bare at (200,200)

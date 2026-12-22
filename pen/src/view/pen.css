@@ -162,8 +162,8 @@
  * the page, and the panel under them is white, with the wells and the
  * options on it, and no box under them. Every cell lies where `Tray` puts
  * it: the view gives its place and its size, so the view and the machine
- * agree. Floating, the tray is about 0.7 of the croquis; docked, it keeps
- * the croquis's sizes. The tray is fixed in the window, and a drag changes
+ * agree. Floating, the tray is about 0.7 of the croquis; docked, it is the
+ * floating tray 1.4 times larger. The tray is fixed in the window, and a drag changes
  * only its transform. */
 /* The tray takes the host's theme: its background is the host's panel
  * color, a little transparent, and not lightened as the hexagons' tray
@@ -189,17 +189,17 @@
 .scribble .tray__help, .scribble .tray__board, .scribble .tray__handle, .scribble .tray__grab { position: absolute; pointer-events: auto; }
 .scribble .tray__panel { background: var(--tray-veil); border-radius: 17px; box-shadow: 0 -2px 17px rgba(0, 0, 0, .12); }
 .scribble .tray__panel.over { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-.scribble .tray--docked .tray__panel { border-radius: 28px 28px 0 0; box-shadow: 0 -4px 24px rgba(0, 0, 0, .12); }
 /* The ring of a selection, or of a thing that is on, around the cell. */
 .scribble .tray .on::after, .scribble .tray .selected::after {
   content: "";
   position: absolute;
-  inset: -4px;
+  inset: -3px;
   border-radius: 50%;
   border: 1.5px solid var(--pen-tray-contrast);
   pointer-events: none;
 }
-.scribble .tray--docked .on::after, .scribble .tray--docked .selected::after { inset: -5px; border-width: 2px; }
+/* Docked, the tray is the floating one, 1.4 times larger: its ring too. */
+.scribble .tray--docked .on::after, .scribble .tray--docked .selected::after { inset: -4px; border-width: 2px; }
 .scribble .tray .asked::after { display: none; }
 /* The icons of the croquis: thin lines in the current color. */
 .scribble .tray__icon { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -213,11 +213,19 @@
   border: 1px solid var(--tray-edge);
 }
 .scribble .tray__round .tray__icon { width: 47%; height: 47%; }
+/* Floating, the side buttons are as small as a well: their icons keep
+ * their size. */
+.scribble .tray .tray__tool .tray__icon { width: 60%; height: 60%; }
 .scribble .tray__round.idle, .scribble .tray__option.idle { color: var(--tray-idle); }
-/* Undo and the eraser take the text color, a little transparent. */
+/* The buttons of the bar take the text color. */
 .scribble .tray__tool { color: var(--tray-ink); }
-.scribble .tray__tool .tray__icon { opacity: .8; }
-.scribble .tray__tool.idle .tray__icon { opacity: 1; }
+/* The buttons of the bar: an icon at 70%, at 100% while its button is on,
+ * and at 25% while it can do nothing (Anna, 2026-12-22: the selection did
+ * not show enough). */
+.scribble .tray__tool .tray__icon { opacity: .7; }
+.scribble .tray__tool.on .tray__icon { opacity: 1; }
+.scribble .tray__tool.idle { color: var(--tray-ink); }
+.scribble .tray__tool.idle .tray__icon { opacity: .25; }
 /* The eraser that is on has the ring, not a dark fill. The line keeps its
  * white face. */
 .scribble .tray__color { border: 2px solid color-mix(in srgb, var(--pen-tray-text) 85%, transparent); }
@@ -227,24 +235,31 @@
 /* The line button: the pen's line as a dot. */
 .scribble .tray__nib { display: block; border-radius: 50%; }
 /* A well: a color alone fills it, a line is a dot on white, an empty well
- * is dashed, and a ring shows the well whose options show. */
+ * is dashed, and a ring shows the well whose options show. The looks carry
+ * the prefix: a host's own `.empty` once moved the empty wells. */
 .scribble .tray__well { display: grid; place-items: center; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .27); color: #111; }
-.scribble .tray__well.dotted { background: #fff; }
-.scribble .tray__well.empty { box-shadow: none; border: 1.5px dashed var(--tray-edge); }
-.scribble .tray__well.blank { box-shadow: none; pointer-events: none; }
+.scribble .tray__well--dotted { background: #fff; }
+.scribble .tray__well--empty { box-shadow: none; border: 1.5px dashed var(--tray-edge); }
+.scribble .tray__well--blank { box-shadow: none; pointer-events: none; }
 .scribble .tray__dot { display: block; border-radius: 50%; }
 .scribble .tray__well .tray__icon { width: 70%; height: 70%; }
-/* An option: one size, seven a line. A toggle that is on has the ring, and
- * one that is off has none. */
+/* An option: a cell of the grid, as large as a well. A toggle that is on
+ * has the ring on its edge, as large as a well; a selected well has it 3 px
+ * out (Anna's drawing of 2026-12-22). The signs keep their size of before,
+ * when an option was 24 of 30. */
 .scribble .tray__option { display: grid; place-items: center; border-radius: 50%; border: 1px solid transparent; }
-.scribble .tray__option .tray__icon { width: 61%; height: 61%; }
+.scribble .tray .tray__option.on::after { inset: -1px; }
+.scribble .tray__option .tray__icon { width: 57%; height: 57%; }
+/* The hand, the finger and the trash draw small in their box: they take
+ * more of it. */
+.scribble .tray__option .tray__icon.large { width: 69%; height: 69%; }
 /* The paper, the page color and the color of a well: the color itself. */
-.scribble .tray__chip { display: block; width: 52%; height: 52%; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .27); }
+.scribble .tray__chip { display: block; width: 42%; height: 42%; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .27); }
 /* The kind of palette: its sign in the middle of its cell, as the icons. */
-.scribble .tray__kind { display: grid; place-items: center; width: 61%; height: 61%; }
+.scribble .tray__kind { display: grid; place-items: center; width: 49%; height: 49%; }
 .scribble .tray__kind svg { display: block; width: 100%; height: 100%; }
-.scribble .tray__chip.tray__sheet { width: 40%; height: 54%; border-radius: 2px; }
-.scribble .tray__bar { display: block; width: 56%; border-radius: 2px; background: currentColor; }
+.scribble .tray__chip.tray__sheet { width: 32%; height: 43%; border-radius: 2px; }
+.scribble .tray__bar { display: block; width: 45%; border-radius: 2px; background: currentColor; }
 /* The help line: a title, and what the part does. */
 .scribble .tray__help { overflow: hidden; font: 12px/1.35 system-ui, sans-serif; }
 .scribble .tray--docked .tray__help { font-size: 14px; }
@@ -256,19 +271,26 @@
 .scribble .tray .tray__board.asked { outline: 3px solid var(--pen-help); }
 /* The board of paint under the rows: the page under the paint, and one
  * pixel of the canvas for each cell, smoothed as it grows. */
-.scribble .tray__board { display: block; background: #efe6d6; border-top: 1.5px solid #b9a98e; border-radius: 0 0 17px 17px; touch-action: none; }
-.scribble .tray--docked .tray__board { border-radius: 0; }
+/* The board: its round bottom corners, and the paint up to its edges.
+ * Refused (Anna, 2026-12-21): a line on its top, which hid the first row. */
+.scribble .tray__board { display: block; background: #efe6d6; border-radius: 0 0 17px 17px; touch-action: none; }
 /* The handle under the floating tray: a small pill with three dots. */
 /* The handle at the edge of the tray, on the side of the hand: in the
  * middle it was too visible. */
 .scribble .tray__handle { display: grid; place-items: center end; }
 .scribble .tray__handle.left { place-items: center start; }
+/* Docked, the handle takes the cell of the last well, with a pill as wide
+ * as the cell, for a finger; the board reaches the bottom of the window
+ * with no corners. */
+.scribble .tray .tray__handle.in-cell { place-items: center; }
+.scribble .tray .tray__handle.in-cell span { width: 92%; height: 44%; border-radius: 999px; gap: 5px; }
+.scribble .tray .tray__handle.in-cell i { width: 5px; height: 5px; }
+.scribble .tray--docked .tray__board { border-radius: 0; }
 .scribble .tray__handle span { display: flex; gap: 3px; align-items: center; justify-content: center; width: 30px; height: 11px; border-radius: 6px; border: 1px solid var(--tray-edge); background: var(--tray-veil); }
 .scribble .tray__handle i { display: block; width: 2.5px; height: 2.5px; border-radius: 50%; background: var(--tray-ink); }
-/* Docked, only the pill lies over the top edge of the board, larger for a
- * finger: no strip behind it. */
-.scribble .tray--docked .tray__handle span { width: 44px; height: 22px; border-radius: 11px; gap: 5px; }
-.scribble .tray--docked .tray__handle i { width: 4px; height: 4px; }
+/* Docked, the pill is 1.4 times larger, as the whole tray. */
+.scribble .tray--docked .tray__handle span { width: 42px; height: 15px; border-radius: 8px; gap: 4px; }
+.scribble .tray--docked .tray__handle i { width: 3.5px; height: 3.5px; }
 .scribble .tray .tray__handle.asked { background: none; }
 .scribble .tray .tray__handle.asked span { background: var(--pen-help); }
 /* While the ring of the color button waits, the window is the tray's. */
@@ -306,3 +328,8 @@
 /* The drop above a finger: the color under it, on a white edge. */
 .scribble .tray__drop-edge { fill: #fff; stroke: #0003; stroke-width: 1; }
 .scribble .tray__drop-finger { fill: none; stroke: #fff; stroke-width: 1.5; }
+
+/* The ring of the switch to wet: it turns, and fills with the share done. */
+.scribble .tray__soaking { position: absolute; inset: -3px; width: calc(100% + 6px); height: calc(100% + 6px); pointer-events: none; overflow: visible; animation: tray-soaking 0.9s linear infinite; }
+.scribble .tray__soaking circle { fill: none; stroke: var(--pen-tray-contrast); stroke-width: 3; stroke-linecap: round; transition: stroke-dasharray 0.2s; transform: rotate(-90deg); transform-origin: 20px 20px; }
+@keyframes tray-soaking { to { transform: rotate(360deg); } }

@@ -30,8 +30,8 @@ Feature: Phone
   The line button sets the width and the opacity of the pen. A drag up
   widens the line and a drag down thins it: 80 px double the width, with
   no steps, since the phone starts with the width on the screen. The width
-  has no upper limit and goes down to 0.0625. On wet paper it stops at 96,
-  the widest brush. A drag right raises the opacity and a drag left lowers
+  has no upper limit, on wet paper too, and goes down to 0.0625. Refused: a
+  wet brush that stopped at 96, which the CPU needed. A drag right raises the opacity and a drag left lowers
   it: 10% for each 20 px, from 5% to 100%. The preview of the line moves
   with the finger, at its top left. It has the real width of a line drawn
   now, with the gravity, and the color and the opacity of the line.
@@ -79,11 +79,11 @@ Feature: Phone
     When a finger drags the line button by (0,-800)
     Then the pen has the width 4096 at 100%
 
-  Scenario: On wet paper, the width stops at 96
+  Scenario: On wet paper, the width keeps no limit
     Given the paper became wet
     And the pen is set to the width 64 at 100%
     When a finger drags the line button by (0,-80)
-    Then the pen has the width 96 at 100%
+    Then the pen has the width 128 at 100%
 
   Scenario: A drag of 20 px right adds 10% of opacity
     Given the pen is set to the width 4 at 50%

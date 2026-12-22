@@ -304,6 +304,10 @@ let icon = (body: React.element) =>
 
 let path = d => icon(<path d />)
 
+/** An icon that draws small in its box: it takes more of it. */
+let largeIcon = (body: React.element) =>
+  <svg className="tray__icon large" viewBox="0 0 24 24" ariaHidden=true> body </svg>
+
 let undoIcon = path("M8.5 5L4.5 9L8.5 13M4.5 9H14A5 5 0 0 1 14 19H8")
 let redoIcon = path("M15.5 5L19.5 9L15.5 13M19.5 9H10A5 5 0 0 0 10 19H16")
 let eraserIcon = path("M4 15L13.5 5.5L19.5 11.5L12.5 18.5H7.5ZM9 10L15 16M4.5 21H20")
@@ -325,8 +329,8 @@ let pipetteIcon = icon(
   </g>,
 )
 /** A hand that points its finger up, as a finger on the glass. */
-let fingerIcon = path(
-  "M9.5 13.5V5.5A1.5 1.5 0 0 1 12.5 5.5V11.5M12.5 10.5A1.5 1.5 0 0 1 15.5 10.5V12M15.5 11.5A1.5 1.5 0 0 1 18.5 11.5V16C18.5 19 16.5 21 13.5 21H12C10 21 9 20 7.8 18.5L5.6 15.6C5 14.8 5.8 13.6 6.8 14.1L9.5 15.8",
+let fingerIcon = largeIcon(
+  <path d="M9.5 13.5V5.5A1.5 1.5 0 0 1 12.5 5.5V11.5M12.5 10.5A1.5 1.5 0 0 1 15.5 10.5V12M15.5 11.5A1.5 1.5 0 0 1 18.5 11.5V16C18.5 19 16.5 21 13.5 21H12C10 21 9 20 7.8 18.5L5.6 15.6C5 14.8 5.8 13.6 6.8 14.1L9.5 15.8" />,
 )
 let paletteIcon = icon(
   <>
@@ -371,29 +375,39 @@ let zoomIcon = icon(
   </>,
 )
 let handPath = "M8 13V6.5A1.5 1.5 0 0 1 11 6.5V12M11 11V5A1.5 1.5 0 0 1 14 5V11M14 11V6A1.5 1.5 0 0 1 17 6V14C17 18 14.5 20.5 11.5 20.5C9 20.5 7.5 19 6 16.5L4.5 13.5A1.4 1.4 0 0 1 7 12.3L8 13.5"
-let trashIcon = path("M5 7H19M10 7V4.5H14V7M7 7L8 19.5H16L17 7")
+// The trash draws small in its box: it takes more of it (Anna, 2026-12-22).
+let trashIcon = largeIcon(<path d="M5 7H19M10 7V4.5H14V7M7 7L8 19.5H16L17 7" />)
 let themeIcon = icon(
   <>
     <circle cx="12" cy="12" r="7" />
     <path d="M12 5A7 7 0 0 1 12 19Z" fill="currentColor" />
   </>,
 )
-/** The filled area: a shape with paint dripping from it. */
+/** The fill: a wash brush, wide and flat (Anna, 2026-12-22, from the
+ * proposals of the page "Pen icons"). Refused: a bucket of paint, which
+ * nobody empties, and a shape filled inside, which is no outline. */
 let fillIcon = icon(
   <>
-    <path d="M4.5 11.5L11 5L17.5 11.5L11 18Z" />
-    <path d="M19.5 14.5C20.4 15.9 21 16.8 21 17.6A1.5 1.5 0 0 1 18 17.6C18 16.8 18.6 15.9 19.5 14.5Z" />
+    <path d="M12 2.5V8.5" />
+    <path d="M7 8.5H17V12H7Z" />
+    <path d="M7 12C6.5 15 6 18 6.5 21.5H17.5C18 18 17.5 15 17 12" />
+    <path d="M10 15V19M14 15V19" />
   </>,
 )
 
-/** The drop of the brush: empty, half or full. */
-let dropIcon = (drop: string) =>
+/** The paint in the brush: a brush with a drop at its tip, empty, half or
+ * full. Refused (Anna, 2026-12-22): the drop alone, the sign of wet paper. */
+let brushIcon = (drop: string) =>
   icon(
     <>
-      <path d=wetPath fill=?{drop == "full" ? Some("currentColor") : None} />
-      {drop == "half"
-        ? <path d="M6.55 14H17.45A5.5 5.5 0 0 1 6.55 14Z" fill="currentColor" />
-        : React.null}
+      <path d="M20.5 3.5L15 9" />
+      <path d="M13.5 7.5L16.5 10.5" />
+      <path d="M14 9C11.5 8.5 9.5 10.5 9.5 12.5L9 15L11.5 14.5C13.5 14.5 15.5 12.5 15 10Z" />
+      <path
+        d="M6 15.5C7.8 18 8.5 19 8.5 20A2.5 2.5 0 0 1 3.5 20C3.5 19 4.2 18 6 15.5Z"
+        fill=?{drop == "full" ? Some("currentColor") : None}
+      />
+      {drop == "half" ? <path d="M3.5 20H8.5A2.5 2.5 0 0 1 3.5 20Z" fill="currentColor" /> : React.null}
     </>,
   )
 
@@ -443,9 +457,7 @@ let marginIcon = (~wide, ~none=false) => {
 }
 
 let handIcon = (~left) =>
-  left
-    ? icon(<path d=handPath transform="matrix(-1 0 0 1 24 0)" />)
-    : path(handPath)
+  largeIcon(left ? <path d=handPath transform="matrix(-1 0 0 1 24 0)" /> : <path d=handPath />)
 
 /** The opacity: a circle half filled at that opacity. */
 let opacityIcon = (opacity: float) =>
@@ -545,7 +557,7 @@ module Round = {
     <div
       className={classOf(pad, "tray__round tray__tool", cell, ~on, ~idle=tool == Undo && !pad.undoable)}
       dataTestId={testIdOf(cell)}
-      style={around(Tray.barMiddle(layout, cell), Tray.metricsOf(layout.shape).button)}
+      style={around(Tray.barMiddle(layout, cell), Tray.sideButton(layout.shape))}
     >
       {tool == Eraser ? eraserIcon : undoIcon}
     </div>
@@ -569,7 +581,12 @@ module ColorButton = {
       | _ => None
       }
     )
-    let color = reached->Option.mapOr(cssOf(pad, pen.color), Ink.opaque)
+    let paint = useComputed(() => Pad.paintShown(pad))
+    let color = switch (reached, paint) {
+    | (Some(color), _) => Ink.opaque(color)
+    | (None, Some(paint)) => Ink.opaque(paint)
+    | (None, None) => cssOf(pad, pen.color)
+    }
     let background = switch (load, reached) {
     | (Some(load), None) => {
         let level = `${number(Math.round(load *. 100.))}%`
@@ -610,12 +627,45 @@ module LineButton = {
         style={{
           width: px(dot),
           height: px(dot),
-          backgroundColor: cssOf(pad, pen.color),
+          backgroundColor: Pad.paintShown(pad)->Option.mapOr(cssOf(pad, pen.color), Ink.opaque),
           opacity: number(opacity),
         }}
       />
     </div>
   })
+}
+
+/** A cell of the grid under the bar: a well or an option, all of one size
+ * at one pitch (Anna, 2026-12-22). `base` and `look` give its kind and its
+ * look, `style` adds to its place, and `children` is its face. */
+module Cell = {
+  @react.component
+  let make = (
+    ~pad: Pad.t,
+    ~cell: Tray.cell,
+    ~at: Tray.spot,
+    ~base: string,
+    ~on=false,
+    ~idle=false,
+    ~selected=false,
+    ~style: JsxDOM.style={},
+    ~children=React.null,
+  ) => {
+    let size = Tray.metricsOf(Pad.trayShape(pad)).well
+    <div
+      className={`${classOf(pad, base, cell, ~on, ~idle)}${selected ? " selected" : ""}`}
+      dataTestId={testIdOf(cell)}
+      style={{
+        ...style,
+        left: px(at.x -. size /. 2.),
+        top: px(at.y -. size /. 2.),
+        width: px(size),
+        height: px(size),
+      }}
+    >
+      children
+    </div>
+  }
 }
 
 /** A well: a disc of its color, a dot of its line on white, its opacity as a
@@ -649,10 +699,11 @@ module Well = {
           )
       }
     )
-    switch Tray.wellMiddle(layout, index) {
+    // Docked, the handle takes the place of the last well that shows.
+    switch Tray.handleWell(layout.shape) == Some(index) ? None : Tray.wellMiddle(layout, index) {
     | None => React.null
     | Some(at) => {
-        let place = around(at, size)
+        let place: JsxDOM.style = {}
         let dot = (color, opacity) =>
           <i
             className="tray__dot"
@@ -677,13 +728,9 @@ module Well = {
         | (None, Shaded(opacity)) => ("dotted", place, opacityIcon(opacity))
         | (None, Dashed) => ("empty", place, React.null)
         }
-        <div
-          className={`${classOf(pad, `tray__well ${look}`, Well(index))}${selected ? " selected" : ""}`}
-          dataTestId={testIdOf(Well(index))}
-          style
-        >
+        <Cell pad cell=Well(index) at base={`tray__well tray__well--${look}`} selected style>
           content
-        </div>
+        </Cell>
       }
     }
   })
@@ -734,7 +781,7 @@ let optionFace = (pad: Pad.t, cell: Tray.cell) =>
     | Margin => marginIcon(~wide=pad.page.marginWidth == "wide", ~none=!pad.page.margin)
     | Gravity => gravityIcon
     | WetPaper => wetIcon
-    | Drop => dropIcon(pad.settings.drop)
+    | Drop => brushIcon(pad.settings.drop)
     | Fingers => fingerIcon
     }
   | Keep(keep) => {
@@ -771,8 +818,18 @@ let optionOn = (pad: Pad.t, cell: Tray.cell) =>
   | _ => false
   }
 
-/** An option of the row that shows, at its place: seven a line, all of one
- * size. */
+/** While the paper soaks, a ring turns around the wet option and fills
+ * with the share done. */
+let soakingRing = (pad: Pad.t, cell: Tray.cell) =>
+  switch (cell, pad.soaking) {
+  | (Extra(WetPaper), Some(done)) =>
+    <svg className="tray__soaking" viewBox="0 0 40 40">
+      <circle cx="20" cy="20" r="18" pathLength="100" strokeDasharray={`${number(Math.max(5., done *. 100.))} 100`} />
+    </svg>
+  | _ => React.null
+  }
+
+/** An option of the row that shows, at its place: a cell of the grid. */
 module Choice = {
   @react.component
   let make = leaf((~pad: Pad.t, ~cell: Tray.cell, ~index: int) => {
@@ -780,20 +837,28 @@ module Choice = {
     switch Tray.optionMiddle(layout, index) {
     | None => React.null
     | Some(at) =>
-      <div
-        className={classOf(
-          pad,
-          "tray__option",
-          cell,
-          ~on=optionOn(pad, cell),
-          ~idle=cell == Tool(Redo) && !pad.redoable,
-        )}
-        dataTestId={testIdOf(cell)}
-        style={around(at, Tray.metricsOf(layout.shape).icon)}
-      >
+      <Cell pad cell at base="tray__option" on={optionOn(pad, cell)} idle={cell == Tool(Redo) && !pad.redoable}>
         {optionFace(pad, cell)}
-      </div>
+        {soakingRing(pad, cell)}
+      </Cell>
     }
+  })
+}
+
+/** The fill or the drop in the bar of the floating tray: a round button
+ * with the face of its option, on while its option is. */
+module BarOption = {
+  @react.component
+  let make = leaf((~pad: Pad.t, ~cell: Tray.cell) => {
+    let layout = framed(pad)
+    <div
+      className={classOf(pad, "tray__round tray__tool", cell, ~on=optionOn(pad, cell))}
+      dataTestId={testIdOf(cell)}
+      style={around(Tray.barMiddle(layout, cell), Tray.sideButton(layout.shape))}
+    >
+      {optionFace(pad, cell)}
+      {soakingRing(pad, cell)}
+    </div>
   })
 }
 
@@ -846,30 +911,20 @@ module Paint = {
   })
 }
 
-/** The handle: a small pill with three dots, in the zone that takes a
- * touch. Docked over an open board, the pill lies on the board's edge, at
- * the top of its zone. */
+/** The handle: a pill with three dots, in the zone that takes a touch:
+ * under the floating board, or docked in the cell of the last well, where
+ * the pill is as wide as the cell. */
 module Handle = {
   @react.component
   let make = leaf((~pad: Pad.t) => {
     let layout = framed(pad)
-    let zone = Tray.handleZone(layout)
-    let pill = Tray.handleMiddle(layout)
-    let left = pad.settings.hand == "left"
-    <div
-      className={classOf(pad, left ? "tray__handle left" : "tray__handle", Grip)}
-      dataTestId="grip"
-      style={placeOf(zone)}
-    >
-      <span
-        style={{
-          position: "absolute",
-          top: px(pill.y -. zone.y),
-          transform: "translateY(-50%)",
-          right: ?(left ? None : Some("0")),
-          left: ?(left ? Some("0") : None),
-        }}
-      >
+    let base = Tray.handleWell(layout.shape) != None
+      ? "tray__handle in-cell"
+      : pad.settings.hand == "left"
+      ? "tray__handle left"
+      : "tray__handle"
+    <div className={classOf(pad, base, Grip)} dataTestId="grip" style={placeOf(Tray.handleZone(layout))}>
+      <span>
         <i />
         <i />
         <i />
@@ -884,21 +939,25 @@ module Body = {
   let make = leaf((~pad: Pad.t) => {
     let layout = framed(pad)
     let shape = layout.shape
-    let panel = Tray.panelHeight(shape)
+    // Docked, the panel's veil goes on under the strip of the handle, over
+    // the board.
+    let panel = Tray.panelHeight(shape) +. (shape.docked ? Tray.handleStrip(shape) : 0.)
     <>
       <div
         className="tray__grab" dataTestId="bar" style={placeOf({x: 0., y: 0., w: layout.width, h: Tray.barHeight(shape)})}
       />
       {panel > 0.
         ? <div
-            className={shape.board > 0 ? "tray__panel over" : "tray__panel"}
+            className={shape.board > 0 || shape.docked ? "tray__panel over" : "tray__panel"}
             dataTestId="panel"
             style={placeOf({x: 0., y: Tray.barHeight(shape), w: layout.width, h: panel})}
           />
         : React.null}
       <Round pad tool=Undo />
+      {Tray.inBar(shape, Tool(Paint)) ? <BarOption pad cell=Tool(Paint) /> : React.null}
       <ColorButton pad />
       <LineButton pad />
+      {pad.wet && Tray.inBar(shape, Extra(WetPaper)) ? <BarOption pad cell=Extra(WetPaper) /> : React.null}
       <Round pad tool=Eraser />
       {Array.fromInitializer(~length=Tray.shown, index =>
         <Well key={index->Int.toString} pad index />

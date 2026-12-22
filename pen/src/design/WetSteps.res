@@ -119,8 +119,9 @@ given("a blank pad with wet paper", ({step}) => {
             | _ => [0, 0, 0, 0]
             }
             let alpha = crisp->Array.getUnsafe(3)
+            let paint = Wet.screenBytes(tile, index)
             for k in 0 to 3 {
-              shown->Array.setUnsafe(k, crisp->Array.getUnsafe(k) + tile.rgba->Wet.byte(4 * index + k) * (255 - alpha) / 255)
+              shown->Array.setUnsafe(k, crisp->Array.getUnsafe(k) + paint->Array.getUnsafe(k) * (255 - alpha) / 255)
             }
           }
         | None => ()
@@ -170,10 +171,18 @@ given("a blank pad with wet paper", ({step}) => {
     expect(inked.contents > 0).toBe(true)
     expect(differ.contents).toBe(0)
   })
+  step("the finger draws through {string} with the phone {number}° up", (text, tilt) => {
+    pad.contents.tilts(tilt)
+    Fixture.traces(pad.contents, points(text))
+  })
   step("one finger taps ({number},{number})", (x, y) => Fixture.taps(pad.contents, x, y))
   step("one finger stays {number} ms at ({number},{number})", (ms, x, y) =>
     ignore(Fixture.staysStill(pad.contents, x, y, ms))
   )
+  step("one finger stays {number} ms at ({number},{number}) and lifts", (ms, x, y) => {
+    let id = Fixture.staysStill(pad.contents, x, y, ms)
+    pad.contents.takes(Up(Fixture.pointer(~id, ~kind=Touch, ~x, ~y)))
+  })
   step("a drop above the finger shows the color of the {string} well", name =>
     holdsWell(
       pad.contents.fingerDrop
@@ -213,6 +222,7 @@ given("a blank pad with wet paper", ({step}) => {
   step("the pen draws through {string}", draws)
   step("the pen drew through {string}", draws)
   step("the pen taps at ({number},{number})", (x, y) => Fixture.draws(pad.contents, [{x, y, p: 1.}]))
+  step("the pen tapped at ({number},{number})", (x, y) => Fixture.draws(pad.contents, [{x, y, p: 1.}]))
   step("the pen writes through {string} without lifting", text =>
     points(text)->Array.forEachWithIndex((point, index) => {
       let at = Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x=point.x, ~y=point.y)
@@ -232,6 +242,7 @@ given("a blank pad with wet paper", ({step}) => {
   step("the setting {string} is {number}", (name, value) =>
     switch name {
     | "width" => pad.contents.sets({...pad.contents.settings, width: value})
+    | "opacity" => pad.contents.sets({...pad.contents.settings, opacity: value})
     | _ => JsError.throwWithMessage(`no setting ${name}`)
     }
   )
@@ -244,6 +255,7 @@ given("a blank pad with wet paper", ({step}) => {
   step("the setting {string} is on", name =>
     switch name {
     | "pressure" => pad.contents.sets({...pad.contents.settings, pressure: true})
+    | "gravity" => pad.contents.sets({...pad.contents.settings, gravity: true})
     | _ => JsError.throwWithMessage(`no setting ${name}`)
     }
   )
@@ -278,6 +290,15 @@ given("a blank pad with wet paper", ({step}) => {
   step("the paper at ({number},{number}) holds a mix of the {string} and the {string} wells", (x, y, one, other) =>
     holdsMix(paintAt(x, y)->Pair.first, one, other)
   )
+  step("the paper at ({number},{number}) holds {number} of paint", (x, y, amount: float) =>
+    expect(paintAt(x, y)->Pair.second).toBeCloseTo(amount, ~digits=2)
+  )
+  step("the paper at ({number},{number}) holds a color at most {number} of the way from the {string} to the {string} well", (x, y, part: float, one, other) => {
+    let (from, to) = (wellPaint(one), wellPaint(other))
+    let color = paintAt(x, y)->Pair.first
+    expect(Wet.gap(from, color)).toBeLessThanOrEqual(Wet.gap(from, Board.blend(from, to, part)) +. 0.001)
+    expect(Wet.gap(from, color)).toBeGreaterThan(0.)
+  })
   step("the paper is bare at ({number},{number})", (x, y) => expect(Wet.at(pad.contents.paper, {x, y})).toEqual(None))
   step("the brush holds the color of the {string} well", name => holdsWell(brushColor(), name))
   step("the brush holds the color of the {string} well with a full load", name => {
@@ -291,6 +312,9 @@ given("a blank pad with wet paper", ({step}) => {
     holdsMix(brushColor(), one, other)
     expect(Pad.wetBrush(pad.contents).load).toBe(1.)
   })
+  step("the color button shows the color of the {string} well", name =>
+    holdsWell(Pad.paintShown(pad.contents)->Option.getOrThrow(~message="the button shows the pen")->Color.ofHex, name)
+  )
   step("the brush holds no paint", () => expect(Pad.wetBrush(pad.contents).color).toEqual(None))
   step("the brush has a load of about {number}", (load: float) =>
     expect(Pad.wetBrush(pad.contents).load).toBeCloseTo(load, ~digits=1)

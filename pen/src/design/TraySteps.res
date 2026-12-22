@@ -657,8 +657,12 @@ given("a blank pad with its first tray", ({step}) => {
     pad.contents.sets({...pad.contents.settings, picker: "T"})
   )
   // An option of the row that shows, by its name.
+  // The fill and the drop of the bar answer to their names too.
   let optionOf = name =>
-    Pad.optionCells(pad.contents)
+    [
+      ...Pad.optionCells(pad.contents),
+      ...Tray.barCells(Pad.trayShape(pad.contents), ~wet=pad.contents.wet),
+    ]
     ->Array.find(cell => cellName(cell) == name)
     ->Option.getOrThrow(~message=`no option ${name} shows`)
   let optionMiddle = cell =>
@@ -672,6 +676,8 @@ given("a blank pad with its first tray", ({step}) => {
     stays(cell, optionMiddle(cell), Int.toFloat(Tray.holdOf(cell, Pen)), ~lift=false)
   }
   step("the pen taps the option {string}", name => tapsOption(name))
+  step("the pen taps the button {string} of the bar", name => tapsOption(name))
+  step("the pen tapped the button {string} of the bar", name => tapsOption(name))
   step("the pen tapped the option {string}", name => tapsOption(name))
   step("a finger taps the option {string}", name => tapsOption(~id=finger, ~kind=Touch, name))
   step("a finger tapped the option {string}", name => tapsOption(~id=finger, ~kind=Touch, name))
@@ -1798,7 +1804,7 @@ given("a blank pad with its first tray", ({step}) => {
   let layout = () => Pad.trayLayout(pad.contents)
   step("the bar holds {string}", text =>
     expect(
-      Tray.bar
+      Tray.barCells(Pad.trayShape(pad.contents), ~wet=pad.contents.wet)
       ->Array.toSorted((a, b) => Tray.barMiddle(layout(), a).x -. Tray.barMiddle(layout(), b).x)
       ->Array.map(cellName)
       ->Array.join(", "),
@@ -1817,6 +1823,13 @@ given("a blank pad with its first tray", ({step}) => {
     name,
     x: float,
   ) => expect(fromLeft(cellMiddle(Tool(toolOf(name))))).toBe(x))
+  step("the {string} button of the bar is over column {number} of the wells", (name, column: int) => {
+    let cell =
+      Tray.barCells(layout().shape, ~wet=pad.contents.wet)
+      ->Array.find(cell => cellName(cell) == name)
+      ->Option.getOrThrow(~message=`no button ${name} in the bar`)
+    expect(Tray.barMiddle(layout(), cell).x).toBeCloseTo(middle(column - 1).x, ~digits=6)
+  })
   step("the middle of the {string} well is {number} px from the left of the tray", (name, x: float) =>
     expect(fromLeft(middle(indexOf(name)))).toBeCloseTo(x, ~digits=6)
   )
@@ -1953,8 +1966,8 @@ given("a blank pad with its first tray", ({step}) => {
     let at = Tray.optionMiddle(layout(), index)->Option.getOrThrow(~message=`no option ${name} shows`)
     let first = Tray.optionMiddle(layout(), 0)->Option.getOrThrow(~message="no option shows")
     let m = Tray.metricsOf(layout().shape)
-    expect(at.x).toBeCloseTo(Tray.columnX(layout(), column->Float.toInt - 1, m.icon), ~digits=6)
-    expect(at.y).toBeCloseTo(first.y +. (line -. 1.) *. (m.icon +. m.space), ~digits=6)
+    expect(at.x).toBeCloseTo(Tray.columnX(layout(), column->Float.toInt - 1, m.well), ~digits=6)
+    expect(at.y).toBeCloseTo(first.y +. (line -. 1.) *. (m.well +. m.space), ~digits=6)
   })
   step("the option {string} lies right of the option {string}", (one, other) => {
     let cells = Pad.optionCells(pad.contents)
@@ -1987,7 +2000,7 @@ given("a blank pad with its first tray", ({step}) => {
   }
   step("the paint options hold nothing of the tray's colors", () =>
     expect(
-      Tray.paintCells(~wet=true, ~themeSwitch=true)->Array.map(cellName)->Array.filter(name => name->String.includes("tray")),
+      Tray.paintCells(~themeSwitch=true)->Array.map(cellName)->Array.filter(name => name->String.includes("tray")),
     ).toEqual([])
   )
   step("the rule {string} sets {string} to {string}", (selector, property, value) =>
@@ -2005,6 +2018,9 @@ given("a blank pad with its first tray", ({step}) => {
   step("the eraser of the bar shows it is off", () =>
     expect(eraserMarkup()->String.includes("tray__tool on")).toBe(false)
   )
+  step("the button {string} of the bar is on", name =>
+    expect(TrayView.optionOn(pad.contents, optionOf(name))).toBe(true)
+  )
   step("the option {string} is on", name =>
     expect(TrayView.optionOn(pad.contents, optionOf(name))).toBe(true)
   )
@@ -2019,7 +2035,7 @@ given("a blank pad with its first tray", ({step}) => {
   )
   // Every option of a row has one size, seven a line.
   step("every option is {number} px wide, seven a line", (width: float) => {
-    expect(Tray.metricsOf(layout().shape).icon).toBe(width)
+    expect(Tray.metricsOf(layout().shape).well).toBe(width)
     let cells = Pad.optionCells(pad.contents)
     let spots = cells->Array.mapWithIndex((_, index) =>
       Tray.optionMiddle(layout(), index)->Option.getOrThrow(~message="an option does not show")
@@ -2028,6 +2044,21 @@ given("a blank pad with its first tray", ({step}) => {
       if index >= Tray.perRow {
         let above = spots->Array.getUnsafe(index - Tray.perRow)
         expect((spot.x, spot.y > above.y)).toEqual((above.x, true))
+      }
+    )
+  })
+  step("the lines of wells and of options are one pitch apart", () => {
+    let wells = Array.fromInitializer(~length=layout().shape.rows, row =>
+      Tray.wellMiddle(layout(), row * Tray.perRow)->Option.getOrThrow(~message="a well does not show")
+    )
+    let options =
+      Tray.optionMiddle(layout(), 0)->Option.mapOr([], first => [first])
+    let lines = [...wells, ...options]->Array.map(spot => spot.y)
+    let m = Tray.metricsOf(layout().shape)
+    expect(lines->Array.length >= 3).toBe(true)
+    lines->Array.forEachWithIndex((y, index) =>
+      if index > 0 {
+        expect(y -. lines->Array.getUnsafe(index - 1)).toBeCloseTo(m.well +. m.space, ~digits=6)
       }
     )
   })
@@ -2067,7 +2098,7 @@ given("a blank pad with its first tray", ({step}) => {
       Grip,
       Bar,
       Board,
-      ...Tray.paintCells(~wet=true, ~themeSwitch=true)->Array.filter(cell => cell != Gap),
+      ...Tray.paintCells(~themeSwitch=true)->Array.filter(cell => cell != Gap),
       ...Tray.brushCells(~wet=true),
       ...Tray.paperCells(~pages=true),
       ...Tray.keepCells(~wet=true),
@@ -2111,24 +2142,43 @@ given("a blank pad with its first tray", ({step}) => {
     let {place, shape} = layout()
     expect(handleEdges()->Pair.first).toBeCloseTo(place.x +. Tray.metricsOf(shape).side, ~digits=6)
   })
-  step("the handle lies over the top edge of the board", () => {
+  step("the handle lies over the board", () => {
     let handle = cellMiddle(Grip)
     let board = Pad.boardBoxOf(pad.contents)
-    expect(handle.y).toBeCloseTo(board.y, ~digits=6)
+    let m = Tray.metricsOf(layout().shape)
+    expect(handle.y).toBeCloseTo(board.y -. m.handle /. 2., ~digits=6)
   })
-  step("the handle lies inside the window", () => {
-    let handle = cellMiddle(Grip)
-    let high = Tray.metricsOf(layout().shape).handle
-    expect(handle.y +. high /. 2. <= pad.contents.window.height).toBe(true)
+  step("the handle takes the cell of well {number}", (number: float) => {
+    let index = number->Float.toInt - 1
+    expect(Tray.handleWell(layout().shape)).toEqual(Some(index))
+    let well = Tray.wellMiddle(layout(), index)->Option.getOrThrow(~message="no such well")
+    expect(cellMiddle(Grip)).toEqual(well)
   })
-  step("the board starts right under the panel", () => {
+  step("the handle lies left of well {number}", (number: float) => {
+    let well = Tray.wellMiddle(layout(), number->Float.toInt - 1)->Option.getOrThrow(~message="no such well")
+    expect(cellMiddle(Grip).x < well.x).toBe(true)
+  })
+  step("well {number} does not show", (number: float) =>
+    expect(Tray.handleWell(layout().shape)).toEqual(Some(number->Float.toInt - 1))
+  )
+  step("the board starts right under the strip of the handle", () => {
     let {place, shape} = layout()
     let board = Pad.boardBoxOf(pad.contents)
-    expect(board.y).toBeCloseTo(place.y +. Tray.barHeight(shape) +. Tray.panelHeight(shape), ~digits=6)
+    expect(board.y).toBeCloseTo(
+      place.y +. Tray.barHeight(shape) +. Tray.panelHeight(shape) +. Tray.handleStrip(shape),
+      ~digits=6,
+    )
   })
-  step("the zone of the handle is at least {number} px high", (high: float) =>
-    expect(Tray.metricsOf(layout().shape).handle >= high).toBe(true)
-  )
+  step("the board reaches the bottom of the window", () => {
+    let board = Pad.boardBoxOf(pad.contents)
+    expect(board.y +. board.h).toBeCloseTo(pad.contents.window.height, ~digits=6)
+  })
+  // The pill of the docked handle is 15 px high.
+  step("the handle lies inside the window", () => {
+    let handle = cellMiddle(Grip)
+    expect(handle.y +. 7.5 <= pad.contents.window.height).toBe(true)
+  })
+  step("the board shows some rows", () => expect(Pad.boardRows(pad.contents) > 0).toBe(true))
   step("the board shows {number} rows", rows => expect(Pad.boardRows(pad.contents)->Int.toFloat).toBe(rows))
   step("a finger drags the handle by ({number},{number})", (dx, dy) =>
     drags(~id=finger, ~kind=Touch, Grip, cellMiddle(Grip), dx, dy)
@@ -2146,10 +2196,13 @@ given("a blank pad with its first tray", ({step}) => {
         c.x +. size /. 2. > left && c.x -. size /. 2. < right && c.y +. size /. 2. > top && c.y -. size /. 2. < bottom
       | None => false
       }
-    let wells = Array.fromInitializer(~length=Tray.shown, index => Tray.Well(index))
+    let wells =
+      Array.fromInitializer(~length=Tray.shown, index => index)
+      ->Array.filter(index => Tray.handleWell(layout.shape) != Some(index))
+      ->Array.map(index => Tray.Well(index))
     expect(
       [
-        ...Pad.optionCells(pad.contents)->Array.filter(cell => cell != Gap && covered(cell, m.icon)),
+        ...Pad.optionCells(pad.contents)->Array.filter(cell => cell != Gap && covered(cell, m.well)),
         ...wells->Array.filter(cell => covered(cell, m.well)),
       ]->Array.map(cellName),
     ).toEqual([])
@@ -2227,7 +2280,10 @@ given("a blank pad with its first tray", ({step}) => {
     expect(at.contents.y -. Rings.scale(dropOn(), Tray.scaleOf(menu())).y).toBeCloseTo(px, ~digits=6)
   )
   step("the floating bar is about {number} of the mobile bar", (share: float) =>
-    [(Tray.floating.button, Tray.docked.button), (Tray.floating.line, Tray.docked.line)]->Array.forEach(((
+    {
+      let docked = Tray.scaled(Tray.floating, Tray.dockedScale)
+      [(Tray.floating.button, docked.button), (Tray.floating.line, docked.line)]
+    }->Array.forEach(((
       small,
       large,
     )) => expect(Math.abs(small /. large -. share)).toBeLessThan(0.05))
@@ -2252,16 +2308,16 @@ given("a blank pad with its first tray", ({step}) => {
     expect(Pad.boardBoxOf(pad.contents).y > middle(0).y).toBe(true)
   })
   step("the color button is {number} px wide", (size: float) =>
-    expect(Tray.metricsOf(layout().shape).button).toBe(size)
+    expect(Tray.metricsOf(layout().shape).button).toBeCloseTo(size, ~digits=6)
   )
   step("the line button is {number} px wide", (size: float) =>
-    expect(Tray.metricsOf(layout().shape).line).toBe(size)
+    expect(Tray.metricsOf(layout().shape).line).toBeCloseTo(size, ~digits=6)
   )
   step("a well is {number} px wide", (size: float) =>
-    expect(Tray.metricsOf(layout().shape).well).toBe(size)
+    expect(Tray.metricsOf(layout().shape).well).toBeCloseTo(size, ~digits=6)
   )
   step("an option is {number} px wide", (size: float) =>
-    expect(Tray.metricsOf(layout().shape).icon).toBe(size)
+    expect(Tray.metricsOf(layout().shape).well).toBeCloseTo(size, ~digits=6)
   )
   step("the floating tray is {number} px wide", (width: float) => expect(layout().width).toBe(width))
   step("the page color is set to {string}", color =>

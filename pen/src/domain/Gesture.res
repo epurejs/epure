@@ -83,6 +83,9 @@ type action =
   /** A still finger on wet paper loads the brush for that many ms, at this
    * point of the pane. */
   | Loads(spot, float)
+  /** A still finger on wet paper with paint in the brush empties it for that
+   * many ms, at this point of the pane, as fast as a load fills it. */
+  | Empties(spot, float)
   /** One finger taps at a point of the pad. */
   | Taps(spot)
   /** One finger starts to drag from a point of the pad, then moves by a
@@ -115,16 +118,19 @@ let still: spot = {x: 0., y: 0.}
 let interrupt = 250.
 
 /** With `finger`, a still finger loads the brush after this many ms: a
- * shorter touch is a tap. */
-let loadsAfter = 180.
+ * shorter touch is a tap. The hold of a ring, as the pick on dry paper:
+ * 180 ms was too fast (Anna, 2026-12-22). `Board.chargesAfter` is the
+ * same. */
+let loadsAfter = 330.
 
 /** With `finger`, a still finger on dry paper picks after this many ms: the
  * hold of a ring, `Rings.hold`. */
 let picksAfter = 330.
 
 /** The view's timer of a still finger runs this long, in ms: past it, the
- * color is picked, and the brush full after its 400 ms of `Board.full`. */
-let restsFor = loadsAfter +. 450.
+ * color is picked, and the brush full or empty after the 1000 ms of
+ * `Board.full`. It covers the board's rest too. */
+let restsFor = loadsAfter +. 1050.
 
 let smallest = EpureSurface.Shape.smallest
 let largest = EpureSurface.Shape.largest
@@ -333,8 +339,10 @@ let step = (state: state, event: event, view: view, ~finger=false): (state, arra
 /** The view's timer: the finger `id` has stayed down `ms`. A finger that
  * stays still takes its dot back. On dry paper, at `picksAfter`, it picks a
  * color and draws nothing until it lifts. On wet paper, after `loadsAfter`,
- * it loads the brush, the longer the more, until it moves. */
-let rests = (state: state, ~id, ~ms, ~wet) =>
+ * it loads an `empty` brush, the longer the more, until it moves; a brush
+ * with paint, it empties at the same speed (Anna, 2026-12-22). `empty` is
+ * the brush at the start of the rest. */
+let rests = (state: state, ~id, ~ms, ~wet, ~empty=true) =>
   switch state {
   | Drawing({finger, still: true, last}) if finger == id && !wet && ms >= picksAfter => (
       Lingering({finger: finger}),
@@ -342,7 +350,7 @@ let rests = (state: state, ~id, ~ms, ~wet) =>
     )
   | Drawing({finger, still: true, last, taken} as drawing) if finger == id && wet && ms > loadsAfter => (
       Drawing({...drawing, taken: true}),
-      [...taken ? [] : [TakesBack], Loads(last, ms -. loadsAfter)],
+      [...taken ? [] : [TakesBack], empty ? Loads(last, ms -. loadsAfter) : Empties(last, ms -. loadsAfter)],
     )
   | _ => (state, [])
   }
