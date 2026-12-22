@@ -95,12 +95,18 @@ type cell =
   | LineButton
   /** An empty place in a row of options, which sets two groups apart. */
   | Gap
+  /** A mixing mode of the grid that a long press on wet paper opens: its
+   * index in `Mix.modes`. */
+  | Mixer(int)
+  /** The row of a curve of the brush: its title, its curve and its
+   * slider. */
+  | Tuner(Tune.knob)
 
 /** A row of options under the wells. A tap on the color opens the paint
  * options, and the page in it opens the page row in their place. A tap on
  * the line opens the brush options: the two may show at once, the paint
  * options above. A hold on a well opens its options in place of both. */
-type row = PaintRow | BrushRow | PaperRow | WellRow(int)
+type row = PaintRow | BrushRow | PaperRow | WellRow(int) | TuneRow(Tune.knob)
 
 /** An option of the drop that a line can hold. */
 type opt = Empty | Half | Full
@@ -273,11 +279,12 @@ let paperCells = (~pages): array<cell> => [
  * allows wet paper, the width on the screen, the hand and the finger: one
  * line of seven at most. The width of the eraser is the hold on the eraser
  * of the bar. */
-let brushCells = (~wet, ~mobile=false): array<cell> => [
+let brushCells = (~wet, ~mobile=false, ~soaked=false): array<cell> => [
   Tool(Redo),
   Tool(PressureTool),
   Extra(Gravity),
-  ...wet ? [Extra(Drop)] : [],
+  // On wet paper, the drop lies in the bar, and the fill here.
+  ...wet ? [soaked ? Tool(Paint) : Extra(Drop)] : [],
   Extra(Zoom),
   Extra(Hand),
   // A phone has no pen: the finger mode is always on, with no switch.
@@ -295,11 +302,17 @@ let keepCells = (~wet as _): array<cell> => [
   Keep(Clears),
 ]
 
+/** A curve of the brush: on the phone, on wet paper, a row for each curve
+ * under the other options, all the time (Anna, 2026-12-22: temporary, to
+ * try them). The row is one cell: its curve in the first column, and its
+ * title and slider across the six others. */
+let tuneCells = (knob: Tune.knob): array<cell> => [Tuner(knob)]
+
 /** An option: a long press on it starts the help mode. The paper and the
  * page color are swatches, and their hold opens their ring. */
 let isOption = (cell: cell) =>
   switch cell {
-  | Tool(Redo | PressureTool | Paint | Picker) | Keep(_) => true
+  | Tool(Redo | PressureTool | Paint | Picker) | Keep(_) | Tuner(_) => true
   | Extra(_) => true
   | _ => false
   }
@@ -389,7 +402,21 @@ let leastBoard = 6
  * options that shows. `board` counts the rows of the board that show, 0 when
  * it is closed. `unit` is the size unit of a docked tray: 1, or more on a
  * phone that lays the page out wider than its glass. */
-type shape = {docked: bool, rows: int, icons: array<int>, help: bool, board: int, unit: float}
+type shape = {
+  docked: bool,
+  rows: int,
+  icons: array<int>,
+  help: bool,
+  board: int,
+  unit: float,
+  /** The paper is wet: the drop takes the fill's place in the bar, and the
+   * fill goes to the brush options. */
+  soaked?: bool,
+  /** The floating tray lies at the bottom of the window: it reaches the
+   * bottom, and its handle takes the last well, as docked (Anna,
+   * 2026-12-22: on the iPad, its strip left a gap under it). */
+  bottom?: bool,
+}
 
 let closed = {docked: false, rows: 2, icons: [], help: false, board: 0, unit: 1.}
 
@@ -446,7 +473,9 @@ let boardHeight = (shape: shape, ~width) =>
  * and the board, and its pill alone over the top edge of the board, which a
  * finger could not drag on the phone. */
 let handleWell = (shape: shape) =>
-  shape.docked && shape.rows > 0 ? Some(Math.Int.min(shape.rows * perRow, shown) - 1) : None
+  (shape.docked || shape.bottom == Some(true)) && shape.rows > 0
+    ? Some(Math.Int.min(shape.rows * perRow, shown) - 1)
+    : None
 
 /** The handle takes the height of its strip under the floating tray.
  * Docked, it lies in a cell, and with no row of wells, in a strip between
@@ -461,18 +490,25 @@ let heightOf = (shape: shape, ~width) =>
 let widthOf = (shape: shape, ~window: size, ~insets=noInsets) =>
   shape.docked ? Math.max(0., window.width -. insets.left -. insets.right) : width
 
-/** The floating tray stays inside the window less its insets. The docked
+/** The tray stays inside the window less its insets, except the bottom
+ * one: it goes down to the very bottom. The docked
  * tray lies at the bottom, across the whole width. The place is its top left
  * corner. */
 let placed = (at: spot, ~window: size, ~shape: shape, ~insets=noInsets): spot => {
   let wide = widthOf(shape, ~window, ~insets)
   let high = heightOf(shape, ~width=wide)
   if shape.docked {
-    {x: insets.left, y: Math.max(insets.top, window.height -. insets.bottom -. high)}
+    // Docked too, the tray reaches the very bottom, over the safe area: the
+    // iPad gives 25 px there that the screen shows (Anna, 2026-12-22).
+    {x: insets.left, y: Math.max(insets.top, window.height -. high)}
   } else {
+    // The floating tray goes down to the very bottom, over the safe area
+    // of the iPad's round corners (Anna, 2026-12-22: it stopped where the
+    // rounding starts).
+    let low = Math.max(insets.top, window.height -. high)
     {
       x: Rings.clamp(at.x, insets.left, Math.max(insets.left, window.width -. insets.right -. wide)),
-      y: Rings.clamp(at.y, insets.top, Math.max(insets.top, window.height -. insets.bottom -. high)),
+      y: shape.bottom == Some(true) ? low : Rings.clamp(at.y, insets.top, low),
     }
   }
 }
@@ -504,17 +540,22 @@ let columnAt = (layout: layout, column: int, size: float) => {
 let columnX = (layout: layout, column: int, size: float) => mirrors(layout, columnAt(layout, column, size))
 
 /** The fill and the drop lie in the bar. */
-let inBar = (_: shape, cell: cell) => cell == Tool(Paint) || cell == Extra(WetPaper)
+/** The bar's place after undo: the fill, or on wet paper the drop, which
+ * Anna changes all the time there (2026-12-22); the fill then lies in the
+ * brush options. */
+let barSlot = (shape: shape) => shape.soaked == Some(true) ? Extra(Drop) : Tool(Paint)
+
+let inBar = (shape: shape, cell: cell) => cell == barSlot(shape) || cell == Extra(WetPaper)
 
 /** The cells of the bar that show: the drop only with wet paper. */
 let barCells = (shape: shape, ~wet) =>
   bar->Array.filter(cell =>
     switch cell {
-    | Tool(Paint) => inBar(shape, cell)
+    | Tool(Paint) => true
     | Extra(WetPaper) => wet && inBar(shape, cell)
     | _ => true
     }
-  )
+  )->Array.map(cell => cell == Tool(Paint) ? barSlot(shape) : cell)
 
 /** The size of the round buttons at the sides of the bar: undo and the
  * eraser, and floating, the fill and the drop. Floating, a well's. */
@@ -537,7 +578,7 @@ let barMiddle = (layout: layout, cell: cell): spot => {
   let edgeOr = (index, x) => (column(index)->Option.getOr(x), low -. side /. 2.)
   let (x, y) = switch cell {
   | Tool(Undo) => edgeOr(0, left +. m.edge +. m.button /. 2.)
-  | Tool(Paint) => edgeOr(1, left +. m.edge +. m.button /. 2.)
+  | Tool(Paint) | Extra(Drop) => edgeOr(1, left +. m.edge +. m.button /. 2.)
   | PenCell => (middle -. pair /. 2. +. m.button /. 2., low -. m.line /. 2.)
   | LineButton => (middle +. pair /. 2. -. m.line /. 2., low -. m.line /. 2.)
   | Extra(WetPaper) => edgeOr(perRow - 2, left +. layout.width -. m.edge -. m.button /. 2.)
@@ -545,6 +586,48 @@ let barMiddle = (layout: layout, cell: cell): spot => {
   }
   {x: mirrors(layout, x), y}
 }
+
+/** The grid of the mixing modes, which a long press on the wet button
+ * opens: rows of 4 rounds, the wet button in its corner, toward the middle
+ * of the window (Anna, 2026-12-22: a grid that takes the room). `dx` and
+ * `dy` say where it grows from the corner. */
+type mixGrid = {corner: spot, pitch: float, size: float, dx: float, dy: float}
+
+/** The rows of the grid: the modes and the wet button, 4 a row. */
+let mixRows = (Array.length(Mix.modes) + 1 + 3) / 4
+
+let mixGridOf = (layout: layout, ~window: size): mixGrid => {
+  let m = metricsOf(layout.shape)
+  let corner = barMiddle(layout, Extra(WetPaper))
+  let size = m.well *. 1.2
+  let pitch = size +. m.space *. 1.5
+  let span = Int.toFloat(mixRows - 1) *. pitch +. size /. 2.
+  {
+    corner,
+    pitch,
+    size,
+    dx: corner.x > window.width /. 2. ? -1. : 1.,
+    dy: corner.y -. span > 0. ? -1. : 1.,
+  }
+}
+
+/** The middle of each mode in the grid: in rows from the far side, the
+ * corner of the wet button left out. */
+let mixPlaces = (grid: mixGrid): array<spot> =>
+  Array.fromInitializer(~length=Array.length(Mix.modes), index => {
+    let (row, column) = (index / 4, mod(index, 4))
+    let place: spot = {
+      x: grid.corner.x +. grid.dx *. Int.toFloat(3 - column) *. grid.pitch,
+      y: grid.corner.y +. grid.dy *. Int.toFloat(mixRows - 1 - row) *. grid.pitch,
+    }
+    place
+  })
+
+/** The mode under a point of the window, in the grid. */
+let mixAt = (grid: mixGrid, p: spot) =>
+  mixPlaces(grid)
+  ->Array.findIndex(place => Rings.dist(place, p) <= grid.pitch /. 2.)
+  ->(index => index < 0 ? None : Some(index))
 
 /** The pitch of the wells: from one column to the next, and from one row to
  * the next. */
@@ -596,6 +679,30 @@ let optionMiddle = (layout: layout, index: int): option<spot> => {
   | (Some((column, line)), Some(top)) => Some(cellMiddle(layout, top, line, column))
   | _ => None
   }
+}
+
+/** The slider of a row of the curves of the brush: across the six columns
+ * after the first, from the left edge of the first to the right edge of the
+ * last, left to right with either hand. */
+let tuneTrackOf = (layout: layout) => {
+  let m = metricsOf(layout.shape)
+  let a = columnX(layout, 1, m.well)
+  let b = columnX(layout, perRow - 1, m.well)
+  (Math.min(a, b) -. m.well /. 2., Math.max(a, b) +. m.well /. 2.)
+}
+
+/** The value of a curve at this x of the slider: its place clamps to the
+ * slider's ends. */
+let slid = (track: (float, float), knob: Tune.knob, x: float) => {
+  let (left, right) = track
+  Tune.valueAt(knob, (x -. left) /. Math.max(right -. left, 1.))
+}
+
+/** A tap on the row of a curve sets the value under it on the slider, and
+ * nothing on its curve. */
+let tuneValue = (track: (float, float), knob: Tune.knob, x: float) => {
+  let (left, right) = track
+  x >= left -. 0.5 && x <= right +. 0.5 ? Some(slid(track, knob, x)) : None
 }
 
 /** The board of paint, right under the panel, as wide as the tray. */
@@ -721,7 +828,7 @@ let helpOf = (cell: cell) =>
   | Extra(ClearPaper) => ("Clear the paper", "Tap to give the paper back its first color.")
   | Extra(WetPaper) => (
       "Wet paper",
-      "Tap to paint on wet paper, where the colors run and mix. Tap again to draw dry ink.",
+      "Tap to paint on wet paper, where the colors run and mix, and again to draw dry ink. Hold to choose how the paint mixes.",
     )
   | Tool(Paint) => ("Fill", "Tap, then draw around a shape: the pen fills it with color.")
   | Extra(Theme) => ("Dark page", "Tap to switch between a light page and a dark one.")
@@ -768,6 +875,22 @@ let helpOf = (cell: cell) =>
       "A circle shows that the well's line grows wider as you press harder. Tap to turn it on or off.",
     )
   | Keep(Clears) => ("Empty the well", "Tap to clear everything the well keeps.")
+  | Mixer(mode) => {
+      let {title, help} = Mix.modes->Array.getUnsafe(mode)
+      (title, help)
+    }
+  | Tuner(Shape) => (
+      "Shape of the brush",
+      "The underside of the brush, from its center to its edge: where it is low it lays its paint, where it is high it mixes. Pointy at the left, flat at the right.",
+    )
+  | Tuner(Fill) => (
+      "Fill of the brush",
+      "How much the brush lays along a stroke, from full to empty after 1500 px. At the far left, the board's brush: it covers until it is half empty, and the shape and the pickup change nothing.",
+    )
+  | Tuner(Pick) => (
+      "Pickup",
+      "How much of the paper's color enters the brush at each touch along a stroke: the more as it empties.",
+    )
   | Palette(_) | Page | Gap => ("", "")
   }
 
@@ -990,6 +1113,17 @@ let fingerStep = 20.
 
 let leastFingerOpacity = 0.05
 
+/** The safe zone of the line button, on each side: a move of the dial less
+ * than this share of the tray's width to the side keeps the opacity, so a
+ * drag up or down for the width does not make the ink see-through. The zone
+ * is a third of the tray, a sixth on each side (Anna, 2026-12-22; 30 px was
+ * too narrow). Past it, the opacity moves from its edge. */
+let safeShare = 1. /. 6.
+
+/** The move to the side that counts for the opacity: none in the safe zone,
+ * and from its edge past it. */
+let sideways = (dx, ~safe) => dx > safe ? dx -. safe : dx < -.safe ? dx +. safe : 0.
+
 /** The width after a move of the line button by `dy`: up widens and down
  * thins, with no steps and no upper limit, down to the thinnest. */
 let fingerDial = (width, dy) =>
@@ -1014,12 +1148,12 @@ let fingerOpacity = (opacity, dx) =>
  * start slides with the pointer, so a move back changes the value at once.
  * With `stepped`, in page units, the width keeps the four steps in each
  * octave of 36 px, so lines fall back on a few widths. */
-let rec fingerDials = (line: line, ~opacity, ~stepped=false, p: spot) =>
+let rec fingerDials = (line: line, ~opacity, ~stepped=false, ~safe=0., p: spot) =>
   if stepped {
     // In page units, the width keeps the steps of the dial of the ring, up
     // only, and the opacity moves as without them.
     let stepped = dials({...line, sets: Width}, {x: line.from.x, y: p.y})
-    let free = fingerDials(line, ~opacity, p)
+    let free = fingerDials(line, ~opacity, ~safe, p)
     {...free, width: stepped.width, base: stepped.base, from: {x: free.from.x, y: stepped.from.y}}
   } else {
     let raw = line.base *. Math.pow(2., ~exp=-.(p.y -. line.from.y) /. fingerOctave)
@@ -1032,11 +1166,11 @@ let rec fingerDials = (line: line, ~opacity, ~stepped=false, p: spot) =>
     } else {
       (sixDigits(raw), line.from.y)
     }
-    let shade = opacity +. (p.x -. line.from.x) /. fingerStep *. opacityBy
+    let shade = opacity +. sideways(p.x -. line.from.x, ~safe) /. fingerStep *. opacityBy
     let x = if shade > 1. {
-      p.x -. (1. -. opacity) /. opacityBy *. fingerStep
+      p.x -. ((1. -. opacity) /. opacityBy *. fingerStep +. safe)
     } else if shade < leastFingerOpacity {
-      p.x -. (leastFingerOpacity -. opacity) /. opacityBy *. fingerStep
+      p.x -. ((leastFingerOpacity -. opacity) /. opacityBy *. fingerStep -. safe)
     } else {
       line.from.x
     }
@@ -1045,7 +1179,7 @@ let rec fingerDials = (line: line, ~opacity, ~stepped=false, p: spot) =>
       pen: p,
       from: {x, y},
       width,
-      opacity: fingerOpacity(opacity, p.x -. line.from.x),
+      opacity: fingerOpacity(opacity, sideways(p.x -. line.from.x, ~safe)),
     }
   }
 
@@ -1207,6 +1341,9 @@ type context = {
   /** The tray is docked at the bottom of the window: it never moves, and the
    * handle lies on the top of the board. */
   docked: bool,
+  /** The floating tray lies at the bottom of the window: a drag up on its
+   * handle makes the board larger, as docked. */
+  bottom: bool,
   /** The kind of palette is the hexagons: a press on the color button opens
    * the hexagons of the fixed colors in place of the ring. */
   hexagons: bool,
@@ -1223,6 +1360,13 @@ type context = {
   /** In the help mode, the part whose help shows: a tap on it again leaves
    * the help mode. */
   helped: option<cell>,
+  /** The grid of the mixing modes, where it opens. */
+  mixGrid: mixGrid,
+  /** The slider of the curves of the brush: its left and right x. */
+  tuneTrack: (float, float),
+  /** The safe zone of the line button on each side, in pixels: a sixth of
+   * the tray's width. */
+  safe: float,
 }
 
 let wellAt = (context: context, index) => context.wells[index]->Option.flatMap(well => well)
@@ -1587,6 +1731,8 @@ type event =
 type state =
   | Idle
   | Pressing({id: int, kind: Gesture.kind, cell: cell, start: spot})
+  /** A pointer slides on the slider of a curve of the brush. */
+  | Tuning({id: int, knob: Tune.knob})
   | Carrying({id: int, last: spot})
   | Repeating({id: int, tool: tool})
   /** A ring, the square or hexagons are open. `id` is the pointer that moves
@@ -1639,6 +1785,9 @@ type state =
   /** The pointer drags the handle from `start`: the board had `from` rows,
    * and now `rows`. */
   | Resizing({id: int, start: spot, from: int, rows: int})
+  /** The grid of the mixing modes is open. `id` is the pointer that slides
+   * on it, and `on` the mode under it. */
+  | Mixing({id: option<int>, on: option<int>})
 
 type action =
   /** A tap: the pen takes what the well holds, or an empty well takes the
@@ -1667,6 +1816,12 @@ type action =
   | Flips(extra)
   /** The picker becomes this palette. */
   | Picks(string)
+  /** The brush takes this mixing mode, by its index in `Mix.modes`. */
+  | Mixes(int)
+  /** A curve of the brush takes this value. */
+  | Tunes(Tune.knob, float)
+  /** A slide on a curve ended: the phone page logs the curves. */
+  | Tuned
   /** The tray moves by this much, in pixels. */
   | Carries(float, float)
   /** A tap on the board, by the pen or a finger. */
@@ -1845,6 +2000,20 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       Pressing({id: pointer.id, kind: Touch, cell: Bar, start: spotOf(pointer)}),
       [],
     )
+  // The grid of the mixing modes: a slide onto a mode and a lift, or a tap
+  // on a mode, chooses it. A touch elsewhere closes it.
+  | (Mixing({id: Some(id)}), Move(pointer)) if pointer.id == id => (
+      Mixing({id: Some(id), on: mixAt(context.mixGrid, spotOf(pointer))}),
+      [],
+    )
+  | (Mixing({id: Some(id), on}), Up(pointer)) if pointer.id == id =>
+    switch on {
+    | Some(mode) => (Idle, [Mixes(mode)])
+    | None => (Mixing({id: None, on: None}), [])
+    }
+  | (Mixing({id: None}), Down(pointer, Mixer(mode))) => (Mixing({id: Some(pointer.id), on: Some(mode)}), [])
+  | (Mixing({id: None}), Down(_)) => step(Idle, event, context)
+  | (Mixing({id: Some(id)}), Cancel(pointer)) if pointer.id == id => (Idle, [])
   // In the help mode, a tap on any cell shows its help and does nothing
   // else, and a long press leaves the help mode.
   | (Idle | Picking({id: None}), Down(pointer, cell)) if context.help => (
@@ -1909,7 +2078,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
           id,
           kind,
           well,
-          line: fingerDials(line, ~opacity, ~stepped=!context.relative, p),
+          line: fingerDials(line, ~opacity, ~stepped=!context.relative, ~safe=context.safe, p),
           opacity,
           moved: moved || Rings.dist(p, line.from) > slop,
         }),
@@ -1996,11 +2165,19 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       (Carrying({id, last: spotOf(pointer)}), [Carries(pointer.x -. start.x, pointer.y -. start.y)])
     } else if cell == Board {
       (Painting({id, last: spotOf(pointer)}), [Begins(start), Smears(start, spotOf(pointer))])
+    } else if Tune.knobs->Array.some(knob => cell == Tuner(knob)) {
+      switch cell {
+      | Tuner(knob) => (
+          Tuning({id, knob}),
+          [Tunes(knob, slid(context.tuneTrack, knob, pointer.x))],
+        )
+      | _ => (Spent({id: id}), [])
+      }
     } else {
       (Spent({id: id}), [])
     }
   | (Resizing({id, start, from, rows}), Move(pointer)) if pointer.id == id => {
-      let next = boardRowsAt(from, pointer.y -. start.y, ~cell=context.boardCell, ~docked=context.docked)
+      let next = boardRowsAt(from, pointer.y -. start.y, ~cell=context.boardCell, ~docked=context.docked || context.bottom)
       (Resizing({id, start, from, rows: next}), next == rows ? [] : [SizesBoard(next)])
     }
   | (Resizing({id, from, rows}), Up(pointer)) if pointer.id == id => (
@@ -2030,6 +2207,8 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     // A hold turns the width of the eraser, with the pen or a finger.
     | Tool(Eraser) => (Sizing({id, line: eraserLine(context, start)}), [])
     | Tool(Undo as tool) => (Repeating({id, tool}), [Acts(tool)])
+    // A hold on wet paper opens the grid of the mixing modes.
+    | Extra(WetPaper) => (Mixing({id: Some(id), on: None}), [])
     | cell if isOption(cell) => (Spent({id: id}), [EntersHelp(cell)])
     | _ => (state, [])
     }
@@ -2112,9 +2291,24 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       | Keep(keep) => [Keeps(keep)]
       | Board => [Dabs(start, kind)]
       | Grip => [Handles]
+      | Mixer(mode) => [Mixes(mode)]
+      | Tuner(knob) =>
+        switch tuneValue(context.tuneTrack, knob, pointer.x) {
+        | Some(value) => [Tunes(knob, value), Tuned]
+        | None => []
+        }
       | Bar | Palette(_) | PenCell | Page | LineButton | Gap => []
       },
     )
+  | (Tuning({id, knob}), Move(pointer)) if pointer.id == id => (
+      state,
+      [Tunes(knob, slid(context.tuneTrack, knob, pointer.x))],
+    )
+  | (Tuning({id, knob}), Up(pointer)) if pointer.id == id => (
+      Idle,
+      [Tunes(knob, slid(context.tuneTrack, knob, pointer.x)), Tuned],
+    )
+  | (Tuning({id}), Cancel(pointer)) if pointer.id == id => (Idle, [Tuned])
   | (Carrying({id}) | Repeating({id}) | Spent({id}), Up(pointer)) if pointer.id == id => (Idle, [])
   | (
       Pressing({id})
@@ -2275,6 +2469,13 @@ let discOf = (state: state) =>
 let palettesOf = (state: state, ~hand) =>
   switch state {
   | Picking({center}) => Some(palettesAround(center, ~hand))
+  | _ => None
+  }
+
+/** The grid of the mixing modes is open, with the mode under the pointer. */
+let mixingOf = (state: state) =>
+  switch state {
+  | Mixing({on}) => Some(on)
   | _ => None
   }
 

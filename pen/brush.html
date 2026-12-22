@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>brush bench</title>
+    <link rel="icon" href="data:,">
+    <style>
+      body { font: 13px/1.4 system-ui, sans-serif; margin: 0; display: flex; gap: 20px; padding: 16px; background: #f4f1ea; color: #222; }
+      #side { width: 340px; flex: none; display: flex; flex-direction: column; gap: 10px; }
+      h1 { font-size: 16px; margin: 0 0 4px; }
+      .row[hidden] { display: none; }
+      .row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
+      .row .title { font-size: 12px; color: #555; }
+      .row .value { font-variant-numeric: tabular-nums; }
+      .row input { grid-column: 1 / -1; width: 100%; }
+      .tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      button, select { font: inherit; }
+      #liked, #time { color: #777; }
+      #paper { width: 600px; height: 600px; image-rendering: pixelated; background: #fffdf7; box-shadow: 0 1px 6px rgba(0,0,0,.15); }
+      #band { width: 600px; height: 48px; display: block; margin-top: 8px; background: #fff; }
+      .note { width: 600px; color: #666; font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <div id="side">
+      <h1>Brush bench</h1>
+      <div class="tools">
+        <label>Model <select id="kind">
+          <option value="board">board</option>
+          <option value="paper">paper</option>
+        </select></label>
+        <label>Ground <select id="ground">
+          <option value="pink">pink</option>
+          <option value="squares">squares</option>
+          <option value="lines">lines</option>
+          <option value="bare">bare paper</option>
+        </select></label>
+        <button id="reset">Reset</button>
+        <button id="boardRes">Board pixels</button>
+        <button id="penRes">Pen resolution</button>
+        <button id="last">Last liked</button>
+        <button id="like">I like this</button>
+        <span id="liked"></span>
+      </div>
+    </div>
+    <div>
+      <canvas id="paper" width="300" height="300"></canvas>
+      <canvas id="band" width="600" height="48"></canvas>
+      <div class="note">A blue brush drawn in a spiral from the middle out, at once. The board model paints cells as the board does. Under it: the brush along the stroke, its color, its load as the height. <span id="time"></span></div>
+    </div>
+    <script type="module" src="/src/playground/BrushBench.mjs"></script>
+  </body>
+</html>

@@ -15,11 +15,28 @@
   - Floating tray: larger wells, smaller gaps, lower rows of options with a smaller ring, a larger hand and finger.
   - Make the phone tray the iPad tray, docked and 1.4 times larger, with the handle in the place of the last well, so a finger drags the board and the board reaches the bottom.
   - Show the fill and wet paper only in the bar: no option repeats in the paint options.
-  - Draw "Paint in the brush" as a brush with a drop at its tip, and the fill as a wash brush.
+  - Draw the fill as a wash brush.
   - Show the icons of the bar at 70%, at 100% when the button is on, and at 25% when it can do nothing.
   - In the help mode, a tap on the part whose help shows leaves the help mode.
+  - Add ten mixing modes on wet paper: a long press on wet paper opens their grid, and the drop shows the sign of the mode. Each touch mixes the cell toward what the mode makes of the paint and of the cell before the stroke: over, multiply, add, subtract, lighten, darken, difference, pigment, hue, grain. Each cell keeps one layer.
+  - Fix the brush of wet paper on the GPU: it was sent again at each piece of a stroke, so it never took paint from the paper and only ran dry.
+  - While a stroke paints wet paper on the GPU, the color and line buttons show a glimpse of the GPU's brush, read back with no wait, as the board shows its brush.
+  - With the curves of the brush, a stroke covers at most the weight of its shape, and on bare paper a touch lays its weight: a pointy brush keeps its point. Add the setting "ink".
+  - The docked tray reaches the very bottom, over the bottom safe area of the iPad (25 px).
+  - The floating tray dragged to the bottom of the window reaches it, over the bottom safe area of the iPad: its handle takes the last well, as docked, and a drag up on it opens the board.
+  - The fill paints wet paper: the shape takes the brush's paint by the board's rule and the mixing mode, with a smooth edge, as one step of undo.
+  - With the pressure, a line takes its first pressure where the pen starts to move (3 units) or after 150 ms: a line can start thin.
+  - On wet paper, the drop takes the fill's place in the bar, and the fill goes to the brush options. The switch to wet paper gives the drop half; the finger no longer makes it empty.
+  - The color toggle of a well keeps the paint that the color button shows, once the brush took paint, not the pen's color.
+  - Wet paper takes the board's rule at the pen's resolution: a rim of 1.5 px where the edge fades, and a brush empty after 600 px, as the board's (CPU and GPU). The tray rows of the curves go away. A finger's tap on the paper lays a dot again; on the board, it never lays one.
+  - Add a soft edge, which grows with the radius, and a smudge to the brush of wet paper, for the bench.
+  - The brush bench has the board's rule as its first model: a grid of cells, with the board's constants as sliders, at the board's pixels or at the pen's resolution with a smooth rim.
+  - Add the brush bench, `brush.html` on the dev server: every setting of the wet brush as a slider, and a spiral drawn at once over a ground of paint.
+  - Add the curves of the brush on wet paper, to try them on the phone: three rows set the shape, the fill and the pickup; the phone page logs each change in `pen/tune.log`.
+  - The line button keeps a safe zone of a sixth of the tray's width on each side: a drag up or down for the width keeps the opacity.
+  - With the finger on wet paper, keep the brush's paint at the lift, and let a tap on paint fill the brush with it, as on the board.
   - Give wet paper the board's rule: a full brush covers the paint under it, and a brush with less paint mixes into it. A cell holds one layer of paint.
-  - On wet paper and on the board, a finger's rest loads an empty brush more slowly (after 330 ms, full 1000 ms later), and empties a brush with paint at the same speed. Correct the help of the paint in the brush.
+  - On wet paper and on the board, a finger's rest loads an empty brush more slowly (after 330 ms, full 1000 ms later), and empties a brush with paint at the same speed: under 30% of paint a long press fills, over 70% it empties, between it does nothing. Correct the help of the paint in the brush.
   - Lay the wells and the options on one grid: one cell size and one pitch; an option that is on has its ring on its edge. Show the trash larger.
   - On wet paper, give a finger's brush the width of the tilt with the gravity, as the preview shows it.
   - On wet paper, show the brush's color in the color and line buttons.

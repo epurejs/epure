@@ -117,6 +117,10 @@ let still: spot = {x: 0., y: 0.}
  * the stroke back: it was the start of a pinch. */
 let interrupt = 250.
 
+/** What a long press does to the brush: `Board.restOf` says it from its
+ * load. */
+type rest = Filling | Emptying | Keeping
+
 /** With `finger`, a still finger loads the brush after this many ms: a
  * shorter touch is a tap. The hold of a ring, as the pick on dry paper:
  * 180 ms was too fast (Anna, 2026-12-22). `Board.chargesAfter` is the
@@ -339,18 +343,19 @@ let step = (state: state, event: event, view: view, ~finger=false): (state, arra
 /** The view's timer: the finger `id` has stayed down `ms`. A finger that
  * stays still takes its dot back. On dry paper, at `picksAfter`, it picks a
  * color and draws nothing until it lifts. On wet paper, after `loadsAfter`,
- * it loads an `empty` brush, the longer the more, until it moves; a brush
- * with paint, it empties at the same speed (Anna, 2026-12-22). `empty` is
- * the brush at the start of the rest. */
-let rests = (state: state, ~id, ~ms, ~wet, ~empty=true) =>
+ * it fills the brush or empties it, the longer the more, until it moves,
+ * as `rest` says from the brush at the start of the rest; a brush between
+ * lays its dot, as a tap. */
+let rests = (state: state, ~id, ~ms, ~wet, ~rest=Filling) =>
   switch state {
   | Drawing({finger, still: true, last}) if finger == id && !wet && ms >= picksAfter => (
       Lingering({finger: finger}),
       [TakesBack, Picks(last)],
     )
-  | Drawing({finger, still: true, last, taken} as drawing) if finger == id && wet && ms > loadsAfter => (
+  | Drawing({finger, still: true, last, taken} as drawing)
+    if finger == id && wet && rest != Keeping && ms > loadsAfter => (
       Drawing({...drawing, taken: true}),
-      [...taken ? [] : [TakesBack], empty ? Loads(last, ms -. loadsAfter) : Empties(last, ms -. loadsAfter)],
+      [...taken ? [] : [TakesBack], rest == Filling ? Loads(last, ms -. loadsAfter) : Empties(last, ms -. loadsAfter)],
     )
   | _ => (state, [])
   }

@@ -318,7 +318,6 @@ let gravityIcon = icon(
   </>,
 )
 let wetPath = "M12 3.5C15 8 17.5 11 17.5 14.5A5.5 5.5 0 0 1 6.5 14.5C6.5 11 9 8 12 3.5Z"
-let wetIcon = path(wetPath)
 let pressureIcon = path("M3 13L21 8V18Z")
 /** The pipette of the hexagons, in the line of the croquis: its bulb, its
  * collar and its tube, tilted. */
@@ -395,21 +394,26 @@ let fillIcon = icon(
   </>,
 )
 
-/** The paint in the brush: a brush with a drop at its tip, empty, half or
- * full. Refused (Anna, 2026-12-22): the drop alone, the sign of wet paper. */
-let brushIcon = (drop: string) =>
+/** The paint in the brush: the drop, empty, half or full (Anna, 2026-12-22:
+ * the old drop stays; wet paper has its large drop with a sign). Refused: a
+ * brush with a drop at its tip. */
+let dropIcon = (drop: string) =>
   icon(
     <>
-      <path d="M20.5 3.5L15 9" />
-      <path d="M13.5 7.5L16.5 10.5" />
-      <path d="M14 9C11.5 8.5 9.5 10.5 9.5 12.5L9 15L11.5 14.5C13.5 14.5 15.5 12.5 15 10Z" />
-      <path
-        d="M6 15.5C7.8 18 8.5 19 8.5 20A2.5 2.5 0 0 1 3.5 20C3.5 19 4.2 18 6 15.5Z"
-        fill=?{drop == "full" ? Some("currentColor") : None}
-      />
-      {drop == "half" ? <path d="M3.5 20H8.5A2.5 2.5 0 0 1 3.5 20Z" fill="currentColor" /> : React.null}
+      <path d=wetPath fill=?{drop == "full" ? Some("currentColor") : None} />
+      {drop == "half"
+        ? <path d="M6.55 14H17.45A5.5 5.5 0 0 1 6.55 14Z" fill="currentColor" />
+        : React.null}
     </>,
   )
+
+/** Wet paper: a large drop with the sign of the mixing mode inside (Anna,
+ * 2026-12-22). */
+let mixDropIcon = (sign: string) =>
+  <svg className="tray__icon tray__mixdrop" viewBox="0 0 24 24" ariaHidden=true>
+    <path d="M12 1.5C16.2 7.2 20 11 20 15.2A8 8 0 0 1 4 15.2C4 11 7.8 7.2 12 1.5Z" />
+    <text className="tray__sign" x="12" y="19.4" textAnchor="middle"> {React.string(sign)} </text>
+  </svg>
 
 /** The rows of wells: two lines, one, or a dotted line for none. */
 let rowsIcon = (rows: int) =>
@@ -544,6 +548,8 @@ let testIdOf = (cell: Tray.cell) =>
   | Extra(extra) => `x:${extraName(extra)}`
   | Keep(keep) => `k:${keepName(keep)}`
   | Palette(picker) => `p:${picker}`
+  | Mixer(mode) => `m:${mode->Int.toString}`
+  | Tuner(knob) => `u:${Tune.nameOf(knob)}`
   | Gap => "gap"
   }
 
@@ -736,6 +742,30 @@ module Well = {
   })
 }
 
+/** The curve of a value of the brush's curves, from 0 to 1 left to right,
+ * from 0 to 1 up (Anna, 2026-12-22). The shape is the underside of the
+ * brush, from its center to its edge: its height over the paper, d^p, as a
+ * pointy brush points down. The fill and the pickup go along a stroke, from
+ * a full brush at the left to an empty one at the right, after 1500 px. */
+let curveIcon = (pad: Pad.t, knob: Tune.knob, value: float) => {
+  let at = (x: float) =>
+    switch knob {
+    | Shape => Math.pow(x, ~exp=value)
+    | Fill => Tune.lays(~shape=1., ~fill=value, ~load=1. -. x, ~d=0.)
+    | Pick => Tune.picks(~fill=pad.settings.brushFill, ~pick=value, ~load=1. -. x)
+    }
+  let d =
+    Array.fromInitializer(~length=17, index => Int.toFloat(index) /. 16.)
+    ->Array.mapWithIndex((x, index) =>
+      `${index == 0 ? "M" : "L"}${number(4. +. 16. *. x)} ${number(20. -. 16. *. Math.min(at(x), 1.))}`
+    )
+    ->Array.join(" ")
+  <svg className="tray__curve" viewBox="0 0 24 24" ariaHidden=true>
+    <path className="tray__axes" d="M4 4V20H20" />
+    <path d />
+  </svg>
+}
+
 /** What an option shows: its icon, or for a swatch and a toggle of color,
  * the color itself. */
 let optionFace = (pad: Pad.t, cell: Tray.cell) =>
@@ -780,8 +810,8 @@ let optionFace = (pad: Pad.t, cell: Tray.cell) =>
     | Spacing => spacingIcon(pad.page.spacing)
     | Margin => marginIcon(~wide=pad.page.marginWidth == "wide", ~none=!pad.page.margin)
     | Gravity => gravityIcon
-    | WetPaper => wetIcon
-    | Drop => brushIcon(pad.settings.drop)
+    | WetPaper => mixDropIcon(Mix.modeOf(pad.settings.mix).sign)
+    | Drop => dropIcon(pad.settings.drop)
     | Fingers => fingerIcon
     }
   | Keep(keep) => {
@@ -790,7 +820,7 @@ let optionFace = (pad: Pad.t, cell: Tray.cell) =>
       let {color, width, opacity} = pad.settings
       switch keep {
       | KeepColor => {
-          let color = kept ? held->Option.flatMap(well => well.color)->Option.getOr(color) : color
+          let color = kept ? held->Option.flatMap(well => well.color)->Option.getOr(color) : Pad.keptColor(pad)
           <i className="tray__chip" style={{background: cssOf(pad, color)}} />
         }
       | KeepLine => {
@@ -859,6 +889,47 @@ module BarOption = {
       {optionFace(pad, cell)}
       {soakingRing(pad, cell)}
     </div>
+  })
+}
+
+/** A row of a curve of the brush: its curve in the first column, then its
+ * title with its value, and its slider (Anna, 2026-12-22). */
+module TuneRow = {
+  @react.component
+  let make = leaf((~pad: Pad.t, ~knob: Tune.knob, ~index: int) => {
+    let layout = framed(pad)
+    switch Tray.optionMiddle(layout, index) {
+    | None => React.null
+    | Some(at) => {
+        let size = Tray.metricsOf(layout.shape).well
+        let (left, right) = Tray.tuneTrackOf(layout)
+        let x0 = Math.min(at.x -. size /. 2., left)
+        let x1 = Math.max(at.x +. size /. 2., right)
+        let value = Pad.tuned(pad, knob)
+        let place = Math.max(0., Math.min(1., Tune.placeOf(knob, value)))
+        <div
+          className={classOf(pad, "tray__tune", Tuner(knob), ~on=false, ~idle=false)}
+          dataTestId={testIdOf(Tuner(knob))}
+          style={{left: px(x0), top: px(at.y -. size /. 2.), width: px(x1 -. x0), height: px(size)}}
+        >
+          <div className="tray__tune-curve" style={{left: px(at.x -. size /. 2. -. x0), width: px(size), height: px(size)}}>
+            {curveIcon(pad, knob, value)}
+          </div>
+          <div className="tray__tune-slider" style={{left: px(left -. x0), width: px(right -. left)}}>
+            <div className="tray__tune-title">
+              <span> {React.string(Tune.titleOf(knob))} </span>
+              <b> {React.string(Tune.labelOf(knob, value))} </b>
+            </div>
+            <div className="tray__tune-track">
+              {knob == Fill
+                ? <i className="tray__tune-board" style={{width: `${number(Tune.board *. 100.)}%`}} />
+                : React.null}
+              <i className="tray__tune-knob" style={{left: `${number(place *. 100.)}%`}} />
+            </div>
+          </div>
+        </div>
+      }
+    }
   })
 }
 
@@ -954,7 +1025,7 @@ module Body = {
           />
         : React.null}
       <Round pad tool=Undo />
-      {Tray.inBar(shape, Tool(Paint)) ? <BarOption pad cell=Tool(Paint) /> : React.null}
+      <BarOption key={testIdOf(Tray.barSlot(shape))} pad cell={Tray.barSlot(shape)} />
       <ColorButton pad />
       <LineButton pad />
       {pad.wet && Tray.inBar(shape, Extra(WetPaper)) ? <BarOption pad cell=Extra(WetPaper) /> : React.null}
@@ -964,7 +1035,11 @@ module Body = {
       )->React.array}
       {Pad.optionCells(pad)
       ->Array.mapWithIndex((cell, index) =>
-        cell == Gap ? React.null : <Choice key={testIdOf(cell)} pad cell index />
+        switch cell {
+        | Gap => React.null
+        | Tuner(knob) => <TuneRow key={testIdOf(cell)} pad knob index />
+        | _ => <Choice key={testIdOf(cell)} pad cell index />
+        }
       )
       ->React.array}
       <HelpLine pad />
@@ -992,6 +1067,12 @@ let cellOf = (name: string): option<Tray.cell> =>
     name->String.slice(~start=1)->Int.fromString->Option.map(index => Tray.Well(index))
   } else if name->String.startsWith("p:") {
     Some(Palette(name->String.slice(~start=2)))
+  } else if name->String.startsWith("u:") {
+    Tune.knobs
+    ->Array.find(knob => Tune.nameOf(knob) == name->String.slice(~start=2))
+    ->Option.map(knob => Tray.Tuner(knob))
+  } else if name->String.startsWith("m:") {
+    name->String.slice(~start=2)->Int.fromString->Option.map(mode => Tray.Mixer(mode))
   } else if name->String.startsWith("t:") {
     tools
     ->Array.find(tool => toolName(tool) == name->String.slice(~start=2))
@@ -1038,6 +1119,39 @@ module Palettes = {
   )
 }
 
+
+/** The grid of the mixing modes, while a long press on wet paper holds it
+ * open: rounds with a math sign, the current mode with a ring, the mode
+ * under the pointer filled. Its places are the window's, as the pointers'. */
+module MixGrid = {
+  @react.component
+  let make = leaf((~pad: Pad.t) =>
+    switch Tray.mixingOf(pad.tray) {
+    | None => React.null
+    | Some(on) => {
+        let grid = Tray.mixGridOf(Pad.trayLayout(pad), ~window=pad.window)
+        let corner = frameCorner(pad)
+        let current = Mix.indexOf(pad.settings.mix)
+        <>
+          {Tray.mixPlaces(grid)
+          ->Array.mapWithIndex((place, index) => {
+            let mode = Mix.modes->Array.getUnsafe(index)
+            <div
+              key={mode.name}
+              className={`tray__mixer${index == current ? " on" : ""}${on == Some(index) ? " at" : ""}`}
+              dataTestId={testIdOf(Mixer(index))}
+              title={mode.title}
+              style={around({x: place.x -. corner.x, y: place.y -. corner.y}, grid.size)}
+            >
+              {React.string(mode.sign)}
+            </div>
+          })
+          ->React.array}
+        </>
+      }
+    }
+  )
+}
 
 /** The pointers of the tray, on its root: each goes to the pad with the cell
  * it started on, with the timers of the hold, of undo's repeats and of a
@@ -1194,6 +1308,7 @@ module Frame = {
     >
       <Body pad />
       <Palettes pad />
+      <MixGrid pad />
     </div>
   })
 }

@@ -1,0 +1,145 @@
+// The mixing modes of wet paper. Each touch of the brush mixes its paint
+// into the cell by the mode: toward the color that the mode makes of the
+// paint and of the cell as it was before the stroke, so the touches of one
+// stroke do not pile up. The paper keeps one layer, as the board (Anna,
+// 2026-12-22). Refused: the modes of the edges (bleed, fractal, film, glow,
+// arctan), which needed a second layer for the stroke, too slow live.
+//
+// The rule runs here on the CPU, and the same rule in GLSL in `glsl`: a
+// change in one changes the other.
+
+type mode = {
+  /** The name the settings keep. */
+  name: string,
+  /** The sign on the tray: a math sign, no icon. */
+  sign: string,
+  title: string,
+  help: string,
+}
+
+let modes: array<mode> = [
+  {name: "over", sign: "=", title: "Over", help: "The paint covers by its opacity, as on the board."},
+  {name: "multiply", sign: "×", title: "Multiply", help: "The paint darkens what is under it, as a glaze of ink."},
+  {name: "add", sign: "+", title: "Add", help: "The paint adds its light to what is under it: colors burn to white."},
+  {name: "subtract", sign: "−", title: "Subtract", help: "The paint takes its light away from what is under it."},
+  {name: "lighten", sign: "∨", title: "Lighten", help: "The lighter of the paint and what is under it stays."},
+  {name: "darken", sign: "∧", title: "Darken", help: "The darker of the paint and what is under it stays."},
+  {name: "difference", sign: "Δ", title: "Difference", help: "The distance of the two colors: neon on dark, negative on light."},
+  {name: "pigment", sign: "λ", title: "Pigment", help: "The paint mixes as pigments do: blue and yellow give green."},
+  {name: "hue", sign: "∠", title: "Hue", help: "The paint gives only its hue: the light and the strength under it stay."},
+  {name: "grain", sign: "∷", title: "Grain", help: "The paint settles in grains, as a granulating pigment."},
+]
+
+let over = "over"
+
+let indexOf = (name: string) => Math.Int.max(0, modes->Array.findIndex(mode => mode.name == name))
+
+let modeOf = (name: string) => modes->Array.getUnsafe(indexOf(name))
+
+let known = (name: string) => modes->Array.some(mode => mode.name == name)
+
+// Noise: a hash of a place, smooth noise and its fractal sum.
+
+let fract = x => x -. Math.floor(x)
+
+let hash = (x, y, seed) => fract(Math.sin((x +. seed *. 17.) *. 12.9898 +. (y +. seed *. 31.) *. 78.233) *. 43758.5453)
+
+let smooth = t => t *. t *. (3. -. 2. *. t)
+
+let noise = (x, y, seed) => {
+  let (ix, iy) = (Math.floor(x), Math.floor(y))
+  let (fx, fy) = (smooth(x -. ix), smooth(y -. iy))
+  let mix = (a, b, t) => a +. (b -. a) *. t
+  mix(
+    mix(hash(ix, iy, seed), hash(ix +. 1., iy, seed), fx),
+    mix(hash(ix, iy +. 1., seed), hash(ix +. 1., iy +. 1., seed), fx),
+    fy,
+  )
+}
+
+let clamp01 = x => Math.max(0., Math.min(1., x))
+
+let rgbOf = (color: Color.t) => {
+  let s = Color.shown(color)
+  Color.linear(s.l, s.c, s.h)->Array.map(clamp01)
+}
+
+let ofRgb = rgb => Color.ofLinear(rgb[0]->Option.getOr(0.), rgb[1]->Option.getOr(0.), rgb[2]->Option.getOr(0.))
+
+let zip = (a, b, f) => a->Array.mapWithIndex((v, i) => f(v, b->Array.getUnsafe(i)))
+
+/** Pigments mix in their absorbance, as in Kubelka-Munk. */
+let ks = v => {
+  let v = Math.max(v, 0.001)
+  (1. -. v) *. (1. -. v) /. (2. *. v)
+}
+let unks = k => 1. +. k -. Math.sqrt(k *. k +. 2. *. k)
+
+/** The color that the mode makes of the paint and of the cell under it,
+ * as it was before the stroke: the touch mixes the cell toward it. */
+let target = (mode: int, ~under: Color.t, ~paint: Color.t): Color.t => {
+  let both = (f: (float, float) => float) => ofRgb(zip(rgbOf(under), rgbOf(paint), f))
+  switch mode {
+  | 1 => both((u, v) => u *. v)
+  | 2 => both((u, v) => Math.min(1., u +. v))
+  | 3 => both((u, v) => Math.max(0., u +. v -. 1.))
+  | 4 => both(Math.max)
+  | 5 => both(Math.min)
+  | 6 => both((u, v) => Math.abs(u -. v))
+  | 7 => both((u, v) => unks((ks(u) +. ks(v)) /. 2.))
+  | 8 => {l: under.l, c: Math.max(under.c, paint.c *. 0.5), h: paint.h}
+  | _ => paint
+  }
+}
+
+/** The grain mode: the share of a touch that a cell takes, by a noise of
+ * its place. Other modes: all of it. */
+let share = (mode: int, ~x: float, ~y: float) =>
+  mode == 9 ? clamp01(0.15 +. 1.4 *. noise(x *. 0.9, y *. 0.9, 0.)) : 1.
+
+/** The same rule in GLSL, for `WetGpu`: colors as vec3 of the lightness,
+ * the chroma and the hue. It needs `toLinear` and `fitChroma`. */
+let glsl = `
+float mixFract(float x) { return x - floor(x); }
+float mixHash(float x, float y, float seed) {
+  return mixFract(sin((x + seed * 17.0) * 12.9898 + (y + seed * 31.0) * 78.233) * 43758.5453);
+}
+float mixSmooth(float t) { return t * t * (3.0 - 2.0 * t); }
+float mixNoise(float x, float y, float seed) {
+  float ix = floor(x), iy = floor(y);
+  float fx = mixSmooth(x - ix), fy = mixSmooth(y - iy);
+  return mix(mix(mixHash(ix, iy, seed), mixHash(ix + 1.0, iy, seed), fx),
+             mix(mixHash(ix, iy + 1.0, seed), mixHash(ix + 1.0, iy + 1.0, seed), fx), fy);
+}
+vec3 mixRgb(vec3 c) {
+  return clamp(toLinear(c.x, fitChroma(c.x, c.y, c.z), c.z), 0.0, 1.0);
+}
+vec3 mixOfRgb(vec3 rgb) {
+  float big = pow(max(dot(vec3(0.4122214708, 0.5363325363, 0.0514459929), rgb), 0.0), 1.0 / 3.0);
+  float mid = pow(max(dot(vec3(0.2119034982, 0.6806995451, 0.1073969566), rgb), 0.0), 1.0 / 3.0);
+  float small = pow(max(dot(vec3(0.0883024619, 0.2817188376, 0.6299787005), rgb), 0.0), 1.0 / 3.0);
+  float l = 0.2104542553 * big + 0.793617785 * mid - 0.0040720468 * small;
+  float a = 1.9779984951 * big - 2.428592205 * mid + 0.4505937099 * small;
+  float b = 0.0259040371 * big + 0.7827717662 * mid - 0.808675766 * small;
+  float h = degrees(atan(b, a));
+  return vec3(l, length(vec2(a, b)), h < 0.0 ? h + 360.0 : h);
+}
+vec3 mixKs(vec3 v) { v = max(v, vec3(0.001)); return (1.0 - v) * (1.0 - v) / (2.0 * v); }
+vec3 mixUnks(vec3 k) { return 1.0 + k - sqrt(k * k + 2.0 * k); }
+vec3 mixTarget(int mode, vec3 under, vec3 paint) {
+  if (mode == 8) return vec3(under.x, max(under.y, paint.y * 0.5), paint.z);
+  if (mode < 1 || mode > 7) return paint;
+  vec3 u = mixRgb(under), v = mixRgb(paint), o;
+  if (mode == 1) o = u * v;
+  else if (mode == 2) o = min(vec3(1.0), u + v);
+  else if (mode == 3) o = max(vec3(0.0), u + v - 1.0);
+  else if (mode == 4) o = max(u, v);
+  else if (mode == 5) o = min(u, v);
+  else if (mode == 6) o = abs(u - v);
+  else o = mixUnks((mixKs(u) + mixKs(v)) / 2.0);
+  return mixOfRgb(o);
+}
+float mixShare(int mode, float x, float y) {
+  return mode == 9 ? clamp(0.15 + 1.4 * mixNoise(x * 0.9, y * 0.9, 0.0), 0.0, 1.0) : 1.0;
+}
+`

@@ -1,6 +1,6 @@
 ---
-title: A new pen tray, from the finger tray
-wip: a-new-pen-tray-from-the-finger-tray.md
+title: Brush curves on wet paper
+wip: brush-curves-on-wet-paper.md
 ---
 
-Anna does not like the pen's tray. The pencil gets a smaller tray built like the finger's (the croquis palette): undo, color, line, eraser, then rows of wells on the board's paper, then an optional board. Wells have no ring: a long press opens a menu row of what the well keeps. Drawing: `.maia/sent/2026-12-21-08-29-47.png`.
+On wet paper, the brush covers until half empty, then mixes only at the end: boring. Find curves that make the brush mix all along: its shape (pointy to flat), how much it lays along a stroke, how much it picks up. Anna tries them on the phone with sliders; the log keeps each try.

@@ -61,6 +61,9 @@ given("the phone page", ({step}) => {
     let {place, width, shape} = Pad.trayLayout(pad)
     expect((place.x, width, place.y +. Tray.heightOf(shape, ~width))).toEqual((0., 390., 844.))
   })
+  step("the system covers {number} px at the bottom of the window", bottom =>
+    pad.insets = {...pad.insets, bottom}
+  )
   step("the finger mode is on", () => expect(pad.finger).toBe(true))
   step("the board shows under the tray", () => {
     expect(Pad.boardShows(pad)).toBe(true)
@@ -70,6 +73,7 @@ given("the phone page", ({step}) => {
     pad.sets({...pad.settings, width, opacity: percent /. 100.})
   )
   step("the paper became wet", () => pad.sets({...pad.settings, paper: "wet"}))
+  step("the drop is {string}", drop => pad.sets({...pad.settings, drop}))
   step("the setting {string} is on", name =>
     switch name {
     | "gravity" => pad.sets({...pad.settings, gravity: true})
@@ -77,6 +81,14 @@ given("the phone page", ({step}) => {
     }
   )
   step("the phone is {number}° up", tilt => pad.tilts(tilt))
+  step("a finger drags the line button by ({number},{number}) past the safe zone", (dx, dy) => {
+    let safe = Pad.trayContext(pad).safe
+    let dx = dx > 0. ? dx +. safe : dx < 0. ? dx -. safe : 0.
+    let from = middleOf(LineButton)
+    down(LineButton, from)
+    [0.25, 0.5, 0.75, 1.]->Array.forEach(t => moves({x: from.x +. dx *. t, y: from.y +. dy *. t}))
+    lifts()
+  })
   step("a finger drags the line button by ({number},{number})", (dx, dy) => {
     let from = middleOf(LineButton)
     down(LineButton, from)
@@ -178,6 +190,37 @@ given("the phone page", ({step}) => {
   })
   step("a finger tapped the color button", () => taps(PenCell))
   step("a finger taps the option {string}", name => taps(optionOf(name)))
+  step("the curves of the brush read {string}", line => expect(Pad.tuneOf(pad)).toBe(line))
+  // A place on the slider of a curve, from 0% at its left to 100% at its
+  // right.
+  let onSlider = (name, share) => {
+    let cell = optionOf(name)
+    let (left, right) = Pad.trayContext(pad).tuneTrack
+    ({x: left +. (right -. left) *. share /. 100., y: middleOf(cell).y}: Tray.spot, cell)
+  }
+  step("a finger taps the {string} slider at {number}%", (name, share) => {
+    let (spot, cell) = onSlider(name, share)
+    down(cell, spot)
+    lifts()
+  })
+  step("a finger slides the {string} slider from {number}% to {number}%", (name, from, to) => {
+    let (start, cell) = onSlider(name, from)
+    let (end, _) = onSlider(name, to)
+    down(cell, start)
+    [0.25, 0.5, 0.75, 1.]->Array.forEach(t => moves({x: start.x +. (end.x -. start.x) *. t, y: start.y}))
+    lifts()
+  })
+  step("a finger taps the curve of {string}", name => taps(optionOf(name)))
+  step("the rows of the curves of the brush show", () =>
+    expect(Pad.openRows(pad)->Array.filter(row => row != BrushRow && row != PaintRow)).toEqual([
+      TuneRow(Shape),
+      TuneRow(Fill),
+      TuneRow(Pick),
+    ])
+  )
+  step("no row of the curves of the brush shows", () =>
+    expect(Pad.openRows(pad)->Array.some(row => switch row { | TuneRow(_) => true | _ => false })).toBe(false)
+  )
   step("a finger tapped the option {string}", name => taps(optionOf(name)))
   step("a finger holds the option {string}", name => {
     let cell = optionOf(name)

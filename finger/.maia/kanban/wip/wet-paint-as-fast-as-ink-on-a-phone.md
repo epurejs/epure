@@ -22,7 +22,11 @@
 ## To go on
 
 - Anna, 2026-12-22: the board feels right, the wet paper does not: it keeps layers. Checked on the phone page (CPU and GPU the same): a touch on wet paper lays at most 70% of its color over paint (`Wet.dab`, `k` up to 0.7), where a full brush on the board covers 100% (`Board.dab`). Each cell keeps an amount, so a stroke is see-through on bare paper and mixed over ink: the soaked ink shows through each new stroke. Built (Anna said yes): the paper takes the board's rule, CPU and GPU: a full brush covers, a brush with less paint mixes; a cell is one layer of paint with its amount.
-- Mixing modes (Anna, 2026-12-22): a long press on the wet button opens the modes around it, as little rounds with math signs; the mode is a brush option, kept in a well; after a touch a cell is always one layer. Wireframe: `.maia/drawings/mixing-modes.html` (and `.png`). Not built: waits for Anna on the wireframe.
+- Mixing modes (Anna, 2026-12-22): a long press on the wet button opens the modes around it, as little rounds with math signs; the mode is a brush option, kept in a well; after a touch a cell is always one layer. Wireframe: `.maia/drawings/mixing-modes.html` (and `.png`). See "Mixing modes" below.
 
 - `pen/wet.html` compares the cells of the CPU and the GPU, and their times.
 - Not built: reads back that do not wait for the GPU (pixel buffer and fence). Later, if a save or a lift shows a hitch.
+
+## Mixing modes
+
+Ten modes on one layer: see the card "Wet paper behaves as the board". Refused (Anna, 2026-12-22): the live second layer and the modes of the edges, too slow.

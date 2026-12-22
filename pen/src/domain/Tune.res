@@ -1,0 +1,223 @@
+// The curves of the brush on wet paper, to try on the phone (Anna,
+// 2026-12-22: the brush mixed only at the end). Two curves, one after the
+// other: the shape says where the brush lays and where it mixes, from its
+// center to its edge; the fill says how much it still lays as its load
+// ends. The pickup says how much paint it takes from the paper. A fill of
+// 0 is the rule of the board, as it was: the shape and the pickup then do
+// nothing. Temporary: three rows of the docked tray set them, each with its
+// title, its curve and a slider.
+
+/** The knobs: the shape, the fill and the pickup. */
+type knob = Shape | Fill | Pick
+
+let knobs = [Shape, Fill, Pick]
+
+let nameOf = (knob: knob) =>
+  switch knob {
+  | Shape => "shape"
+  | Fill => "fill"
+  | Pick => "pickup"
+  }
+
+/** The title of a knob in its row. */
+let titleOf = (knob: knob) =>
+  switch knob {
+  | Shape => "Shape: pointy to flat"
+  | Fill => "Fill: lays along the stroke"
+  | Pick => "Pickup: takes along the stroke"
+  }
+
+/** The values at the start: the board's rule. */
+let shape = 4.
+let fill = 0.
+let pick = 0.3
+
+/** Each knob is a slider (Anna, 2026-12-22): its place `t`, from 0 at the
+ * left to 1 at the right, gives its value. The shape p goes from 1, a
+ * pointy brush (its underside is a cone, y = x), to 10, a flat one (y =
+ * x^10), on a log scale. The fill q is a power that goes both ways: the
+ * middle is 1, a straight line; to the left 1/20, to the right 20, on a log
+ * scale; its first 8% is the board's rule, 0. The pickup m goes from 0 to
+ * 1. */
+let board = 0.08
+
+/** The widest power: 20, and its root 1/20. */
+let most = Math.log2(20.)
+
+/** A power from a place on a half: -1 gives 1/20, 0 gives 1, 1 gives 20. */
+let power = (u: float) => Math.pow(2., ~exp=u *. most)
+
+let valueAt = (knob: knob, t: float) => {
+  let t = Math.max(0., Math.min(1., t))
+  switch knob {
+  | Shape => Math.pow(10., ~exp=t)
+  | Fill if t < board => 0.
+  | Fill => power(t < 0.5 ? (t -. 0.5) /. (0.5 -. board) : (t -. 0.5) /. 0.5)
+  | Pick => t
+  }
+}
+
+/** The place of a value on its slider. */
+let placeOf = (knob: knob, value: float) => {
+  let u = Math.log2(Math.max(value, 1e-6)) /. most
+  switch knob {
+  | Shape => Math.log10(Math.max(value, 1.))
+  | Fill if value == 0. => 0.
+  | Fill => u < 0. ? 0.5 +. u *. (0.5 -. board) : 0.5 +. u *. 0.5
+  | Pick => value
+  }
+}
+
+/** A saved value out of its slider reads as its end, and a wrong one as its
+ * default. */
+let known = (knob: knob, value: float, ~default) =>
+  if Float.isNaN(value) || value < 0. {
+    default
+  } else {
+    switch knob {
+    | Shape => Math.max(1., Math.min(10., value))
+    | Fill => value == 0. ? 0. : Math.max(0.05, Math.min(20., value))
+    | Pick => Math.min(1., value)
+    }
+  }
+
+/** A value as its row writes it. */
+let labelOf = (knob: knob, value: float) => {
+  let two = value->Float.toFixed(~digits=2)
+  switch knob {
+  | Shape => `p = ${two}`
+  | Fill => value == 0. ? "board" : `q = ${two}`
+  | Pick => `m = ${two}`
+  }
+}
+
+let mix = (a, b, t) => a +. (b -. a) *. t
+
+/** The share of the board's rule that a load keeps pure. */
+let cover = load => Math.min(1., load /. 0.5)
+
+/** The weight of a touch over paint, at the distance `d` from the center
+ * (0 at the center, 1 at the edge), with this load: the cell goes toward
+ * the paint by it, and keeps the rest of its own. */
+let lays = (~shape, ~fill, ~load, ~d) =>
+  if fill == 0. {
+    let pure = cover(load)
+    mix(0.2, 1., pure) *. mix(1. -. d, 1., pure)
+  } else {
+    Math.pow(Math.max(load, 0.), ~exp=fill) *. (1. -. Math.pow(Math.min(d, 1.), ~exp=shape))
+  }
+
+/** How much of the paint under its tip the brush takes, with this load. */
+let picks = (~fill, ~pick, ~load) =>
+  fill == 0. ? mix(0.3, 0., cover(load)) : pick *. (1. -. Math.pow(Math.max(load, 0.), ~exp=fill))
+
+/** Every setting of the brush on wet paper, for the bench (`brush.html`,
+ * Anna, 2026-12-22). The defaults are the brush as it is: the GPU follows
+ * the shape, the fill and the pickup, and keeps the defaults of the rest. */
+type model = {
+  /** The px of stroke that empty a full brush. */
+  length: float,
+  /** The shape p, the fill q (0 for the board's rule) and the pickup m. */
+  shape: float,
+  fill: float,
+  pick: float,
+  /** How the load changes the shape: p × load^edges, so an emptying brush
+   * mixes more at its edge. 0: no change. */
+  edges: float,
+  /** Under this load, the band that lays on bare paper narrows to the
+   * center: radius × load ÷ narrow. 0: it never narrows. */
+  narrow: float,
+  /** How much ink the brush carries: the weight of a touch is
+   * min(1, ink × load^q × (1 − d^p)). Above 1, the center stays full and
+   * the edge fades, so a pointy brush draws a line that keeps its point,
+   * and narrows as it empties (Anna, 2026-12-22). */
+  ink: float,
+  /** The soft edge: a share of the radius where the touch fades out, for
+   * a wide brush; a thin brush stays sharp (Anna, 2026-12-22: a wide brush
+   * looked like a marker). The share grows with the radius, full from
+   * `wide` units. 0: a sharp edge. */
+  soft: float,
+  /** The smudge: each touch drags the paint from behind it, half a radius
+   * back, into the cells under it, by this share at its center: the paint
+   * under the brush smears. 0: no smudge. */
+  smudge: float,
+  /** Where the brush picks up: 0 under its center only, 1 from the whole
+   * disc, more from its edge. */
+  pickEdge: float,
+  /** The paint that wet paper gives back to the brush at each touch, and
+   * the load it stops at. */
+  wetRate: float,
+  wetCap: float,
+  /** The space between two touches, a share of the radius. */
+  spacing: float,
+  /** The rule of the board: the px of the rim where the edge of the brush
+   * fades out, so its edge is smooth at the pen's resolution (Anna,
+   * 2026-12-22, from the bench). 0: a hard edge. */
+  rim: float,
+  /** The px of a cell of the paper: 1 on the pad, 2 on the bench, which
+   * draws a quarter of the pixels. The soft edge reads the radius in px. */
+  cell: float,
+}
+
+let model = {
+  // The board's reach (Anna, 2026-12-22: the board's rule on the phone);
+  // 1500 before.
+  length: 600.,
+  shape,
+  fill,
+  pick,
+  edges: 0.,
+  ink: 1.,
+  soft: 0.,
+  smudge: 0.,
+  narrow: 0.2,
+  pickEdge: 0.,
+  wetRate: 0.03,
+  // Board.wet.
+  wetCap: 0.12,
+  spacing: 1. /. 3.,
+  rim: 1.5,
+  cell: 1.,
+}
+
+/** The share of a cell at `dpx` from the center that a disc of `radius`
+ * covers: with a rim, it fades over the rim's px, half in, half out. */
+let covers = (model: model, ~dpx, ~radius) =>
+  radius <= 0.
+    ? 0.
+    : model.rim > 0.
+    ? Math.max(0., Math.min(1., (radius -. dpx) /. model.rim +. 0.5))
+    : dpx <= radius ? 1. : 0.
+
+/** The radius in px from which the soft edge is whole. */
+let wide = 10.
+
+/** The weight of the soft edge at the distance `d` from the center, for a
+ * brush of this radius: 1 inside, down to 0 at the edge, smooth. */
+let edgeAt = (model: model, ~radius, ~d) => {
+  let share = model.soft *. Math.max(0., Math.min(1., (radius *. model.cell -. 1.) /. (wide -. 1.)))
+  if share <= 0. {
+    1.
+  } else {
+    let t = Math.max(0., Math.min(1., (1. -. d) /. share))
+    t *. t *. (3. -. 2. *. t)
+  }
+}
+
+/** The shape at this load. */
+let shapeAt = (model: model, ~load) =>
+  model.edges == 0. ? model.shape : Math.max(0.05, model.shape *. Math.pow(Math.max(load, 0.), ~exp=model.edges))
+
+/** The same rules in GLSL, for the GPU. */
+let glsl = `
+float tuneLays(float shape, float fill, float load, float d) {
+  if (fill == 0.0) {
+    float pure = min(1.0, load / 0.5);
+    return mix(0.2, 1.0, pure) * mix(1.0 - d, 1.0, pure);
+  }
+  return pow(max(load, 0.0), fill) * (1.0 - pow(min(d, 1.0), shape));
+}
+float tunePicks(float fill, float pick, float load) {
+  return fill == 0.0 ? mix(0.3, 0.0, min(1.0, load / 0.5)) : pick * (1.0 - pow(max(load, 0.0), fill));
+}
+`

@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig } from 'vite'
 import { maiaPublic } from './vite.maia.mjs'
@@ -43,8 +43,40 @@ const cases = {
   },
 }
 
+/** The tries of the curves of the brush on the phone and the bench: each
+ * POST appends a line with its time to tune.log, not kept in git; GET gives
+ * the settings of the last line of the bench, as JSON. Temporary. */
+const tunes = {
+  name: 'pen-tunes',
+  configureServer(server) {
+    server.middlewares.use('/__tune', (request, response) => {
+      const file = join(import.meta.dirname, 'tune.log')
+      if (request.method === 'GET') {
+        let lines = []
+        try { lines = readFileSync(file, 'utf8').split('\n').filter((line) => line.includes(' bench: ') && line.includes(' | ')) } catch {}
+        const last = lines.at(-1)
+        response.setHeader('content-type', 'application/json')
+        response.end(last ? last.slice(last.indexOf(' | ') + 3) : 'null')
+        return
+      }
+      if (request.method !== 'POST') {
+        response.statusCode = 405
+        response.end()
+        return
+      }
+      let body = ''
+      request.on('data', (chunk) => (body += chunk))
+      request.on('end', () => {
+        const line = body.replace(/\s+/g, ' ').slice(0, 4000)
+        appendFileSync(file, `${new Date().toISOString()} ${line}\n`)
+        response.end()
+      })
+    })
+  },
+}
+
 export default defineConfig({
-  plugins: [cases],
+  plugins: [cases, tunes],
   publicDir: maiaPublic,
   server: {
     // In a container, maia gives HOST and PORT.

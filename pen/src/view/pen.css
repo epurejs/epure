@@ -253,9 +253,31 @@
 /* The hand, the finger and the trash draw small in their box: they take
  * more of it. */
 .scribble .tray__option .tray__icon.large { width: 69%; height: 69%; }
+/* Wet paper: a large drop with the sign of its mixing mode inside. */
+.scribble .tray .tray__tool .tray__icon.tray__mixdrop { width: 86%; height: 86%; }
+.scribble .tray__sign { fill: currentColor; stroke: none; font: 500 11px "Times New Roman", Times, serif; }
+/* The grid of the mixing modes: rounds with a math sign, over the page. */
+.scribble .tray__mixer {
+  position: absolute; z-index: 3; pointer-events: auto; display: grid; place-items: center;
+  border-radius: 50%; background: var(--pen-tray-panel); border: 1px solid var(--tray-edge);
+  color: var(--tray-ink); font: 500 17px "Times New Roman", Times, serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
+}
+.scribble .tray__mixer.at { background: var(--pen-tray-contrast); color: var(--pen-tray-panel); }
 /* The paper, the page color and the color of a well: the color itself. */
 .scribble .tray__chip { display: block; width: 42%; height: 42%; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .27); }
 /* The kind of palette: its sign in the middle of its cell, as the icons. */
+.scribble .tray__curve { display: block; width: 74%; height: 74%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.scribble .tray__curve .tray__axes { stroke-width: 1; opacity: .35; }
+/* A row of a curve of the brush: the curve, then the title and the slider. */
+.scribble .tray__tune { position: absolute; pointer-events: auto; touch-action: none; }
+.scribble .tray__tune-curve { position: absolute; top: 0; display: grid; place-items: center; border-radius: 6px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.scribble .tray__tune-curve .tray__curve { width: 86%; height: 86%; }
+.scribble .tray__tune-slider { position: absolute; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 1px 0 4px; }
+.scribble .tray__tune-title { display: flex; justify-content: space-between; font: 10px/1.2 system-ui, sans-serif; opacity: .75; pointer-events: none; }
+.scribble .tray__tune-title b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.scribble .tray__tune-track { position: relative; height: 4px; margin: 0 7px 6px; border-radius: 2px; background: color-mix(in srgb, currentColor 22%, transparent); pointer-events: none; }
+.scribble .tray__tune-board { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: color-mix(in srgb, currentColor 55%, transparent); }
+.scribble .tray__tune-knob { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--pen-tray-panel, #fff); border: 2px solid currentColor; }
 .scribble .tray__kind { display: grid; place-items: center; width: 49%; height: 49%; }
 .scribble .tray__kind svg { display: block; width: 100%; height: 100%; }
 .scribble .tray__chip.tray__sheet { width: 32%; height: 43%; border-radius: 2px; }

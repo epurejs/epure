@@ -946,6 +946,26 @@ Feature: Tray
     When the pen taps the line button
     Then the brush options hold "redo, pressure, gravity, drop, zoom, hand, finger"
 
+  Scenario: On wet paper, the drop lies in the bar and the fill in the brush options
+    Given the host allows wet paper
+    And the pen paints on wet paper
+    When the pen taps the line button
+    Then the bar holds "undo, drop, color, line, wet, eraser"
+    And the brush options hold "redo, pressure, gravity, fill, zoom, hand, finger"
+
+  Scenario: The switch to wet paper gives the drop half
+    Given the host allows wet paper
+    And the pen paints on wet paper with the drop "empty"
+    And the pen tapped the option "wet"
+    When the pen taps the option "wet"
+    Then the pen's drop is "half"
+
+  Scenario: On wet paper, a tap on the drop of the bar changes it
+    Given the host allows wet paper
+    And the pen paints on wet paper
+    When the pen taps the option "drop"
+    Then the pen's drop is "full"
+
   Scenario: A tap on redo gives back what undo took
     Given the pen drew 1 lines on the page
     And the pen tapped the tool "undo"
@@ -1069,7 +1089,7 @@ Feature: Tray
   Scenario: While a well is selected, the line button's width and opacity go into it and turn on
     Given the pen is set to the width 4 at 50%
     And the pen held the "red" well
-    When the pen drags the line button by (40,-36)
+    When the pen drags the line button by (40,-36) past the safe zone
     Then the "red" well holds the width 8 at 70%
     And the option "line" is on
     And the option "opacity" is on
@@ -1129,6 +1149,14 @@ Feature: Tray
 
   Scenario: A tap on the color gives a well with no color the pen's color
     Given the pen tapped the "blue" well
+    And the pen held the "brush 8" well
+    When the pen taps the option "color"
+    Then the "brush 8" well holds the color of the "blue" well
+
+  Scenario: On wet paper, the color of a well keeps the paint that the color button shows
+    Given the pen paints on wet paper
+    And the pen tapped the "red" well
+    And the brush took the paint of the "blue" well
     And the pen held the "brush 8" well
     When the pen taps the option "color"
     Then the "brush 8" well holds the color of the "blue" well
@@ -1398,6 +1426,42 @@ Feature: Tray
 
   Scenario: The line keeps its white face
     Then the rule ".tray__line" sets "background" to "#fff"
+
+  # The mixing modes of wet paper
+  #
+  # Wet paper shows the sign of its mixing mode inside a large drop. A long
+  # press on it opens a grid of rows of 4 rounds, the wet button in its corner
+  # toward the middle of the window, each round a mode with its math sign: a
+  # slide onto a mode and a lift, or a tap on a mode, gives it to the brush.
+  # The help mode starts from the other options. See `Mix` and Wet.feature.
+
+  Scenario: A long press on wet paper opens the grid of the mixing modes
+    Given the host allows wet paper
+    When the pen holds the option "wet"
+    Then the grid of the mixing modes shows 10 modes, the wet button in its corner
+
+  Scenario: A slide onto a mode and a lift give it to the brush
+    Given the host allows wet paper
+    And the pen held the option "wet"
+    When the pen slides to the mode "pigment" and lifts
+    Then the mixing mode of the pen is "pigment"
+    And the grid of the mixing modes is closed
+
+  Scenario: A lift on wet paper keeps the grid open, and a tap on a mode gives it
+    Given the host allows wet paper
+    And the pen held the option "wet"
+    And the pen lifted
+    When the pen taps the mode "grain"
+    Then the mixing mode of the pen is "grain"
+    And the grid of the mixing modes is closed
+
+  Scenario: A touch out of the grid closes it and keeps the mode
+    Given the host allows wet paper
+    And the pen held the option "wet"
+    And the pen lifted
+    When the pen taps the button "undo" of the bar
+    Then the grid of the mixing modes is closed
+    And the mixing mode of the pen is "over"
 
   # Floating and mobile
 
@@ -2135,19 +2199,19 @@ Feature: Tray
     And the pen lifts
     Then the pen has the width 4 at 100%
 
-  Scenario: With the switch zoom, 20 px right raise the opacity by 10% and keep the width
+  Scenario: With the switch zoom, 20 px right past the safe zone raise the opacity by 10% and keep the width
     Given the width stays on the screen at any zoom
     And the pen tapped the "highlighter" well
     And the pen opened the width of the pen
-    When the pen moves right 20 px
+    When the pen moves right 20 px past the safe zone
     And the pen lifts
     Then the pen has the width 16 at 45%
 
-  Scenario: With the switch zoom, 20 px left lower the opacity by 10% and keep the width
+  Scenario: With the switch zoom, 20 px left past the safe zone lower the opacity by 10% and keep the width
     Given the width stays on the screen at any zoom
     And the pen tapped the "highlighter" well
     And the pen opened the width of the pen
-    When the pen moves left 20 px
+    When the pen moves left 20 px past the safe zone
     And the pen lifts
     Then the pen has the width 16 at 25%
 
@@ -2156,7 +2220,7 @@ Feature: Tray
     And the pen tapped the "highlighter" well
     And the pen opened the width of the pen
     When the pen moves up 80 px
-    And the pen moves right 20 px
+    And the pen moves right 20 px past the safe zone
     And the pen lifts
     Then the pen has the width 32 at 45%
 
@@ -2165,7 +2229,7 @@ Feature: Tray
     And the pen tapped the "brush 8" well
     And the pen opened the width of the pen
     When the pen moves up 80 px
-    And the pen moves left 30 px
+    And the pen moves left 30 px past the safe zone
     And the pen lifts
     Then the pen has the width 16 at 85%
 
@@ -2285,7 +2349,7 @@ Feature: Tray
     Given the host allows wet paper
     And the pen paints on wet paper with the drop "empty"
     And the pen tapped the "red" well
-    When the pen draws a line 750 long on the page
+    When the pen draws a line 300 long on the page
     Then the color button shows a load of 50% in its circle
 
   Scenario: Under the Board, the color button shows a full load
@@ -3021,12 +3085,29 @@ Feature: Tray
   Scenario: The tray stops at the edge of the window
     Given the tray is at (700,16) in a window of 1024 by 768
     When a finger drags from the "red" well by (-900,900)
-    Then the tray is at (0,604)
+    Then the tray is at (0,622)
+    And the handle lies in the last well
 
   Scenario: A smaller window brings the tray back in
     Given the tray is at (700,600) in a window of 1024 by 768
     When the window becomes 800 by 600
-    Then the tray is at (512,436)
+    Then the tray is at (512,454)
+
+  Scenario: At the bottom of the window, the floating tray reaches it, its handle in the last well
+    Given the tray is at (700,16) in a window of 1024 by 768
+    When a finger drags from the "red" well by (0,900)
+    Then the tray reaches the bottom of the window
+    And the handle lies in the last well
+
+  Scenario: The floating tray goes down over the bottom inset, to the round corners of the iPad
+    Given the tray is at (700,16) in a window of 1024 by 768
+    And the system covers 20 px at the bottom of the window
+    When a finger drags from the "red" well by (0,900)
+    Then the tray reaches the bottom of the window
+
+  Scenario: Away from the bottom, the floating tray keeps the handle's strip
+    Given the tray is at (700,16) in a window of 1024 by 768
+    Then the handle lies in its strip
 
   Scenario: A wide window again lets the tray leave the left edge
     Given the tray is at (700,16) in a window of 1024 by 768
@@ -3808,9 +3889,9 @@ Feature: Tray
     When the pen drags the line button by (0,-80)
     Then the pen has the width 256 at 100%
 
-  Scenario: A drag of 20 px right adds 10% of opacity
+  Scenario: A drag of 20 px right past the safe zone adds 10% of opacity
     Given the pen is set to the width 4 at 50%
-    When the pen drags the line button by (20,0)
+    When the pen drags the line button by (20,0) past the safe zone
     Then the pen has the width 4 at 60%
 
   Scenario: The opacity of the line button stops at 5%
@@ -3820,13 +3901,13 @@ Feature: Tray
 
   Scenario: A drag up and right sets the width and the opacity at once
     Given the pen is set to the width 4 at 50%
-    When the pen drags the line button by (40,-36)
+    When the pen drags the line button by (40,-36) past the safe zone
     Then the pen has the width 8 at 70%
 
   Scenario: A left hand keeps right for more opacity
     Given a left hand
     And the pen is set to the width 4 at 50%
-    When the pen drags the line button by (20,0)
+    When the pen drags the line button by (20,0) past the safe zone
     Then the pen has the width 4 at 60%
 
   Scenario: The line button fills no well

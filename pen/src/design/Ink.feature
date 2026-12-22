@@ -151,8 +151,16 @@ Feature: Ink
     Then the stroke is 8 wide at (0,0) and 8 wide at (10,0)
 
   Scenario: The pressure follows the pen in 120 ms
-    When the pen draws through (0,0) at pressure 0.163 at 0 ms and (10,0) at pressure 0.326 at 120 ms
-    Then the pressure is 0.266 at (10,0)
+    When the pen draws through (0,0) at pressure 0.163 at 0 ms and (2,0) at pressure 0.326 at 120 ms
+    Then the pressure is 0.266 at (2,0)
+
+  Scenario: The first pressure is the one where the pen starts to move
+    When the pen draws through "0,0 1,0 2,0 6,0 10,0" at pressure "0.9 0.9 0.9 0.2 0.2", 10 ms apart
+    Then the pressure is 0.2 at (0,0)
+
+  Scenario: A pen that stays decides its first pressure after 150 ms
+    When the pen draws through "0,0 1,0 2,0" at pressure "0.9 0.3 0.3", 100 ms apart
+    Then the pressure is 0.3 at (0,0)
 
   Scenario: The first value of a contact waits for the next one
     When the pen draws through "0,0 5,0 10,0" at pressure "0.08 0.08 0.163", 10 ms apart

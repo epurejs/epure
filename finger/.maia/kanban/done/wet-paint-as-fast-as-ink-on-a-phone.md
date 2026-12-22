@@ -1,6 +1,6 @@
 ---
 title: Wet paint as fast as ink on a phone
-order: 0
+order: 1
 wip: wet-paint-as-fast-as-ink-on-a-phone.md
 ---
 

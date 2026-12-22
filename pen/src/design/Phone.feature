@@ -62,6 +62,10 @@ Feature: Phone
     And the finger mode is on
     And the board shows under the tray
 
+  Scenario: The docked tray reaches the very bottom, over the safe area of the iPad
+    Given the system covers 25 px at the bottom of the window
+    Then the tray lies at the bottom of the window, across its width
+
   # The line button
 
   Scenario: A drag of 80 px up doubles the width
@@ -85,14 +89,19 @@ Feature: Phone
     When a finger drags the line button by (0,-80)
     Then the pen has the width 128 at 100%
 
-  Scenario: A drag of 20 px right adds 10% of opacity
+  Scenario: A drag up within a sixth of the tray to the side keeps the opacity: the safe zone
     Given the pen is set to the width 4 at 50%
-    When a finger drags the line button by (20,0)
+    When a finger drags the line button by (60,-80)
+    Then the pen has the width 8 at 50%
+
+  Scenario: A drag right past the safe zone adds 10% of opacity for each 20 px
+    Given the pen is set to the width 4 at 50%
+    When a finger drags the line button by (20,0) past the safe zone
     Then the pen has the width 4 at 60%
 
   Scenario: A drag left lowers the opacity and keeps the width
     Given the pen is set to the width 4 at 50%
-    When a finger drags the line button by (-40,0)
+    When a finger drags the line button by (-40,0) past the safe zone
     Then the pen has the width 4 at 30%
 
   Scenario: The opacity stops at 5%
@@ -113,10 +122,17 @@ Feature: Phone
 
   # The color
 
+  # The curves of the brush: the bench, brush.html, tries them now
+
+  Scenario: On wet paper, no row of curves shows
+    Given the paper became wet
+    Then no row of the curves of the brush shows
+
   Scenario: On wet paper, the color button fills with the paint of the brush
     Given the paper became wet
+    And the drop is "empty"
     And a finger tapped the "red" well
-    When the finger draws through "(0,100) (750,100)"
+    When the finger draws through "(0,100) (300,100)"
     Then the color button shows a load of 50%
 
   Scenario: A press on the color opens the ring of the pen, not in the middle of the window

@@ -17,10 +17,11 @@ Anna's drawing: `.maia/sent/2026-12-21-08-29-47.png` ("NEW TRAY PLAN"). Drawings
 - [x] Phone: the board could not be dragged. The phone tray is now the iPad tray, docked: 1.4 times larger, the fill and the drop in the bar, the handle's strip under the board
 - [x] Phone: the handle takes the place of the last well (right, or bottom right with two rows), with a pill as wide as the cell; the board reaches the bottom; a drag up makes it larger
 - [x] The fill and wet paper show only in the bar, docked too: no option repeats
-- [x] Icons: "Paint in the brush" is a brush with a drop at its tip, empty, half or full (the drop alone is wet paper); the fill is a wash brush (G of the page "Pen icons" in the editor docs; refused: a bucket, a filled shape with a pencil)
+- [x] Icons: "Paint in the brush" keeps the drop, empty, half or full (wet paper has a large drop with the sign of its mixing mode); the fill is a wash brush (G of the page "Pen icons" in the editor docs; refused: a bucket, a filled shape with a pencil)
 - [x] The bar: an icon at 70%, at 100% when its button is on, at 25% when it can do nothing
 - [x] Help mode: a tap on the part whose help shows leaves the help mode
 - [ ] Anna tries the phone tray and its handle on her phone (Safari)
+- [x] iPad (Anna, 2026-12-22, `.maia/sent/pasted-2026-12-22-20-41-24.png`): the floating tray stopped above the bottom, by its handle's strip. At the bottom of the window, it reaches it now: the handle takes the last well, as docked, and a drag up opens the board. Then (Anna): it still stopped where the round corners start, at the safe area: the floating tray now ignores the bottom inset. The gap was in phone.html (the docked tray) on the iPad: Safari gives a safe area of 25 px at the bottom, which the screen shows; the docked tray ignores it too now
 - [x] The three dashed circles: maia's `app.css` gives `.empty` a margin; the looks of a well now carry the prefix `tray__well--`
 
 ## Anna's decisions

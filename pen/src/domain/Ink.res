@@ -71,6 +71,14 @@ type settings = {
   /** How the brush refills on wet paper: "empty" never, "half" at each pen
    * up, "full" never runs out. */
   drop: string,
+  /** The mixing mode of the brush on wet paper, by its name in `Mix`:
+   * "over" by default. */
+  mix: string,
+  /** The curves of the brush on wet paper, as `Tune` says: the shape, the
+   * fill and the pickup. Temporary, to try them on the phone. */
+  brushShape: float,
+  brushFill: float,
+  brushPick: float,
   /** "strokes" or "wet": a tap on a well with a drop makes it wet, and a
    * tap on a brush with no drop makes it "strokes". */
   paper: string,
@@ -116,6 +124,10 @@ let defaults = {
   color: "text",
   picker: "R",
   drop: "half",
+  mix: "over",
+  brushShape: Tune.shape,
+  brushFill: Tune.fill,
+  brushPick: Tune.pick,
   paper: "strokes",
   finger: false,
   fingerChosen: false,
@@ -334,19 +346,31 @@ let calm = 120.
 /** Safari gives a pen one value for the first 12 to 30 ms of a contact. */
 let placeholder = 50.
 
-/** Whether the first pressure of the raw points is known: the pen gave
- * another value, the placeholder's ms are over, or a point has no time.
- * Until then the first value may be the browser's placeholder. */
-let settled = (raw: array<point>) =>
-  switch (raw[0], raw->Array.at(-1)) {
-  | (Some(first), Some(last)) =>
-    raw->Array.some(point => point.p != first.p) ||
-      switch (first.t, last.t) {
-      | (Some(start), Some(now)) => now -. start > placeholder
-      | _ => true
-      }
-  | _ => false
+/** The pen decides its first pressure once it moves this many units from
+ * where it touched, or once it stays this many ms (Anna, 2026-12-22: the
+ * first ms of a touch press hard, so a line always started with a dot).
+ * Until then, the points take the pressure of the point that decides. */
+let startMove = 3.
+let startHold = 150.
+
+/** The point that decides the first pressure, if one did. A point with no
+ * time decides at once. */
+let decides = (raw: array<point>) =>
+  switch raw[0] {
+  | Some(first) =>
+    raw->Array.findIndex(point =>
+      Math.hypot(point.x -. first.x, point.y -. first.y) > startMove ||
+        switch (first.t, point.t) {
+        | (Some(start), Some(now)) => now -. start > startHold
+        | _ => true
+        }
+    )
+  | None => -1
   }
+
+/** Whether the first pressure of the raw points is known: a point decided
+ * it. Until then, the touch lays nothing. */
+let settled = (raw: array<point>) => decides(raw) >= 0
 
 /** The pressure that each raw point draws with. A first value that stays
  * for the first ms of the contact takes the next value. Then the pressure
@@ -365,6 +389,14 @@ let felt = (raw: array<point>) => {
       }
     }
   | _ => ()
+  }
+  // The points before the one that decides take its pressure.
+  let decided = decides(raw)
+  if decided > 0 {
+    let p = values->Array.getUnsafe(decided)
+    for one in 0 to decided - 1 {
+      values->Array.setUnsafe(one, p)
+    }
   }
   for index in 1 to values->Array.length - 1 {
     switch ((raw->Array.getUnsafe(index - 1)).t, (raw->Array.getUnsafe(index)).t) {

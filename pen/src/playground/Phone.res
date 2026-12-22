@@ -42,9 +42,16 @@ let settings = switch Browser.stored(settingsKey)->Option.flatMap(text =>
 /** The paper of the croquis, before the person sets one. */
 let paper = "#fffdf7ff"
 
+/** A try of the curves of the brush goes to the dev server, which writes it
+ * in `pen/tune.log`. */
+let logsTune: string => unit = %raw(`line => {
+  fetch("/__tune", {method: "POST", body: line}).catch(() => {})
+}`)
+
 let pad = Pad.make(
   ~settings,
   ~onSettings=settings => Browser.stores(settingsKey, JSON.stringify(settings)),
+  ~onTune=logsTune,
   ~wet=true,
   ~finger=true,
   ~mobile=true,

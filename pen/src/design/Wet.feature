@@ -21,11 +21,14 @@ Feature: Wet paper
   it showed through each new stroke, as layers. A brush with a load of a
   half or more keeps its pure color: it takes none of the paint under it.
   Under a half, it takes more and more of that paint. A full brush is
-  empty after 1500 pad units of strokes. An empty brush lays nothing on
+  empty after 600 pad units of strokes, as
+  the board (Anna, 2026-12-22; 1500 before). An empty brush lays nothing on
   bare paper and only mixes the paint that it crosses. The pressure sets
   the width of the brush, as it sets the width of the ink, with the same
-  rule for the start of a contact: the brush waits for the pen's first
-  true pressure, at most 50 ms, before it lays paint.
+  rule for the start of a contact: the brush lays nothing until the pen
+  moves 3 units or stays 150 ms, and the start takes the pressure of that
+  moment (Anna, 2026-12-22: the first ms press hard, so a line started with
+  a dot). The fill paints the shape it draws with the brush, as wet paint.
 
   The brush is as wide as the width, with no limit. Refused: a brush that
   stopped at 96 units, which froze a phone on the CPU: the GPU mixes a
@@ -73,11 +76,16 @@ Feature: Wet paper
   Refused: a brush that soaks the ink only where it passes, for the
   phone, since the ink painted again by a wet brush changed the image.
 
-  With the option `finger`, the drop is empty. A tap of a finger lays a
-  dot of paint. A finger that rests loads the brush, the longer the more,
+  With the option `finger`, the drop is half, as without it (Anna,
+  2026-12-22: it was empty). With the drop empty, the brush keeps what it
+  holds at the lift, as on the board (Anna, 2026-12-22: the finger felt
+  dry). A tap of a finger lays a dot, on paint too; on the board, a tap
+  loads the brush. Refused: a tap on the paper that filled the brush. Refused: an empty drop that
+  emptied a brush only wet at each lift. A finger that rests loads the brush, the longer the more,
   until it moves: the load starts after 330 ms, the hold of a ring, and is
-  full 1000 ms later. A finger that rests with paint in the brush empties it
-  at the same speed (Anna, 2026-12-22: 180 and 400 ms, then 600 ms, were too fast).
+  full 1000 ms later. The brush at the start of the rest decides (Anna,
+  2026-12-22): under 30% of paint it fills, over 70% it empties at the same
+  speed, and between it stays as it is (Anna, 2026-12-22: 180 and 400 ms, then 600 ms, were too fast).
   On paint, the brush takes that paint alone. On bare paper, it takes the
   color of the pen. A drop above the finger shows the paint of the brush.
   Refused: a tap on the page that picks a color. Refused: a full brush at
@@ -118,16 +126,16 @@ Feature: Wet paper
     When the pen taps the "red" well
     Then the brush holds the color of the "red" well with a full load
 
-  Scenario: A full brush is empty after 1500 units of strokes
+  Scenario: A full brush is empty after 600 units of strokes
     Given the pen tapped the "red" well
-    When the pen writes through "(0,10) (1500,10)" without lifting
+    When the pen writes through "(0,10) (600,10)" without lifting
     Then the brush is empty
 
   Scenario: A brush under half a load through another paint mixes them
     Given the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
     And the pen tapped the "blue" well
-    When the pen draws through "(1000,40) (100,40) (35,10) (90,10)"
+    When the pen draws through "(400,40) (100,40) (35,10) (90,10)"
     Then the paper at (50,10) holds a mix of the "red" and the "blue" wells
 
   Scenario: A full brush keeps its pure color across another paint
@@ -148,7 +156,7 @@ Feature: Wet paper
     Given the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
     And the pen tapped the "blue" well
-    When the pen writes through "(1000,40) (100,40) (35,10) (60,10)" without lifting
+    When the pen writes through "(400,40) (100,40) (35,10) (60,10)" without lifting
     Then the brush holds a mix of the "red" and the "blue" wells
 
   Scenario: A stroke on the board spends the brush of the wet paper
@@ -164,6 +172,34 @@ Feature: Wet paper
     Then the paper holds the color of the "red" well at (150,290)
     And the paper is bare at (150,305)
     And the setting "width" reads 200
+
+  # The fill
+
+  Scenario: The fill paints the shape with the brush, as wet paint
+    Given the pen tapped the "red" well
+    And the pen takes the fill
+    When the pen draws through "(10,10) (60,10) (60,60) (10,60) (10,10)"
+    Then the paper holds the color of the "red" well at (35,35)
+    And the paper is bare at (80,35)
+    And the pad has 0 strokes
+
+  Scenario: Over paint, a brush with less paint mixes the fill
+    Given the pen tapped the "red" well
+    And the pen drew through "(0,35) (100,35)"
+    And the pen tapped the "blue" well
+    And the brush holds the color of the "blue" well with a load of 0.2
+    And the pen takes the fill
+    When the pen draws through "(10,10) (60,10) (60,60) (10,60) (10,10)"
+    Then the paper at (35,35) holds a mix of the "red" and the "blue" wells
+
+  Scenario: Undo takes the fill away, and redo lays it again
+    Given the pen tapped the "red" well
+    And the pen takes the fill
+    And the pen drew through "(10,10) (60,10) (60,60) (10,60) (10,10)"
+    When the pen taps the tool "undo"
+    Then the paper is bare at (35,35)
+    When the pen taps the tool "redo"
+    Then the paper holds the color of the "red" well at (35,35)
 
   # The drop: how the brush refills
 
@@ -181,20 +217,20 @@ Feature: Wet paper
   Scenario: Empty does not refill the brush at the pen up
     Given the drop is "empty"
     And the pen tapped the "red" well
-    When the pen draws through "(0,10) (750,10)"
+    When the pen draws through "(0,10) (300,10)"
     Then the brush has a load of about 0.5
 
   Scenario: An empty brush lays nothing on bare paper
     Given the drop is "empty"
     And the pen tapped the "red" well
-    And the pen drew through "(0,10) (1500,10)"
+    And the pen drew through "(0,10) (600,10)"
     When the pen draws through "(10,40) (60,40)"
     Then the paper is bare at (35,40)
 
   Scenario: A tap on a well fills an empty brush
     Given the drop is "empty"
     And the pen tapped the "red" well
-    And the pen drew through "(0,10) (1500,10)"
+    And the pen drew through "(0,10) (600,10)"
     When the pen taps the "red" well
     Then the brush holds the color of the "red" well with a full load
 
@@ -212,6 +248,40 @@ Feature: Wet paper
     When the pen writes through "(0,10) (3000,10)" without lifting
     Then the brush has a load of about 1
     And the paper holds the color of the "red" well at (2990,10)
+
+  # The mixing modes: each touch mixes the cell toward what the mode makes
+  # of the paint and of the cell as it was before the stroke. The paper
+  # keeps one layer. Refused (Anna, 2026-12-22): the modes of the edges,
+  # which needed a second layer for the stroke, too slow live.
+
+  Scenario: Over is the mode at the start
+    Then the setting "mix" reads "over"
+
+  Scenario: Multiply darkens the paint under the stroke
+    Given the pen tapped the "red" well
+    And the pen drew through "(10,10) (60,10)"
+    And the pen tapped the "blue" well
+    And the mixing mode is "multiply"
+    When the pen draws through "(35,0) (35,20)"
+    Then the paper at (35,10) is darker than the "blue" well
+    And the paper holds the color of the "blue" well at (35,18)
+
+  Scenario: With the board's curve, a brush with 60% of paint covers at its center
+    Given the pen tapped the "red" well
+    And the pen drew through "(10,10) (60,10)"
+    And the brush holds the color of the "blue" well with a load of 0.6
+    When the pen draws through "(35,0) (35,20)"
+    Then the paper holds the color of the "blue" well at (35,10)
+
+  Scenario: Undo and redo lay the mode again
+    Given the pen tapped the "red" well
+    And the pen drew through "(10,10) (60,10)"
+    And the pen tapped the "blue" well
+    And the mixing mode is "multiply"
+    And the pen drew through "(35,0) (35,20)"
+    When the pen taps the tool "undo"
+    And the pen taps the tool "redo"
+    Then the paper at (35,10) is darker than the "blue" well
 
   # The eraser, undo and redo
 
@@ -356,18 +426,33 @@ Feature: Wet paper
     Then the paper holds the color of the "red" well at (50,48)
     And the paper is bare at (50,52)
 
-  Scenario: With the finger, the drop is empty
+  Scenario: With the finger, the drop is half, as without it
     Given a pad where the finger draws
-    Then the brush drops "empty" after a stroke
+    Then the brush drops "half" after a stroke
 
-  Scenario: With the finger, a tap of a finger on paint lays a dot and picks nothing
+  Scenario: With the finger, a tap of a finger on paint lays a dot
     Given a pad where the finger draws
     And the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
     And the pen tapped the "blue" well
     When one finger taps (35,10)
     Then the paper holds the color of the "blue" well at (35,10)
-    And the brush holds the color of the "blue" well
+
+  Scenario: With the finger, a tap of a finger on bare paper lays a dot
+    Given a pad where the finger draws
+    And the pen tapped the "blue" well
+    When one finger taps (35,40)
+    Then the paper holds the color of the "blue" well at (35,40)
+
+  Scenario: With the finger and the drop empty, the brush keeps its paint at the lift, as on the board
+    Given a pad where the finger draws
+    And the drop is "empty"
+    And the pen tapped the "red" well
+    And the pen drew through "(10,10) (60,10)"
+    And the pen tapped the "blue" well
+    And the pen drew through "(400,40) (100,40) (35,10) (90,10)"
+    When the pen draws through "(300,300) (310,300)"
+    Then the brush holds a mix of the "red" and the "blue" wells
 
   Scenario: With the finger, a rest of 1330 ms on paint loads a full brush of it
     Given a pad where the finger draws
@@ -384,6 +469,20 @@ Feature: Wet paper
     When one finger stays 1330 ms at (200,200) and lifts
     Then the brush has a load of about 0
     And the paper is bare at (200,200)
+
+  Scenario: With the finger, a rest fills a brush under 30% of paint
+    Given a pad where the finger draws
+    And the pen tapped the "red" well
+    And the pen drew through "(10,10) (60,10)"
+    And the brush holds the color of the "blue" well with a load of 0.2
+    When one finger stays 1330 ms at (35,10)
+    Then the brush has a load of about 1
+
+  Scenario: With the finger, a rest between 30% and 70% of paint leaves the brush
+    Given a pad where the finger draws
+    And the brush holds the color of the "blue" well with a load of 0.5
+    When one finger stays 1330 ms at (200,200)
+    Then the brush has a load of about 0.5
 
   Scenario: With the finger, a rest empties the brush as fast as a rest fills it
     Given a pad where the finger draws

@@ -266,6 +266,13 @@ Feature: Board
     Then the pen has the color of the "red" well
     And the brush holds the color of the "red" well with a full load
 
+  Scenario: With the finger, a finger tap on an empty place lays no dot
+    Given a pad where the finger draws
+    And the pen tapped the "blue" well
+    When a finger taps the board at (60,60)
+    Then the board is empty at (60,60)
+    And the brush holds the color of the "blue" well with a full load
+
   Scenario: With the finger, a rest of 1330 ms on paint fills an empty brush with it
     Given a pad where the finger draws
     And the pen laid the "red" well at (60,60) on the board

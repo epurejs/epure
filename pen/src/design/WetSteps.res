@@ -18,6 +18,7 @@ let toolOf = (name: string): Tray.tool =>
   | "eraser" => Eraser
   | "undo" => Undo
   | "redo" => Redo
+  | "fill" => Paint
   | _ => JsError.throwWithMessage(`no tool named ${name}`)
   }
 
@@ -193,6 +194,7 @@ given("a blank pad with wet paper", ({step}) => {
   )
   step("the pen taps the {string} well", tapsWell)
   step("the pen tapped the {string} well", tapsWell)
+  step("the pen takes the fill", () => pad.contents.sets({...pad.contents.settings, tool: "paint"}))
   step("the pen taps the tool {string}", tapsTool)
   step("the pen tapped the tool {string}", tapsTool)
   step("the pen taps the tool {string} {number} times", (name, times) =>
@@ -245,6 +247,25 @@ given("a blank pad with wet paper", ({step}) => {
     | "opacity" => pad.contents.sets({...pad.contents.settings, opacity: value})
     | _ => JsError.throwWithMessage(`no setting ${name}`)
     }
+  )
+  step("the brush holds the color of the {string} well with a load of {number}", (name, load) =>
+    pad.contents.brush = Some({color: Some(wellPaint(name)), load})
+  )
+  step("the mixing mode is {string}", mix => pad.contents.sets({...pad.contents.settings, mix}))
+  step("the curves of the brush are shape {number}, fill {number}, pickup {number}", (shape, fill, pick) =>
+    pad.contents.sets({...pad.contents.settings, brushShape: shape, brushFill: fill, brushPick: pick})
+  )
+  step("the setting {string} reads {string}", (name, value) =>
+    switch name {
+    | "mix" => expect(pad.contents.settings.mix).toBe(value)
+    | _ => JsError.throwWithMessage(`no setting ${name}`)
+    }
+  )
+  step("the paper at ({number},{number}) is darker than the {string} well", (x, y, name) =>
+    expect(paintAt(x, y)->Pair.first).toSatisfy(color => color.l < wellPaint(name).l -. 0.02)
+  )
+  step("the paper at ({number},{number}) holds some paint", (x, y) =>
+    expect(paintAt(x, y)->Pair.second).toBeGreaterThan(0.)
   )
   step("the setting {string} reads {number}", (name, value) =>
     switch name {

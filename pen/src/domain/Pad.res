@@ -43,6 +43,9 @@ type way = Whole(array<stroke>) | Local(array<Pile.change<stroke>>)
 type laid =
   | Brushed({raw: array<Ink.point>, brush: Wet.brush, settings: Ink.settings, zoom: float})
   | Wiped({raw: array<Ink.point>, width: float})
+  /** The fill on wet paper: its outline, with the brush and the settings at
+   * the lift. */
+  | Filled({outline: array<Ink.point>, brush: Wet.brush, settings: Ink.settings})
   /** With `finger`, the switch to wet soaked this picture. */
   | Soaked(Wet.raster)
 
@@ -175,6 +178,9 @@ type t = {
   /** The brush of the board and of wet paper: none while it holds the
    * pen's color with a full load. Read it with `wetBrush`. */
   mutable brush: option<Wet.brush>,
+  /** While a stroke paints wet paper on the GPU, the brush as it shows: a
+   * glimpse of the GPU's brush, which takes paint from the paper. */
+  mutable glimpse: option<Wet.brush>,
   /** The pointer on the tray, and the ring when one is open. */
   mutable tray: Tray.state,
     /** The host's option `mobile`, for a phone: the tray is docked at the
@@ -422,6 +428,10 @@ let read = (saved: JSON.t): Ink.settings =>
       color: Tray.isColor(settings.color) ? settings.color : Tray.text,
       picker: Tray.pickers->Array.includes(settings.picker) ? settings.picker : "R",
       drop: Tray.drops->Array.includes(settings.drop) ? settings.drop : "half",
+      mix: Mix.known(settings.mix) ? settings.mix : Mix.over,
+      brushShape: Tune.known(Shape, json(settings.brushShape)->JSON.Decode.float->Option.getOr(-1.), ~default=Tune.shape),
+      brushFill: Tune.known(Fill, json(settings.brushFill)->JSON.Decode.float->Option.getOr(-1.), ~default=Tune.fill),
+      brushPick: Tune.known(Pick, json(settings.brushPick)->JSON.Decode.float->Option.getOr(-1.), ~default=Tune.pick),
       paper: settings.paper == "wet" ? "wet" : "strokes",
       finger: json(settings.finger) == JSON.Boolean(true),
       fingerChosen: json(settings.fingerChosen) == JSON.Boolean(true),
@@ -503,6 +513,10 @@ let deviceFields = [
   "opacity",
   "pressure",
   "gravity",
+  "mix",
+  "brushShape",
+  "brushFill",
+  "brushPick",
   "screenWidth",
   "tool",
   "finger",
@@ -1265,6 +1279,10 @@ let penPaint = (pad: t) => Color.ofHex(shownColor(pad, penColor(pad)))
 let wetBrush = (pad: t): Wet.brush =>
   pad.brush->Option.getOr({color: Some(penPaint(pad)), load: 1.})
 
+/** The brush as it shows: while a stroke paints wet paper on the GPU, its
+ * last glimpse. */
+let shownBrush = (pad: t): Wet.brush => pad.glimpse->Option.getOr(wetBrush(pad))
+
 /** The paint of the paper as text, for the host to keep. */
 let paint = (pad: t) => Wet.encode(pad.paper)
 
@@ -1308,6 +1326,10 @@ let brushed = (paper, patch, brush, raw: array<Ink.point>, settings: Ink.setting
         spotOf(raw->Array.getUnsafe(b)),
         ~radii=(wetRadius(settings, felt->Array.getUnsafe(a), ~zoom), wetRadius(settings, felt->Array.getUnsafe(b), ~zoom)),
         ~opacity=settings.opacity,
+        ~mode=Mix.indexOf(settings.mix),
+        // The board's rule, at the pen's resolution (Anna, 2026-12-22): the
+        // curves of the tray no longer apply.
+        ~model=Tune.model,
         ~dries=settings.drop != "full",
         ~within?,
         ~before?,
@@ -1321,6 +1343,21 @@ let brushed = (paper, patch, brush, raw: array<Ink.point>, settings: Ink.setting
   brush.contents
 }
 
+/** The fill on wet paper inside this outline, by the brush and the
+ * settings. */
+let filled = (paper, patch, outline: array<Ink.point>, brush, settings: Ink.settings, ~within=?, ~before=?) =>
+  Wet.fills(
+    paper,
+    patch,
+    outline->Array.map(spotOf),
+    brush,
+    ~opacity=settings.opacity,
+    ~mode=Mix.indexOf(settings.mix),
+    ~model=Tune.model,
+    ~within?,
+    ~before?,
+  )
+
 /** The bytes of paint that undo keeps at most. Past them, the oldest steps
  * keep only what they laid. */
 let paintBudget = 64e6
@@ -1333,6 +1370,9 @@ let laysAgain = (paper, patch, laid: laid, ~within=?, ~alone=true) =>
     let before = alone ? None : Some(Dict.make())
     ignore(brushed(paper, patch, brush, raw, settings, ~zoom, ~laid=0, ~within?, ~before?))
   | Soaked(raster) => Wet.soaks(paper, patch, raster)
+  | Filled({outline, brush, settings}) =>
+    let before = alone ? None : Some(Dict.make())
+    ignore(filled(paper, patch, outline, brush, settings, ~within?, ~before?))
   | Wiped({raw, width}) =>
     raw->Array.forEachWithIndex((b, index) => {
       let a = raw[index - 1]->Option.getOr(b)
@@ -1426,9 +1466,10 @@ let liveWell = (pad: t, index: int): option<Tray.well> => {
 let rowCells = (pad: t, row: Tray.row) =>
   switch row {
   | PaintRow => Tray.paintCells(~themeSwitch=pad.themeSwitch)
-  | BrushRow => Tray.brushCells(~wet=pad.wet, ~mobile=pad.mobile)
+  | BrushRow => Tray.brushCells(~wet=pad.wet, ~mobile=pad.mobile, ~soaked=pad.wet && pad.settings.paper == "wet")
   | PaperRow => Tray.paperCells(~pages=!holdsPdf(pad))
   | WellRow(_) => Tray.keepCells(~wet=pad.wet)
+  | TuneRow(knob) => Tray.tuneCells(knob)
   }
 
 /** The dot of a line of this width in a well, as a share of the well: on a
@@ -1437,6 +1478,23 @@ let rowCells = (pad: t, row: Tray.row) =>
 let dotOf = (pad: t, width: float) => {
   let (thinnest, widest) = pad.wells->Array.slice(~start=0, ~end=Tray.shown)->Tray.widthsOf->Option.getOr((width, width))
   Tray.dotShare(width, ~thinnest=Math.min(thinnest, width), ~widest=Math.max(widest, width))
+}
+
+/** The rows of the curves of the brush show: on the phone, on wet paper. */
+let tunes = (_: t) => false
+
+/** The value of a curve of the brush. */
+let tuned = (pad: t, knob: Tune.knob) =>
+  switch knob {
+  | Shape => pad.settings.brushShape
+  | Fill => pad.settings.brushFill
+  | Pick => pad.settings.brushPick
+  }
+
+/** The curves of the brush, as a line for the log of the tries. */
+let tuneOf = (pad: t) => {
+  let {brushShape, brushFill, brushPick} = pad.settings
+  `shape ${Tune.labelOf(Shape, brushShape)}, fill ${Tune.labelOf(Fill, brushFill)}, pickup ${Tune.labelOf(Pick, brushPick)}`
 }
 
 /** The rows of options that show: the well options, or the paint options
@@ -1448,6 +1506,7 @@ let openRows = (pad: t): array<Tray.row> =>
       ...pad.paintRow->Option.mapOr([], row => [row]),
       ...pad.paintRow == None ? [] : pad.subRow->Option.mapOr([], row => [row]),
       ...pad.brushRow ? [Tray.BrushRow] : [],
+      ...tunes(pad) ? Tune.knobs->Array.map(knob => Tray.TuneRow(knob)) : [],
     ]
   }
 
@@ -1630,12 +1689,23 @@ let boardRows = (pad: t) =>
 /** What the tray shows: its rows of wells, its row of options, the help line
  * and the board. */
 let trayShape = (pad: t): Tray.shape => {
-  docked: pad.mobile,
-  unit: pad.mobile ? pad.unit : 1.,
-  rows: pad.wellRows,
-  icons: openRows(pad)->Array.map(row => rowCells(pad, row)->Array.length),
-  help: pad.help,
-  board: boardRows(pad),
+  let shape: Tray.shape = {
+    docked: pad.mobile,
+    unit: pad.mobile ? pad.unit : 1.,
+    rows: pad.wellRows,
+    icons: openRows(pad)->Array.map(row => rowCells(pad, row)->Array.length),
+    help: pad.help,
+    board: boardRows(pad),
+    soaked: pad.wet && pad.settings.paper == "wet",
+  }
+  // The floating tray at the bottom of the window, with its handle's strip.
+  switch (pad.mobile, pad.trayAt) {
+  | (false, Some(at)) => {
+      let high = Tray.heightOf(shape, ~width=Tray.widthOf(shape, ~window=pad.window, ~insets=pad.insets))
+      {...shape, bottom: at.y +. high >= pad.window.height -. 1.}
+    }
+  | _ => shape
+  }
 }
 
 /** The tray inside the window less its insets, or at its bottom when it is
@@ -1712,16 +1782,26 @@ let boardShows = (pad: t) => boardOn(pad) && trayShows(pad)
  * half, while the paint shows: on wet paper or under the Board. */
 let penLoad = (pad: t) =>
   pad.settings.paper == "wet" || boardOn(pad) || pad.boardBox != None
-    ? Some(wetBrush(pad).load)
+    ? Some(shownBrush(pad).load)
     : None
 
 /** The color that the color and line buttons show: while the paint shows,
  * the brush's, as a long press loaded it or the paper mixed it; else the
  * pen's. */
 let paintShown = (pad: t) =>
-  switch (penLoad(pad), wetBrush(pad).color) {
+  switch (penLoad(pad), shownBrush(pad).color) {
   | (Some(_), Some(color)) => Some(Color.hex(color))
   | _ => None
+  }
+
+/** The color that the color toggle of a well keeps: the paint that the
+ * color button shows, once the brush took paint on wet paper or the board
+ * (Anna, 2026-12-22: the well took the pen's pink while the button showed
+ * yellow); else the pen's color. */
+let keptColor = (pad: t) =>
+  switch (pad.brush, paintShown(pad)) {
+  | (Some(_), Some(paint)) => paint
+  | _ => pad.settings.color
   }
 
 /** The width of the tray: the board's when it floats, the window's when it
@@ -1822,11 +1902,15 @@ let trayContext = (pad: t): Tray.context => {
   boardRows: boardRows(pad),
   boardCell: trayWidth(pad) /. Int.toFloat(Board.cols),
   docked: pad.mobile,
+  bottom: trayShape(pad).bottom == Some(true),
   hexagons: pad.settings.picker == "H",
   relative: pad.settings.screenWidth,
   boardBox: boardOn(pad) || pad.boardBox != None ? Some(boardBoxOf(pad)) : None,
   help: pad.help,
   helped: pad.helped,
+  mixGrid: Tray.mixGridOf(trayLayout(pad), ~window=pad.window),
+  tuneTrack: Tray.tuneTrackOf(trayLayout(pad)),
+  safe: trayWidth(pad) *. Tray.safeShare,
 }
 
 /** The picture the mounted painter draws of a rectangle of the pad. */
@@ -2063,6 +2147,9 @@ let make = (
   ~onSettings: JSON.t => unit=_ => (),
   ~onTheme: option<string => unit>=?,
   ~onTap: option<Gesture.spot => bool>=?,
+  // Each change of a curve of the brush, as a line: the phone page logs it
+  // on its server, for the tries.
+  ~onTune: option<string => unit>=?,
   ~wet: bool=false,
   ~finger: bool=false,
   ~mobile: bool=false,
@@ -2591,6 +2678,7 @@ let make = (
         pad.brush = Some(
           brushed(pad.paper, patch, wetBrush(pad), raw, settings, ~zoom, ~laid, ~within=?pageBox(pad)),
         )
+        pad.glimpse = pad.brush->Option.map(brush => Wet.glimpsed(pad.paper, brush))
         wets(pad)
       }
     | _ => ()
@@ -2601,14 +2689,13 @@ let make = (
   let tilts = () => starts.contents->Option.mapOr(false, ((_, settings, _)) => settings.gravity)
   let wetsWith = (pad: t, raw: array<Ink.point>, laid: int, ~lifted) =>
     wetting := Some((raw, lifted || tilts() || Ink.settled(raw) ? paints(pad, raw, laid) : laid))
-  // How the brush refills at the pen up, on wet paper and on the board:
-  // empty, never, and a brush that is only wet keeps no paint for the next
-  // stroke; half and full, with the pen's color and a full load.
+  // How the brush refills at the pen up on wet paper: empty, never, and the
+  // brush keeps what it holds, as on the board (Anna, 2026-12-22: each
+  // stroke started dry); half and full, with the pen's color and a full
+  // load. Refused: an empty drop that emptied a brush only wet at the lift.
   let drops = (pad: t) =>
     if pad.settings.drop != "empty" {
       pad.brush = None
-    } else if wetBrush(pad).load <= Board.wet {
-      pad.brush = Some({color: None, load: 0.})
     }
   // The paint the gesture changed, if it changed any: the patch goes to the
   // history.
@@ -2714,6 +2801,9 @@ let make = (
           }
         )
       }
+    // A finger's tap on paint fills the brush with that paint, as on the
+    // board, and lays no dot (Anna, 2026-12-22). On bare paper, it lays its
+    // dot.
     | Ends if wetting.contents != None => {
         pad.outcome = "painted: wet paper"
         let laid = switch (wetting.contents, starts.contents) {
@@ -2727,6 +2817,7 @@ let make = (
         starts := None
         // The GPU kept the brush during the stroke: it comes back now.
         pad.brush = pad.brush->Option.map(brush => Wet.settled(pad.paper, brush))
+        pad.glimpse = None
         drops(pad)
         changedPaint()->Option.forEach(paint => remembers(pad, ~paint, ~laid?, []))
       }
@@ -2743,6 +2834,25 @@ let make = (
         )
         erased := None
       }
+    // On wet paper, the fill paints the shape with the brush (Anna,
+    // 2026-12-22): wet paint, one step of undo.
+    | Ends if isWet(pad) && pad.live->Option.mapOr(false, isArea) =>
+      pad.live->Option.forEach(live => {
+        let outline = live.raw->Array.copy
+        pad.live = None
+        pad.tail = 0
+        pad.points = 0
+        let patch = Dict.make()
+        let brush = wetBrush(pad)
+        let settings = pad.settings
+        ignore(filled(pad.paper, patch, outline, brush, settings, ~within=?pageBox(pad)))
+        pad.outcome = "painted: wet fill"
+        wets(pad)
+        drops(pad)
+        if Dict.keysToArray(patch)->Array.length > 0 {
+          remembers(pad, ~paint=patch, ~laid=Filled({outline, brush, settings}), [])
+        }
+      })
     | Ends =>
       pad.live->Option.forEach(live => {
         let raw = live.raw->Array.copy
@@ -2935,6 +3045,7 @@ let make = (
         wetting := None
         starts := None
         soaked := None
+        pad.glimpse = None
         pad.live = None
         pad.tail = 0
         pad.points = 0
@@ -3260,6 +3371,18 @@ let make = (
         setting(pad, {...pad.settings, picker})
         refits(pad)
       }
+    | Mixes(mode) => setting(pad, {...pad.settings, mix: (Mix.modes->Array.getUnsafe(mode)).name})
+    | Tuned => onTune->Option.forEach(logs => logs(tuneOf(pad)))
+    | Tunes(knob, value) => {
+        setting(
+          pad,
+          switch knob {
+          | Shape => {...pad.settings, brushShape: value}
+          | Fill => {...pad.settings, brushFill: value}
+          | Pick => {...pad.settings, brushPick: value}
+          },
+        )
+      }
     // A tap on the color opens the paint options or closes them, and a tap on
     // the line the brush options: the two may show at once. The page row
     // belongs to the paint options. Over the well options, a tap closes them
@@ -3271,7 +3394,7 @@ let make = (
         | PaintRow | PaperRow =>
           pad.paintRow = over || pad.paintRow == None ? Some(PaintRow) : None
         | BrushRow => pad.brushRow = over || !pad.brushRow
-        | WellRow(_) => ()
+        | WellRow(_) | TuneRow(_) => ()
         }
         refits(pad)
       }
@@ -3306,7 +3429,7 @@ let make = (
           | Clears => setsWell(pad, index, None)
           | KeepColor =>
             changesWell(pad, index, well =>
-              well.color == Some(settings.color) ? {...well, color: ?None} : {...well, color: settings.color}
+              well.color == Some(keptColor(pad)) ? {...well, color: ?None} : {...well, color: keptColor(pad)}
             )
           | KeepLine =>
             changesWell(pad, index, well =>
@@ -3385,7 +3508,8 @@ let make = (
     | Flips(WetPaper) =>
       setting(
         pad,
-        wetted(pad, pad.settings, pad.settings.paper == "wet" ? None : Some(pad.settings.drop)),
+        // The switch to wet always gives the drop half (Anna, 2026-12-22).
+        wetted(pad, pad.settings, pad.settings.paper == "wet" ? None : Some("half")),
       )
     | Flips(Hand) =>
       setting(pad, {...pad.settings, hand: flipped(pad.settings.hand, "right", "left")})
@@ -3408,7 +3532,10 @@ let make = (
             tells(pad)
           }
         | (Some(color), _) => takesWell(pad, {color: Color.hex(color)})
-        | (None, kind) if wetBrush(pad).load > 0. && (kind == Pen || pad.finger) => {
+        // A finger's tap on the board loads its paint and never lays a dot
+        // (Anna, 2026-12-22): on an empty place, the brush takes the pen's
+        // color. The pen's tap lays its dot there.
+        | (None, Pen) if wetBrush(pad).load > 0. => {
             pad.brush = Some(Board.dab(pad.board, wetBrush(pad), p))
             paints(pad)
             tells(pad)
@@ -3448,18 +3575,23 @@ let make = (
             base
           }
         }
-        // An empty brush loads, and one with paint empties as fast (Anna,
-        // 2026-12-22): the brush at the start of the rest decides.
-        if base.color == None || base.load <= 0. {
+        // The brush at the start of the rest decides (Anna, 2026-12-22):
+        // under 30% it fills, over 70% it empties as fast, between it
+        // stays.
+        switch Board.restOf(base) {
+        | Gesture.Keeping => ()
+        | Filling => {
           let paint = Board.at(pad.board, onBoard(pad, at))->Option.getOr(penPaint(pad))
           pad.brush = Some(Board.soak(base, paint, ms))
           pad.fingerDrop = Some({at, color: Color.hex(paint)})
-        } else {
+        }
+        | Emptying => {
           let brush = Board.emptied(base, ms)
           pad.brush = Some(brush)
           pad.fingerDrop = brush.load > 0.
             ? brush.color->Option.map(color => ({at, color: Color.hex(color)}: drop))
             : None
+        }
         }
       }
     // The board ignores the drop: only a tap fills the brush, and the lift
@@ -3751,6 +3883,7 @@ let make = (
     paper: freeze(paper),
     wetted: 0,
     brush: None,
+    glimpse: None,
     tray: Idle,
     mobile,
     unit: 1.,
@@ -3777,14 +3910,14 @@ let make = (
     fingerDrop: None,
     boardBox: None,
     rasters: None,
-    // With `finger`, the drop is empty: only a tap or a rest fills the
-    // brush. A line keeps its width on the screen at any zoom.
+    // With `finger`, a line keeps its width on the screen at any zoom. The
+    // drop keeps its own default, half (Anna, 2026-12-22; it was empty).
     settings: {
       let settings = settings->Option.mapOr(Ink.defaults, read)
       // With `mobile`, the finger draws at the start, and a line keeps its
       // width on the screen, unless the person chose otherwise.
       finger
-        ? {...settings, drop: "empty", screenWidth: true, finger: true}
+        ? {...settings, screenWidth: true, finger: true}
         : mobile
         ? {
             ...settings,
@@ -3984,11 +4117,10 @@ let make = (
           () =>
             if pad.finger && pad.settings.tool != "eraser" {
               fingerDraws := true
-              // An empty brush loads, and one with paint empties: the
-              // brush at the start of the rest decides.
-              let brush = restBase.contents->Option.getOr(wetBrush(pad))
-              let empty = brush.color == None || brush.load <= 0.
-              let (next, actions) = Gesture.rests(pad.gesture, ~id, ~ms, ~wet=isWet(pad), ~empty)
+              // The brush at the start of the rest decides: under 30% it
+              // fills, over 70% it empties.
+              let brush = restBase.contents->Option.getOr(shownBrush(pad))
+              let (next, actions) = Gesture.rests(pad.gesture, ~id, ~ms, ~wet=isWet(pad), ~rest=Board.restOf(brush))
               pad.gesture = next
               actions->Array.forEach(action => applies(pad, action))
             },

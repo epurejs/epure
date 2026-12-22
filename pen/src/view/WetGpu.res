@@ -127,10 +127,15 @@ void main() {
 let most = 32
 
 let touches = `
+${Mix.glsl}
+${Tune.glsl}
 const int MOST = ${most->Int.toString};
 uniform highp sampler2D u_dabs;
 uniform int u_count;
 uniform float u_opacity;
+uniform int u_mode;
+uniform vec3 u_tune;
+uniform float u_rim;
 uniform vec4 u_within;
 
 vec4 dabAt(int j) { return texelFetch(u_dabs, ivec2(j, 0), 0); }
@@ -142,19 +147,36 @@ vec4 cellsAt(int j) { return texelFetch(u_dabs, ivec2(j, 1), 0); }
 vec4 lays(vec4 old, vec4 before, vec2 mid, vec4 dab, vec4 b, inout bool touched) {
   if (b.x < 0.0) return old;
   float load = b.w;
-  float d = max(0.0, distance(mid, dab.xy) - 0.5) / dab.z;
+  float dpx = max(0.0, distance(mid, dab.xy) - 0.5);
+  float d = dpx / dab.z;
   float had = old.w;
-  float pure = min(1.0, load / 0.5);
   float dry = min(1.0, load / 0.2);
   bool inside = mid.x > u_within.x && mid.x < u_within.z && mid.y > u_within.y && mid.y < u_within.w;
-  if (d > 1.0 || !(had >= TRACE || d < dry) || !inside) return old;
+  // The rule of the board has a rim, as Tune.covers: the disc over paint,
+  // the band on bare paper.
+  bool rimmed = u_rim > 0.0 && u_tune.y == 0.0;
+  float disc = !rimmed ? 1.0 : clamp((dab.z - dpx) / u_rim + 0.5, 0.0, 1.0);
+  float bandRadius = dab.z * dry;
+  float band = !rimmed ? 1.0 : bandRadius <= 0.0 ? 0.0 : clamp((bandRadius - dpx) / u_rim + 0.5, 0.0, 1.0);
+  bool touches = rimmed ? (had >= TRACE && disc > 0.0) || band > 0.0 : d <= 1.0 && (had >= TRACE || d < dry);
+  if (!touches || !inside) return old;
   touched = true;
-  float k = (had >= TRACE ? mix(0.2, 1.0, pure) * mix(1.0 - d, 1.0, pure) : 1.0) * u_opacity;
-  float amount = had + (1.0 - had) * k;
-  vec3 mixed = had < TRACE ? b.xyz : blend(old.xyz, b.xyz, k / amount);
+  d = min(d, 1.0);
+  float k = disc * (had >= TRACE ? tuneLays(u_tune.x, u_tune.y, load, d) : 1.0) * u_opacity
+    * mixShare(u_mode, floor(mid.x), floor(mid.y));
+  // With the rim, as Wet.dab: the fresh paint of the band on what the cell
+  // lacks, and the mix of the disc over what it had.
+  float fresh = rimmed ? (1.0 - had) * band * u_opacity : 0.0;
+  if (rimmed && had < TRACE) k = 0.0;
+  float amount = rimmed ? had + fresh : had + (1.0 - had) * k;
+  if (rimmed && amount > 0.0) k = min(1.0, (fresh + had * k) / amount) * amount;
+  // The mode mixes toward what it makes of the paint and of the cell as it
+  // was before the stroke: on paint only.
+  vec3 paint = u_mode == 0 || before.w < TRACE ? b.xyz : mixTarget(u_mode, before.xyz, b.xyz);
+  vec3 mixed = had < TRACE ? paint : blend(old.xyz, paint, k / amount);
   if (u_opacity < 1.0) {
     amount = min(amount, max(had, before.w + (1.0 - before.w) * u_opacity));
-    vec3 allowed = blend(before.xyz, b.xyz, u_opacity);
+    vec3 allowed = blend(before.xyz, paint, u_opacity);
     if (before.w >= TRACE && gap(before.xyz, mixed) > gap(before.xyz, allowed)) mixed = allowed;
   }
   return vec4(mixed, amount);
@@ -195,8 +217,7 @@ uniform highp sampler2D u_probeBefore;
 out vec4 o;
 vec4 picks(vec4 b, vec4 under) {
   float load = b.w;
-  float pure = min(1.0, load / 0.5);
-  if (under.w > THICK && b.x >= 0.0 && load > 0.0) return vec4(blend(b.xyz, under.xyz, mix(0.3, 0.0, pure) * under.w), load);
+  if (under.w > THICK && b.x >= 0.0 && load > 0.0) return vec4(blend(b.xyz, under.xyz, tunePicks(u_tune.y, u_tune.z, load) * under.w), load);
   if (under.w > THICK) return vec4(under.xyz, load);
   return b;
 }
@@ -536,8 +557,44 @@ let make: Gl.t => option<Wet.engine> = %raw(`(gl) => {
       return Array.from(out)
     })
   const bytes = (handle) => SIZE * SIZE * 8 + (handle.held.scale ? SIZE * SIZE * handle.held.scale * handle.held.scale * 4 : 0)
+  // A glimpse of the brush while a stroke paints, read back with no wait:
+  // a read into a buffer, and a fence; a later call takes it when the GPU
+  // is done. It answers the last glimpse it took.
+  const pack = gl.createBuffer()
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack)
+  gl.bufferData(gl.PIXEL_PACK_BUFFER, 16, gl.STREAM_READ)
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+  let fence = null
+  let glimpse = undefined
+  const forgets = () => {
+    if (fence) gl.deleteSync(fence)
+    fence = null
+    glimpse = undefined
+  }
+  const peeks = () =>
+    keeps(() => {
+      if (fence) {
+        const status = gl.clientWaitSync(fence, 0, 0)
+        if (status !== gl.ALREADY_SIGNALED && status !== gl.CONDITION_SATISFIED) return glimpse
+        const out = new Float32Array(4)
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack)
+        gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, out)
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+        gl.deleteSync(fence)
+        fence = null
+        glimpse = { color: out[0] < 0 ? undefined : { l: out[0], c: out[1], h: out[2] }, load: out[3] }
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, brushAt.target)
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack)
+      gl.readPixels(brushAt.x, 0, 1, 1, gl.RGBA, gl.FLOAT, 0)
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+      fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+      gl.flush()
+      return glimpse
+    })
   const sends = (brush) =>
     keeps(() => {
+      forgets()
       const color = brush.color
       gl.activeTexture(gl.TEXTURE0)
       gl.bindTexture(gl.TEXTURE_2D, sent.texture)
@@ -569,6 +626,9 @@ let make: Gl.t => option<Wet.engine> = %raw(`(gl) => {
     gl.uniform1i(at("u_dabs"), 3)
     gl.uniform1i(at("u_count"), count)
     gl.uniform1f(at("u_opacity"), first.opacity)
+    gl.uniform1i(at("u_mode"), first.mode)
+    gl.uniform3f(at("u_tune"), first.shape, first.fill, first.pick)
+    gl.uniform1f(at("u_rim"), first.rim)
     const within = first.within
     gl.uniform4f(at("u_within"), within.left, within.top, within.right, within.bottom)
   }
@@ -704,7 +764,7 @@ let make: Gl.t => option<Wet.engine> = %raw(`(gl) => {
         })
       })
     })
-  return { makes, copies, reads, writes, texel, bytes, sends, brush, dabs, wipes, soaks, held: undefined }
+  return { makes, copies, reads, writes, texel, bytes, sends, brush, peeks, dabs, wipes, soaks, held: undefined }
 }`)
 
 /** The texture of a tile's cells, and of its picture, if it has one. */

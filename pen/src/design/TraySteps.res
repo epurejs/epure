@@ -79,6 +79,8 @@ let cellName = (cell: Tray.cell) =>
   | Bar => "bar"
   | Board => "board"
   | Well(_) => "well"
+  | Mixer(mode) => (Mix.modes->Array.getUnsafe(mode)).name
+  | Tuner(knob) => Tune.nameOf(knob)
   | Palette(_) | Page => "other"
   | Gap => "gap"
   }
@@ -344,6 +346,12 @@ given("a blank pad with its first tray", ({step}) => {
   )
   step("the {string} well is given the color {string}", (name, color) =>
     gives(name, well => {...well, color})
+  )
+  step("the brush took the paint of the {string} well", name =>
+    pad.contents.brush = Some({
+      color: Some(Color.ofHex(well(name)->Option.flatMap(well => well.color)->Option.getOrThrow)),
+      load: 0.5,
+    })
   )
   step("the pen paints on wet paper", () =>
     pad.contents.sets({...pad.contents.settings, paper: "wet"})
@@ -675,6 +683,32 @@ given("a blank pad with its first tray", ({step}) => {
     let cell = optionOf(name)
     stays(cell, optionMiddle(cell), Int.toFloat(Tray.holdOf(cell, Pen)), ~lift=false)
   }
+  // The grid of the mixing modes.
+  let mixGrid = () => Tray.mixGridOf(Pad.trayLayout(pad.contents), ~window=pad.contents.window)
+  let modeAt = name => {
+    let index = Mix.indexOf(name)
+    (index, Tray.mixPlaces(mixGrid())->Array.getUnsafe(index))
+  }
+  step("the grid of the mixing modes shows {number} modes, the wet button in its corner", (count: float) => {
+    expect(Tray.mixingOf(pad.contents.tray) != None).toBe(true)
+    let grid = mixGrid()
+    let places = Tray.mixPlaces(grid)
+    expect(places->Array.length->Int.toFloat).toBe(count)
+    expect(grid.corner).toEqual(Tray.barMiddle(Pad.trayLayout(pad.contents), Extra(WetPaper)))
+    expect(places->Array.some(place => Rings.dist(place, grid.corner) < 1.)).toBe(false)
+    expect(Tray.mixAt(grid, grid.corner)).toEqual(None)
+  })
+  step("the grid of the mixing modes is closed", () => expect(Tray.mixingOf(pad.contents.tray)).toEqual(None))
+  step("the pen slides to the mode {string} and lifts", name => {
+    let (_, place) = modeAt(name)
+    moves(place)
+    lifts()
+  })
+  step("the pen taps the mode {string}", name => {
+    let (index, place) = modeAt(name)
+    taps(Mixer(index), place)
+  })
+  step("the mixing mode of the pen is {string}", name => expect(pad.contents.settings.mix).toBe(name))
   step("the pen taps the option {string}", name => tapsOption(name))
   step("the pen taps the button {string} of the bar", name => tapsOption(name))
   step("the pen tapped the button {string} of the bar", name => tapsOption(name))
@@ -797,6 +831,15 @@ given("a blank pad with its first tray", ({step}) => {
     taps(~id=finger, ~kind=Touch, LineButton, lineMiddle())
   )
   step("the pen touches the line button", () => down(LineButton, lineMiddle()))
+  // A move to the side past the safe zone of the line button: its sign
+  // carries the zone.
+  let past = dx => {
+    let safe = Pad.trayContext(pad.contents).safe
+    dx > 0. ? dx +. safe : dx < 0. ? dx -. safe : 0.
+  }
+  step("the pen drags the line button by ({number},{number}) past the safe zone", (dx, dy) =>
+    drags(~id=Fixture.pen, ~kind=Pen, LineButton, lineMiddle(), past(dx), dy)
+  )
   step("the pen drags the line button by ({number},{number})", (dx, dy) =>
     drags(~id=Fixture.pen, ~kind=Pen, LineButton, lineMiddle(), dx, dy)
   )
@@ -975,6 +1018,8 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen moves left {number} px", distance => by(-.distance, 0.))
   step("the pen moved left {number} px", distance => by(-.distance, 0.))
   step("the pen moves right {number} px", distance => by(distance, 0.))
+  step("the pen moves right {number} px past the safe zone", distance => by(past(distance), 0.))
+  step("the pen moves left {number} px past the safe zone", distance => by(past(-.distance), 0.))
   step("the pen moves to the place of {string}", name =>
     centered()
     ->Around.places
@@ -2168,6 +2213,23 @@ given("a blank pad with its first tray", ({step}) => {
       place.y +. Tray.barHeight(shape) +. Tray.panelHeight(shape) +. Tray.handleStrip(shape),
       ~digits=6,
     )
+  })
+  step("the system covers {number} px at the bottom of the window", bottom =>
+    pad.contents.insets = {...pad.contents.insets, bottom}
+  )
+  step("the handle lies in the last well", () => {
+    let shape = layout().shape
+    let index = Math.Int.min(shape.rows * Tray.perRow, Tray.shown) - 1
+    expect(Tray.handleWell(shape)).toEqual(Some(index))
+  })
+  step("the handle lies in its strip", () => {
+    let shape = layout().shape
+    expect(Tray.handleWell(shape)).toEqual(None)
+    expect(Tray.handleStrip(shape) > 0.).toBe(true)
+  })
+  step("the tray reaches the bottom of the window", () => {
+    let {place, shape, width} = layout()
+    expect(place.y +. Tray.heightOf(shape, ~width)).toBeCloseTo(pad.contents.window.height, ~digits=6)
   })
   step("the board reaches the bottom of the window", () => {
     let board = Pad.boardBoxOf(pad.contents)

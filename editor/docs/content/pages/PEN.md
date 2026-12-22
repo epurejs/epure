@@ -202,11 +202,26 @@ wet paper and `mobile`. Refused: one option for each finger rule.
   width and its opacity. Bare paper gives nothing. The finger then draws nothing until it
   lifts. Refused: the whole look of the line, as the eyedropper takes it.
 - **A rest loads the brush.** On wet paper and on the board, a finger that rests loads the
-  brush, the longer the more, until it moves. On wet paper, an empty brush loads, and a
-  brush with paint empties at the same speed, on the board too: it starts after 330 ms
-  and takes 1000 ms. On paint, the brush takes that paint; on an empty place, the color of the pen. A drop
-  above the finger shows the paint of the brush. The drop is empty, and a tap of a finger
-  lays a dot of paint.
+  brush, the longer the more, until it moves. On wet paper and on the board, a brush under 30%
+  of paint fills, a brush over 70% empties at the same speed, and a brush between stays: it
+  starts after 330 ms and takes 1000 ms. On paint, the brush takes that paint; on an empty place, the color of the pen. A drop
+  above the finger shows the paint of the brush. The drop is empty: the brush keeps what it
+  holds at the lift, as on the board. A tap of a finger on paint fills the brush with it; on
+  bare paper, it lays a dot.
+- **The board's rule on wet paper.** Wet paper paints as the board, at the pen's resolution:
+  a full brush covers, a brush under half its load mixes, and its edge fades over a rim of
+  1.5 px, so it has no steps. A full brush is empty after 600 px of stroke, as on the board.
+  A finger's tap on the paper lays a dot; on the board, it loads the paint under it, and on
+  an empty place the pen's color, with no dot. The fill paints its shape on wet paper with
+  the brush, by the same rule, as one step of undo. With the pressure, a line waits for the pen
+  to move 3 units or to stay 150 ms, and starts at the pressure of that moment: the hard first
+  ms make no dot. The brush bench, `brush.html` on the dev
+  server, tries the rules of the brush on a spiral, at once.
+- **Mixing modes.** A long press on wet paper opens a grid of ten modes, each a round with a
+  math sign; the drop shows the sign of the mode. Each touch mixes the cell toward what the mode
+  makes of the paint and of the cell before the stroke: over, multiply, add, subtract, lighten,
+  darken, difference, pigment, hue, grain. Each cell keeps one layer of paint. Refused: the
+  modes of the edges, which needed a second layer, too slow live.
 - **The switch to wet turns the ink into pixels,** at the sharpness of the screen, with no
   visible change: a small drawing for a chat is an image, not a pen file. A brush mixes only
   the cells it touches. The switch is one moment of undo, and its undo gives the strokes back.
@@ -1242,7 +1257,12 @@ window, shows one row of wells, and the board reaches the bottom of the
 window. The handle takes the place of the last well that shows, with a
 pill as wide as the cell. Refused: the pill alone over the top of the
 board, which a finger could not drag, and a strip between the panel and
-the board. The fill and wet paper lie only in the bar: no option repeats. The sizes are px times the size unit, as the croquis's rem, so a phone
+the board. The floating tray dragged to the bottom of the window reaches it: its handle takes the last
+well, as docked, and a drag up on it opens the board (Anna, 2026-12-22: the strip left a gap
+on the iPad). The fill and wet paper lie only in the bar: no option repeats. On wet paper, the drop
+takes the fill's place in the bar, and the fill goes to the brush options (Anna,
+2026-12-22: she changes the drop all the time there). The switch to wet paper always gives
+the drop half, the default, with the finger too. The sizes are px times the size unit, as the croquis's rem, so a phone
 that asks for the desktop site keeps the same size on the glass. Docked is
 only meaningful on a phone, so the option is named `mobile`. Refused: the
 name `docked`.
@@ -1580,7 +1600,8 @@ brush options.
 **The width.** The dial of the line button sets it. Up is wider and down is
 thinner: four steps double or halve the width, 9 px each, with no widest
 line. With the switch "zoom", 80 px double the width, with no steps, and
-right and left set the opacity, 10% for each 20 px, from 5% to 100%. The
+right and left set the opacity, 10% for each 20 px past a safe zone of a sixth
+of the tray's width on each side, from 5% to 100%. The
 preview of the line shows at the top left of the pen, at its top right for a
 left hand. Refused: with the switch, 36 px for each octave in four steps, too
 fine for a finger. Refused: the steps with the switch, where a width on the
@@ -1714,7 +1735,10 @@ no well:
   "zoom", 80 px double it, with no steps. Refused: continuous widths for
   writing.
 - **Right raises the opacity and left lowers it:** 10% for each 20 px, from 5%
-  to 100%. A left hand keeps right for more.
+  to 100%, past a safe zone of a sixth of the tray's width on each side (a third in all), where a
+  drag for the width keeps the opacity (Anna, 2026-12-22: half see-through ink came too
+  easily; 30 px was too narrow). A left hand keeps right
+  for more.
 - **The preview** of the line moves with the pointer, at its top left, as wide
   as a line drawn now. The lift gives the pen the width and the opacity, or
   gives them to the selected lines.
