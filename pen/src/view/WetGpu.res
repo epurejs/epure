@@ -11,7 +11,7 @@
 //
 // A touch is three draws: the brush takes the paint under its center, the
 // brush lays its paint in the cells of its rectangle, and the brush spends
-// its load and takes some from the paint ahead. The engine keeps the GL
+// its load and takes some from the paint it meets. The engine keeps the GL
 // state of the painter as it was. A tile's textures go when its tile goes.
 //
 // Without `EXT_color_buffer_float`, the GPU cannot draw into float
@@ -84,8 +84,11 @@ float gap(vec3 a, vec3 b) {
 `
 
 /** The view draws a tile of paint: each cell in sRGB, fitted, its amount
- * as alpha, multiplied in, and nothing while a pixel of its picture shows,
- * as `Wet.screenBytes` gives it. */
+ * as alpha, multiplied in, as `Wet.screenBytes` gives it, or its picture
+ * while a pixel of it shows. The picture is smooth inside its cell, and
+ * reads no pixel of the cells beside it: a cell that a brush touched has
+ * no pixels, and their blend showed the paper as a light seam along the
+ * touch (Anna, 2026-12-23). */
 let displayFragment = `#version 300 es
 precision highp float;
 ${common}
@@ -97,15 +100,23 @@ out vec4 color;
 void main() {
   vec4 cell = texture(u_image, v_uv);
   bool crisped = false;
+  ivec2 at = ivec2(0);
   if (u_scale > 0) {
-    ivec2 at = clamp(ivec2(floor(v_uv * 256.0)), ivec2(0), ivec2(255)) * u_scale;
+    at = clamp(ivec2(floor(v_uv * 256.0)), ivec2(0), ivec2(255)) * u_scale;
     for (int v = 0; v < u_scale; v++) {
       for (int u = 0; u < u_scale; u++) {
         if (texelFetch(u_crisp, at + ivec2(u, v), 0) != vec4(0.0)) crisped = true;
       }
     }
   }
-  if (cell.w <= 0.0 || crisped) {
+  if (crisped) {
+    vec2 side = vec2(textureSize(u_crisp, 0));
+    vec2 low = (vec2(at) + 0.5) / side;
+    vec2 high = (vec2(at + u_scale) - 0.5) / side;
+    color = texture(u_crisp, clamp(v_uv, low, high));
+    return;
+  }
+  if (cell.w <= 0.0) {
     color = vec4(0.0);
     return;
   }
@@ -121,8 +132,7 @@ void main() {
 }`
 
 /** The touches of a piece, at most `most` at once. `u_dabs` holds two
- * texels for each: its center, radius and cost; the cells under its center
- * and ahead of it. `u_lays` holds, for each, the brush as it lays: its
+ * texels for each: its center, radius and cost; the cell under its center. `u_lays` holds, for each, the brush as it lays: its
  * color, -1 in the lightness for none, and its load before the touch. */
 let most = 32
 
@@ -139,7 +149,7 @@ uniform float u_rim;
 uniform vec4 u_within;
 
 vec4 dabAt(int j) { return texelFetch(u_dabs, ivec2(j, 0), 0); }
-vec4 cellsAt(int j) { return texelFetch(u_dabs, ivec2(j, 1), 0); }
+vec2 cellAt(int j) { return texelFetch(u_dabs, ivec2(j, 1), 0).xy; }
 
 // A touch on one cell, as the loop of Wet.dab, by the rule of the board:
 // the cell as it is after it. before is the cell as it was before the
@@ -183,8 +193,8 @@ vec4 lays(vec4 old, vec4 before, vec2 mid, vec4 dab, vec4 b, inout bool touched)
 }
 `
 
-/** The cells under the centers and ahead of the touches, as they were,
- * from one tile: two texels for each touch. A cell of another tile stays
+/** The cells under the centers of the touches, as they were, from one
+ * tile: a texel for each touch. A cell of another tile stays
  * as the clear made it. */
 let probeFragment = `#version 300 es
 precision highp float;
@@ -194,16 +204,14 @@ uniform highp sampler2D u_tile;
 uniform vec2 u_origin;
 out vec4 o;
 void main() {
-  int index = int(gl_FragCoord.x);
-  vec4 cells = cellsAt(index / 2);
-  vec2 cell = (index % 2 == 0 ? cells.xy : cells.zw) - u_origin;
+  vec2 cell = cellAt(int(gl_FragCoord.x)) - u_origin;
   if (any(lessThan(cell, vec2(0.0))) || any(greaterThanEqual(cell, vec2(256.0)))) discard;
   o = texelFetch(u_tile, ivec2(cell), 0);
 }`
 
 /** The brush through the touches, as Wet.dab takes it: at each, it takes
  * the paint under its center, lays, then spends its load and takes some
- * from the paint ahead. The paint under a center or ahead is the probe's,
+ * from the paint that was there before the stroke. The paint under a center is the probe's,
  * with the touches before laid on it. Texel j is the brush as touch j lays;
  * texel u_count is the brush after the last touch. */
 let chainFragment = `#version 300 es
@@ -219,12 +227,12 @@ vec4 picks(vec4 b, vec4 under) {
   float load = b.w;
   if (under.w > THICK && b.x >= 0.0 && load > 0.0) return vec4(blend(b.xyz, under.xyz, tunePicks(u_tune.y, u_tune.z, load) * under.w), load);
   if (under.w > THICK) return vec4(under.xyz, load);
-  return b;
+  return load > 0.0 ? b : vec4(-1.0, 0.0, 0.0, load);
 }
-vec4 spends(vec4 b, float ahead, float cost) {
+vec4 spends(vec4 b, float met, float cost) {
   if (b.x < 0.0) return b;
   float load = max(0.0, b.w - cost);
-  if (ahead > THICK) load = max(load, min(WET, load + 0.03));
+  if (met > THICK) load = max(load, min(WET, load + 0.03));
   return vec4(b.xyz, load);
 }
 void main() {
@@ -235,15 +243,12 @@ void main() {
   int last = min(index, u_count - 1);
   for (int j = 0; j <= last; j++) {
     vec4 dab = dabAt(j);
-    vec4 cells = cellsAt(j);
-    vec4 under = texelFetch(u_probe, ivec2(2 * j, 0), 0);
-    vec4 underBefore = texelFetch(u_probeBefore, ivec2(2 * j, 0), 0);
-    for (int m = 0; m < j; m++) under = lays(under, underBefore, cells.xy + 0.5, dabAt(m), laid[m], touched);
+    vec2 cell = cellAt(j);
+    vec4 under = texelFetch(u_probe, ivec2(j, 0), 0);
+    vec4 underBefore = texelFetch(u_probeBefore, ivec2(j, 0), 0);
+    for (int m = 0; m < j; m++) under = lays(under, underBefore, cell + 0.5, dabAt(m), laid[m], touched);
     laid[j] = picks(brush, under);
-    vec4 ahead = texelFetch(u_probe, ivec2(2 * j + 1, 0), 0);
-    vec4 aheadBefore = texelFetch(u_probeBefore, ivec2(2 * j + 1, 0), 0);
-    for (int m = 0; m <= j; m++) ahead = lays(ahead, aheadBefore, cells.zw + 0.5, dabAt(m), laid[m], touched);
-    brush = spends(laid[j], ahead.w, dab.w);
+    brush = spends(laid[j], underBefore.w, dab.w);
   }
   o = index < u_count ? laid[index] : brush;
 }`
@@ -471,8 +476,8 @@ let make: Gl.t => option<Wet.engine> = %raw(`(gl) => {
       scratchTarget: targetOf(scratch),
       sent: floatsOf(1, 1),
       chains: [floatsOf(MOST + 1, 1), floatsOf(MOST + 1, 1)],
-      probe: floatsOf(2 * MOST, 1),
-      probeBefore: floatsOf(2 * MOST, 1),
+      probe: floatsOf(MOST, 1),
+      probeBefore: floatsOf(MOST, 1),
       dabsTexture: textureOf(gl.RGBA32F, MOST, 2, gl.NEAREST),
     }
   })
@@ -639,24 +644,23 @@ let make: Gl.t => option<Wet.engine> = %raw(`(gl) => {
     data.fill(0)
     list.forEach((dab, j) => {
       data.set([dab.p.x, dab.p.y, dab.radius, dab.cost], 4 * j)
-      data.set([dab.center.cx, dab.center.cy, dab.ahead.cx, dab.ahead.cy], 4 * (MOST + j))
+      data.set([dab.center.cx, dab.center.cy], 4 * (MOST + j))
     })
     bindsUnit(3, dabsTexture)
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MOST, 2, gl.RGBA, gl.FLOAT, data)
-    // The paint under the centers and ahead, from each tile that holds one:
+    // The paint under the centers, from each tile that holds one:
     // as it is, and as it was before the stroke.
     const probes = (into, tileOf) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, into.target)
-      gl.viewport(0, 0, 2 * count, 1)
+      gl.viewport(0, 0, count, 1)
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
       // Each tile once, with the cell of its top left corner.
       const probed = new Map()
-      list.forEach((dab) =>
-        [dab.center, dab.ahead].forEach((cell) => tileOf(cell) && probed.set(tileOf(cell), [cell.cx - cell.x, cell.cy - cell.y])))
+      list.forEach(({ center }) => tileOf(center) && probed.set(tileOf(center), [center.cx - center.x, center.cy - center.y]))
       probed.forEach((origin, handle) => {
         bindsUnit(0, handle.held.paint)
-        draws(programs.probe, into.target, 0, 0, 2 * count, 1, (at) => {
+        draws(programs.probe, into.target, 0, 0, count, 1, (at) => {
           touchUniforms(at, count, first)
           gl.uniform1i(at("u_tile"), 0)
           gl.uniform2f(at("u_origin"), origin[0], origin[1])

@@ -394,18 +394,23 @@ let fillIcon = icon(
   </>,
 )
 
-/** The paint in the brush: the drop, empty, half or full (Anna, 2026-12-22:
- * the old drop stays; wet paper has its large drop with a sign). Refused: a
- * brush with a drop at its tip. */
-let dropIcon = (drop: string) =>
-  icon(
-    <>
-      <path d=wetPath fill=?{drop == "full" ? Some("currentColor") : None} />
-      {drop == "half"
-        ? <path d="M6.55 14H17.45A5.5 5.5 0 0 1 6.55 14Z" fill="currentColor" />
-        : React.null}
-    </>,
-  )
+/** The refill of the brush, a toggle (Anna, 2026-12-23): a drop full of the
+ * color it refills with at each lift, or the smudge, a smear with no drop.
+ * The color is the last one set, and not the one the brush took. Refused: a
+ * drop half full, and a full one for paint without end; a brush with a drop
+ * at its tip. */
+let dropIcon = (drop: string, color: string) =>
+  drop == "empty"
+    ? <svg className="tray__icon" viewBox="0 0 24 24" ariaHidden=true>
+        <path d="M5 16.5C8 9 12 17 19 7.5" style={{strokeWidth: "5.5", opacity: "0.35"}} />
+        <path d="M5 16.5C8 9 12 17 19 7.5" />
+      </svg>
+    : <svg className="tray__icon tray__refill" viewBox="0 0 24 24" ariaHidden=true>
+        <path d=wetPath style={{fill: color}} />
+      </svg>
+
+/** Dry paper, on the wet paper toggle: a pen (Anna, 2026-12-23). */
+let dryIcon = icon(<path d="M5 19L6.2 14.8L15.5 5.5A2.1 2.1 0 0 1 18.5 8.5L9.2 17.8ZM13.8 7.2L16.8 10.2" />)
 
 /** Wet paper: a large drop with the sign of the mixing mode inside (Anna,
  * 2026-12-22). */
@@ -499,6 +504,7 @@ let extraName = (extra: Tray.extra) =>
   | Margin => "margin"
   | Gravity => "gravity"
   | WetPaper => "wet"
+  | Brush => "brush"
   | Drop => "drop"
   | Fingers => "finger"
   }
@@ -518,6 +524,7 @@ let extras: array<Tray.extra> = [
   Margin,
   Gravity,
   WetPaper,
+  Brush,
   Drop,
   Fingers,
 ]
@@ -791,6 +798,11 @@ let optionFace = (pad: Pad.t, cell: Tray.cell) =>
     | Hand => handIcon(~left=pad.settings.hand == "left")
     | Zoom => zoomIcon
     | Theme => themeIcon
+    // The brush of the host shows its name.
+    | Brush =>
+      <span className="tray__kind" style={{fontSize: "9px", lineHeight: "1", textAlign: "center"}}>
+        {React.string(pad.hostBrush->Option.getOr(""))}
+      </span>
     | Paper => paperIcon(Pad.wellOf(pad, Tray.deskSwatch)->Option.flatMap(well => well.color)->Option.map(Ink.opaque))
     // The palette shows its kind: the ring, the Teacher colors or the
     // hexagons.
@@ -810,8 +822,8 @@ let optionFace = (pad: Pad.t, cell: Tray.cell) =>
     | Spacing => spacingIcon(pad.page.spacing)
     | Margin => marginIcon(~wide=pad.page.marginWidth == "wide", ~none=!pad.page.margin)
     | Gravity => gravityIcon
-    | WetPaper => mixDropIcon(Mix.modeOf(pad.settings.mix).sign)
-    | Drop => dropIcon(pad.settings.drop)
+    | WetPaper => pad.settings.paper == "wet" ? mixDropIcon(Mix.modeOf(pad.settings.mix).sign) : dryIcon
+    | Drop => dropIcon(pad.settings.drop, cssOf(pad, pad.settings.color))
     | Fingers => fingerIcon
     }
   | Keep(keep) => {

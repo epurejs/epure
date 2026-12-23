@@ -36,16 +36,25 @@ type pinch = {a: int, b: int, a0: spot, b0: spot, a1: spot, b1: spot, view: view
 
 type state =
   | Idle
-  /** The pen writes. */
-  | Writing({pen: int})
+  /** The pen writes. On wet paper, it is `still` until it moves `slop`
+   * from `anchor`, where it rests since `waited` ms after its touch at
+   * `since`, and a rest can load or empty the brush (Anna, 2026-12-23).
+   * `taken`: a rest took its dot back; the pen then roams, as a picker. */
+  | Writing({pen: int, since: option<float>, anchor: spot, waited: float, still: bool, taken: bool})
   /** With `finger`, one finger draws. `since` is the time it touched, and
-   * `last` where it is. It is `still` until it moves `slop` from `start`.
-   * `taken`: a rest took its dot back, and a move starts the line again. */
+   * `last` where it is. It is `still` until it moves `slop` from `anchor`,
+   * where it rests since `waited` ms after its touch. While it rolls, in
+   * its first `rolls` ms, the anchor goes with it, up to `drift` from
+   * `start`, and the rest starts again.
+   * `taken`: a rest took its dot back; the finger then roams, as a
+   * picker. */
   | Drawing({
       finger: int,
       since: option<float>,
       start: spot,
       last: spot,
+      anchor: spot,
+      waited: float,
       still: bool,
       taken: bool,
     })
@@ -80,6 +89,10 @@ type action =
   /** A still finger on dry paper picks the color under it, at this point of
    * the pane. */
   | Picks(spot)
+  /** After a rest, the pen or the finger moves to this point of the pane:
+   * it draws nothing, and the brush keeps its level until it rests again
+   * (Anna, 2026-12-23). */
+  | Roams(spot)
   /** A still finger on wet paper loads the brush for that many ms, at this
    * point of the pane. */
   | Loads(spot, float)
@@ -100,6 +113,21 @@ type action =
 
 /** A finger moves farther than this, in CSS pixels, to drag and not tap. */
 let slop = 6.
+
+/** With `finger`, a finger rolls as it presses: for this many ms after its
+ * touch, it can slide `drift` CSS pixels and still rest there (Anna,
+ * 2026-12-23: with `slop` from the touch, a long press was sometimes a
+ * drag). Later, a move of `slop` is a line. Refused (Anna, 2026-12-23): the
+ * drift at any time, which took small and slow strokes back. */
+let rolls = 150.
+let drift = 16.
+
+/** The ms since the touch, at this pointer: with no clock, as before. */
+let elapsed = (since, pointer: pointer, ~before) =>
+  switch (since, pointer.t) {
+  | (Some(since), Some(t)) => t -. since
+  | _ => before
+  }
 
 /** A move is mostly up or down when it is this many times its move sideways. */
 let upright = 2.
@@ -185,7 +213,8 @@ let liftSpeed = (speed, at, t) =>
   | _ => still
   }
 
-let writes = (pen: pointer) => Writing({pen: pen.id})
+let writes = (pen: pointer) =>
+  Writing({pen: pen.id, since: pen.t, anchor: spotOf(pen), waited: 0., still: true, taken: false})
 
 let draws = (finger: pointer) =>
   Drawing({
@@ -193,6 +222,8 @@ let draws = (finger: pointer) =>
     since: finger.t,
     start: spotOf(finger),
     last: spotOf(finger),
+    anchor: spotOf(finger),
+    waited: 0.,
     still: true,
     taken: false,
   })
@@ -224,22 +255,64 @@ let rec moves = (state: state, event: event, view: view, ~finger=false): (state,
   | (Writing(_) | Drawing(_), Down({kind: Pen} as pen)) => (writes(pen), [Ends, Starts(pointOf(view, pen))])
   | (Pressing({moved: true}), Down({kind: Pen} as pen)) => (writes(pen), [Drops(still), Starts(pointOf(view, pen))])
   | (_, Down({kind: Pen} as pen)) => (writes(pen), [Starts(pointOf(view, pen))])
-  | (Writing({pen}), Move(pointer)) if pointer.id == pen => (state, [Extends(pointOf(view, pointer))])
+  // After a rest, a move of `slop` roams: the rest starts again there.
+  | (Writing({taken: true} as writing), Move(pointer)) if pointer.id == writing.pen => {
+      let now = spotOf(pointer)
+      Math.hypot(now.x -. writing.anchor.x, now.y -. writing.anchor.y) < slop
+        ? (state, [])
+        : (
+            Writing({...writing, anchor: now, waited: elapsed(writing.since, pointer, ~before=writing.waited)}),
+            [Roams(now)],
+          )
+    }
+  | (Writing(writing), Move(pointer)) if pointer.id == writing.pen => {
+      let now = spotOf(pointer)
+      let far = Math.hypot(now.x -. writing.anchor.x, now.y -. writing.anchor.y)
+      (Writing({...writing, still: writing.still && far < slop}), [Extends(pointOf(view, pointer))])
+    }
   | (Writing({pen}), Up(pointer)) if pointer.id == pen => (Idle, [Ends])
   | (Writing(_), _) => (state, [])
 
   // With `finger`, one finger draws. A rest took its dot back: a move
   // starts the line again from there.
   | (Idle, Down({kind: Touch} as one)) if finger => (draws(one), [Starts(pointOf(view, one))])
+  | (Drawing({taken: true} as drawing), Move(pointer)) if pointer.id == drawing.finger => {
+      let now = spotOf(pointer)
+      Math.hypot(now.x -. drawing.anchor.x, now.y -. drawing.anchor.y) < slop
+        ? (Drawing({...drawing, last: now}), [])
+        : (
+            Drawing({
+              ...drawing,
+              last: now,
+              anchor: now,
+              waited: elapsed(drawing.since, pointer, ~before=drawing.waited),
+            }),
+            [Roams(now)],
+          )
+    }
   | (Drawing(drawing), Move(pointer)) if pointer.id == drawing.finger => {
       let now = spotOf(pointer)
-      let still = drawing.still && Math.hypot(now.x -. drawing.start.x, now.y -. drawing.start.y) < slop
-      let next = Drawing({...drawing, last: now, still, taken: drawing.taken && still})
-      switch (drawing.taken, still) {
-      | (true, true) => (next, [])
-      | (true, false) => (next, [Starts(pointOf(view, pointer))])
-      | _ => (next, [Extends(pointOf(view, pointer))])
+      let from = (spot: spot) => Math.hypot(now.x -. spot.x, now.y -. spot.y)
+      let after = switch (drawing.since, pointer.t) {
+      | (Some(since), Some(t)) => Some(t -. since)
+      | _ => None
       }
+      let moved = from(drawing.anchor) >= slop
+      let rolling =
+        from(drawing.start) < drift && after->Option.mapOr(false, after => after <= rolls)
+      let still = drawing.still && (!moved || rolling)
+      // A finger that rolled past `slop` rests where it is now, and its rest
+      // starts again. A slow move does not roll: it measures from its start.
+      let rolled = rolling && from(drawing.start) >= slop && from(drawing.anchor) >= 1.
+      let waited = rolled ? after->Option.getOr(drawing.waited) : drawing.waited
+      let next = Drawing({
+        ...drawing,
+        last: now,
+        anchor: rolled ? now : drawing.anchor,
+        waited,
+        still,
+      })
+      (next, [Extends(pointOf(view, pointer))])
     }
   | (Drawing({finger}), Up(pointer)) if pointer.id == finger => (Idle, [Ends])
   // A second finger: the stroke goes when it came soon after the first, and
@@ -341,28 +414,45 @@ let step = (state: state, event: event, view: view, ~finger=false): (state, arra
   }
 
 /** The view's timer: the finger `id` has stayed down `ms`. A finger that
- * stays still takes its dot back. On dry paper, at `picksAfter`, it picks a
+ * rests within `slop` takes its dot back; the ms count from the start of
+ * that rest. On dry paper, at `picksAfter`, it picks a
  * color and draws nothing until it lifts. On wet paper, after `loadsAfter`,
  * it fills the brush or empties it, the longer the more, until it moves,
  * as `rest` says from the brush at the start of the rest; a brush between
- * lays its dot, as a tap. */
+ * lays its dot, as a tap. The pen rests on wet paper as a finger, from its
+ * touch. */
 let rests = (state: state, ~id, ~ms, ~wet, ~rest=Filling) =>
   switch state {
-  | Drawing({finger, still: true, last}) if finger == id && !wet && ms >= picksAfter => (
+  // The pen rests on wet paper alone: on dry paper, it only writes.
+  | Writing({pen, still: true, anchor, waited, taken} as writing)
+    if pen == id && wet && rest != Keeping && ms -. waited > loadsAfter => {
+      let loaded = ms -. waited -. loadsAfter
+      (
+        Writing({...writing, taken: true}),
+        [...taken ? [] : [TakesBack], rest == Filling ? Loads(anchor, loaded) : Empties(anchor, loaded)],
+      )
+    }
+  | Drawing({finger, still: true, last, waited}) if finger == id && !wet && ms -. waited >= picksAfter => (
       Lingering({finger: finger}),
       [TakesBack, Picks(last)],
     )
-  | Drawing({finger, still: true, last, taken} as drawing)
-    if finger == id && wet && rest != Keeping && ms > loadsAfter => (
-      Drawing({...drawing, taken: true}),
-      [...taken ? [] : [TakesBack], rest == Filling ? Loads(last, ms -. loadsAfter) : Empties(last, ms -. loadsAfter)],
-    )
+  | Drawing({finger, still: true, last, waited, taken} as drawing)
+    if finger == id && wet && rest != Keeping && ms -. waited > loadsAfter => {
+      let loaded = ms -. waited -. loadsAfter
+      (
+        Drawing({...drawing, taken: true}),
+        [...taken ? [] : [TakesBack], rest == Filling ? Loads(last, loaded) : Empties(last, loaded)],
+      )
+    }
   | _ => (state, [])
   }
 
-/** The finger `id` draws and has not moved: the view's timer goes on. */
-let resting = (state: state, id) =>
+/** The finger or the pen `id` can still rest, `ms` after its touch: the
+ * view's timer goes on. After a rest, it goes on until the lift: the
+ * pointer roams, and rests again. */
+let resting = (state: state, id, ~ms) =>
   switch state {
-  | Drawing({finger, still}) => finger == id && still
+  | Drawing({finger, still, waited, taken}) => finger == id && (taken || still && ms -. waited < restsFor)
+  | Writing({pen, still, waited, taken}) => pen == id && (taken || still && ms -. waited < restsFor)
   | _ => false
   }

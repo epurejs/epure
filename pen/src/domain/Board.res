@@ -129,7 +129,7 @@ let soak = (held: brush, color: Color.t, ms) => {
 /** The brush after a rest of `ms` that gives it this paint alone. */
 let loaded = (held: brush, color: Color.t, ms) => {color: Some(color), load: Math.min(1., held.load +. ms /. full)}
 
-/** What a long press does to a brush, by its load at the start of the
+/** What a long press on the board does to a brush, by its load at the start of the
  * rest (Anna, 2026-12-22): under 30%, or with no color, it fills; over
  * 70%, it empties; between, it does nothing. */
 let restOf = (brush: brush): Gesture.rest =>
@@ -140,6 +140,11 @@ let restOf = (brush: brush): Gesture.rest =>
   } else {
     Keeping
   }
+
+/** What a long press on wet paper does to a brush (Anna, 2026-12-23): over
+ * 70% of paint it empties, and else it fills. Refused: nothing between 30%
+ * and 70%, as on the board: a brush with some paint left took no more. */
+let paperRestOf = (brush: brush): Gesture.rest => brush.color != None && brush.load > 0.7 ? Emptying : Filling
 
 /** The brush after a rest of `ms` that empties it. */
 let emptied = (held: brush, ms) => {...held, load: Math.max(0., held.load -. ms /. full)}

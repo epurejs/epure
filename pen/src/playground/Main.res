@@ -338,7 +338,7 @@ module Record = {
         className={recording ? "sign sign--record on" : "sign sign--record"}
         onClick={_ =>
           if recording {
-            Recorder.stops()->ignore
+            Recorder.stops(pad)->ignore
           } else {
             let screen =
               surface(".scribble__surface")
@@ -397,7 +397,7 @@ module Page = {
       theme=current
       mode={printed ? #glaze : #cover}
       onEvent=hears
-      onPoint=Recorder.keeps
+      onPoint={(kind, event, at) => Recorder.keeps(pad, kind, event, at)}
       tools={<>
         {dev || debug ? <Events /> : React.null}
         {dev ? <Record /> : React.null}

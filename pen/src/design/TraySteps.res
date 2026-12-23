@@ -54,6 +54,7 @@ let cellName = (cell: Tray.cell) =>
   | Extra(WetPaper) => "wet"
   | Tool(Paint) => "fill"
   | Extra(Theme) => "theme"
+  | Extra(Brush) => "brush"
   | Tool(Redo) => "redo"
   | Tool(PressureTool) => "pressure"
   | Extra(Gravity) => "gravity"

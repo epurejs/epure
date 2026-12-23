@@ -228,7 +228,7 @@ let make = () => {
                 setPlaying(_ => false)
                 setUntil(_ => Float.Constants.positiveInfinity)
               }}>
-              {text(`${one.name} · ${(Case.duration(one) /. 1000.)->Float.toFixed(~digits=1)} s`)}
+              {text(`${Case.titleOf(one)} · ${(Case.duration(one) /. 1000.)->Float.toFixed(~digits=1)} s`)}
             </button>
           )
           ->React.array

@@ -359,16 +359,18 @@ let make = leaf((
             let at = pointer(event)
             onPoint("down", event, at)
             // A hold on the page opens nothing: the tray holds the tools, so
-            // no timer says that the pen was held. With `finger`, a timer
-            // tells the pad, frame by frame, how long a finger stays still.
+            // no timer says that the pen was held. A timer tells the pad,
+            // frame by frame, how long the pen stays still, and with
+            // `finger`, a finger: a rest on wet paper loads or empties the
+            // brush.
             pad.takes(Down(at))
-            if pad.finger && at.kind == Touch {
+            if at.kind == Pen || pad.finger && at.kind == Touch {
               let id = at.id
               let start = Browser.now()
               let rec rests = () =>
                 Browser.frame(
                   now =>
-                    if Gesture.resting(pad.gesture, id) && now -. start < Gesture.restsFor {
+                    if Gesture.resting(pad.gesture, id, ~ms=now -. start) {
                       pad.rests(id, now -. start)
                       rests()
                     },

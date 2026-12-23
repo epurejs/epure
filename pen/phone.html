@@ -9,11 +9,11 @@
     <title>pen · phone</title>
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="/src/playground/pad.css">
+    <link rel="stylesheet" href="/src/playground/tabs.css">
   </head>
   <body>
-    <!-- The switch to the frozen croquis (pen/croquis, built from finger/), to compare them. -->
-    <a class="switch" href="/croquis/">pen · go to the croquis</a>
-    <style>.switch{position:fixed;z-index:100;left:calc(8px + env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));padding:12px 20px;border-radius:24px;background:#333d;color:#fff;font:600 17px/1.3 system-ui,sans-serif;text-decoration:none;box-shadow:0 0 0 2px #fffc}</style>
+    <!-- The pages to try the pen: the pen, the frozen croquis (pen/croquis, built from finger/), and the brushes on the recorded cases. -->
+    <nav class="tabs" aria-label="Pages"><a href="/phone.html" aria-current="page">pen</a><a href="/croquis/">croquis</a><a href="/brushes.html">brushes</a></nav>
     <div id="root"></div>
     <script type="module" src="/src/playground/Phone.mjs"></script>
   </body>

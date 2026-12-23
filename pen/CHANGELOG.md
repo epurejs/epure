@@ -29,6 +29,13 @@
   - On wet paper, the drop takes the fill's place in the bar, and the fill goes to the brush options. The switch to wet paper gives the drop half; the finger no longer makes it empty.
   - The color toggle of a well keeps the paint that the color button shows, once the brush took paint, not the pen's color.
   - Wet paper takes the board's rule at the pen's resolution: a rim of 1.5 px where the edge fades, and a brush empty after 600 px, as the board's (CPU and GPU). The tray rows of the curves go away. A finger's tap on the paper lays a dot again; on the board, it never lays one.
+  - With `finger`, a finger that rolls up to 16 px in the first 150 ms of its press still makes a long press: it must then rest within 6 px for 330 ms. Later, a move of 6 px is a line.
+  - The drop of wet paper is the refill of the brush. A tap goes from empty (the brush stays dirty) to half (each lift fills it) to full (it never runs out). A hold cleans the brush. The drop shows the color of the refill, the last one set.
+  - On wet paper, an empty brush lays nothing before its center meets the ink: it takes only the paint that was there before the stroke, and its last color is gone.
+  - On wet paper, a long press fills every brush up to 70% of paint, and empties one above it.
+  - On wet paper, a full brush starts to mix after 30 px of line, not 300, and mixes the most after 240 px. It is still empty after 600 px.
+  - The brush bench has the model "wet brush", on the GPU, with three settings: fill, point and width. A full brush lays pure paint, then mixes from its edge in; an empty one only moves the paint that is there. Every model draws the same blue spiral on the same ground.
+  - The brush bench has the model "lanes", the CPU experiment of a brush that picks paint at its front, carries it in lanes across its width and lays it at its back, with grounds of stripes and of a blue band, and two discs of what the brush holds: its colors and its amounts.
   - Add a soft edge, which grows with the radius, and a smudge to the brush of wet paper, for the bench.
   - The brush bench has the board's rule as its first model: a grid of cells, with the board's constants as sliders, at the board's pixels or at the pen's resolution with a smooth rim.
   - Add the brush bench, `brush.html` on the dev server: every setting of the wet brush as a slider, and a spiral drawn at once over a ground of paint.
@@ -56,3 +63,13 @@
   - Decide the first pressure of a line 30 ms after Safari's first value ends, at the lightest pressure until then (`Ink.firstEnds`, `Ink.settle`): the pressure falls from that value over a few events, and a line that moved early started with a dot.
   - Take away a tile of wet paper that the eraser leaves bare (`Wet.dropsBare`), so it leaves the budget; undo gives it back.
   - With the eraser on, let a touch on the color or the line button turn it off, then open the ring or dial the line.
+  - Let a host give brushes of its own: with `Pad.make(~onBrush)`, the paint options show a Brush switch with the name in `pad.hostBrush`, and a tap tells the host.
+  - Make the drop of wet paper a toggle: the refill, a drop full of the refill color, or the smudge, a brush with no refill. Paint without end goes: a saved "full" reads as "half". A color chosen in the tray and a tap on the board put the refill on; a long press that fills the brush keeps the drop, so the smudge stays.
+  - On wet paper, a long press that fills the brush from paint gives the pen that color, and the lift of a long press keeps the level of the brush, also when the finger rolls as it lifts.
+  - On the board, let the pen or a finger paint only one width of the brush from its touch, so a touch that moves a little takes the color and lays no paint.
+  - Show a pen on the wet paper toggle while the paper is dry.
+  - On wet paper, the pen rests as a finger: still for 330 ms, it takes its dot back and loads or empties the brush, and the lift keeps the level, also with the refill on. The rest starts from the level the still touch reached.
+  - After a rest, the pen or the finger is a picker until it lifts: it roams and draws nothing, picks the color of the paint it crosses, keeps the level while it moves, and each new rest goes on from there.
+  - The smudge spends its paint half as fast, so a smudge from the ink goes twice as far on bare paper.
+  - Draw the soaked picture of wet paper in the pass of the paint, each cell from its own pixels: the paint laid over soaked ink no longer shows a light seam along the touched cells.
+  - Let a host paint the lines itself: `pad.hostLayer` gives its picture, which a soak, a snapshot and the eyedropper take in the place of the ink, and the painter then draws no ink. `pad.flattens` soaks the lines into the paper as their picture. With `pad.hostLevels`, the bar shows the drop and the level, a still finger loads the brush, and the lift refills it, as on wet paper.

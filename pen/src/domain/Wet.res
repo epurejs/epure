@@ -4,8 +4,8 @@
 //
 // The brush has a color and a load: it is the brush of the board, with its
 // rules. Each touch lays paint from the load and mixes it into the paint that
-// is there. A brush with a load of a half or more keeps its pure color: it
-// takes none of the paint under its center. Under a half, it takes more and
+// is there. A brush with a load of 0.95 or more keeps its pure color: it
+// takes none of the paint under its center. Under 0.95, it takes more and
 // more of it. At its end, the paint gets thin. An empty brush lays nothing on
 // bare paper and only mixes the paint it crosses. A brush with no color takes
 // the color of the first paint under it.
@@ -62,8 +62,7 @@ type raster = {
 
 /** One touch of the brush on the GPU: its tiles with the rectangle of cells
  * that it may change in each, from `x0`, `y0` to `x1`, `y1`, inclusive; the
- * cells under its center and ahead of it, with their tiles, if any. Each
- * also has its tile as it was before the stroke: none when it was bare. */
+ * cell under its center, with its tile, if any. Each also has its tile as it was before the stroke: none when it was bare. */
 type part = {handle: handle, before: option<handle>, column: int, row: int, x0: int, y0: int, x1: int, y1: int}
 
 type cell = {held: option<handle>, before: option<handle>, x: int, y: int, cx: int, cy: int}
@@ -85,7 +84,6 @@ type dab = {
   rim: float,
   within: Ink.bounds,
   center: cell,
-  ahead: cell,
 }
 
 type wipe = {parts: array<part>, a: spot, b: spot, reach: float}
@@ -449,7 +447,7 @@ let capped = (mixed: Color.t, amount, ~had, ~paint, ~old: (Color.t, float), ~opa
  * `opacity` of the line makes each touch lighter: the cell is then one layer
  * of paint, with an amount. The distance runs to the near side of a cell,
  * so the cell under the pen takes the whole touch: a thin brush lays as
- * much paint as a wide one. `ahead` is the place at its front edge.
+ * much paint as a wide one. `ahead` is a place in front of it, for the smudge.
  * Answers the brush after the touch. Refused: a touch that laid at most 70%
  * over paint, so the paint under it showed through as a layer. */
 let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~ahead=p, ~cost, ~opacity, ~mode=0, ~model: Tune.model=Tune.model, ~within=?, ~before=kept) => {
@@ -505,10 +503,17 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~ahead=p, ~cos
   | (Some((paint, amount)), Some(color)) if load > 0. =>
     Some(Board.blend(color, paint, Tune.picks(~fill, ~pick, ~load) *. amount))
   | (Some((paint, _)), _) => Some(paint)
-  | (_, color) => color
+  // An empty brush has no paint to give before it meets some: its last
+  // color is gone.
+  | (None, color) => load > 0. ? color : None
   }
+  // The paint of the paper wets the brush where its center meets it, and
+  // only the paint that was there before the stroke, not its own trail
+  // (Anna, 2026-12-23). Refused: the paint at its front edge, which made an
+  // empty brush lay its old color on bare paper before it touched the ink.
+  let meets = beforeAt(paper, before, floor(p.x), floor(p.y))->Pair.second > thick
   switch color {
-  | None => brush
+  | None => {color: None, load}
   | Some(paint) => {
       // At its end, the paint gets narrow on bare paper.
       let dry = model.narrow > 0. ? Math.min(1., load /. model.narrow) : 1.
@@ -606,7 +611,7 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~ahead=p, ~cos
       }
       let load = Math.max(0., load -. cost)
       let load =
-        amountAt(paper, floor(ahead.x), floor(ahead.y)) > thick
+        meets
           ? Math.max(load, Math.min(model.wetCap, load +. model.wetRate))
           : load
       {color, load}
@@ -754,8 +759,7 @@ let stroke = (paper: t, kept: patch, brush: brush, a: spot, b: spot, ~radii, ~op
           ~within,
           ~before,
         )
-        let ahead = gpuCell(paper, engine, at(t +. front *. (radius +. 1.)), ~before)
-        touches->Array.push({parts, p, radius, cost, opacity, mode, shape, fill, pick, rim, within, center, ahead})
+        touches->Array.push({parts, p, radius, cost, opacity, mode, shape, fill, pick, rim, within, center})
       }
       engine.dabs(touches)
       let answer = {...brush, load: Math.max(0., brush.load -. cost *. Int.toFloat(count))}

@@ -60,7 +60,12 @@ Feature: Board
 
   In finger mode, with the option `finger` or the switch of the brush
   options, a finger paints the board, as the pen does: a
-  tap takes the color, and a drag mixes. A finger that rests on the board
+  tap takes the color, and a drag mixes. The pen or a finger drags only one
+  width of the brush from its touch, 20 px on a board of 288: most touches
+  pick a color, and only a clear move mixes or lays paint (Anna,
+  2026-12-23; refused: 6 px, then 16 px for a finger, then 24 px, which
+  locked the pick too much). A tap on the board
+  puts the refill of the brush on. A finger that rests on the board
   loads an empty brush, the longer the more, until it moves, and empties a
   brush with paint at the same speed. The load starts after 330 ms and is
   full 1000 ms later (Anna, 2026-12-22: 180 and 400 ms, then 600 ms, were
@@ -224,7 +229,7 @@ Feature: Board
   Scenario: An empty brush lays nothing on an empty place
     Given the brush was emptied
     When the pen strokes the board from (40,60) to (120,60)
-    Then the board is empty at (80,60)
+    Then the board is empty at (78,60)
 
   Scenario: With the drop half, the lift keeps the load
     Given the drop is "half"
@@ -232,8 +237,8 @@ Feature: Board
     When the pen strokes the board through "(10,20) (280,20) (280,50)"
     Then the brush has a load of about 0.5
 
-  Scenario: With the drop full, the brush runs out on the board
-    Given the drop is "full"
+  Scenario: With the refill on, the brush runs out on the board
+    Given the drop is "half"
     And the pen tapped the "red" well
     When the pen strokes the board through "(10,20) (280,20) (280,120) (10,120)"
     Then the brush is empty
@@ -247,6 +252,13 @@ Feature: Board
   Scenario: A stroke on the board leaves the page blank
     When the pen strokes the board from (40,60) to (120,60)
     Then the page is blank
+
+  Scenario: A touch of the pen that moves 18 px takes the color and lays no paint
+    Given the pen laid the "red" well at (60,60) on the board
+    And the pen tapped the "blue" well
+    When the pen strokes the board from (60,60) to (78,60)
+    Then the pen has the color of the "red" well
+    And the board is empty at (78,60)
 
   # With the finger
 
@@ -265,6 +277,20 @@ Feature: Board
     When a finger taps the board at (60,60)
     Then the pen has the color of the "red" well
     And the brush holds the color of the "red" well with a full load
+
+  Scenario: With the finger, a touch that moves 18 px takes the color and lays no paint
+    Given a pad where the finger draws
+    And the pen laid the "red" well at (60,60) on the board
+    And the pen tapped the "blue" well
+    When a finger strokes the board from (60,60) to (78,60)
+    Then the pen has the color of the "red" well
+    And the board is empty at (78,60)
+
+  Scenario: With the finger, a touch that moves 24 px lays paint
+    Given a pad where the finger draws
+    And the pen tapped the "red" well
+    When a finger strokes the board from (60,60) to (84,60)
+    Then the board holds the color of the "red" well at (72,60)
 
   Scenario: With the finger, a finger tap on an empty place lays no dot
     Given a pad where the finger draws

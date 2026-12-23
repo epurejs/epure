@@ -68,8 +68,9 @@ type settings = {
    * fixed Teacher colors, "B" for the rings with a board of paint above the
    * wells. */
   picker: string,
-  /** How the brush refills on wet paper: "empty" never, "half" at each pen
-   * up, "full" never runs out. */
+  /** How the brush refills on wet paper: "empty" never, and the brush
+   * stays dirty; "half" at each pen up, with the pen's color; "full" never
+   * runs out (Anna, 2026-12-23). */
   drop: string,
   /** The mixing mode of the brush on wet paper, by its name in `Mix`:
    * "over" by default. */

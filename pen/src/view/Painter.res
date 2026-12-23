@@ -740,14 +740,9 @@ let drawsPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
         Gl.bindTexture(gl, Gl.texture2d, texture)
         Gl.activeTexture(gl, Gl.textureUnit0)
       })
+      // One pass draws the paint and the picture, cell by cell.
       Gl.bindTexture(gl, Gl.texture2d, cells)
       Gl.drawArrays(gl, Gl.triangleStrip, 0, 4)
-      crisp->Option.forEach(((texture, _)) => {
-        uses(context.back)
-        rect(context.back, tile)
-        Gl.bindTexture(gl, Gl.texture2d, texture)
-        Gl.drawArrays(gl, Gl.triangleStrip, 0, 4)
-      })
     })
   }
 }
@@ -1312,12 +1307,45 @@ let laysLayer = (painter: t, context: context, blend: Effect.blend, ~frame, ~w, 
     Gl.disable(gl, Gl.stencilTest)
   })
 
+/** The picture of a host that paints the lines itself, in the place of the
+ * ink: its canvas, sent at each call, over its box of the pad. */
+let drawsHost = (painter: t, context: context, picture: Pad.hostPicture, ~frame: frame, ~w, ~h) => {
+  let gl = painter.gl
+  let back = context.back
+  let texture = Gl.createTexture(gl)
+  Gl.activeTexture(gl, Gl.textureUnit0)
+  Gl.bindTexture(gl, Gl.texture2d, texture)
+  Gl.pixelStorei(gl, Gl.unpackPremultiply, true)
+  Gl.texImageOf(gl, picture.canvas)
+  Gl.pixelStorei(gl, Gl.unpackPremultiply, false)
+  Gl.texParameteri(gl, Gl.texture2d, Gl.minFilter, Gl.linear)
+  Gl.texParameteri(gl, Gl.texture2d, Gl.magFilter, Gl.linear)
+  Gl.texParameteri(gl, Gl.texture2d, Gl.wrapS, Gl.clampToEdge)
+  Gl.texParameteri(gl, Gl.texture2d, Gl.wrapT, Gl.clampToEdge)
+  Gl.useProgram(gl, back.program)
+  Gl.uniform2f(gl, back.at("u_origin"), frame.x, frame.y)
+  Gl.uniform1f(gl, back.at("u_k"), frame.k)
+  Gl.uniform2f(gl, back.at("u_size"), Int.toFloat(w), Int.toFloat(h))
+  Gl.uniform1i(gl, back.at("u_image"), 0)
+  Gl.disable(gl, Gl.depthTest)
+  Stage.masks(gl, false)
+  Gl.enable(gl, Gl.blend)
+  Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
+  Gl.bindVertexArray(gl, context.fx.empty)
+  Gl.uniform4f(gl, back.at("u_rect"), picture.x, picture.y, picture.width, picture.height)
+  Gl.drawArrays(gl, Gl.triangleStrip, 0, 4)
+  Gl.deleteTexture(gl, texture)
+}
+
 /** The pen's ink on the page: its layer with the glaze on a backdrop, or
- * the strokes straight on the canvas. */
-let inks = (painter: t, context: context, ~only=?, ~frame, ~w, ~h) =>
-  switch Pad.glazes(painter.pad) {
-  | Some(blend) => laysLayer(painter, context, blend, ~frame, ~w, ~h)
-  | None => drawsInk(painter, context, ~only?, ~frame, ~w, ~h)
+ * the strokes straight on the canvas. A host that paints the lines itself
+ * shows them on the `screen`; elsewhere, its picture takes their place. */
+let inks = (painter: t, context: context, ~only=?, ~screen=false, ~frame, ~w, ~h) =>
+  switch (painter.pad.hostLayer, Pad.glazes(painter.pad)) {
+  | (Some(_), _) if screen => ()
+  | (Some(asks), _) => asks()->Option.forEach(picture => drawsHost(painter, context, picture, ~frame, ~w, ~h))
+  | (None, Some(blend)) => laysLayer(painter, context, blend, ~frame, ~w, ~h)
+  | (None, None) => drawsInk(painter, context, ~only?, ~frame, ~w, ~h)
   }
 
 /** The strokes written in the place of a hidden content, since it is hidden:
@@ -1579,7 +1607,7 @@ let rec draws = (painter: t) =>
         let time = now()
         passes->Array.forEach(pass =>
           switch pass {
-          | Ink => inks(painter, context, ~frame, ~w, ~h)
+          | Ink => inks(painter, context, ~screen=true, ~frame, ~w, ~h)
           | _ =>
             compiledOf(painter, fx, pass)->Option.forEach(compiled => {
               switch pass {
@@ -1593,7 +1621,7 @@ let rec draws = (painter: t) =>
         )
         asks(painter)
       } else {
-        inks(painter, context, ~frame, ~w, ~h)
+        inks(painter, context, ~screen=true, ~frame, ~w, ~h)
       }
       switch game {
       | Some((game, _)) if painter.holed => drawsFresh(painter, context, game, ~frame, ~w, ~h)
@@ -1877,7 +1905,7 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
           }
         )
       },
-      Tilia.watch(() => (pad.backdrop, pad.glaze, pad.page, pad.pages, pad.wetted), _ => asks(painter)),
+      Tilia.watch(() => (pad.backdrop, pad.glaze, pad.page, pad.pages, pad.wetted, pad.hostLayer), _ => asks(painter)),
       Tilia.watch(() => (pad.view, pad.hand, pad.moved, pad.selection, pad.links), _ => asks(painter)),
       Canvas.resizes(host, () => resizes(painter)),
       // The app may set the page's theme after the pad heard of it.

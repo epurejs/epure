@@ -93,8 +93,16 @@ let labelOf = (knob: knob, value: float) => {
 
 let mix = (a, b, t) => a +. (b -. a) *. t
 
+/** The load from which the brush on wet paper keeps its pure color, and the
+ * load under which it mixes the most, with a straight line between. A full
+ * brush is empty after 600 px, so it mixes from 30 px, and the most from
+ * 240 px. Anna, 2026-12-23: with 0.9 and 0, the mix showed twice too
+ * late, and with 0.5 and 0, as on the board, the brush was unusable. */
+let pure = 0.95
+let mixed = 0.6
+
 /** The share of the board's rule that a load keeps pure. */
-let cover = load => Math.min(1., load /. 0.5)
+let cover = load => Math.max(0., Math.min(1., (load -. mixed) /. (pure -. mixed)))
 
 /** The weight of a touch over paint, at the distance `d` from the center
  * (0 at the center, 1 at the edge), with this load: the cell goes toward
@@ -210,14 +218,17 @@ let shapeAt = (model: model, ~load) =>
 
 /** The same rules in GLSL, for the GPU. */
 let glsl = `
+float tunePure(float load) {
+  return clamp((load - ${mixed->Float.toString}) / ${(pure -. mixed)->Float.toString}, 0.0, 1.0);
+}
 float tuneLays(float shape, float fill, float load, float d) {
   if (fill == 0.0) {
-    float pure = min(1.0, load / 0.5);
+    float pure = tunePure(load);
     return mix(0.2, 1.0, pure) * mix(1.0 - d, 1.0, pure);
   }
   return pow(max(load, 0.0), fill) * (1.0 - pow(min(d, 1.0), shape));
 }
 float tunePicks(float fill, float pick, float load) {
-  return fill == 0.0 ? mix(0.3, 0.0, min(1.0, load / 0.5)) : pick * (1.0 - pow(max(load, 0.0), fill));
+  return fill == 0.0 ? mix(0.3, 0.0, tunePure(load)) : pick * (1.0 - pow(max(load, 0.0), fill));
 }
 `

@@ -51,7 +51,7 @@ it from ReScript, as `Pen.<Module>`.
 ## Key facts
 
 - `Pen.Pad.make` returns a `Pen.Pad.t`. Its labeled arguments are all
-  optional: `~settings`, `~onSettings`, `~onTheme`, `~onTap`, `~wet`,
+  optional: `~settings`, `~onSettings`, `~onTheme`, `~onBrush`, `~onTap`, `~wet`,
   `~page`, `~pages` and `~onPage`.
 - The pad is a tilia object. Read its fields in a `TiliaReact.leaf` or a
   `Tilia.watch`.
@@ -72,6 +72,8 @@ it from ReScript, as `Pen.<Module>`.
   `Pen.Pad.takesShared(pad, json)` and `Pen.Pad.takesDevice(pad, json)` take
   one part and tell nothing back.
 - `onTheme` shows the Theme switch, and hears `"light"` or `"dark"`.
+- `onBrush` shows the Brush switch in the paint options, for a host with brushes of its own. The switch shows the name in `pad.hostBrush`, which the host sets, and the host hears each tap.
+- A host that paints the lines itself sets `pad.hostLayer`, a function that draws its canvas and gives it with its box in pad units (`Pad.hostPicture`). The painter then draws no ink, and a soak, a snapshot and the eyedropper take this picture in its place. `pad.flattens(then)` soaks the lines into the paper as their picture, and the paper stays as it is. With `pad.hostLevels`, the bar shows the drop and the level of `pad.brush`, a still finger loads the brush and the lift refills it, as on wet paper: the host lowers `pad.brush.load` along its lines.
 - `onTap` hears a tap at a pad point. It returns `true` to take the tap.
 - `wet=true` allows wet paper: the option wet of the paint options makes
   the whole page wet. A well holds no drop.

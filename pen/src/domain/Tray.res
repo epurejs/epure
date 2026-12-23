@@ -68,6 +68,7 @@ type extra =
   | Margin
   | Gravity
   | WetPaper
+  | Brush
   | Drop
   | Fingers
 
@@ -143,6 +144,13 @@ let tubes = 8
 /** A pointer that moves farther than this, in pixels, does not tap. */
 let slop = 6.
 
+/** On the board, the pen or a finger paints only this many widths of the
+ * brush from its touch: most touches pick a color, and only a clear move
+ * mixes or lays paint (Anna, 2026-12-23). Refused: `slop`, then 16 px for a
+ * finger: a small move still laid paint; then 1.2 widths, 24 px: a pick
+ * was locked too much. */
+let boardSlop = 1.
+
 /** The ms a pointer stays still before its hold counts. The pen on a well,
  * or on the color button, has no stroke to wait for. A finger may still drag
  * the tray. A long press on an option, for the help, takes the time of a
@@ -184,14 +192,17 @@ let choices = (~swatch, ~bare=false) =>
 /** The options: the drop shows when the host allows wet paper. */
 let optionChoices = (~wet) => wet ? [Pressure, Drop] : [Pressure]
 
-let dropChoices = [Opt(Empty), Opt(Half), Opt(Full)]
+let dropChoices = [Opt(Empty), Opt(Half)]
 
 /** The look of every hexagon of a choice, the palettes and the center: the
  * grey of the theme, the sign in the text color, and a thin outline. The view
  * names its class after it. */
 let look = "sober"
 
-let drops = ["empty", "half", "full"]
+/** The drop is a toggle (Anna, 2026-12-23): "empty" is the smudge, a brush
+ * with no refill, and "half" the refill at each lift. A saved "full", the
+ * paint without end of before, reads as "half". */
+let drops = ["empty", "half"]
 
 let dropOf = (opt: opt) =>
   switch opt {
@@ -256,9 +267,10 @@ let penWell =
  * wet paper lie in the bar, docked too, and an option shows only once
  * (Anna, 2026-12-22). The things set once stand apart, at the far end: the
  * palette, the paper and the rows of wells. A left hand mirrors them. They
- * always fit one line of seven. */
-let paintCells = (~themeSwitch): array<cell> => {
-  let most = [Extra(Pick), ...themeSwitch ? [Extra(Theme)] : []]
+ * always fit one line of seven. A host with brushes of its own adds their
+ * switch. */
+let paintCells = (~themeSwitch, ~brushSwitch=false): array<cell> => {
+  let most = [Extra(Pick), ...brushSwitch ? [Extra(Brush)] : [], ...themeSwitch ? [Extra(Theme)] : []]
   let once = [Extra(Palettes), Extra(Paper), Extra(Rows)]
   let free = perRow - Array.length(most) - Array.length(once)
   [...most, ...Array.make(~length=Math.Int.max(free, 0), Gap), ...once]
@@ -832,6 +844,7 @@ let helpOf = (cell: cell) =>
     )
   | Tool(Paint) => ("Fill", "Tap, then draw around a shape: the pen fills it with color.")
   | Extra(Theme) => ("Dark page", "Tap to switch between a light page and a dark one.")
+  | Extra(Brush) => ("Brush", "Tap to go to the next brush.")
   | Tool(Redo) => ("Redo", "Tap to bring back what undo took away.")
   | Tool(PressureTool) => (
       "Pressure",
@@ -843,7 +856,7 @@ let helpOf = (cell: cell) =>
     )
   | Extra(Drop) => (
       "Paint in the brush",
-      "Full never runs out, half fills the brush again at each lift, and empty does not fill it again. Tap to change it.",
+      "Tap to go from new paint after each line to a brush that only smudges, and back. Hold to clean the brush.",
     )
   | Extra(Zoom) => (
       "Same size on screen",
@@ -1817,6 +1830,8 @@ type action =
   | Pressures(int, bool)
   | Acts(tool)
   | Flips(extra)
+  /** A hold on the drop: the brush is clean, and does not refill. */
+  | Cleans
   /** The picker becomes this palette. */
   | Picks(string)
   /** The brush takes this mixing mode, by its index in `Mix.modes`. */
@@ -1875,6 +1890,12 @@ type action =
   | LeavesHelp
 
 let spotOf = (pointer: pointer): spot => {x: pointer.x, y: pointer.y}
+
+/** How far a pointer moves from its touch on a cell before it drags, in
+ * pixels: on the board, `boardSlop` widths of the brush as the board shows
+ * it. */
+let slopOf = (cell, context: context) =>
+  cell == Board ? boardSlop *. 2. *. Board.brush *. context.boardCell /. Board.cell : slop
 
 /** Pressure and a drop turn off what the well has, or turn it on. The pen
  * holds its own as a well. */
@@ -2161,7 +2182,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     | None => (Picking({id: None, center, on: None}), [])
     }
   | (Pressing({id, kind, cell, start}), Move(pointer)) if pointer.id == id =>
-    if Rings.dist(spotOf(pointer), start) <= slop {
+    if Rings.dist(spotOf(pointer), start) <= slopOf(cell, context) {
       (state, [])
     } else if cell == Extra(Spacing) && kind == Pen {
       // The pen sets the spacing of the guides from where it touched.
@@ -2219,6 +2240,8 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     | Tool(Undo as tool) => (Repeating({id, tool}), [Acts(tool)])
     // A hold on wet paper opens the grid of the mixing modes.
     | Extra(WetPaper) => (Mixing({id: Some(id), on: None}), [])
+    // A hold on the drop cleans the brush; its tap goes to the next level.
+    | Extra(Drop) => (Spent({id: id}), [Cleans])
     | cell if isOption(cell) => (Spent({id: id}), [EntersHelp(cell)])
     | _ => (state, [])
     }
@@ -2239,7 +2262,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       [Charges(start, ms -. Board.chargesAfter)],
     )
   | (Charging({id, start}), Move(pointer)) if pointer.id == id =>
-    Rings.dist(spotOf(pointer), start) <= slop
+    Rings.dist(spotOf(pointer), start) <= slopOf(Board, context)
       ? (state, [])
       : (Painting({id, last: spotOf(pointer)}), [Begins(start), Smears(start, spotOf(pointer))])
   | (Charging({id}), Up(pointer) | Cancel(pointer)) if pointer.id == id => (Idle, [])

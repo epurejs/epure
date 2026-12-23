@@ -226,6 +226,8 @@
  * and at 25% while it can do nothing (Anna, 2026-12-22: the selection did
  * not show enough). */
 .scribble .tray__tool .tray__icon { opacity: .7; }
+/* The refill shows its color as it is. */
+.scribble .tray__tool .tray__icon.tray__refill { opacity: 1; }
 .scribble .tray__tool.on .tray__icon { opacity: 1; }
 .scribble .tray__tool.idle { color: var(--tray-ink); }
 .scribble .tray__tool.idle .tray__icon { opacity: .25; }

@@ -1,6 +1,6 @@
 ---
-title: Brush curves on wet paper
-wip: brush-curves-on-wet-paper.md
+title: "Brushes: record, compare, build"
+wip: brushes-record-compare-build.md
 ---
 
-On wet paper, the brush covers until half empty, then mixes only at the end: boring. Find curves that make the brush mix all along: its shape (pointy to flat), how much it lays along a stroke, how much it picks up. Anna tries them on the phone with sliders; the log keeps each try.
+Good brushes to paint on wet paper: a sharp one for details, a wash that moves the paint, and a way to add others. The vector pen stays for writing. Record Anna's strokes as cases, replay them with each brush, with and without pressure and opacity, and find the bugs. Then tune the promising brushes on clear objectives.

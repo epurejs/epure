@@ -154,8 +154,8 @@ Feature: Tray
   of palette is the sign of the palette.
   The brush options: redo, the pressure, the gravity, the drop
   when the host allows wet paper, the width on the screen (the switch
-  "zoom"), the hand and the finger: with wet paper, one line of seven. The
-  drop goes from empty to half to full. The width of the eraser is the hold
+  "zoom"), the hand and the finger: with wet paper, one line of seven. A tap
+  on the drop cleans the brush, and a hold fills it and keeps it filled. The width of the eraser is the hold
   on the eraser of the bar: the eraser keeps its own width.
   Refused: a second eraser in the brush options, useless beside the one of
   the bar. Refused: the line button setting the eraser's width.
@@ -960,11 +960,23 @@ Feature: Tray
     When the pen taps the option "wet"
     Then the pen's drop is "half"
 
-  Scenario: On wet paper, a tap on the drop of the bar changes it
+  Scenario: On wet paper, a tap on the empty drop of the bar makes it half
+    Given the host allows wet paper
+    And the pen paints on wet paper with the drop "empty"
+    When the pen taps the option "drop"
+    Then the pen's drop is "half"
+
+  Scenario: On wet paper, a tap on the half drop of the bar makes it empty
+    Given the host allows wet paper
+    And the pen paints on wet paper with the drop "half"
+    When the pen taps the option "drop"
+    Then the pen's drop is "empty"
+
+  Scenario: On wet paper, a hold on the drop of the bar empties it
     Given the host allows wet paper
     And the pen paints on wet paper
-    When the pen taps the option "drop"
-    Then the pen's drop is "full"
+    When the pen holds the option "drop"
+    Then the pen's drop is "empty"
 
   Scenario: A tap on redo gives back what undo took
     Given the pen drew 1 lines on the page
@@ -984,19 +996,12 @@ Feature: Tray
     When the pen taps the option "gravity"
     Then the option "gravity" is on
 
-  Scenario: A tap on the drop goes from half to full
-    Given the host allows wet paper
-    And the pen opened the brush options
-    When the pen taps the option "drop"
-    Then the pen's drop is "full"
-    And the option "drop" shows "full"
-
-  Scenario: A second tap on the drop gives the empty drop
+  Scenario: A second tap on the drop goes back to the refill
     Given the host allows wet paper
     And the pen opened the brush options
     And the pen tapped the option "drop"
     When the pen taps the option "drop"
-    Then the pen's drop is "empty"
+    Then the pen's drop is "half"
 
   Scenario: The drop keeps the paper dry
     Given the host allows wet paper
@@ -3750,9 +3755,9 @@ Feature: Tray
   Scenario: The rows, the drop and the paper of another device come, and the pen stays
     Given the host allows wet paper
     And the pen's pressure is set "off"
-    When another device sends 1 rows of wells, the drop "full", wet paper and the pressure on
+    When another device sends 1 rows of wells, the drop "empty", wet paper and the pressure on
     Then the tray shows 1 rows of wells
-    And the pen's drop is "full"
+    And the pen's drop is "empty"
     And the paper is "wet"
     And the pen's pressure is "off"
 

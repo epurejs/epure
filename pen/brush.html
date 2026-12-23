@@ -19,6 +19,8 @@
       #liked, #time { color: #777; }
       #paper { width: 600px; height: 600px; image-rendering: pixelated; background: #fffdf7; box-shadow: 0 1px 6px rgba(0,0,0,.15); }
       #band { width: 600px; height: 48px; display: block; margin-top: 8px; background: #fff; }
+      .lanes[hidden] { display: none; }
+      #discs { display: block; margin-top: 8px; }
       .note { width: 600px; color: #666; font-size: 12px; }
     </style>
   </head>
@@ -27,14 +29,23 @@
       <h1>Brush bench</h1>
       <div class="tools">
         <label>Model <select id="kind">
+          <option value="wet">wet brush</option>
+          <option value="lanes">lanes</option>
           <option value="board">board</option>
           <option value="paper">paper</option>
         </select></label>
         <label>Ground <select id="ground">
+          <option value="stripes">stripes</option>
+          <option value="band">blue band</option>
           <option value="pink">pink</option>
           <option value="squares">squares</option>
           <option value="lines">lines</option>
           <option value="bare">bare paper</option>
+        </select></label>
+        <label class="lanes">Drop <select id="drop">
+          <option value="full">full</option>
+          <option value="half">half</option>
+          <option value="empty">empty</option>
         </select></label>
         <button id="reset">Reset</button>
         <button id="boardRes">Board pixels</button>
@@ -47,6 +58,8 @@
     <div>
       <canvas id="paper" width="300" height="300"></canvas>
       <canvas id="band" width="600" height="48"></canvas>
+      <canvas id="discs" class="lanes" width="380" height="180"></canvas>
+      <div class="note lanes">Lanes: the circle on the paper is the brush at the step of the discs, with a line to its front. The discs: at the left, the colors it holds; at the right, their amounts, black for full. The front is up.</div>
       <div class="note">A blue brush drawn in a spiral from the middle out, at once. The board model paints cells as the board does. Under it: the brush along the stroke, its color, its load as the height. <span id="time"></span></div>
     </div>
     <script type="module" src="/src/playground/BrushBench.mjs"></script>

@@ -185,6 +185,86 @@ given("a blank pad with wet paper", ({step}) => {
     let id = Fixture.staysStill(pad.contents, x, y, ms)
     pad.contents.takes(Up(Fixture.pointer(~id, ~kind=Touch, ~x, ~y)))
   })
+  // The finger rolls as it presses: it slides at once, then stays.
+  step("one finger slides {number} px from ({number},{number}) in {number} ms and stays {number} ms", (px, x, y, slide, ms) => {
+    let id = Fixture.finger()
+    let pad = pad.contents
+    pad.takes(Down(Fixture.pointer(~id, ~kind=Touch, ~x, ~y, ~t=0.)))
+    let t = ref(Fixture.frame)
+    while t.contents < slide +. ms {
+      let at = Math.min(1., t.contents /. slide)
+      pad.takes(Move(Fixture.pointer(~id, ~kind=Touch, ~x=x +. px *. at, ~y, ~t=t.contents)))
+      pad.rests(id, t.contents)
+      t := t.contents +. Fixture.frame
+    }
+    pad.rests(id, slide +. ms)
+  })
+  step("one finger stays {number} ms at ({number},{number}), then draws to ({number},{number}) and lifts", (ms, x, y, x1, y1) => {
+    let pad = pad.contents
+    let id = Fixture.staysStill(pad, x, y, ms)
+    for k in 1 to 10 {
+      let part = Int.toFloat(k) /. 10.
+      let at = Fixture.pointer(~id, ~kind=Touch, ~x=x +. (x1 -. x) *. part, ~y=y +. (y1 -. y) *. part, ~t=ms +. 16. *. Int.toFloat(k))
+      pad.takes(Move(at))
+    }
+    pad.takes(Up(Fixture.pointer(~id, ~kind=Touch, ~x=x1, ~y=y1, ~t=ms +. 170.)))
+  })
+  // The pen stays still on the paper, with the view's timer, then lifts.
+  step("the pen stays {number} ms at ({number},{number}) and lifts", (ms, x, y) => {
+    let pad = pad.contents
+    pad.takes(Down(Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x, ~y, ~t=0.)))
+    Fixture.rests(pad, Fixture.pen, ms)
+    pad.takes(Up(Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x, ~y, ~t=ms)))
+  })
+  // A still pen sends its moves at the same place, every 4 ms, as the
+  // Pencil does.
+  step("the pen stays {number} ms at ({number},{number}) with its moves and lifts", (ms, x, y) => {
+    let pad = pad.contents
+    let pen = Fixture.pen
+    pad.takes(Down(Fixture.pointer(~id=pen, ~kind=Pen, ~x, ~y, ~t=0.)))
+    let t = ref(4.)
+    while t.contents < ms {
+      pad.takes(Move(Fixture.pointer(~id=pen, ~kind=Pen, ~x, ~y, ~t=t.contents)))
+      pad.rests(pen, t.contents)
+      t := t.contents +. 4.
+    }
+    pad.rests(pen, ms)
+    pad.takes(Up(Fixture.pointer(~id=pen, ~kind=Pen, ~x, ~y, ~t=ms)))
+  })
+  step("the pen stays {number} ms at ({number},{number}), roams to ({number},{number}) and stays {number} ms there", (ms, x, y, x1, y1, more) => {
+    let pad = pad.contents
+    let pen = Fixture.pen
+    pad.takes(Down(Fixture.pointer(~id=pen, ~kind=Pen, ~x, ~y, ~t=0.)))
+    Fixture.rests(pad, pen, ms)
+    for k in 1 to 10 {
+      let part = Int.toFloat(k) /. 10.
+      let t = ms +. 16. *. Int.toFloat(k)
+      pad.takes(Move(Fixture.pointer(~id=pen, ~kind=Pen, ~x=x +. (x1 -. x) *. part, ~y=y +. (y1 -. y) *. part, ~t)))
+      pad.rests(pen, t)
+    }
+    let start = ms +. 160.
+    let t = ref(start +. Fixture.frame)
+    while t.contents < start +. more {
+      pad.rests(pen, t.contents)
+      t := t.contents +. Fixture.frame
+    }
+    pad.rests(pen, start +. more)
+    pad.takes(Up(Fixture.pointer(~id=pen, ~kind=Pen, ~x=x1, ~y=y1, ~t=start +. more)))
+  })
+  step("the brush has a load under {number}", (load: float) =>
+    expect(Pad.wetBrush(pad.contents).load < load).toBe(true)
+  )
+  step("the pen stays {number} ms at ({number},{number}), then draws to ({number},{number}) and lifts", (ms, x, y, x1, y1) => {
+    let pad = pad.contents
+    let pen = Fixture.pen
+    pad.takes(Down(Fixture.pointer(~id=pen, ~kind=Pen, ~x, ~y, ~t=0.)))
+    Fixture.rests(pad, pen, ms)
+    for k in 1 to 10 {
+      let part = Int.toFloat(k) /. 10.
+      pad.takes(Move(Fixture.pointer(~id=pen, ~kind=Pen, ~x=x +. (x1 -. x) *. part, ~y=y +. (y1 -. y) *. part, ~t=ms +. 16. *. Int.toFloat(k))))
+    }
+    pad.takes(Up(Fixture.pointer(~id=pen, ~kind=Pen, ~x=x1, ~y=y1, ~t=ms +. 170.)))
+  })
   step("a drop above the finger shows the color of the {string} well", name =>
     holdsWell(
       pad.contents.fingerDrop
@@ -203,23 +283,28 @@ given("a blank pad with wet paper", ({step}) => {
       tapsTool(name)
     }
   )
-  // The drop of the brush options goes from one to the next; the option
-  // wet of the paint options wets the whole page.
-  // A choice of the drop it has goes once around, so it is a new choice.
-  let choosesDrop = drop => {
-    let count = ref(0)
-    while (pad.contents.settings.drop != drop || count.contents == 0) && count.contents < 3 {
-      taps(Extra(Drop), place())
-      count := count.contents + 1
-    }
+  // The option wet of the paint options wets the whole page. A tap on the
+  // drop puts the refill off, and a hold puts it on.
+  let holdsDrop = () => {
+    let {x, y} = place()
+    let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x, y}
+    pad.contents.trays(Down(at, Extra(Drop)))
+    pad.contents.trays(Held(Fixture.pen))
+    pad.contents.trays(Up(at))
   }
+  let rec choosesDrop = drop =>
+    if pad.contents.settings.drop != drop {
+      taps(Extra(Drop), place())
+      choosesDrop(drop)
+    }
+  step("the pen taps the drop", () => taps(Extra(Drop), place()))
+  step("the pen holds the drop", holdsDrop)
   let wetsWith = drop => {
     choosesDrop(drop)
     if pad.contents.settings.paper != "wet" {
       taps(Extra(WetPaper), place())
     }
   }
-  step("the pen chooses the drop {string}", choosesDrop)
   step("the pen makes the paper wet with the drop {string}", wetsWith)
   step("the pen made the paper wet with the drop {string}", wetsWith)
   step("the pen draws through {string}", draws)
@@ -352,6 +437,9 @@ given("a blank pad with wet paper", ({step}) => {
   })
   step("the paper is bare at ({number},{number})", (x, y) => expect(Wet.at(pad.contents.paper, {x, y})).toEqual(None))
   step("the brush holds the color of the {string} well", name => holdsWell(brushColor(), name))
+  step("the pen has the color of the {string} well", name =>
+    holdsWell(Color.ofHex(Pad.shownColor(pad.contents, Pad.penColor(pad.contents))), name)
+  )
   step("the brush holds the color of the {string} well with a full load", name => {
     holdsWell(brushColor(), name)
     expect(Pad.wetBrush(pad.contents).load).toBe(1.)
