@@ -269,7 +269,7 @@ Built on 2026-12-08. The scenarios are `Game.feature` (pen) and `World.feature` 
 let stop = pad.plays(play => {
   frame: _ => (),
   touch: _ => play.breaks({item: "View"}, ~force=400., ~from={x: 0., y: 0.}, ~seed=1),
-})
+}, ~engine=EpurePhysics.Engine.loads)
 ```
 
 | `play` | What it does |
@@ -306,7 +306,7 @@ let stop = pad.plays(play => {
 ::: settled
 **The physics** 2026-12-08
 
-`@epure/physics` holds the engine, Rapier, behind a small API (`World.res`). The surface always depends on it, and loads it at the first game: 1.3 MB (gzip). Anna tried Rapier and nape-js on the same game: "rapier is much better : it's fast and stable". Refused: nape-js (150 KB). Refused: pieces computed in a shader, that hit nothing.
+`@epure/physics` holds the engine, Rapier, behind a small API (`World.res`). The surface uses only its types. The app gives the engine to the game: `pad.plays(game, ~engine=EpurePhysics.Engine.loads)`, which loads Rapier at the first game: 1.3 MB (gzip). An app with no game never names `Engine`, so its build has no Rapier, and a service worker does not precache it (morse, 2026-12-22). Anna tried Rapier and nape-js on the same game: "rapier is much better : it's fast and stable". Refused: nape-js (150 KB). Refused: pieces computed in a shader, that hit nothing.
 
 A soft body is a grid of triangles of an elastic material, as rubber. The picture bends with the triangles. Refused: soft springs, since the box sank into the floor. Refused: the air of 8 units that Rapier puts around a soft body, since the box did not fit its card. The grains are only drawn: they hit nothing.
 :::

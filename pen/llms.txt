@@ -132,8 +132,10 @@ it from ReScript, as `Pen.<Module>`.
 - `pad.effect` takes an `array<Pen.Effect.pass>`: `Ink`, `Ribbon(...)`,
   `Particles(...)` or `Screen(...)`. The host writes the hooks in GLSL.
   `pad.host` gives four numbers that the hooks read as `u_host`.
-- `let stop = pad.plays(game)` starts a game on the content and the ink
-  (`EpureSurface.Game`). During a game, the pencil and the fingers go to it.
+- `let stop = pad.plays(game, ~engine=EpurePhysics.Engine.loads)` starts a
+  game on the content and the ink (`EpureSurface.Game`). Add
+  `@epure/physics` to the app's dependencies. An app with no game never
+  names `EpurePhysics.Engine`, so its build has no Rapier. During a game, the pencil and the fingers go to it.
   `ground` in the backdrop is what never breaks.
 - `pad.lays(Some(backdrop))` lays a `Pen.Backdrop.t` under the ink.
   `pad.lays(None)` takes it away. Wrap an image with `Pen.Backdrop.image`.

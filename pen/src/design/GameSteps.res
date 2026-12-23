@@ -34,7 +34,7 @@ given("a game on three classes with a line of ink", async ({step}) => {
       stops: () => stopped := stopped.contents + 1,
     }
   }
-  let stops = ref(pad.plays(play => game(play)))
+  let stops = ref(pad.plays(play => game(play), ~engine=EpurePhysics.Engine.loads))
 
   // The engine loads: the game starts a moment later.
   let waits = () => Promise.make((resolve, _) => ignore(setTimeout(() => resolve(), 5)))
@@ -156,7 +156,7 @@ given("a game on three classes with a line of ink", async ({step}) => {
   step("the class {number} lies over y {number}", (number: int, y: float) => expect(lowest(number)).toBeLessThan(y))
   step("the class {number} lies under y {number}", (number: int, y: float) => expect(lowest(number)).toBeGreaterThan(y))
   step("a game that lets the pen write", async () => {
-    stops := pad.plays(play => game(play, ~writes=_ => true))
+    stops := pad.plays(play => game(play, ~writes=_ => true), ~engine=EpurePhysics.Engine.loads)
     await loads()
   })
   let box = () =>
@@ -241,7 +241,7 @@ given("a game on three classes with a line of ink", async ({step}) => {
     pad.plays(_ => {
       second := true
       {frame: _ => ()}
-    })
+    }, ~engine=EpurePhysics.Engine.loads)
   step("a second game starts", async () => {
     let _ = starts()
     await loads()

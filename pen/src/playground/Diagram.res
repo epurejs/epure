@@ -441,7 +441,7 @@ let plays = () =>
   if pad.playing {
     stop.contents()
   } else {
-    stop := pad.plays(game)
+    stop := pad.plays(game, ~engine=EpurePhysics.Engine.loads)
   }
 
 let guides = () =>

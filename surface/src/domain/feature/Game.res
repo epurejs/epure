@@ -2,7 +2,8 @@
 // the content and the ink that are there. The game moves the view and gives
 // looks to places: it never writes the ink or the items. So `stop` makes all
 // whole again. The world of `@epure/physics` moves what breaks, falls and
-// wobbles. It is loaded when the first game starts.
+// wobbles. The app gives its engine, `EpurePhysics.Engine.loads`, so the
+// surface names no engine: an app with no game never bundles Rapier.
 
 open Model
 
@@ -611,8 +612,6 @@ let start = (host: host<'stroke>, world: World.t, game: game<'stroke>): t => {
   made
 }
 
-/** The world comes with its engine, the first time that a game asks for it. */
-let loads = async () => {
-  let ready = await import(EpurePhysics.RapierWorld.ready)
-  await ready()
-}
+/** What makes the world of a game: `EpurePhysics.Engine.loads`. It loads the
+ * engine the first time. */
+type engine = unit => promise<World.t>

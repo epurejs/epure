@@ -42,6 +42,7 @@
     "@epure/surface": "workspace:*"
   },
   "devDependencies": {
+    "@epure/physics": "workspace:*",
     "@epure/vitest": "2.1.0",
     "@rescript/react": "^0.15.0",
     "@rescript/runtime": "^12.3.0",

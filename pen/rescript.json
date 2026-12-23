@@ -12,5 +12,5 @@
   "suffix": ".mjs",
   "jsx": { "version": 4 },
   "dependencies": ["tilia", "@tilia/react", "@rescript/react", "@epure/surface"],
-  "dev-dependencies": ["@epure/vitest"]
+  "dev-dependencies": ["@epure/vitest", "@epure/physics"]
 }

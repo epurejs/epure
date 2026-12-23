@@ -334,9 +334,10 @@ type t = {
   mutable writing: bool,
   /** Starts a game on the content and the ink that are there, and answers
    * what stops it. A game changes only looks and the view: after the stop,
-   * all is as before. A second game stops the first. The engine loads with
-   * the first game, so `game` is called a moment later. */
-  plays: Game.game<stroke> => unit => unit,
+   * all is as before. A second game stops the first. `engine` makes the
+   * world: `EpurePhysics.Engine.loads`. The engine loads with the first game,
+   * so `game` is called a moment later. */
+  plays: (Game.game<stroke>, ~engine: Game.engine) => unit => unit,
   /** The host sets the page settings, as a file holds them, or only the
    * desk color: "#rrggbbaa", or "" for the theme's ground. The pad does not
    * tell them back. */
@@ -3812,7 +3813,7 @@ let make = (
       }
     }
   let stopsGame = ref(() => ())
-  let plays = (pad: t, game: Game.game<stroke>) => {
+  let plays = (pad: t, game: Game.game<stroke>, ~engine: Game.engine) => {
     stopsGame.contents()
     let over = ref(false)
     let stop = () =>
@@ -3876,7 +3877,7 @@ let make = (
     }
     let starts = async () =>
       try {
-        let world = await Game.loads()
+        let world = await engine()
         if !over.contents {
           let game = Game.start(host, world, game)
           kept.game = Some(game)
@@ -4130,7 +4131,7 @@ let make = (
     ),
     playing: false,
     writing: false,
-    plays: derived(pad => game => plays(pad, game)),
+    plays: derived(pad => (game, ~engine) => plays(pad, game, ~engine)),
     setsPage: derived(pad => page => pad.page = page),
     setsDesk: derived(pad => desk => pad.page = {...pad.page, desk}),
     shoots: None,
