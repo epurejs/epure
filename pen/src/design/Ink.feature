@@ -162,6 +162,12 @@ Feature: Ink
     When the pen draws through "0,0 1,0 2,0" at pressure "0.9 0.3 0.3", 100 ms apart
     Then the pressure is 0.3 at (0,0)
 
+  Scenario: The first pressure waits until the pressure settles after the first value
+    Anna's case 6 (2026-12-23): the pen moved 3.6 units while Safari's first
+    value held, then the pressure fell over a few events to the hand's 0.02.
+    When the pen draws through "0,0 0.5,0 1.6,0 2.2,0 3.6,0 4,0 4.7,0 5.8,0 6.5,0 7.6,0 8.3,0 9.4,0 10.1,0 11.2,0 11.9,0 12.8,0" at pressure "0.08 0.08 0.08 0.08 0.08 0.08 0.05 0.03 0.03 0.02 0.02 0.03 0.03 0.03 0.03 0.03", 4 ms apart
+    Then the pressure is 0.02 at (0,0)
+
   Scenario: The first value of a contact waits for the next one
     When the pen draws through "0,0 5,0 10,0" at pressure "0.08 0.08 0.163", 10 ms apart
     Then the pressure is 0.163 at (0,0)

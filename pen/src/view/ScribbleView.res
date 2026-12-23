@@ -75,6 +75,24 @@ module Selection = {
   )
 }
 
+/** A message of the pad, at the top for four seconds. */
+module Notice = {
+  @react.component
+  let make = leaf((~pad: Pad.t) => {
+    let notice = pad.notice
+    React.useEffect1(() =>
+      notice->Option.map(_ => {
+        let timer = setTimeout(() => pad.notice = None, 4000)
+        () => clearTimeout(timer)
+      })
+    , [notice])
+    switch notice {
+    | Some(text) => <p className="scribble__notice" role="status"> {React.string(text)} </p>
+    | None => React.null
+    }
+  })
+}
+
 /** The eraser's circle, while it touches. */
 module Eraser = {
   @react.component
@@ -449,6 +467,7 @@ let make = leaf((
         />
         <Selection pad />
         <Eraser pad />
+        <Notice pad />
       </Paper>
     </div>
     {tray->Option.getOr(<TrayView pad />)}

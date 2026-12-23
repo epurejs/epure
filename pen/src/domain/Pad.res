@@ -47,7 +47,7 @@ type laid =
    * the lift. */
   | Filled({outline: array<Ink.point>, brush: Wet.brush, settings: Ink.settings})
   /** With `finger`, the switch to wet soaked this picture. */
-  | Soaked(Wet.raster)
+  | Soaked(array<Wet.raster>)
 
 /** A step of the history: the way to its strokes, the tiles of paint that it
  * changed, the ink tiles that it changed, as they were, and the desk color
@@ -221,13 +221,16 @@ type t = {
    * does, and acts on the tray. */
   finger: bool,
   /** The host's option `finger`, for a phone page: the finger mode is on at
-   * every start, the drop starts empty, the switch to wet soaks the picture
-   * of the page, and the wet page is fixed. */
+   * every start, the drop starts empty, and the switch to wet soaks the ink
+   * into the tiles of the paper. */
   fingerHost: bool,
-  /** With `finger`, the one page of wet paper, in pad units, that the switch
-   * to wet declares: the paint stops at its edges, and the image is that
-   * page. */
-  mutable wetPage: option<EpureSurface.Model.rect>,
+  /** The most tiles of wet paper that hold a picture of ink: about 2.75 MiB
+   * each at 3 pixels for a pad unit, 275 MiB for 100. The switch to wet
+   * soaks no line that would pass it. */
+  mutable soakBudget: int,
+  /** A message for the person, that the view shows a few seconds: a switch
+   * to wet left lines as ink. */
+  mutable notice: option<string>,
   /** While the switch to wet runs over frames: its share done, from 0 to 1.
    * The wet option shows it, and the pad takes no stroke meanwhile. */
   mutable soaking: option<float>,
@@ -350,8 +353,11 @@ type t = {
   mutable under: option<string>,
   /** The mounted painter draws the paint and the ink of a box of whole pad
    * units, from (x, y), at the sharpness of the screen, on a clear ground.
-   * With `finger`, the switch to wet soaks that picture. */
-  mutable rasters: option<(~x: int, ~y: int, ~columns: int, ~rows: int) => option<Wet.raster>>,
+   * With `finger`, the switch to wet soaks that picture. With `only`, the
+   * picture holds the paint and these strokes alone. */
+  mutable rasters: option<
+    (~x: int, ~y: int, ~columns: int, ~rows: int, ~only: option<array<string>>) => option<Wet.raster>,
+  >,
   /** The disc reads the color under it again. */
   resamples: unit => unit,
   /** A picture of a rectangle of the pad, given in pad units: the paper, the
@@ -1369,7 +1375,7 @@ let laysAgain = (paper, patch, laid: laid, ~within=?, ~alone=true) =>
   | Brushed({raw, brush, settings, zoom}) =>
     let before = alone ? None : Some(Dict.make())
     ignore(brushed(paper, patch, brush, raw, settings, ~zoom, ~laid=0, ~within?, ~before?))
-  | Soaked(raster) => Wet.soaks(paper, patch, raster)
+  | Soaked(rasters) => rasters->Array.forEach(raster => Wet.soaks(paper, patch, raster))
   | Filled({outline, brush, settings}) =>
     let before = alone ? None : Some(Dict.make())
     ignore(filled(paper, patch, outline, brush, settings, ~within?, ~before?))
@@ -1377,6 +1383,9 @@ let laysAgain = (paper, patch, laid: laid, ~within=?, ~alone=true) =>
     raw->Array.forEachWithIndex((b, index) => {
       let a = raw[index - 1]->Option.getOr(b)
       Wet.wipe(paper, patch, spotOf(a), spotOf(b), ~width)
+      if index == raw->Array.length - 1 {
+        Wet.dropsBare(paper, patch)
+      }
     })
   }
 
@@ -1613,47 +1622,22 @@ let inkKey = (pad: t) => {
   `${under}|${declaredKey(pad)}`
 }
 
-/** The desk around the wet page of a finger, as in the croquis: the paper
- * of the person fills the page. */
-let wetDesk = "#cfcac0ff"
-
-/** With `finger`, a host that allows wet paper gives the pad one page: the
- * first screen, fixed at the first stroke. */
+/** With `finger`, a host that allows wet paper soaks the ink into the
+ * tiles of the paper, on a canvas with no page. */
 let wetCapable = (pad: t) => pad.fingerHost && pad.wet
 
-/** The page of a pad that can turn wet: the one it fixed, or the screen. */
-let pageOf = (pad: t): EpureSurface.Model.rect =>
-  pad.wetPage->Option.getOr({
-    x: 0.,
-    y: 0.,
-    width: Math.floor(pad.pane.width),
-    height: Math.floor(pad.pane.height),
-  })
-
-/** The page that shows: on dry paper too, when the pad can turn wet, so the
- * person sees what the switch to wet keeps. */
-let shownPage = (pad: t) =>
-  switch pad.wetPage {
-  | Some(page) if pad.settings.paper == "wet" => Some(page)
-  | _ if wetCapable(pad) => Some(pageOf(pad))
-  | _ => None
-  }
+/** The rectangle of the pad that the screen shows. */
+let screenOf = (pad: t): EpureSurface.Model.rect => {
+  x: pad.view.x,
+  y: pad.view.y,
+  width: pad.pane.width /. pad.view.zoom,
+  height: pad.pane.height /. pad.view.zoom,
+}
 
 /** What the pad lays under the ink in this rectangle of the pad, when the
- * host lays no image: a paper of the host is the desk. With `finger`, the wet
- * page lies on a desk of its own. */
+ * host lays no image: a paper of the host is the desk. */
 let groundOf = (pad: t, ~view: Ink.bounds) =>
-  switch shownPage(pad) {
-  | _ if holdsPdf(pad) => None
-  | Some({x, y, width, height}) => {
-      let paper = deskOf(pad)
-      Some({
-        Pages.desk: wetDesk,
-        rects: [{color: paper == "" ? Pages.white : paper, x, y, width, height}],
-      })
-    }
-  | _ => Some(Pages.groundOf({...pad.page, desk: deskOf(pad)}, ~pages=pad.pages, ~view))
-  }
+  holdsPdf(pad) ? None : Some(Pages.groundOf({...pad.page, desk: deskOf(pad)}, ~pages=pad.pages, ~view))
 
 /** The pages that meet this rectangle of the pad, where the ink glazes: the
  * host's images, or the pad's own pages. Around them, the ink covers. */
@@ -1889,6 +1873,7 @@ let trayContext = (pad: t): Tray.context => {
   pen: trayPen(pad),
   selected: selects(pad),
   eraser: pad.settings.eraser,
+  erasing: pad.settings.tool == "eraser",
   spacing: pad.page.spacing,
   color: index =>
     Color.ofHex(
@@ -2046,39 +2031,41 @@ let rejoined = (parts: array<stroke>, ~id, settings: Ink.settings) =>
 
 external plain: array<Ink.point> => array<Surface.point> = "%identity"
 
-/** The wet page as a box: no paint lies out of it. */
-let pageBox = (pad: t): option<Ink.bounds> =>
-  pad.wetPage->Option.map(({x, y, width, height}): Ink.bounds => {
-    left: x,
-    top: y,
-    right: x +. width,
-    bottom: y +. height,
-  })
-
-/** The share of the ink's size that the page leaves around it. */
-let pageMargin = 0.05
-
-/** The view of a page of a fixed size: a page narrower than the screen sits
- * in its middle, with the desk around it, and a wider one fills it. */
-let within = (view: Gesture.view, page: EpureSurface.Model.rect, ~screen: size): Gesture.view => {
-  let along = (at, start, length, shown) =>
-    length <= shown
-      ? start -. (shown -. length) /. 2.
-      : Math.max(start, Math.min(start +. length -. shown, at))
+/** The box of a stroke's ink at the pad's settings: its points and its
+ * curves, and around them half its width, as wide as the pressure or the
+ * gravity can make it, and one unit more for the soft edge. */
+let widthBox = (pad: t, stroke: stroke): Ink.bounds => {
+  let raw = stroke.raw->Array.reduce(Ink.empty, Ink.spread)
+  let line = stroke.area != None ? raw : stroke.line->Option.mapOr(raw, Ink.lineBox)
+  let grows = stroke.pressure == Some(true) ? Ink.hardest : stroke.gravity == Some(true) ? Ink.uphill : 1.
+  let half = stroke.area != None ? 1. : widthOf(stroke, pad.settings) /. 2. *. grows +. 1.
   {
-    x: along(view.x, page.x, page.width, screen.width /. view.zoom),
-    y: along(view.y, page.y, page.height, screen.height /. view.zoom),
-    zoom: view.zoom,
+    left: Math.min(raw.left, line.left) -. half,
+    top: Math.min(raw.top, line.top) -. half,
+    right: Math.max(raw.right, line.right) +. half,
+    bottom: Math.max(raw.bottom, line.bottom) +. half,
   }
 }
 
-/** The view kept inside the page that shows: the home that the home button
- * gives. A pan or a zoom keeps no limit. */
-let keptIn = (pad: t, view: Gesture.view) =>
-  switch shownPage(pad) {
-  | Some(page) => within(view, page, ~screen=pad.pane)
-  | None => view
-  }
+/** The tiles of the paper that hold a picture, by key. */
+let pictured = (pad: t) =>
+  pad.paper.tiles
+  ->Dict.toArray
+  ->Array.filterMap(((key, tile: Wet.tile)) => tile.crisp->Option.map(_ => key))
+
+/** The tiles, by key, that the ink of these strokes meets. */
+let tilesOfInk = (pad: t, strokes: array<stroke>) => {
+  let keys = Set.make()
+  strokes->Array.forEach(stroke =>
+    Wet.tilesIn(widthBox(pad, stroke))->Array.forEach(((column, row)) => keys->Set.add(Wet.keyOf(column, row)))
+  )
+  keys->Set.values->Array.fromIterator
+}
+
+
+
+/** The share of the ink's size that the page leaves around it. */
+let pageMargin = 0.05
 
 /** The page of a drawing, in whole pad units: `page`, or the first screen,
  * when it holds all the ink. Else the box of all the ink with a margin of
@@ -2086,14 +2073,7 @@ let keptIn = (pad: t, view: Gesture.view) =>
 let framed = (pad: t, ~page: option<EpureSurface.Model.rect>=?): EpureSurface.Model.rect => {
   let base = page->Option.getOr({x: 0., y: 0., width: pad.pane.width, height: pad.pane.height})
   let ink = shown(pad)->Array.reduce(None, (box: option<Ink.bounds>, stroke) => {
-    let half = widthOf(stroke, pad.settings) /. 2.
-    let raw = stroke.raw->Array.reduce(Ink.empty, Ink.spread)
-    let one: Ink.bounds = {
-      left: raw.left -. half,
-      top: raw.top -. half,
-      right: raw.right +. half,
-      bottom: raw.bottom +. half,
-    }
+    let one = widthBox(pad, stroke)
     Some(
       switch box {
       | Some(box) => {
@@ -2176,6 +2156,9 @@ let make = (
   let wiping: ref<option<laid>> = ref(None)
   // With `finger`: the brush when a still finger started to load it.
   let restBase: ref<option<Wet.brush>> = ref(None)
+  // With `finger`: a still finger loaded or emptied the brush in this
+  // gesture, so its lift keeps the brush as the rest left it.
+  let rested = ref(false)
   // The eraser rubs the board along a stroke.
   let rubs = ref(false)
   // A stroke read from a file takes its order number as its id: an id made
@@ -2336,7 +2319,7 @@ let make = (
     })
     let laid = kept.past->Array.filterMap(moment => moment.laid)
     [...kept.before, ...laid]->Array.forEach(one =>
-      laysAgain(pad.paper, scratch, one, ~within=?pageBox(pad), ~alone=false)
+      laysAgain(pad.paper, scratch, one, ~alone=false)
     )
     wets(pad)
   }
@@ -2368,7 +2351,7 @@ let make = (
       let back = switch moment.laid {
       | Some(laid) if lost(moment) => {
           let patch = Dict.make()
-          laysAgain(pad.paper, patch, laid, ~within=?pageBox(pad))
+          laysAgain(pad.paper, patch, laid)
           wets(pad)
           {...back, paint: Some(patch)}
         }
@@ -2533,63 +2516,104 @@ let make = (
   // With `finger`, the switch to wet declares the page, and its paint and
   // ink become the pixels of the paper, with no change, as one step: its
   // undo gives the strokes back. With no painter, the strokes stay.
-  // The picture of the page: its ink, out of it is dropped.
-  let rastersOf = (pad: t, page: EpureSurface.Model.rect) =>
-    pad.strokes == []
+  // The strokes that a switch to wet soaks: the selection, or all of them.
+  // A stroke whose tiles are all wet already costs nothing, and always
+  // soaks. The others soak while the budget has room, the nearest the
+  // middle of the screen first; the rest stay ink. `only` names the
+  // strokes that soak when they are not all, and the count that stay ink.
+  let soakedOf = (pad: t) => {
+    let {pile} = owned(pad)
+    let asked = pad.selection == [] ? Pile.frozen(pile) : selected(pad)
+    let wet = Set.fromArray(pictured(pad))
+    let room = pad.soakBudget - wet->Set.size
+    let screen = screenOf(pad)
+    let (cx, cy) = (screen.x +. screen.width /. 2., screen.y +. screen.height /. 2.)
+    let far = stroke => {
+      let box = widthBox(pad, stroke)
+      Math.hypot((box.left +. box.right) /. 2. -. cx, (box.top +. box.bottom) /. 2. -. cy)
+    }
+    let taken = Set.make()
+    let soaked = Set.make()
+    asked
+    ->Array.map(stroke => (stroke, far(stroke)))
+    ->Array.toSorted(((_, a), (_, b)) => a -. b)
+    ->Array.forEach(((stroke, _)) => {
+      let more = tilesOfInk(pad, [stroke])->Array.filter(key => !(wet->Set.has(key)) && !(taken->Set.has(key)))
+      if taken->Set.size + more->Array.length <= room {
+        more->Array.forEach(key => taken->Set.add(key))
+        soaked->Set.add(stroke.id)
+      }
+    })
+    let strokes = asked->Array.filter(stroke => soaked->Set.has(stroke.id))
+    let kept = asked->Array.length - strokes->Array.length
+    let only = pad.selection == [] && kept == 0 ? None : Some(strokes->Array.map(stroke => stroke.id))
+    (strokes, only, kept)
+  }
+  // The pictures of the tiles that the strokes meet: their paint and these
+  // strokes. None when the painter cannot give one of them.
+  let rastersOf = (pad: t, strokes: array<stroke>, ~only) =>
+    strokes == []
       ? None
-      : pad.rasters->Option.flatMap(rasters =>
-          rasters(
-            ~x=page.x->Float.toInt,
-            ~y=page.y->Float.toInt,
-            ~columns=page.width->Float.toInt,
-            ~rows=page.height->Float.toInt,
-          )
-        )
-  // The page takes the picture, and the strokes go, as one step.
-  let soaksWith = (pad: t, raster: option<Wet.raster>) =>
-    raster->Option.forEach(raster => {
+      : pad.rasters->Option.flatMap(rasters => {
+          let made = tilesOfInk(pad, strokes)->Array.map(key => {
+            let (column, row) = Wet.placeOfKey(key)
+            rasters(~x=column * Wet.size, ~y=row * Wet.size, ~columns=Wet.size, ~rows=Wet.size, ~only)
+          })
+          made->Array.every(Option.isSome) ? Some(made->Array.filterMap(raster => raster)) : None
+        })
+  // The tiles take their pictures, and the strokes go, as one step.
+  let soaksWith = (pad: t, strokes: array<stroke>, rasters: option<array<Wet.raster>>) =>
+    rasters->Option.forEach(rasters => {
       let {pile, ink} = owned(pad)
-      let gone = Pile.frozen(pile)
-      let held = gone->Array.filter(stroke => ink->Tiles.holdOf(stroke.id) != None)
+      let held = strokes->Array.filter(stroke => ink->Tiles.holdOf(stroke.id) != None)
       let tiles = held == [] ? None : Some(ink->Surface.remove(held->Array.map(stroke => stroke.id)))
       let patch = Dict.make()
-      Wet.soaks(pad.paper, patch, raster)
-      let changes = Pile.replacing(pile, gone, _ => [])
+      rasters->Array.forEach(raster => Wet.soaks(pad.paper, patch, raster))
+      let changes = Pile.replacing(pile, strokes, _ => [])
       changing(pad, changes)
       pad.selection = []
       keeps(
         pad,
-        {way: Local(Pile.reversed(changes)), paint: Some(patch), tiles, laid: Soaked(raster), paper: "strokes"},
+        {way: Local(Pile.reversed(changes)), paint: Some(patch), tiles, laid: Soaked(rasters), paper: "strokes"},
       )
       wets(pad)
     })
-  // The switch to wet keeps the page, and drops the ink out of it. With the
-  // view's frames, it takes three: the wet option shows the progress, the
-  // picture of the page is drawn, then the page takes it. The paper turns
-  // wet at the end.
+  // The switch to wet soaks the strokes into the tiles that their ink meets.
+  // With the view's frames, it takes three: the wet option shows the
+  // progress, the pictures of the tiles are drawn, then the tiles take
+  // them. The paper turns wet at the end.
   let soaks = (pad: t, ~then) => {
-    let page = pageOf(pad)
-    pad.wetPage = Some(page)
-    pad.view = within(pad.view, page, ~screen=pad.pane)
+    let (strokes, only, kept) = soakedOf(pad)
+    pad.notice = kept == 0
+      ? None
+      : Some(
+          `The phone holds no more wet paper. ${kept->Int.toString} ${kept == 1 ? "line stays" : "lines stay"} ink.`,
+        )
     switch pad.frames {
-    | Some(frame) if pad.strokes != [] => {
+    | Some(frame) if strokes != [] => {
         pad.soaking = Some(0.)
         frame(() => {
-          let raster = rastersOf(pad, page)
+          let rasters = rastersOf(pad, strokes, ~only)
           pad.soaking = Some(0.5)
           frame(() => {
-            soaksWith(pad, raster)
+            soaksWith(pad, strokes, rasters)
             pad.soaking = None
             then()
           })
         })
       }
     | _ => {
-        soaksWith(pad, rastersOf(pad, page))
+        soaksWith(pad, strokes, rastersOf(pad, strokes, ~only))
         then()
       }
     }
   }
+  // The paper turns wet once the strokes soaked.
+  let turnsWet = (pad: t) =>
+    soaks(pad, ~then=() => {
+      pad.settings = {...pad.settings, paper: "wet"}
+      tells(pad)
+    })
   let setting = (pad: t, settings: Ink.settings) => {
     let soaking = pad.fingerHost && settings.paper == "wet" && pad.settings.paper != "wet"
     // The choice of the empty drop empties the brush at once.
@@ -2598,10 +2622,7 @@ let make = (
     }
     if soaking {
       pad.settings = {...settings, paper: pad.settings.paper}
-      soaks(pad, ~then=() => {
-        pad.settings = {...pad.settings, paper: "wet"}
-        tells(pad)
-      })
+      turnsWet(pad)
     } else {
       pad.settings = settings
       tells(pad)
@@ -2676,7 +2697,7 @@ let make = (
     switch (soaked.contents, starts.contents) {
     | (Some(patch), Some((_, settings, zoom))) => {
         pad.brush = Some(
-          brushed(pad.paper, patch, wetBrush(pad), raw, settings, ~zoom, ~laid, ~within=?pageBox(pad)),
+          brushed(pad.paper, patch, wetBrush(pad), raw, settings, ~zoom, ~laid),
         )
         pad.glimpse = pad.brush->Option.map(brush => Wet.glimpsed(pad.paper, brush))
         wets(pad)
@@ -2689,14 +2710,23 @@ let make = (
   let tilts = () => starts.contents->Option.mapOr(false, ((_, settings, _)) => settings.gravity)
   let wetsWith = (pad: t, raw: array<Ink.point>, laid: int, ~lifted) =>
     wetting := Some((raw, lifted || tilts() || Ink.settled(raw) ? paints(pad, raw, laid) : laid))
-  // How the brush refills at the pen up on wet paper: empty, never, and the
-  // brush keeps what it holds, as on the board (Anna, 2026-12-22: each
-  // stroke started dry); half and full, with the pen's color and a full
-  // load. Refused: an empty drop that emptied a brush only wet at the lift.
-  let drops = (pad: t) =>
+  // How the brush refills at the pen up on wet paper: half and full, with
+  // the pen's color and a full load; empty, never, and the lift of a gesture
+  // that laid paint empties the brush (Anna, 2026-12-23). A gesture where a
+  // still finger loaded the brush keeps what the rest gave it. Refused
+  // (Anna, 2026-12-23): an empty drop where the brush kept its paint at the
+  // lift, as on the board.
+  let drops = (pad: t, ~painted) => {
+    // Half and full fill the brush again with the pen's color (Anna,
+    // 2026-12-23). Refused (Anna, 2026-12-23): a refill with the color the
+    // brush held at the lift.
     if pad.settings.drop != "empty" {
       pad.brush = None
+    } else if painted && !rested.contents {
+      pad.brush = Some({color: None, load: 0.})
     }
+    rested := false
+  }
   // The paint the gesture changed, if it changed any: the patch goes to the
   // history.
   let changedPaint = () => {
@@ -2723,11 +2753,6 @@ let make = (
     switch action {
     // While the switch to wet runs, the pad takes no stroke.
     | Starts(_) if pad.soaking != None => pad.outcome = "no ink: the paper soaks"
-    // A pad that can turn wet fixes its page at the first stroke.
-    | Starts(_) if wetCapable(pad) && pad.wetPage == None => {
-        pad.wetPage = Some(pageOf(pad))
-        applies(pad, action)
-      }
     // With a selection, the touch of the pen clears it, and the pen draws
     // nothing until its next touch.
     | Starts(_) if selects(pad) => {
@@ -2818,13 +2843,19 @@ let make = (
         // The GPU kept the brush during the stroke: it comes back now.
         pad.brush = pad.brush->Option.map(brush => Wet.settled(pad.paper, brush))
         pad.glimpse = None
-        drops(pad)
-        changedPaint()->Option.forEach(paint => remembers(pad, ~paint, ~laid?, []))
+        let paint = changedPaint()
+        drops(pad, ~painted=paint != None)
+        paint->Option.forEach(paint => remembers(pad, ~paint, ~laid?, []))
       }
     | Ends if pad.erasing != None => {
         pad.outcome = "no ink: eraser"
         pad.erasing = None
         let paint = changedPaint()
+        // A tile that the eraser left bare goes.
+        paint->Option.forEach(patch => {
+          Wet.dropsBare(pad.paper, patch)
+          wets(pad)
+        })
         let laid = paint->Option.flatMap(_ => wiping.contents)
         wiping := None
         erased.contents->Option.forEach(((changes, tiles)) =>
@@ -2845,10 +2876,10 @@ let make = (
         let patch = Dict.make()
         let brush = wetBrush(pad)
         let settings = pad.settings
-        ignore(filled(pad.paper, patch, outline, brush, settings, ~within=?pageBox(pad)))
+        ignore(filled(pad.paper, patch, outline, brush, settings))
         pad.outcome = "painted: wet fill"
         wets(pad)
-        drops(pad)
+        drops(pad, ~painted=Dict.keysToArray(patch)->Array.length > 0)
         if Dict.keysToArray(patch)->Array.length > 0 {
           remembers(pad, ~paint=patch, ~laid=Filled({outline, brush, settings}), [])
         }
@@ -3087,6 +3118,7 @@ let make = (
         let paint =
           Wet.at(pad.paper, spotOf(padPointOf(pad, at)))->Option.mapOr(penPaint(pad), Pair.first)
         pad.brush = Some(Board.loaded(base, paint, ms))
+        rested := true
         pad.fingerDrop = Some({at, color: Color.hex(paint)})
       }
     // A still finger with paint in the brush empties it, as fast as a load.
@@ -3102,6 +3134,7 @@ let make = (
         }
         let brush = Board.emptied(base, ms)
         pad.brush = Some(brush)
+        rested := true
         pad.fingerDrop = brush.load > 0.
           ? brush.color->Option.map(color => ({at, color: Color.hex(color)}: drop))
           : None
@@ -3904,7 +3937,8 @@ let make = (
     // A phone has no pen: its finger mode is always on.
     finger: derived(pad => pad.mobile || pad.settings.finger),
     fingerHost: finger,
-    wetPage: None,
+    notice: None,
+    soakBudget: 100,
     soaking: None,
     frames: None,
     fingerDrop: None,
@@ -4128,8 +4162,8 @@ let make = (
     ),
     image: derived(pad =>
       (~scale) => {
-        // A pad that can turn wet gives its page; another, all its ink.
-        let {x, y, width, height} = wetCapable(pad) ? pageOf(pad) : framed(pad, ~page=?pad.wetPage)
+        // A pad that can turn wet gives what the screen shows; another, all its ink.
+        let {x, y, width, height} = wetCapable(pad) ? screenOf(pad) : framed(pad)
         Promise.resolve(shoot(pad, ~x, ~y, ~width, ~height, ~scale))
       }
     ),

@@ -26,6 +26,8 @@ var:
   penToc: ""
   penIconsCurrent: ""
   penIconsToc: ""
+  wetStorageCurrent: ""
+  wetStorageToc: ""
   labCurrent: ""
   labToc: ""
   writtenCurrent: ""
@@ -50,6 +52,7 @@ var:
         <li><a href="./image.html"{{imageCurrent}}>Images</a>{{imageToc}}</li>
         <li><a href="./pen.html"{{penCurrent}}>Pen</a>{{penToc}}</li>
         <li><a href="./pen-icons.html"{{penIconsCurrent}}>Pen icons</a>{{penIconsToc}}</li>
+        <li><a href="./wet-storage.html"{{wetStorageCurrent}}>Wet storage</a>{{wetStorageToc}}</li>
         <li><a href="./lab.html"{{labCurrent}}>Ink lab</a>{{labToc}}</li>
         <li><a href="./written.html"{{writtenCurrent}}>Written lab</a>{{writtenToc}}</li>
       </ol>
@@ -233,6 +236,14 @@ build:
       pageBody: { file: pages/PEN-ICONS.md, transform: docsMd }
       penIconsToc: { file: pages/PEN-ICONS.md, transform: docsToc }
       penIconsCurrent: ' aria-current="page"'
+  - output: "{{output}}/wet-storage.html"
+    input: "{{shell}}"
+    var:
+      title: Wet storage — Editor
+      running: Wet storage
+      pageBody: { file: pages/WET-STORAGE.md, transform: docsMd }
+      wetStorageToc: { file: pages/WET-STORAGE.md, transform: docsToc }
+      wetStorageCurrent: ' aria-current="page"'
   - output: "{{output}}/lanes.js"
     input: { copy: ../assets/lanes.js }
   - output: "{{output}}/palettes.js"

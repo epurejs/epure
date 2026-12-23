@@ -2349,7 +2349,7 @@ Feature: Tray
     Given the host allows wet paper
     And the pen paints on wet paper with the drop "empty"
     And the pen tapped the "red" well
-    When the pen draws a line 300 long on the page
+    When the pen draws a line 300 long on the page without lifting
     Then the color button shows a load of 50% in its circle
 
   Scenario: Under the Board, the color button shows a full load
@@ -2665,6 +2665,17 @@ Feature: Tray
   Scenario: A second tap on the eraser brings the pen back
     Given the pen tapped the tool "eraser"
     When the pen taps the tool "eraser"
+    Then the tool is "ink"
+
+  Scenario: With the eraser on, a touch on the color button goes back to the pen and opens its ring
+    Given the pen tapped the tool "eraser"
+    When the pen touches the color button
+    Then the tool is "ink"
+    And the ring of the pen is open
+
+  Scenario: With the eraser on, a touch on the line button goes back to the pen
+    Given the pen tapped the tool "eraser"
+    When the pen touches the line button
     Then the tool is "ink"
 
   Scenario: Mobile, a second finger tap on the eraser gives the pen back

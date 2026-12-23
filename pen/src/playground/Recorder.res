@@ -42,7 +42,9 @@ let keeps = (kind: string, event: Browser.pointerEvent, pointer: Gesture.pointer
     })
   )
 
-let stops = async () =>
+/** Stops the recording and sends it. A host may add its settings, so the
+ * case draws with the same brush. */
+let stops = async (~settings: option<JSON.t>=?, ()) =>
   switch current.value {
   | None => ()
   | Some(recording) => {
@@ -50,7 +52,12 @@ let stops = async () =>
       try {
         let name = await post(
           JSON.stringify(
-            json({"screen": recording.screen, "view": recording.view, "events": recording.events}),
+            json({
+              "screen": recording.screen,
+              "view": recording.view,
+              "events": recording.events,
+              "settings": settings->Nullable.fromOption,
+            }),
           ),
         )
         says(`${name} · ${recording.events->Array.length->Int.toString} events`)

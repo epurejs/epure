@@ -1314,10 +1314,10 @@ let laysLayer = (painter: t, context: context, blend: Effect.blend, ~frame, ~w, 
 
 /** The pen's ink on the page: its layer with the glaze on a backdrop, or
  * the strokes straight on the canvas. */
-let inks = (painter: t, context: context, ~frame, ~w, ~h) =>
+let inks = (painter: t, context: context, ~only=?, ~frame, ~w, ~h) =>
   switch Pad.glazes(painter.pad) {
   | Some(blend) => laysLayer(painter, context, blend, ~frame, ~w, ~h)
-  | None => drawsInk(painter, context, ~frame, ~w, ~h)
+  | None => drawsInk(painter, context, ~only?, ~frame, ~w, ~h)
   }
 
 /** The strokes written in the place of a hidden content, since it is hidden:
@@ -1644,14 +1644,17 @@ let shoots = (painter: t, shot: Pad.shot): option<string> =>
   }
 
 /** The paint and the ink of a box of whole pad units, drawn again off
- * screen on a clear ground, at the sharpness of the screen: a whole number
- * of pixels on a side of a unit, from 1 to 8. */
-let rasters = (painter: t, ~x, ~y, ~columns, ~rows): option<Wet.raster> =>
+ * screen on a clear ground, at the sharpness of the screen at zoom 1: a
+ * whole number of pixels on a side of a unit, from 1 to 3, whatever the
+ * zoom, so a tile has the same cost everywhere. With `only`, the ink is
+ * these strokes alone. */
+let rasters = (painter: t, ~x, ~y, ~columns, ~rows, ~only: option<array<string>>): option<Wet.raster> =>
   switch painter.context {
   | Some(context) if !Gl.isContextLost(painter.gl) => {
       let gl = painter.gl
-      let sharp = Math.ceil(painter.pad.view.zoom *. painter.ratio -. 0.01)->Float.toInt
-      let scale = Math.Int.max(1, Math.Int.min(8, sharp))
+      let sharp = Math.ceil(painter.ratio -. 0.01)->Float.toInt
+      let scale = Math.Int.max(1, Math.Int.min(3, sharp))
+      let only = only->Option.map(Set.fromArray)
       let (w, h) = (columns * scale, rows * scale)
       let frame = {x: Int.toFloat(x), y: Int.toFloat(y), k: Int.toFloat(scale)}
       let draws = binds => {
@@ -1660,7 +1663,7 @@ let rasters = (painter: t, ~x, ~y, ~columns, ~rows): option<Wet.raster> =>
         prepares(painter, context, ~frame, ~w, ~h)
         clears(gl, ~w, ~h, (0., 0., 0., 0.))
         drawsPaint(painter, context, ~frame, ~w, ~h)
-        inks(painter, context, ~frame, ~w, ~h)
+        inks(painter, context, ~only?, ~frame, ~w, ~h)
       }
       // With an engine, the picture stays on the GPU: no read back.
       switch context.engine {
@@ -1836,7 +1839,7 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
     setsUp(painter)
     syncsStrokes(painter)
     pad.shoots = Some(shot => shoots(painter, shot))
-    pad.rasters = Some((~x, ~y, ~columns, ~rows) => rasters(painter, ~x, ~y, ~columns, ~rows))
+    pad.rasters = Some((~x, ~y, ~columns, ~rows, ~only) => rasters(painter, ~x, ~y, ~columns, ~rows, ~only))
     pad.frames = Some(frame)
     pad.samples = Some((at, ~exact) => samples(painter, at, ~exact))
     let dark = () => Canvas.setClass(host, "scribble__ink--dark", pad.theme == "dark")

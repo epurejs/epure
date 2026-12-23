@@ -205,16 +205,20 @@ wet paper and `mobile`. Refused: one option for each finger rule.
   brush, the longer the more, until it moves. On wet paper and on the board, a brush under 30%
   of paint fills, a brush over 70% empties at the same speed, and a brush between stays: it
   starts after 330 ms and takes 1000 ms. On paint, the brush takes that paint; on an empty place, the color of the pen. A drop
-  above the finger shows the paint of the brush. The drop is empty: the brush keeps what it
-  holds at the lift, as on the board. A tap of a finger on paint fills the brush with it; on
+  above the finger shows the paint of the brush. With the drop empty, the lift of a line
+  empties the brush (Anna, 2026-12-23); a rest that loaded it keeps its paint. A tap of a finger on paint fills the brush with it; on
   bare paper, it lays a dot.
 - **The board's rule on wet paper.** Wet paper paints as the board, at the pen's resolution:
   a full brush covers, a brush under half its load mixes, and its edge fades over a rim of
   1.5 px, so it has no steps. A full brush is empty after 600 px of stroke, as on the board.
+  Tried and reverted on 2026-12-23: a brush that kept its load on bare paper, a mix from 60 px,
+  and a shade where the edge faded before the center. The next try is a brush that picks paint
+  at its front and lays it at its back.
   A finger's tap on the paper lays a dot; on the board, it loads the paint under it, and on
   an empty place the pen's color, with no dot. The fill paints its shape on wet paper with
   the brush, by the same rule, as one step of undo. With the pressure, a line waits for the pen
-  to move 3 units or to stay 150 ms, and starts at the pressure of that moment: the hard first
+  to move 3 units or to stay 150 ms, and for the pressure to settle, 30 ms after Safari's first value of 0.08. It starts
+  at the lightest pressure until then (Anna's case 6, 2026-12-23): the hard first
   ms make no dot. The brush bench, `brush.html` on the dev
   server, tries the rules of the brush on a spiral, at once.
 - **Mixing modes.** A long press on wet paper opens a grid of ten modes, each a round with a
@@ -222,19 +226,22 @@ wet paper and `mobile`. Refused: one option for each finger rule.
   makes of the paint and of the cell before the stroke: over, multiply, add, subtract, lighten,
   darken, difference, pigment, hue, grain. Each cell keeps one layer of paint. Refused: the
   modes of the edges, which needed a second layer, too slow live.
-- **The switch to wet turns the ink into pixels,** at the sharpness of the screen, with no
-  visible change: a small drawing for a chat is an image, not a pen file. A brush mixes only
-  the cells it touches. The switch is one moment of undo, and its undo gives the strokes back.
-- **The wet paper is one page** of a fixed size: the first screen, fixed at the first stroke.
-  It shows on dry paper too, on the desk of the wet page, so the person sees what the switch to
-  wet keeps. The pen draws out of it, and the switch drops that ink. Refused: a page that grew
-  at the switch to hold all the ink, which changed the size of the chat's image. The switch
-  takes three frames: a ring turns and fills around the wet option, and the pad takes no stroke
-  meanwhile. On the GPU, the picture of the page stays there: each tile copies its part, and a
-  shader takes the mean of each cell. The paint stops at its edges, the desk
-  around it takes none. The view goes anywhere: a pan or a zoom keeps no limit, and the home
-  button brings the page back. Refused: a view kept inside the page. The image that the pad
-  gives is that page.
+- **The switch to wet turns the ink into pixels,** in the tiles that the ink meets, at the
+  sharpness of the screen at zoom 1: the selection, or all the ink when nothing is selected. A
+  zoom past it shows the pixels. A brush mixes only the cells it touches. New ink on dry paper is
+  vector again until the next switch. The switch is one moment of undo, and its undo gives the
+  strokes back. It takes three frames: a ring turns and fills around the wet option, and the pad
+  takes no stroke meanwhile. See [Wet storage](./wet-storage.html).
+- **The canvas has no page** (Anna, 2026-12-23): the whole canvas is paper, and the paint goes
+  anywhere. The home button gives the first view back. The image that the pad gives is what the
+  screen shows, at its pan and its zoom. Refused: one wet page, the first screen fixed at the
+  first stroke, on a desk of its own, where the paint stopped.
+- **The eraser takes away a tile that it leaves bare.** With the eraser on, a touch on the
+  color or the line button turns it off, then opens the ring or dials the line.
+- **A budget of 100 tiles with a picture,** about 2.75 MiB each on the GPU. A line in tiles
+  already wet always soaks, for free. The other lines soak while the budget has room, the
+  nearest the middle of the screen first; the rest stay ink, and a message says how many for
+  four seconds. Refused (Anna, 2026-12-23): a zone that a finger moved, with a check and a cross.
 - **The ring is 1.4 times larger,** 1.8 on a mobile pad, since a finger hides what it touches
   and is wider than a tip. A thin dot above the finger is the selector, black or white on a dark color: the ring
   reads the color at the dot, and opens with the dot on the hue it had. A small drop touching

@@ -10,8 +10,9 @@
 // bare paper and only mixes the paint it crosses. A brush with no color takes
 // the color of the first paint under it.
 //
-// With the finger, the switch to wet soaks the ink: a picture of the page at
-// the sharpness of the screen. Each cell takes the mean of its pixels, so a
+// With the finger, the switch to wet soaks the ink: a picture of each tile
+// that the ink meets, at the sharpness of the screen at zoom 1. Each cell
+// takes the mean of its pixels, so a
 // brush can mix it, and shows the picture's pixels until a brush touches it.
 //
 // The rules here run on the CPU, and the scenarios check them. A view may
@@ -156,6 +157,26 @@ let changes = (tile: tile) => {
 }
 
 let keyOf = (column, row) => `${column->Int.toString},${row->Int.toString}`
+
+/** The column and the row of a key. */
+let placeOfKey = (key: string) =>
+  switch key->String.split(",")->Array.map(part => Int.fromString(part)->Option.getOr(0)) {
+  | [column, row] => (column, row)
+  | _ => (0, 0)
+  }
+
+/** The column and the row of each tile that a box of the pad meets. */
+let tilesIn = (box: Ink.bounds) => {
+  let first = value => Math.floor(value /. side)->Float.toInt
+  let last = value => Math.ceil(value /. side)->Float.toInt - 1
+  let found = []
+  for row in first(box.top) to Math.Int.max(first(box.top), last(box.bottom)) {
+    for column in first(box.left) to Math.Int.max(first(box.left), last(box.right)) {
+      found->Array.push((column, row))
+    }
+  }
+  found
+}
 
 let tileMade = (column, row) => {
   let tile = {
@@ -1035,6 +1056,19 @@ let painted = (tile: tile) => {
   }
   found.contents
 }
+
+/** The tiles of a change that it left with no paint go, their pictures
+ * with them, so they cost nothing (Anna, 2026-12-23: the eraser frees the
+ * tiles it empties). The patch keeps them as they were, for undo. */
+let dropsBare = (paper: t, kept: patch) =>
+  kept
+  ->Dict.keysToArray
+  ->Array.forEach(key =>
+    switch paper.tiles->Dict.get(key) {
+    | Some(tile) if !painted(tile) => paper.tiles->Dict.delete(key)
+    | _ => ()
+    }
+  )
 
 let isBare = (paper: t) => !(paper.tiles->Dict.valuesToArray->Array.some(painted))
 

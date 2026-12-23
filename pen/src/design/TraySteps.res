@@ -1046,6 +1046,13 @@ given("a blank pad with its first tray", ({step}) => {
     let x = k => Float.toString(100. +. length *. Int.toFloat(k) /. 4.)
     Fixture.draws(pad.contents, Fixture.points(`${x(0)},${y} ${x(1)},${y} ${x(2)},${y} ${x(3)},${y} ${x(4)},${y}`))
   })
+  step("the pen draws a line {number} long on the page without lifting", length => {
+    let y = heightOf(pad.contents.strokes->Array.length + 1)
+    [0, 1, 2, 3, 4]->Array.forEach(k => {
+      let at = Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x=100. +. length *. Int.toFloat(k) /. 4., ~y)
+      pad.contents.takes(k == 0 ? Down(at) : Move(at))
+    })
+  })
   step("the pen drew {number} lines on the page", (count: int) => draws(count))
   let touches = () =>
     pad.contents.takes(Down(Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x=300., ~y=400.)))

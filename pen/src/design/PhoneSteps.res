@@ -125,6 +125,7 @@ given("the phone page", ({step}) => {
   let draws = text => Fixture.traces(pad, points(text))
   step("the finger drew through {string}", draws)
   step("the finger draws through {string}", draws)
+  step("the finger draws through {string} without lifting", text => Fixture.traces(pad, points(text), ~lifts=false))
   step("the color button shows a load of {number}%", (percent: float) =>
     expect(Pad.penLoad(pad)->Option.getOr(-1.)).toBeCloseTo(percent /. 100., ~digits=1)
   )
@@ -160,8 +161,8 @@ given("the phone page", ({step}) => {
     pad.shoots = Some(shot => Some(shotOf(shot)))
     await Check.ends(pad, ~ratio=2., ~onDone=image => given := Some(image))
   })
-  step("the host gets the image of the page", () => {
-    let {x, y, width, height} = Pad.framed(pad, ~page=?pad.wetPage)
+  step("the host gets the image of the screen", () => {
+    let {x, y, width, height} = Pad.screenOf(pad)
     let scale = Check.imageScale(pad, ~ratio=2.)
     let shot = Pad.shot(~x, ~y, ~width, ~height, ~scale)->Option.getOrThrow(~message="no shot")
     expect(given.contents).toEqual(Some(Some(shotOf(shot))))

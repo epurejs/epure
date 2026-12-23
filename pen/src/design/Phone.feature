@@ -6,7 +6,7 @@ Feature: Phone
   option `finger` holds the rules of a finger on a phone: a finger draws,
   two fingers pan and zoom, a still finger picks a color, a rest on wet
   paper or on the board loads the brush, the switch to wet turns the ink
-  into paint, and the wet paper is one page. The gravity and the back
+  into paint, and the canvas has no page. The gravity and the back
   guard are options of their own.
   Refused: one option for each finger rule.
   Refused: a second palette for the phone, the croquis's, with its tubes,
@@ -15,7 +15,7 @@ Feature: Phone
   croquis stays beside it, to compare them.
 
   A check alone at the top right ends the drawing and gives the image of
-  the page to the host. The host decides to send it or to drop it. The
+  what the screen shows to the host. The host decides to send it or to drop it. The
   check is far from the thumb, so nobody ends by accident, and far from the
   switch to the croquis at the top left. A home button shows under it once
   the view moved, and a tap on it gives the first view back.
@@ -132,7 +132,7 @@ Feature: Phone
     Given the paper became wet
     And the drop is "empty"
     And a finger tapped the "red" well
-    When the finger draws through "(0,100) (300,100)"
+    When the finger draws through "(0,100) (300,100)" without lifting
     Then the color button shows a load of 50%
 
   Scenario: A press on the color opens the ring of the pen, not in the middle of the window
@@ -152,10 +152,10 @@ Feature: Phone
 
   # The check and the home
 
-  Scenario: The check gives the image of the page to the host
+  Scenario: The check gives the image of the screen to the host
     Given the finger drew through "(100,100) (200,100)"
     When a finger taps the check
-    Then the host gets the image of the page
+    Then the host gets the image of the screen
 
   Scenario: The home button shows once the view moved
     When two fingers move together by (-50,-20)

@@ -95,11 +95,12 @@ given("a blank pad with wet paper", ({step}) => {
   // side of a pad unit: the paint as the view shows it, then the lines, each
   // pixel inside a line taking its color. It keeps the last picture it gave.
   let scale = 2
-  let screen = (~x, ~y, ~columns, ~rows) => {
+  let screen = (~x, ~y, ~columns, ~rows, ~only: option<array<string>>=?) => {
     let pad = pad.contents
     let wide = columns * scale
     let pixels = Uint8Array.fromLength(wide * rows * scale * 4)
-    let lines = Pad.shown(pad)->Array.map(stroke => {
+    let drawn = Pad.shown(pad)->Array.filter(stroke => only->Option.mapOr(true, ids => ids->Array.includes(stroke.id)))
+    let lines = drawn->Array.map(stroke => {
       let color = Pad.shownColor(pad, Pad.wellColorOf(pad, stroke))
       (stroke.raw, Pad.widthOf(stroke, pad.settings) /. 2., [Color.channel(color, 1), Color.channel(color, 3), Color.channel(color, 5), 255])
     })
@@ -149,8 +150,8 @@ given("a blank pad with wet paper", ({step}) => {
     // A small pane: the painter of the scenarios draws each pixel by hand.
     pad.contents.pane = {width: 120., height: 80.}
     pad.contents.rasters = Some(
-      (~x, ~y, ~columns, ~rows) => {
-        let raster: Wet.raster = {x, y, columns, rows, scale, pixels: screen(~x, ~y, ~columns, ~rows)}
+      (~x, ~y, ~columns, ~rows, ~only) => {
+        let raster: Wet.raster = {x, y, columns, rows, scale, pixels: screen(~x, ~y, ~columns, ~rows, ~only?)}
         shot := Some(raster)
         Some(raster)
       },
@@ -301,6 +302,23 @@ given("a blank pad with wet paper", ({step}) => {
   step("the brush drops {string} after a stroke", drop => expect(pad.contents.settings.drop).toBe(drop))
   step("the host loads the pad again with its paint", () => pad := make(~paint=Pad.paint(pad.contents)))
 
+  step("the paper has no tile", () => expect(pad.contents.paper.tiles->Dict.keysToArray).toEqual([]))
+  step("the paper has {number} tile(s)", (count: int) =>
+    expect(pad.contents.paper.tiles->Dict.keysToArray->Array.length).toBe(count)
+  )
+  step("the paper has {number} tiles with a picture", (count: int) =>
+    expect(Pad.pictured(pad.contents)->Array.length).toBe(count)
+  )
+  step("the stroke through ({number},{number}) is selected", (x, y) => {
+    let found = pad.contents.strokes->Array.filter(stroke => {
+      let box = Pad.widthBox(pad.contents, stroke)
+      x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+    })
+    pad.contents.selection = found->Array.map(stroke => stroke.id)
+  })
+  step("the budget of the switch is {number} tiles", (count: int) => pad.contents.soakBudget = count)
+  step("the pad says {string}", text => expect(pad.contents.notice).toEqual(Some(text)))
+  step("the pad says nothing", () => expect(pad.contents.notice).toEqual(None))
   step("the pad has {number} stroke(s)", (count: int) => expect(pad.contents.strokes->Array.length).toBe(count))
   step("the paper holds the color of the {string} well at ({number},{number})", (name, x, y) =>
     holdsWell(paintAt(x, y)->Pair.first, name)
@@ -311,6 +329,9 @@ given("a blank pad with wet paper", ({step}) => {
   step("the paper at ({number},{number}) holds a mix of the {string} and the {string} wells", (x, y, one, other) =>
     holdsMix(paintAt(x, y)->Pair.first, one, other)
   )
+  step("the paper at ({number},{number}) holds {number} of paint at most", (x, y, amount: float) =>
+    expect(paintAt(x, y)->Pair.second).toBeLessThanOrEqual(amount +. 0.005)
+  )
   step("the paper at ({number},{number}) holds {number} of paint", (x, y, amount: float) =>
     expect(paintAt(x, y)->Pair.second).toBeCloseTo(amount, ~digits=2)
   )
@@ -319,6 +340,15 @@ given("a blank pad with wet paper", ({step}) => {
     let color = paintAt(x, y)->Pair.first
     expect(Wet.gap(from, color)).toBeLessThanOrEqual(Wet.gap(from, Board.blend(from, to, part)) +. 0.001)
     expect(Wet.gap(from, color)).toBeGreaterThan(0.)
+  })
+  step("the paper at ({number},{number}) holds a color at least {number} of the way from the {string} to the {string} well", (x, y, part: float, one, other) => {
+    let (from, to) = (wellPaint(one), wellPaint(other))
+    let color = paintAt(x, y)->Pair.first
+    expect(Wet.gap(from, color)).toBeGreaterThanOrEqual(Wet.gap(from, Board.blend(from, to, part)) -. 0.001)
+  })
+  step("the paper at ({number},{number}) holds more of the {string} well than at ({number},{number})", (x, y, name, ox, oy) => {
+    let well = wellPaint(name)
+    expect(Wet.gap(well, paintAt(x, y)->Pair.first) +. 0.02).toBeLessThan(Wet.gap(well, paintAt(ox, oy)->Pair.first))
   })
   step("the paper is bare at ({number},{number})", (x, y) => expect(Wet.at(pad.contents.paper, {x, y})).toEqual(None))
   step("the brush holds the color of the {string} well", name => holdsWell(brushColor(), name))

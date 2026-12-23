@@ -13,6 +13,7 @@ const design = [
   "image.html",
   "pen.html",
   "pen-icons.html",
+  "wet-storage.html",
   "lab.html",
   "written.html",
 ]

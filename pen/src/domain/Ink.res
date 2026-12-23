@@ -353,18 +353,47 @@ let placeholder = 50.
 let startMove = 3.
 let startHold = 150.
 
-/** The point that decides the first pressure, if one did. A point with no
- * time decides at once. */
+/** The ms after Safari's first value that the pressure takes to settle:
+ * it falls from that value over a few events (Anna's case 6, 2026-12-23: the
+ * pen moved 3.6 units while the first value held, and the next ones, 0.05
+ * then 0.03, were still above the 0.02 of the hand: a dot). */
+let settle = 30.
+
+/** The point where Safari's first value ends, if it ends within
+ * `placeholder` ms of the touch. */
+let firstEnds = (raw: array<point>) =>
+  switch raw[0] {
+  | Some({p: first, t: start}) => {
+      let index = raw->Array.findIndex(point => point.p != first)
+      switch raw[index] {
+      | Some({t}) if index > 0 && t -. start <= placeholder => Some((index, t))
+      | _ => None
+      }
+    }
+  | _ => None
+  }
+
+/** The point that decides the first pressure, if one did: the pen moved or
+ * stayed, and the pressure settled, `settle` ms after Safari's first value,
+ * or `placeholder` ms after the touch when that value did not end. A point
+ * with no time decides at once. */
 let decides = (raw: array<point>) =>
   switch raw[0] {
-  | Some(first) =>
-    raw->Array.findIndex(point =>
-      Math.hypot(point.x -. first.x, point.y -. first.y) > startMove ||
+  | Some(first) => {
+      let ends = firstEnds(raw)
+      raw->Array.findIndex(point =>
         switch (first.t, point.t) {
-        | (Some(start), Some(now)) => now -. start > startHold
+        | (Some(start), Some(now)) => {
+            let settled = switch ends {
+            | Some((_, at)) => now -. at >= settle
+            | None => now -. start > placeholder
+            }
+            settled && (Math.hypot(point.x -. first.x, point.y -. first.y) > startMove || now -. start > startHold)
+          }
         | _ => true
         }
-    )
+      )
+    }
   | None => -1
   }
 
@@ -390,11 +419,12 @@ let felt = (raw: array<point>) => {
     }
   | _ => ()
   }
-  // The points before the one that decides take its pressure.
+  // The points up to the one that decides take the lightest pressure among
+  // them, after Safari's first value: the pressure falls from it.
   let decided = decides(raw)
   if decided > 0 {
-    let p = values->Array.getUnsafe(decided)
-    for one in 0 to decided - 1 {
+    let p = values->Array.slice(~start=0, ~end=decided + 1)->Array.reduce(infinity, Math.min)
+    for one in 0 to decided {
       values->Array.setUnsafe(one, p)
     }
   }

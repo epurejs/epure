@@ -86,15 +86,11 @@ given("a blank pad with pages", ({step}) => {
   let fingerDraws = text => Fixture.traces(pad.contents, Fixture.points(text->String.replaceRegExp(/[()]/g, "")))
   step("the finger draws through {string}", fingerDraws)
   step("the finger drew through {string}", fingerDraws)
-  let wetPage = () => pad.contents.wetPage->Option.getOrThrow(~message="the pad declares no page")
-  step("the pad declares one page of {number} by {number} at ({number},{number})", (width, height, x, y) =>
-    expect(wetPage()).toEqual({x, y, width, height})
-  )
-  // The page that the ground shows, on the desk of the wet page.
-  step("the ground shows a page of {number} by {number} at ({number},{number})", (width, height, x, y) => {
+  // The ground of a finger's pad: no page, the desk in the paper's color.
+  step("the ground shows no page, on the paper's color", () => {
     let {desk, rects} = ground()
-    expect(desk).toBe(Pad.wetDesk)
-    expect(rects->Array.map(({x, y, width, height}) => (x, y, width, height))).toEqual([(x, y, width, height)])
+    expect(desk).toBe(Pad.deskOf(pad.contents))
+    expect(rects).toEqual([])
   })
   // The view's frames wait until a step runs them.
   let waiting: array<unit => unit> = []
@@ -130,7 +126,7 @@ given("a blank pad with pages", ({step}) => {
     )
     ignore(await pad.contents.image(~scale=2.))
   })
-  step("the image frames the page of {number} by {number} at ({number},{number})", (width, height, x, y) => {
+  step("the image frames {number} by {number} at ({number},{number})", (width, height, x, y) => {
     let shot = shots->Array.at(-1)->Option.getOrThrow(~message="the painter drew no image")
     expect((shot.x, shot.y, Int.toFloat(shot.w) /. shot.k, Int.toFloat(shot.h) /. shot.k)).toEqual((x, y, width, height))
   })

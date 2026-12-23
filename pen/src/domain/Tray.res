@@ -1325,6 +1325,9 @@ type context = {
   selected: bool,
   /** The width of the eraser. */
   eraser: float,
+  /** The eraser is the tool: a touch on the color or the line button turns
+   * it off first. */
+  erasing: bool,
   /** The distance of the page guides, in mm. */
   spacing: float,
   color: int => Color.t,
@@ -2032,6 +2035,13 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       Spent({id: id}),
       [],
     )
+  // With the eraser on, a touch on the color or the line button turns it
+  // off, then does what it does: the ring opens, or the line dials (Anna,
+  // 2026-12-23). Refused: a touch that only turned the eraser off.
+  | (Idle | Picking({id: None}), Down(_, PenCell | LineButton)) if context.erasing => {
+      let (next, actions) = step(state, event, {...context, erasing: false})
+      (next, [Acts(Eraser), ...actions])
+    }
   // A press on the color button opens the ring of the pen at once.
   | (Idle | Picking({id: None}), Down(pointer, PenCell)) => (
       Open({

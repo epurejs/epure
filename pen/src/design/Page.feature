@@ -57,20 +57,15 @@ Feature: Page
   is a step of undo. Changes of the desk in a row are one step. The color
   that the host sets stays out of the history.
 
-  With the option `finger` and wet paper, the drawing is one page of a
-  fixed size, since an image for a chat needs a frame: the first screen,
-  fixed at the first stroke. It shows on dry paper too, on the desk of the
-  wet page, so the person sees what the switch to wet keeps. The pen draws
-  out of it, and the switch to wet drops that ink. The paint stops at the
-  edges of the page, and the desk around it takes none. The image that the
-  pad gives is that page.
-  Refused: a page that grew at the switch to hold all the ink: the image of
-  the chat changed its size. Refused: a pen that draws nothing out of the
-  page.
+  With the option `finger`, the canvas has no page: the whole canvas is
+  paper, in the desk's color, and the paint goes anywhere (Anna,
+  2026-12-23). The image that the pad gives is what the screen shows, at
+  its pan and its zoom. Refused: one wet page, the first screen fixed at the
+  first stroke, on a desk of its own, where the paint stopped at its edges.
   The switch to wet takes three frames of the view: the wet option shows a
   ring that turns and fills with the share done, and the pad takes no
   stroke, no undo and no switch meanwhile. With no view, it is at once. The view goes anywhere: a pan or a zoom keeps no limit, and
-  the home button brings the page back. The zoom keeps its limits, from
+  the home button gives the first view back. The zoom keeps its limits, from
   10% to 3200%.
   Refused: a zoom that stops at the whole page, and a view kept inside it.
 
@@ -359,41 +354,20 @@ Feature: Page
     When the pad saves its file
     Then the file has the format 2 and a part with the tag 6
 
-  # With the finger, the wet paper is one page
+  # With the finger, the canvas has no page
 
-  Scenario: With the finger, the wet page is the first screen
-    Given a pad where the finger draws
-    And the pane is 400 by 600 px
-    When the paper becomes wet
-    Then the pad declares one page of 400 by 600 at (0,0)
-
-  Scenario: With the finger, the switch to wet keeps the first screen when the ink goes out of it
-    Given a pad where the finger draws
-    And the pane is 400 by 600 px
-    And the view is at (0,0) with zoom 0.5
-    And the finger drew through "(0,100) (400,100)"
-    When the paper becomes wet
-    Then the pad declares one page of 400 by 600 at (0,0)
-
-  Scenario: With the finger, the page shows on dry paper
+  Scenario: With the finger, the ground has no page
     Given a pad where the finger draws
     When the pane is 400 by 600 px
-    Then the ground shows a page of 400 by 600 at (0,0)
+    Then the ground shows no page, on the paper's color
 
-  Scenario: With the finger, the page stays as the first stroke fixed it
+  Scenario: With the finger, the image is what the screen shows
     Given a pad where the finger draws
     And the pane is 400 by 600 px
-    And the finger drew through "(10,10) (50,10)"
-    When the pane is 500 by 700 px
-    Then the ground shows a page of 400 by 600 at (0,0)
-
-  Scenario: With the finger, the image of dry paper is the page
-    Given a pad where the finger draws
-    And the pane is 400 by 600 px
-    And the view is at (0,0) with zoom 0.5
+    And the view is at (100,50) with zoom 0.5
     And the finger drew through "(0,100) (400,100)"
     When the host asks the image of the drawing
-    Then the image frames the page of 400 by 600 at (0,0)
+    Then the image frames 800 by 1200 at (100,50)
 
   Scenario: With the finger, the switch to wet shows its progress
     Given a pad where the finger draws
@@ -417,19 +391,11 @@ Feature: Page
     When the finger draws through "(10,100) (50,100)"
     Then the pad has 1 stroke
 
-  Scenario: With the finger, the paint stops at the edge of the page
+  Scenario: With the finger, the paint goes past the first screen
     Given a pad where the finger draws
     And the pane is 400 by 600 px
     And the paper became wet
     And the view is at (0,0) with zoom 0.5
     When the finger draws through "(150,100) (250,100)"
     Then the paper holds paint at (380,200)
-    And the paper is bare at (420,200)
-
-  Scenario: With the finger, the image is the page
-    Given a pad where the finger draws
-    And the pane is 400 by 600 px
-    And the paper became wet
-    And the view is at (0,0) with zoom 0.5
-    When the host asks the image of the drawing
-    Then the image frames the page of 400 by 600 at (0,0)
+    And the paper holds paint at (480,200)

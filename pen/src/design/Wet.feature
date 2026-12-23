@@ -34,13 +34,17 @@ Feature: Wet paper
   stopped at 96 units, which froze a phone on the CPU: the GPU mixes a
   wide brush.
 
-  The drop of the brush options says how the brush refills. Empty: never.
-  The choice of the empty drop empties the brush at once, and a tap on a
-  color fills it. Half: at each pen
-  up, with the pen's color and a full load. Full: the load never runs out,
+  The drop of the brush options says how the brush refills. Empty: never,
+  and the lift of a line empties the brush. The choice of the empty drop
+  empties the brush at once, and a tap on a color fills it. Half: at each pen
+  up, with the pen's color and a full load. Refused (Anna, 2026-12-23): a
+  refill with the color the brush held at the lift. Full: the load never runs out,
   and the pen up refills the color as with half. Half is the default.
 
-  The eraser takes the paint off its band. Undo and redo bring the paint
+  The eraser takes the paint off its band. A tile that it leaves bare goes,
+  its picture of ink too, so it no longer counts in the budget (Anna,
+  2026-12-23). With the eraser on, a touch on the color or the line button
+  turns it off, then opens the ring or dials the line. Undo and redo bring the paint
   back. When the paper dries, the paint stays, and new ink lies above it.
   The play page allows wet paper, and keeps the paint in the browser.
 
@@ -68,20 +72,32 @@ Feature: Wet paper
   since the format would need a section of tiles. A pen file saved from
   the play page has no paint.
 
-  With the option `finger`, the switch to wet turns all the ink into
-  paint, with no visible change: a small drawing for a chat is an image,
-  not a pen file. The ink becomes pixels at the sharpness of the screen,
-  and a brush mixes only the cells it touches. The switch is one moment
+  With the option `finger`, the switch to wet turns the ink into paint: the
+  selection, or all the ink when nothing is selected. The ink becomes
+  pixels in the tiles that it meets, and only there, at the sharpness of
+  the screen at zoom 1, whatever the zoom: a zoom past it shows the pixels.
+  A brush mixes only the cells it touches. New ink on dry paper is vector
+  again, above the paint, until the next switch soaks it (Anna,
+  2026-12-23).
+
+  A tile with a picture costs about 2.75 MiB of the GPU at 3 pixels for a
+  pad unit, and the paper holds 100 of them at most. A line whose tiles are
+  all wet already costs nothing: it always soaks (Anna, 2026-12-23). The
+  other lines soak while the budget has room, the nearest the middle of the
+  screen first; the rest stay ink, and the pad says how many: "The phone
+  holds no more wet paper. 3 lines stay ink." The paper turns wet all the
+  same. Refused (Anna, 2026-12-23): a zone of the budget's size that a
+  finger moved, with a check and a cross. The switch is one moment
   of undo: its undo gives the strokes back, and the paper is dry.
   Refused: a brush that soaks the ink only where it passes, for the
   phone, since the ink painted again by a wet brush changed the image.
 
   With the option `finger`, the drop is half, as without it (Anna,
-  2026-12-22: it was empty). With the drop empty, the brush keeps what it
-  holds at the lift, as on the board (Anna, 2026-12-22: the finger felt
-  dry). A tap of a finger lays a dot, on paint too; on the board, a tap
-  loads the brush. Refused: a tap on the paper that filled the brush. Refused: an empty drop that
-  emptied a brush only wet at each lift. A finger that rests loads the brush, the longer the more,
+  2026-12-22: it was empty). With the drop empty, the lift of a gesture that
+  laid paint empties the brush (Anna, 2026-12-23); a rest that loaded the
+  brush keeps its paint. Refused (Anna, 2026-12-23): an empty drop where
+  the brush kept its paint at the lift, as on the board. A tap of a finger lays a dot, on paint too; on the board, a tap
+  loads the brush. Refused: a tap on the paper that filled the brush. A finger that rests loads the brush, the longer the more,
   until it moves: the load starts after 330 ms, the hold of a ring, and is
   full 1000 ms later. The brush at the start of the rest decides (Anna,
   2026-12-22): under 30% of paint it fills, over 70% it empties at the same
@@ -131,6 +147,13 @@ Feature: Wet paper
     When the pen writes through "(0,10) (600,10)" without lifting
     Then the brush is empty
 
+  Scenario: With the board's curve, a brush with 60% of paint covers at its center
+    Given the pen tapped the "red" well
+    And the pen drew through "(10,10) (60,10)"
+    And the brush holds the color of the "blue" well with a load of 0.6
+    When the pen draws through "(35,0) (35,20)"
+    Then the paper holds the color of the "blue" well at (35,10)
+
   Scenario: A brush under half a load through another paint mixes them
     Given the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
@@ -147,9 +170,9 @@ Feature: Wet paper
 
   Scenario: A full brush covers the paint under it, as on the board
     Given the pen tapped the "red" well
-    And the pen drew through "(10,10) (60,10)"
+    And the pen drew through "(10,10.5) (60,10.5)"
     And the pen tapped the "blue" well
-    When the pen draws through "(35,0) (35,20)"
+    When the pen draws through "(35.5,0) (35.5,20)"
     Then the paper holds the color of the "blue" well at (35,10)
 
   Scenario: A brush under half a load takes some of the paint it crosses
@@ -214,11 +237,18 @@ Feature: Wet paper
     And the brush holds no paint
     And the brush is empty
 
-  Scenario: Empty does not refill the brush at the pen up
+  Scenario: Empty does not refill the brush along a line
     Given the drop is "empty"
     And the pen tapped the "red" well
-    When the pen draws through "(0,10) (300,10)"
+    When the pen writes through "(0,10) (100,10) (200,10) (300,10)" without lifting
     Then the brush has a load of about 0.5
+  Scenario: With the drop empty, the lift of a line on paint empties the brush
+    Given the pen tapped the "red" well
+    And the pen drew through "(0,10) (300,10)"
+    And the drop is "empty"
+    And the pen tapped the "blue" well
+    When the pen draws through "(0,10) (300,10)"
+    Then the brush is empty
 
   Scenario: An empty brush lays nothing on bare paper
     Given the drop is "empty"
@@ -241,6 +271,15 @@ Feature: Wet paper
     And the pen tapped the "blue" well
     When the pen draws through "(35,10) (60,10)"
     Then the brush holds the color of the "blue" well with a full load
+
+  Scenario: Half fills the brush again with the pen's color, not with the mix it took
+    Given the drop is "half"
+    And the pen tapped the "blue" well
+    And the pen drew through "(10,10.5) (60,10.5)"
+    And the pen tapped the "red" well
+    And the brush holds the color of the "red" well with a load of 0.4
+    When the pen draws through "(35.5,10.5) (42,10.5)"
+    Then the brush holds the color of the "red" well with a full load
 
   Scenario: Full never runs out along a stroke
     Given the drop is "full"
@@ -266,13 +305,6 @@ Feature: Wet paper
     Then the paper at (35,10) is darker than the "blue" well
     And the paper holds the color of the "blue" well at (35,18)
 
-  Scenario: With the board's curve, a brush with 60% of paint covers at its center
-    Given the pen tapped the "red" well
-    And the pen drew through "(10,10) (60,10)"
-    And the brush holds the color of the "blue" well with a load of 0.6
-    When the pen draws through "(35,0) (35,20)"
-    Then the paper holds the color of the "blue" well at (35,10)
-
   Scenario: Undo and redo lay the mode again
     Given the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
@@ -291,6 +323,39 @@ Feature: Wet paper
     And the pen tapped the tool "eraser"
     When the pen draws through "(30,0) (30,20)"
     Then the paper is bare at (30,10)
+
+  Scenario: The eraser takes away a tile it leaves bare
+    Given the pen tapped the "red" well
+    And the pen drew through "(10,10) (60,10)"
+    And the pen tapped the tool "eraser"
+    When the pen draws through "(0,10) (70,10)"
+    Then the paper has no tile
+
+  Scenario: The eraser keeps a tile that still holds paint
+    Given the pen tapped the "red" well
+    And the pen drew through "(10,10) (60,10)"
+    And the pen drew through "(10,50) (60,50)"
+    And the pen tapped the tool "eraser"
+    When the pen draws through "(0,10) (70,10)"
+    Then the paper has 1 tile
+
+  Scenario: Undo gives back a tile that the eraser took away
+    Given the pen tapped the "red" well
+    And the pen drew through "(10,10) (60,10)"
+    And the pen tapped the tool "eraser"
+    And the pen drew through "(0,10) (70,10)"
+    When the pen taps the tool "undo"
+    Then the paper has 1 tile
+    And the paper holds the color of the "red" well at (35,10)
+
+  Scenario: With the finger, the eraser frees a wet tile it empties
+    Given a pad where the finger draws
+    And the paper is dry
+    And the pen drew through "(10,30) (60,30)"
+    And the pen made the paper wet with the drop "half"
+    And the pen tapped the tool "eraser"
+    When the pen draws through "(0,30) (70,30)"
+    Then the paper has 0 tiles with a picture
 
   Scenario: Undo takes back the paint of the last stroke
     Given the pen tapped the "red" well
@@ -364,10 +429,10 @@ Feature: Wet paper
     Given a pad where the finger draws
     And the paper is dry
     And the pen tapped the "red" well
-    And the pen drew through "(10,30) (60,30)"
+    And the pen drew through "(10,30.5) (60,30.5)"
     And the pen made the paper wet with the drop "half"
     And the pen tapped the "blue" well
-    When the pen draws through "(35,0) (35,60)"
+    When the pen draws through "(35.5,0) (35.5,60)"
     Then the paper holds the color of the "blue" well at (35,30)
     And the paper holds the color of the "red" well at (15,30)
 
@@ -380,6 +445,89 @@ Feature: Wet paper
     Then the pad has 1 stroke
     And the paper is "strokes"
     And the paper is bare at (35,30)
+
+  # With the finger, the switch to wet soaks the ink into tiles
+
+  Scenario: With the finger, the switch to wet soaks only the tiles that hold ink
+    Given a pad where the finger draws
+    And the paper is dry
+    And the pen tapped the "red" well
+    And the pen drew through "(10,30) (60,30)"
+    And the pen drew through "(3000,30) (3050,30)"
+    When the pen makes the paper wet with the drop "half"
+    Then the pad has 0 strokes
+    And the paper has 2 tiles with a picture
+    And the paper holds the color of the "red" well at (3025,30)
+    And the paper is bare at (1500,30)
+
+  Scenario: With the finger, the switch to wet soaks the selection alone
+    Given a pad where the finger draws
+    And the paper is dry
+    And the pen tapped the "red" well
+    And the pen drew through "(10,30) (60,30)"
+    And the pen drew through "(10,60) (60,60)"
+    And the stroke through (35,30) is selected
+    When the pen makes the paper wet with the drop "half"
+    Then the pad has 1 stroke
+    And the paper holds the color of the "red" well at (35,30)
+    And the paper is bare at (35,60)
+
+  Scenario: With the finger, a second switch to wet soaks the new ink
+    Given a pad where the finger draws
+    And the paper is dry
+    And the pen tapped the "red" well
+    And the pen drew through "(10,30) (60,30)"
+    And the pen made the paper wet with the drop "half"
+    And the paper is dry
+    And the pen tapped the "blue" well
+    And the pen drew through "(10,60) (60,60)"
+    When the pen makes the paper wet with the drop "half"
+    Then the pad has 0 strokes
+    And the paper holds the color of the "red" well at (35,30)
+    And the paper holds the color of the "blue" well at (35,60)
+
+  # Over the budget of tiles, wet what fits
+
+  Scenario: Over the budget, the switch soaks what fits and the rest stays ink
+    Given a pad where the finger draws
+    And the paper is dry
+    And the budget of the switch is 4 tiles
+    And the pen drew through "(10,30) (60,30)"
+    And the pen drew through "(300,30) (350,30)"
+    And the pen drew through "(600,30) (650,30)"
+    And the pen drew through "(900,30) (950,30)"
+    And the pen drew through "(1200,30) (1250,30)"
+    When the pen makes the paper wet with the drop "half"
+    Then the paper is "wet"
+    And the pad has 1 stroke
+    And the paper has 4 tiles with a picture
+    And the paper is bare at (1225,30)
+    And the pad says "The phone holds no more wet paper. 1 line stays ink."
+
+  Scenario: A line in tiles already wet soaks again for free
+    Given a pad where the finger draws
+    And the paper is dry
+    And the budget of the switch is 1 tiles
+    And the pen tapped the "red" well
+    And the pen drew through "(10,30) (60,30)"
+    And the pen made the paper wet with the drop "half"
+    And the paper is dry
+    And the pen tapped the "blue" well
+    And the pen drew through "(10,60) (60,60)"
+    And the pen drew through "(300,30) (350,30)"
+    When the pen makes the paper wet with the drop "half"
+    Then the pad has 1 stroke
+    And the paper holds the color of the "blue" well at (35,60)
+    And the paper has 1 tiles with a picture
+    And the pad says "The phone holds no more wet paper. 1 line stays ink."
+
+  Scenario: Within the budget, the switch says nothing
+    Given a pad where the finger draws
+    And the paper is dry
+    And the pen drew through "(10,30) (60,30)"
+    When the pen makes the paper wet with the drop "half"
+    Then the pad has 0 strokes
+    And the pad says nothing
 
   # Opacity: a stroke covers at most its opacity over the paint it had
   # before, as the preview of the width shows it. A second stroke adds
@@ -444,15 +592,22 @@ Feature: Wet paper
     When one finger taps (35,40)
     Then the paper holds the color of the "blue" well at (35,40)
 
-  Scenario: With the finger and the drop empty, the brush keeps its paint at the lift, as on the board
+  Scenario: With the finger and the drop empty, the lift of a line on paint empties the brush
     Given a pad where the finger draws
-    And the drop is "empty"
     And the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
+    And the drop is "empty"
     And the pen tapped the "blue" well
-    And the pen drew through "(400,40) (100,40) (35,10) (90,10)"
-    When the pen draws through "(300,300) (310,300)"
-    Then the brush holds a mix of the "red" and the "blue" wells
+    When the pen draws through "(10,10) (60,10)"
+    Then the brush is empty
+
+  Scenario: With the finger and the drop empty, a rest that loads keeps its paint at the lift
+    Given a pad where the finger draws
+    And the pen tapped the "red" well
+    And the pen drew through "(10,10) (60,10)"
+    And the pen made the paper wet with the drop "empty"
+    When one finger stays 1330 ms at (35,10) and lifts
+    Then the brush holds the color of the "red" well with a full load
 
   Scenario: With the finger, a rest of 1330 ms on paint loads a full brush of it
     Given a pad where the finger draws
