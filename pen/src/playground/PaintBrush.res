@@ -33,6 +33,14 @@
 // The paper keeps, for each cell, its density times its amount of paint, and
 // its amount. The second texture is the water of the ink that flows.
 
+//
+// The mixing modes of `Mix` work on ink and on oil (Anna, 2026-12-24). As on wet
+// paper, a mode reads the paper as it was before the line (`base`), so the
+// steps of one line do not pile up: the tip lays the color that the mode makes
+// of its paint and of the paint there. On bare paper, it lays its own paint.
+// The tip then takes its paint from `base` too: else it takes back the color
+// that the mode just made, and the mode goes over its own result.
+
 type kind = Oil | Oil2 | Ink | Flow
 
 /** A stroke for the GPU: x, y, radius and time of each point, the density of
@@ -49,6 +57,8 @@ type stroke = {
   /** The tip keeps the paint it had at the end of the line before. */
   keeps: bool,
   opacity: float,
+  /** The mixing mode, by its index in `Mix.modes`. */
+  mode: int,
 }
 
 type stripe = {x: float, width: float, density: array<float>}
@@ -145,7 +155,7 @@ let setAt = (case: Case.t, t) =>
   case.events->Array.filter(event => event.kind == "set" && event.t <= t)->Array.at(-1)
 
 /** The strokes that a pad wrote for this case. */
-let strokesOf = (pad: Pad.t, case: Case.t): array<stroke> =>
+let strokesOf = (pad: Pad.t, case: Case.t, ~mode=0): array<stroke> =>
   pad.strokes->Array.map(stroke => {
     let start = stroke.raw[0]->Option.flatMap(point => point.t)->Option.getOr(0.)
     let points = smoothed(rawOf(pad, stroke))
@@ -163,6 +173,7 @@ let strokesOf = (pad: Pad.t, case: Case.t): array<stroke> =>
       endless: false,
       keeps: false,
       opacity: opacityOf(hex),
+      mode,
     }
   })
 
@@ -253,6 +264,31 @@ void main() {
   o_paint = vec4(h.rgb * u_opacity * 0.9, 0.45) * own * edge;
   o_body = vec4(0.0, 0.9 * edge, 0.0, edge);
 }`
+
+/** The mixing mode of the paint that the tip lays, on densities for one
+ * amount of paint. It fades in where the paper has little paint. */
+let modes = `
+${WetGpu.common}
+${Mix.glsl}
+uniform highp sampler2D u_base; // the paper before the line
+uniform int u_mode;
+vec3 modeOf(vec3 paint) {
+  if (u_mode < 1 || u_mode > 8) return paint;
+  vec4 base = texelFetch(u_base, ivec2(gl_FragCoord.xy), 0);
+  if (base.a < 0.004) return paint;
+  vec3 under = exp(-base.rgb / base.a);
+  vec3 mine = exp(-paint);
+  vec3 light = u_mode == 8
+    ? mixRgb(mixTarget(8, mixOfRgb(under), mixOfRgb(mine)))
+    : mixLight(u_mode, under, mine);
+  return mix(paint, -log(clamp(light, 0.004, 1.0)), clamp(base.a * 2.0, 0.0, 1.0));
+}
+// The share of the exchange that a cell takes: less of it in the grain.
+float modeShare() {
+  vec2 at = u_box.xy + gl_FragCoord.xy / vec2(textureSize(u_base, 0)) * u_box.zw;
+  return u_mode == 9 ? mixShare(9, at.x, at.y) : 1.0;
+}
+`
 
 /** Oil. `u_oil` holds the share of the paint that the tip and the paper
  * exchange, the paint of a full bristle in the middle, the share of a part
@@ -345,17 +381,18 @@ void main() {
  * in part: with two passes, such a cell lost paint, and the edge of a line
  * over paint showed white dots. */
 let oilLayFragment = `${oilCommon}
+${modes}
 in float v_u;
 uniform highp sampler2D u_held;
 uniform int u_pass;
 out vec4 o;
 void main() {
   vec4 tip = texture(u_held, vec2(v_u * 0.5 + 0.5, 0.125));
-  float edge = clamp((1.0 - abs(v_u)) / max(fwidth(v_u), 1e-4), 0.0, 1.0);
+  float edge = clamp((1.0 - abs(v_u)) / max(fwidth(v_u), 1e-4), 0.0, 1.0) * modeShare();
   float wet = wetAt(tip.a, v_u);
   float touch = touchAt(texture(u_held, vec2(v_u * 0.5 + 0.5, 0.875)).a);
   float share = takesAt(wet) * touch * edge;
-  vec4 paint = vec4(tip.rgb / max(tip.a, 1e-6), 1.0) * wet;
+  vec4 paint = vec4(modeOf(tip.rgb / max(tip.a, 1e-6)), 1.0) * wet;
   o = u_pass == 0 ? paint * (u_thick * edge * touch)
     : u_pass == 1 ? vec4(0.0, 0.0, 0.0, share)
     : paint * (share / (1.0 - share));
@@ -416,14 +453,17 @@ void main() {
 /** The paper after the same exchange, with the cells around the disc as they
  * are. */
 let paperFragment = `${exchange}
+${modes}
 in vec2 v_q;
 uniform highp sampler2D u_held;
 uniform highp sampler2D u_paper;
 out vec4 o;
 void main() {
-  float k = shareAt(v_q);
+  float k = shareAt(v_q) * modeShare();
   vec4 paper = texelFetch(u_paper, ivec2(gl_FragCoord.xy), 0);
-  o = max(paper + k * (texture(u_held, v_q * 0.5 + 0.5) - paper * u_takes), 0.0);
+  vec4 tip = texture(u_held, v_q * 0.5 + 0.5);
+  if (u_mode > 0 && tip.a > 1e-4) tip.rgb = modeOf(tip.rgb / tip.a) * tip.a;
+  o = max(paper + k * (tip - paper * u_takes), 0.0);
 }`
 
 /** One step of the water and of the ink in it. Water goes to the cells around,
@@ -666,7 +706,7 @@ let make: bool => option<t> = %raw(`(clear) => {
   let sheet
   const sheetOf = (wide, high, flows, count) => {
     if (sheet && sheet.wide === wide && sheet.high === high && sheet.flows === flows && sheet.papers.length === count) return sheet
-    if (sheet) sheet.papers.forEach(frees)
+    if (sheet) { sheet.papers.forEach(frees); if (sheet.base) frees(sheet.base) }
     // Ink has a second paper: to read one while the other takes the paint.
     // Oil needs one only.
     const paper = () => flows
@@ -682,6 +722,20 @@ let make: bool => option<t> = %raw(`(clear) => {
     const { moves: paints, flows: runs, oils } = rule
     const { papers } = sheetOf(wide, high, !!runs, oils ? 1 : 2)
     const paper = papers[0]
+    /** Keeps the paper as it is before a line with a mixing mode. */
+    const keepsBase = () => {
+      sheet.base ??= target(textureOf(gl.RGBA16F, wide, high))
+      gl.disable(gl.SCISSOR_TEST)
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, paper.frame)
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, sheet.base.frame)
+      gl.blitFramebuffer(0, 0, wide, high, 0, 0, wide, high, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+    }
+    /** The paper that the tip takes from. */
+    const under = (stroke) => (stroke.mode ? sheet.base : paper).textures[0]
+    const modeSets = (program, stroke) => {
+      gl.uniform1i(program.at("u_mode"), stroke.mode)
+      reads(program, "u_base", 2, stroke.mode ? sheet.base.textures[0] : null)
+    }
     const boxed = (program) => gl.uniform4f(program.at("u_box"), box.x, box.y, wide / cells, high / cells)
     const all = () => { gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND) }
     all()
@@ -805,7 +859,7 @@ let make: bool => option<t> = %raw(`(clear) => {
     const oilHolds = (stroke, to, step, lands, load) => {
       gl.disable(gl.BLEND)
       oilSets(oilHold, stroke)
-      reads(oilHold, "u_paper", 1, paper.textures[0])
+      reads(oilHold, "u_paper", 1, under(stroke))
       gl.uniform4f(oilHold.at("u_to"), to.x, to.y, to.r, to.arc)
       gl.uniform2f(oilHold.at("u_dir"), to.dx, to.dy)
       gl.uniform4f(oilHold.at("u_own"), ...stroke.density, stroke.endless ? 1 : 0)
@@ -825,6 +879,7 @@ let make: bool => option<t> = %raw(`(clear) => {
     const oilSweeps = (stroke, from, to, step, lands = 0) => {
       oilHolds(stroke, to, step, lands, -1)
       oilSets(oilLay, stroke)
+      modeSets(oilLay, stroke)
       gl.uniform4f(oilLay.at("u_from"), from.x, from.y, from.r, from.arc)
       gl.uniform4f(oilLay.at("u_to"), to.x, to.y, to.r, to.arc)
       gl.uniform4f(oilLay.at("u_dirs"), from.dx, from.dy, to.dx, to.dy)
@@ -868,6 +923,7 @@ let make: bool => option<t> = %raw(`(clear) => {
       }
       all()
       sets(tips)
+      reads(tips, "u_paper", 1, under(stroke))
       gl.uniform4f(tips.at("u_own"), ...stroke.density.map((one) => one * color * full), full)
       gl.uniform1f(tips.at("u_fill"), press === 1 ? 1 : 1 - Math.exp(-step / (paints.fills * r)))
       gl.bindFramebuffer(gl.FRAMEBUFFER, disc[1].frame)
@@ -875,6 +931,7 @@ let make: bool => option<t> = %raw(`(clear) => {
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
       // The paper goes to the second one and back, for these cells alone.
       sets(papersOf)
+      modeSets(papersOf, stroke)
       gl.bindFramebuffer(gl.FRAMEBUFFER, papers[1].frame)
       gl.viewport(0, 0, wide, high)
       gl.enable(gl.SCISSOR_TEST)
@@ -893,6 +950,7 @@ let make: bool => option<t> = %raw(`(clear) => {
     }
 
     const lands = (stroke) => {
+      if (stroke.mode && !runs) keepsBase()
       const first = pointAt(stroke, 0)
       // The direction of the start, from the first point far enough.
       let dx = 1, dy = 0

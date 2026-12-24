@@ -18,8 +18,7 @@ let blue: Wet.brush = {color: Some({l: 0.5, c: 0.15, h: 260.}), load: 1.}
 let yellow: Wet.brush = {color: Some({l: 0.85, c: 0.17, h: 95.}), load: 0.4}
 
 /** A stroke in pieces of `step` units, as a finger gives its points. */
-let strokes = (paper: Wet.t, brush: Wet.brush, a: spot, b: spot, ~radius, ~opacity=1., ~step=4.) => {
-  let kept = Dict.make()
+let strokes = (paper: Wet.t, brush: Wet.brush, a: spot, b: spot, ~radius, ~opacity=1., ~step=4., ~kept=Dict.make()) => {
   let length = Math.hypot(b.x -. a.x, b.y -. a.y)
   let count = Math.max(1., Math.ceil(length /. step))->Float.toInt
   let brush = ref(brush)
@@ -46,7 +45,14 @@ let paints = (paper: Wet.t) => {
   let three = strokes(paper, yellow, {x: 240., y: 10.}, {x: 60., y: 180.}, ~radius=6.)
   let four = strokes(paper, {color: None, load: 0.}, {x: 0., y: 100.}, {x: 300., y: 120.}, ~radius=8.)
   Wet.wipe(paper, Dict.make(), {x: 150., y: 0.}, {x: 150., y: 250.}, ~width=10.)
-  [one, two, three, four]
+  // One line there and back, at 70%, over a ground of paint: the way back must
+  // keep what the way there laid.
+  ignore(strokes(paper, {...yellow, load: 1.}, {x: 20., y: 300.}, {x: 420., y: 300.}, ~radius=30.))
+  ignore(strokes(paper, {...yellow, load: 1.}, {x: 420., y: 300.}, {x: 20., y: 300.}, ~radius=30.))
+  let kept = Dict.make()
+  let there = strokes(paper, blue, {x: 30., y: 300.}, {x: 400., y: 300.}, ~radius=10., ~opacity=0.7, ~kept)
+  let back = strokes(paper, there, {x: 400., y: 300.}, {x: 30., y: 300.}, ~radius=10., ~opacity=0.7, ~kept)
+  [one, two, three, four, there, back]
 }
 
 let hueGap = (a, b) => Math.abs(Float.mod(a -. b +. 540., 360.) -. 180.)

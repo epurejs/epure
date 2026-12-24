@@ -20,8 +20,9 @@ type known = {
 }
 
 /** The brush at the start of a line: its paint, none for the pen's own,
- * its load, and whether the tip keeps its paint from the line before. */
-type start = {color: option<Color.t>, load: float, keeps: bool}
+ * its load, whether the tip keeps its paint from the line before, and its
+ * mixing mode. */
+type start = {color: option<Color.t>, load: float, keeps: bool, mode: int}
 
 type t = {
   brush: PaintBrush.t,
@@ -143,8 +144,18 @@ let follows = (layer: t, all: array<Pad.stroke>) =>
 
 /** One frame: the layer paints what the pad got since the last one. */
 let frames = (layer: t, pad: Pad.t, kind: PaintBrush.kind, ~levels) => {
-  let all = pad.live->Option.mapOr(pad.strokes, live => [...pad.strokes, live])
-  let hand = pad.live->Option.mapOr(-1, live => live.raw->Array.length)
+  // With the pressure, a line waits until its first pressure is known, as on
+  // the pad: Safari's first value is too hard, and paint that is laid does
+  // not get thinner, so a gentle line started with a blob (Anna, 2026-12-24).
+  let live = switch pad.live {
+  | Some({pressure: true, raw}) if !Ink.settled(raw) => None
+  | Some(live) if !Pad.hostPaints(pad, live) => None
+  | live => live
+  }
+  // The vector lines are the painter's.
+  let own = pad.strokes->Array.filter(stroke => Pad.hostPaints(pad, stroke))
+  let all = live->Option.mapOr(own, live => [...own, live])
+  let hand = live->Option.mapOr(-1, live => live.raw->Array.length)
   let view = `${pad.view.x->Float.toString} ${pad.view.y->Float.toString} ${pad.view.zoom->Float.toString}`
   let same =
     layer.painting != None &&
@@ -152,12 +163,16 @@ let frames = (layer: t, pad: Pad.t, kind: PaintBrush.kind, ~levels) => {
     layer.list === pad.strokes &&
     layer.hand == hand &&
     layer.view == view
+  // Under vector lines, the painter draws the picture of the layer: a canvas
+  // over the page would hide them.
+  let over = Pad.vectorsOver(pad)
   if !same {
+    let paints = layer.list !== pad.strokes || layer.hand != hand || layer.painting == None || layer.kind != Some(kind)
     puts(layer.brush.canvas)
     layer.list = pad.strokes
     layer.hand = hand
     layer.view = view
-    let fits = pad.live != None || holds(layer.box, Pad.screenOf(pad))
+    let fits = live != None || holds(layer.box, Pad.screenOf(pad))
     let again = ref(false)
     let ended = ref(false)
     let painting = switch layer.painting {
@@ -181,15 +196,16 @@ let frames = (layer: t, pad: Pad.t, kind: PaintBrush.kind, ~levels) => {
       }
     }
     all->Array.forEachWithIndex((stroke, index) => {
-      let isLive = pad.live != None && index == all->Array.length - 1
+      let isLive = live != None && index == all->Array.length - 1
       let one = switch layer.known[index] {
       | Some(one) => Some(one)
       | None =>
         stroke.raw[0]->Option.map(first => {
           let hex = PaintBrush.hexOf(stroke)
+          let mode = Mix.indexOf(pad.settings.mix)
           let start = switch (layer.starts->Dict.get(stroke.id), levels) {
           | (Some(start), _) => start
-          | (None, false) => {color: None, load: 1., keeps: false}
+          | (None, false) => {color: None, load: 1., keeps: false, mode}
           | (None, true) => {
               let brush = Pad.wetBrush(pad)
               {
@@ -199,6 +215,7 @@ let frames = (layer: t, pad: Pad.t, kind: PaintBrush.kind, ~levels) => {
                 | (Some(left), Some(_)) => Math.abs(brush.load -. left) < 1e-6
                 | _ => false
                 },
+                mode,
               }
             }
           }
@@ -215,6 +232,7 @@ let frames = (layer: t, pad: Pad.t, kind: PaintBrush.kind, ~levels) => {
               endless: false,
               keeps: start.keeps,
               opacity: PaintBrush.opacityOf(hex),
+              mode: start.mode,
             },
             done: false,
             raws: 0,
@@ -243,10 +261,13 @@ let frames = (layer: t, pad: Pad.t, kind: PaintBrush.kind, ~levels) => {
     })
     ignore(painting.goes(Float.Constants.positiveInfinity))
     painting.shows()
+    if paints || again.contents {
+      pad.hostDrawn = pad.hostDrawn + 1
+    }
     // The pad shows the level along the line in hand. At its end, a brush
     // that the pad did not refill keeps the level.
     if levels && !again.contents {
-      if pad.live != None {
+      if live != None {
         pad.glimpse = Some({...Pad.wetBrush(pad), load: painting.level()})
       } else if ended.contents {
         pad.glimpse = None
@@ -258,12 +279,16 @@ let frames = (layer: t, pad: Pad.t, kind: PaintBrush.kind, ~levels) => {
       }
     }
     let zoom = pad.view.zoom
-    places(
-      layer.brush.canvas,
-      (layer.box.x -. pad.view.x) *. zoom,
-      (layer.box.y -. pad.view.y) *. zoom,
-      layer.box.width *. zoom,
-      layer.box.height *. zoom,
-    )
+    if over {
+      hides(layer.brush.canvas)
+    } else {
+      places(
+        layer.brush.canvas,
+        (layer.box.x -. pad.view.x) *. zoom,
+        (layer.box.y -. pad.view.y) *. zoom,
+        layer.box.width *. zoom,
+        layer.box.height *. zoom,
+      )
+    }
   }
 }

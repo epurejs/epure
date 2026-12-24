@@ -6,7 +6,7 @@
 
 The canvas is near infinite. Ink is vector until Wet. Wet turns the ink into pixels, in tiles under the new ink. Then the person paints, draws more vector ink, and presses Wet again.
 
-- **Wet acts on the selection,** or on all the ink when nothing is selected. It makes tiles only where there is ink. A stroke that leaves the zone stays whole, as vector: no cut stroke.
+- **Pixels act on the selection,** and on a phone, on all the ink (Anna, 2026-12-24). It makes tiles only where there is ink. A stroke that leaves the zone stays whole, as vector: no cut stroke.
 - **A tile is 256 by 256 pad units.** It holds the paint cells (one for each pad unit), and the picture of its ink at 3× (an iPhone at zoom 1).
 - **The brush makes paint tiles where it goes.** No page edge.
 - **A zoom past 3× shows the pixels.** Vector ink drawn after the Wet stays sharp.

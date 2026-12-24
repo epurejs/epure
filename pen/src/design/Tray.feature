@@ -88,9 +88,13 @@ Feature: Tray
   on the line was at once, and the color felt slow. Refused: one row of
   options at a time, which closed the paint options at a tap on the line.
 
-  A tap on a well chooses it: the pen takes what it holds. A hold on a well
-  edits it: it opens the well options in place of the paint and the brush
-  options, the well has a ring, and the pen stays as it is. The well
+  A touch on a well chooses it: the pen takes what it holds at once, before
+  the lift. A hold on a well edits it: the pen gets back what it held
+  before the touch, the well options open in place of the paint and the
+  brush options, and the well has a ring. An empty well, a swatch, or a
+  well with a selection waits for the lift. A finger may slide 16 px on a
+  well while it holds it (Anna, 2026-12-24: a finger on the phone slid
+  past 6 px, and the hold did nothing). The well
   options change the well only, never the pen. They are toggles of what the
   well keeps: its color, its line, its opacity and its pressure, then
   empty. A toggle that is on, the well
@@ -326,15 +330,15 @@ Feature: Tray
   every well is free, and a press on the color button opens the ring. Under
   the Teacher colors, the first row is locked: its first five wells to
   them, and its last two wells to lines of a fixed width, 1 and 1.75, with
-  no color. A tap gives them to the pen, and a long press does nothing. The
-  other wells stay free, and the press opens the ring. Under the hexagons, a
+  no color. A tap gives them to the pen, and a long press opens the paint
+  options, which hold the palette, to change it (Anna, 2026-12-24: a long
+  press that did nothing looked broken). The other wells stay free, and the press opens the ring. Under the hexagons, a
   press on the color button opens the hexagons of the fixed colors around
   the press, in place of the ring: a slide to a hexagon and a lift choose
   its color, and a finger selects with the thin dot above it, as on the
   ring. The board is no kind of palette: its handle opens it in each. A
   saved board, or All colors, reads as the ring.
-  Refused: a lock sign on the locked wells: a long press that does nothing
-  is enough. Refused: a board mode, and a board that excluded the Teacher
+  Refused: a lock sign on the locked wells. Refused: a board mode, and a board that excluded the Teacher
   colors.
   Refused: All colors, a palette of the Picker cell. It opened hexagons, and
   the wells could not reach their width and opacity.
@@ -1074,10 +1078,10 @@ Feature: Tray
     When the pen holds the "red" well
     Then the well options of the "red" well hold "color, line, opacity, pressure, empty"
 
-  Scenario: With wet paper, the well options hold no drop
+  Scenario: With wet paper, the well options hold the brush, and no drop
     Given the host allows wet paper
     When the pen holds the "red" well
-    Then the well options of the "red" well hold "color, line, opacity, pressure, empty"
+    Then the well options of the "red" well hold "color, line, opacity, pressure, brush, empty"
 
   Scenario: A hold on a well opens no ring
     When the pen holds the "red" well
@@ -1105,6 +1109,30 @@ Feature: Tray
     And the pen lifts
     Then the pen has the color of the "blue" well
     And the "highlighter" well keeps what it held
+
+  Scenario: A touch on a well gives it to the pen before the lift
+    Given the pen tapped the "blue" well
+    When the pen touches the "red" well
+    Then the pen has the color of the "red" well
+
+  Scenario: After a hold on a well, its option color takes the color of the pen before the touch
+    Given the pen tapped the "blue" well
+    And the pen held the "red" well
+    When the pen taps the option "color"
+    Then the "red" well holds the color of the "blue" well
+
+  Scenario: In finger mode, a finger hold on a well that moves 12 px opens its options
+    Given the finger mode is turned on
+    And the pen tapped the "blue" well
+    When a finger moves 12 px on the "red" well and stays there 330 ms
+    Then the well options of the "red" well are open
+    And the pen has the color of the "blue" well
+
+  Scenario: In finger mode, a finger that moves 24 px on a well opens nothing, and gives it to the pen
+    Given the finger mode is turned on
+    When a finger moves 24 px on the "red" well and stays there 330 ms
+    Then no well has its options open
+    And the pen has the color of the "red" well
 
   Scenario: A well copies another through the pen
     Given the pen tapped the "highlighter" well
@@ -1467,6 +1495,118 @@ Feature: Tray
     When the pen taps the button "undo" of the bar
     Then the grid of the mixing modes is closed
     And the mixing mode of the pen is "over"
+
+  # The brushes of the host
+  #
+  # A host can give brushes, by name: gouache, which is the wet paper of the
+  # pad, oil and ink on the phone page. A long press on the drop opens their
+  # list: a slide onto a brush and a lift, or a tap on it, gives it to the pen,
+  # which then paints. The tap on wet paper goes from the brush to vector lines
+  # and back. With no brushes, a long press on the drop cleans the brush.
+  #
+  # A well keeps the brush and its mixing mode as one option. A tap on it gives
+  # both to the pen. The paper is the whole page's: while the pen draws vector
+  # lines, the brush of the well waits until the pen paints. The host hears the
+  # brush at the lift, since a switch soaks the lines, and a hold could not
+  # take it back.
+
+  Scenario: A long press on the drop opens the brushes
+    Given the host gives the brushes "gouache, oil, ink"
+    And the pen paints on wet paper
+    When the pen holds the option "drop"
+    Then the list of the brushes is open
+
+  Scenario: A slide onto a brush and a lift give it to the pen
+    Given the host gives the brushes "gouache, oil, ink"
+    And the pen paints on wet paper
+    And the pen held the option "drop"
+    When the pen slides to the brush "oil" and lifts
+    Then the host heard the brush "oil", to paint
+    And the list of the brushes is closed
+
+  Scenario: A lift keeps the list open, and a tap on a brush gives it
+    Given the host gives the brushes "gouache, oil, ink"
+    And the pen paints on wet paper
+    And the pen held the option "drop"
+    And the pen lifted
+    When the pen taps the brush "ink"
+    Then the host heard the brush "ink", to paint
+    And the list of the brushes is closed
+
+  Scenario: A touch out of the list closes it and keeps the brush
+    Given the host gives the brushes "gouache, oil, ink"
+    And the pen paints on wet paper
+    And the pen held the option "drop"
+    And the pen lifted
+    When the pen taps the button "undo" of the bar
+    Then the list of the brushes is closed
+    And the host heard no brush
+
+  Scenario: The brush of a well holds its mixing mode too
+    Given the host gives the brushes "gouache, oil, ink"
+    And the brush of the pen is "ink" with the mode "multiply"
+    And the pen held the "red" well
+    When the pen taps the option "brush"
+    Then the "red" well holds the brush "ink" with the mode "multiply"
+    And the option "brush" is on
+
+  Scenario: A second tap takes the brush of the well away
+    Given the host gives the brushes "gouache, oil, ink"
+    And the pen held the "red" well
+    And the pen tapped the option "brush"
+    When the pen taps the option "brush"
+    Then the "red" well holds no brush
+
+  Scenario: A new mixing mode goes into the well whose options show
+    Given the host allows wet paper
+    And the pen held the "red" well
+    And the pen held the option "wet"
+    When the pen slides to the mode "pigment" and lifts
+    Then the "red" well holds the mode "pigment"
+
+  Scenario: A tap on a well gives the pen its brush and its mode
+    Given the host gives the brushes "gouache, oil, ink"
+    And the pen paints on wet paper
+    And the "blue" well is given the brush "ink" with the mode "add"
+    When the pen taps the "blue" well
+    Then the host heard the brush "ink", to paint
+    And the mixing mode of the pen is "add"
+
+  Scenario: On vector lines, the brush of a well waits
+    Given the host gives the brushes "gouache, oil, ink"
+    And the "blue" well is given the brush "ink" with the mode "add"
+    When the pen taps the "blue" well
+    Then the host heard the brush "ink", not to paint
+    And the mixing mode of the pen is "add"
+
+  Scenario: After the change to pixels, the pen paints with its last brush
+    Given the host gives the brushes "gouache, oil, ink"
+    And the brush of the pen is "ink" with the mode "over"
+    And the pen drew 1 lines on the page
+    When the pen turns all the lines into pixels
+    Then the host heard the brush "ink", to paint
+
+  Scenario: A hold on a well changes no brush and no mode
+    Given the host gives the brushes "gouache, oil, ink"
+    And the pen paints on wet paper
+    And the "blue" well is given the brush "ink" with the mode "add"
+    When the pen holds the "blue" well
+    Then the host heard no brush
+    And the mixing mode of the pen is "over"
+
+  Scenario: A well with no brush keeps the mode of the pen
+    Given the host allows wet paper
+    And the brush of the pen is "" with the mode "multiply"
+    When the pen taps the "blue" well
+    Then the mixing mode of the pen is "multiply"
+
+  Scenario: The brush of a well comes back with the saved settings
+    Given the host gives the brushes "gouache, oil, ink"
+    And the brush of the pen is "ink" with the mode "multiply"
+    And the pen held the "red" well
+    And the pen tapped the option "brush"
+    When the host loads the pad again from its settings
+    Then the "red" well holds the brush "ink" with the mode "multiply"
 
   # Floating and mobile
 
@@ -3025,11 +3165,20 @@ Feature: Tray
     And the pen draws a line on the page
     Then the line has place 2 of Teacher
 
-  Scenario: A hold on a Teacher color opens nothing
-    Given the picker shows the Teacher colors
+  Scenario: A hold on a Teacher color opens the paint options, to change the palette
+    Given the pen tapped the "blue" well
+    And the picker shows the Teacher colors
     When the pen stays 400 ms on the "red" well
     Then no ring is open
-    And no options show
+    And the paint options are open
+    And no well has its options open
+    And the pen has the color of the "blue" well
+
+  Scenario: A hold on a Teacher color leaves open paint options open
+    Given the picker shows the Teacher colors
+    And the pen tapped the color button
+    When the pen stays 400 ms on the "red" well
+    Then the paint options are open
 
   Scenario: The second row keeps its wells under Teacher
     Given the picker shows the Teacher colors
@@ -3043,10 +3192,10 @@ Feature: Tray
     And the pen taps the well 6
     And the pen has the width 1.75 at 100%
 
-  Scenario: Under Teacher, a hold on a fixed line opens nothing
+  Scenario: Under Teacher, a hold on a fixed line opens the paint options
     Given the picker shows the Teacher colors
     When the pen stays 400 ms on the well 6
-    Then no options show
+    Then the paint options are open
 
   Scenario: Under Teacher, the last two wells of the second row are free
     Given the picker shows the Teacher colors

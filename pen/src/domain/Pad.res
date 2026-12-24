@@ -25,6 +25,9 @@ type stroke = {
   gravity?: bool,
   line?: Ink.line,
   area?: array<Ink.cut>,
+  /** The brush of a host painted it, by its name in `hostLines`: it is paint,
+   * and the painter does not draw it while that brush paints. */
+  hosted?: string,
 }
 
 module Surface = EpureSurface.Surface
@@ -46,7 +49,7 @@ type laid =
   /** The fill on wet paper: its outline, with the brush and the settings at
    * the lift. */
   | Filled({outline: array<Ink.point>, brush: Wet.brush, settings: Ink.settings})
-  /** With `finger`, the switch to wet soaked this picture. */
+  /** With `finger`, lines became this picture. */
   | Soaked(array<Wet.raster>)
 
 /** A step of the history: the way to its strokes, the tiles of paint that it
@@ -59,8 +62,6 @@ type moment = {
   tiles: option<Surface.patch>,
   desk?: string,
   laid?: laid,
-  /** The paper, as it was: with `finger`, a switch to wet is a step. */
-  paper?: string,
 }
 
 /** What the pad keeps beside its strokes. It changes in place: no view reads
@@ -296,21 +297,28 @@ type t = {
   mutable touchesFrozen: bool,
   /** The host chooses the theme: the Theme switch shows only then. */
   themeSwitch: bool,
-  /** The host has brushes of its own: the Brush switch shows only then. */
-  brushSwitch: bool,
-  /** The name of the host's brush, which the Brush switch shows. The host
-   * sets it. */
+  /** The names of the brushes that the host gives, for the list that a long
+   * press on the drop opens. Empty with the wet brush only. */
+  brushes: array<string>,
+  /** The brush of `brushes` that paints, or that will when the pen paints
+   * again. The host sets the first one, and the tray the next ones. */
   mutable hostBrush: option<string>,
   /** A host that paints the lines itself gives its picture here, drawn when
    * it is asked: the painter then draws none of the ink, and a soak, a
    * snapshot and the eyedropper take this picture in its place. */
   mutable hostLayer: option<unit => option<hostPicture>>,
+  /** The name that the new strokes take while the host paints: the host
+   * paints the strokes with this name, and the painter the others, the vector
+   * lines, above them. The host sets it with `hostLayer`. */
+  mutable hostLines: option<string>,
+  /** The host adds 1 each time that its picture changes. */
+  mutable hostDrawn: int,
   /** The brush of the host has a level: the bar shows the drop and the
    * level, a still finger loads the brush, and the lift refills it, as on
    * wet paper. The host lowers `brush.load` along its lines. */
   mutable hostLevels: bool,
-  /** The lines soak into the paper as their picture, as at the switch to
-   * wet, and the paper stays as it is. Then the function runs. */
+  /** The lines of the host soak into the paper as their picture. The vector
+   * lines stay. Then the function runs. */
   flattens: (unit => unit) => unit,
   /** The pad takes a pointer event. */
   takes: Gesture.event => unit,
@@ -1303,6 +1311,43 @@ let sameColor = (pad: t, a: string, b: string) =>
  * that has them. */
 let leveled = (pad: t) => pad.wet && (pad.settings.paper == "wet" || pad.hostLevels)
 
+/** The pen paints: on wet paper, or with a brush of the host. Else it draws
+ * vector lines. */
+let painting = (pad: t) => pad.wet && (pad.settings.paper == "wet" || pad.hostLayer != None)
+
+/** The host paints this stroke now. */
+let hostPaints = (pad: t, stroke: stroke) =>
+  pad.hostLayer != None && stroke.hosted != None && stroke.hosted == pad.hostLines
+
+/** The vector lines among these strokes. */
+let vectorsIn = (pad: t, strokes: array<stroke>) =>
+  pad.hostLayer == None ? strokes : strokes->Array.filter(stroke => !hostPaints(pad, stroke))
+
+/** Vector lines lie above the paint of the host. */
+let vectorsOver = (pad: t) =>
+  pad.hostLayer != None && pad.strokes->Array.some(stroke => !hostPaints(pad, stroke))
+
+/** The selected vector lines, which the pixels button turns into paint. */
+let chosenLines = (pad: t) =>
+  pad.wet && pad.fingerHost && pad.selection != [] ? vectorsIn(pad, selected(pad)) : []
+
+/** What turns vector lines into pixels on the wet button: a tap, while lines
+ * are selected, or on a phone a hold, for all of them, while the pen draws
+ * vector lines: the finger always draws there, so it selects nothing (Anna,
+ * 2026-12-24). */
+let pixelsBy = (pad: t): Tray.pixels =>
+  if chosenLines(pad) != [] {
+    OnTap
+  } else if pad.wet && pad.fingerHost && pad.mobile && !painting(pad) && pad.selection == [] {
+    OnHold
+  } else {
+    Never
+  }
+
+/** The brush of the host has no level: the drop shows only to open the list
+ * of the brushes. */
+let levelless = (pad: t) => pad.hostLayer != None && !pad.hostLevels
+
 /** The pen's color as paint. */
 let penPaint = (pad: t) => Color.ofHex(shownColor(pad, penColor(pad)))
 
@@ -1509,8 +1554,8 @@ let liveWell = (pad: t, index: int): option<Tray.well> => {
 /** The cells of a row of options. */
 let rowCells = (pad: t, row: Tray.row) =>
   switch row {
-  | PaintRow => Tray.paintCells(~themeSwitch=pad.themeSwitch, ~brushSwitch=pad.brushSwitch)
-  | BrushRow => Tray.brushCells(~wet=pad.wet, ~mobile=pad.mobile, ~soaked=leveled(pad))
+  | PaintRow => Tray.paintCells(~themeSwitch=pad.themeSwitch)
+  | BrushRow => Tray.brushCells(~wet=pad.wet, ~mobile=pad.mobile, ~soaked=painting(pad))
   | PaperRow => Tray.paperCells(~pages=!holdsPdf(pad))
   | WellRow(_) => Tray.keepCells(~wet=pad.wet)
   | TuneRow(knob) => Tray.tuneCells(knob)
@@ -1573,7 +1618,6 @@ let extraSign = (pad: t, extra: Tray.extra) =>
   | Hand => (pad.settings.hand == "left" ? "left hand" : "hand", false)
   | Zoom => ("zoom", pad.settings.screenWidth)
   | Theme => ("theme", pad.theme == "dark")
-  | Brush => (`brush ${pad.hostBrush->Option.getOr("")}`, false)
   | Paper => ("paper", pad.subRow == Some(PaperRow))
   | Palettes => (`palette ${pad.settings.picker}`, false)
   | ClearPaper => ("clear paper", false)
@@ -1588,8 +1632,8 @@ let extraSign = (pad: t, extra: Tray.extra) =>
     )
   | Margin => (marginOf(pad.page), false)
   | Gravity => ("gravity", pad.settings.gravity)
-  | WetPaper => ("wet", pad.settings.paper == "wet")
-  | Drop => (pad.settings.drop == "empty" ? "smudge" : "refill", false)
+  | WetPaper => chosenLines(pad) != [] ? ("pixels", false) : ("wet", painting(pad))
+  | Drop => (pad.settings.drop == "empty" && !levelless(pad) ? "smudge" : "refill", false)
   | Fingers => ("finger", pad.finger)
   }
 
@@ -1603,6 +1647,7 @@ let wellKeeps = (pad: t, keep: Tray.keep) =>
       | KeepLine => well->Option.flatMap(well => well.width) != None
       | KeepOpacity => well->Option.flatMap(well => well.opacity) != None
       | KeepPressure => well->Option.flatMap(well => well.pressure) == Some(true)
+      | KeepBrush => well->Option.flatMap(well => well.mix) != None
       | Clears => false
       }
     }
@@ -1716,7 +1761,7 @@ let trayShape = (pad: t): Tray.shape => {
     icons: openRows(pad)->Array.map(row => rowCells(pad, row)->Array.length),
     help: pad.help,
     board: boardRows(pad),
-    soaked: leveled(pad),
+    soaked: painting(pad),
   }
   // The floating tray at the bottom of the window, with its handle's strip.
   switch (pad.mobile, pad.trayAt) {
@@ -1929,6 +1974,8 @@ let trayContext = (pad: t): Tray.context => {
   boardBox: boardOn(pad) || pad.boardBox != None ? Some(boardBoxOf(pad)) : None,
   help: pad.help,
   helped: pad.helped,
+  brushes: pad.brushes,
+  pixels: pixelsBy(pad),
   mixGrid: Tray.mixGridOf(trayLayout(pad), ~window=pad.window),
   tuneTrack: Tray.tuneTrackOf(trayLayout(pad)),
   safe: trayWidth(pad) *. Tray.safeShare,
@@ -2158,17 +2205,30 @@ let framed = (pad: t, ~page: option<EpureSurface.Model.rect>=?): EpureSurface.Mo
   }
 }
 
+/** The name of a variant, for the trace. */
+let tagOf: 'a => string = %raw(`value => typeof value === "object" && value !== null ? value.TAG : String(value)`)
+
+/** A value as compact JSON, with no functions, for the trace. */
+let traceOf: 'a => string = %raw(`value => {
+  try { return JSON.stringify(value, (key, x) => typeof x === "function" ? undefined : x) ?? String(value) }
+  catch { return String(value) }
+}`)
+
 let make = (
   ~settings: option<JSON.t>=?,
   ~onSettings: JSON.t => unit=_ => (),
   ~onTheme: option<string => unit>=?,
   // A tap on the Brush switch: the host goes to its next brush, and sets
   // `hostBrush`.
-  ~onBrush: option<unit => unit>=?,
+  ~brushes: array<string>=[],
+  ~onBrush: (string, ~paints: bool) => unit=(_, ~paints as _) => (),
   ~onTap: option<Gesture.spot => bool>=?,
   // Each change of a curve of the brush, as a line: the phone page logs it
   // on its server, for the tries.
   ~onTune: option<string => unit>=?,
+  // Each step of the tray and of the gestures, as a line: the phone page
+  // logs it on its server, to find what a device did. Temporary.
+  ~onTrace: option<string => unit>=?,
   ~wet: bool=false,
   ~finger: bool=false,
   ~mobile: bool=false,
@@ -2203,6 +2263,19 @@ let make = (
   // What the rest does, from its start to the lift: the pointer that roams
   // and rests again goes on the same way.
   let restRule: ref<option<Gesture.rest>> = ref(None)
+  // What the pen held before a touch on a well gave it the well: a hold
+  // gives it back (Anna, 2026-12-24).
+  let wellFrom: ref<option<(Ink.settings, option<Wet.brush>)>> = ref(None)
+  // A step as one line: what came, the state before and after, and the
+  // actions. Only with `onTrace`.
+  let traces = (name, event, before, after, actions) =>
+    onTrace->Option.forEach(logs =>
+      logs(
+        `${name} ${traceOf(event)} ${tagOf(before)}>${tagOf(after)} ${actions
+          ->Array.map(traceOf)
+          ->Array.join(" ")}`,
+      )
+    )
   // The touch on the paper rested, and filled or emptied the brush: its
   // lift keeps the level (Anna, 2026-12-23). A finger rolls as it lifts, and
   // the small line it then drew filled the brush again.
@@ -2326,12 +2399,6 @@ let make = (
       paging(pad, {...pad.page, desk})
       before
     })
-    let paper = moment.paper->Option.map(paper => {
-      let before = pad.settings.paper
-      pad.settings = {...pad.settings, paper}
-      tells(pad)
-      before
-    })
     let paint = moment.paint->Option.map(patch => Wet.swaps(pad.paper, patch))
     let way = switch moment.way {
     | Local(changes) => {
@@ -2353,7 +2420,7 @@ let make = (
       wets(pad)
     }
     pad.selection = []
-    {way, paint, tiles, ?desk, laid: ?moment.laid, ?paper}
+    {way, paint, tiles, ?desk, laid: ?moment.laid}
   }
   // All the paint again, from the base and what the steps of the past laid.
   let paintsAgain = (pad: t) => {
@@ -2561,17 +2628,14 @@ let make = (
         },
       )
     }
-  // With `finger`, the switch to wet declares the page, and its paint and
-  // ink become the pixels of the paper, with no change, as one step: its
-  // undo gives the strokes back. With no painter, the strokes stay.
-  // The strokes that a switch to wet soaks: the selection, or all of them.
-  // A stroke whose tiles are all wet already costs nothing, and always
+  // With `finger`, lines become the pixels of the paper, with no change on
+  // the screen, as one step: its undo gives the strokes back. With no
+  // painter, the strokes stay.
+  // The strokes among those asked that soak. A stroke whose tiles are all wet already costs nothing, and always
   // soaks. The others soak while the budget has room, the nearest the
   // middle of the screen first; the rest stay ink. `only` names the
   // strokes that soak when they are not all, and the count that stay ink.
-  let soakedOf = (pad: t) => {
-    let {pile} = owned(pad)
-    let asked = pad.selection == [] ? Pile.frozen(pile) : selected(pad)
+  let soakedOf = (pad: t, asked: array<stroke>) => {
     let wet = Set.fromArray(pictured(pad))
     let room = pad.soakBudget - wet->Set.size
     let screen = screenOf(pad)
@@ -2594,7 +2658,7 @@ let make = (
     })
     let strokes = asked->Array.filter(stroke => soaked->Set.has(stroke.id))
     let kept = asked->Array.length - strokes->Array.length
-    let only = pad.selection == [] && kept == 0 ? None : Some(strokes->Array.map(stroke => stroke.id))
+    let only = strokes->Array.length == pad.strokes->Array.length ? None : Some(strokes->Array.map(stroke => stroke.id))
     (strokes, only, kept)
   }
   // The pictures of the tiles that the strokes meet: their paint and these
@@ -2622,16 +2686,15 @@ let make = (
       pad.selection = []
       keeps(
         pad,
-        {way: Local(Pile.reversed(changes)), paint: Some(patch), tiles, laid: Soaked(rasters), paper: "strokes"},
+        {way: Local(Pile.reversed(changes)), paint: Some(patch), tiles, laid: Soaked(rasters)},
       )
       wets(pad)
     })
-  // The switch to wet soaks the strokes into the tiles that their ink meets.
-  // With the view's frames, it takes three: the wet option shows the
-  // progress, the pictures of the tiles are drawn, then the tiles take
-  // them. The paper turns wet at the end.
-  let soaks = (pad: t, ~then) => {
-    let (strokes, only, kept) = soakedOf(pad)
+  // The strokes soak into the tiles that their ink meets. With the view's
+  // frames, it takes three: the wet option shows the progress, the pictures
+  // of the tiles are drawn, then the tiles take them.
+  let soaks = (pad: t, asked, ~then) => {
+    let (strokes, only, kept) = soakedOf(pad, asked)
     pad.notice = kept == 0
       ? None
       : Some(
@@ -2656,24 +2719,29 @@ let make = (
       }
     }
   }
-  // The paper turns wet once the strokes soaked.
-  let turnsWet = (pad: t) =>
-    soaks(pad, ~then=() => {
-      pad.settings = {...pad.settings, paper: "wet"}
-      tells(pad)
-    })
+  // The switch to wet turns no line into paint (Anna, 2026-12-24): the vector
+  // lines stay above the paint, until the person makes pixels of them.
   let setting = (pad: t, settings: Ink.settings) => {
-    let soaking = pad.fingerHost && settings.paper == "wet" && pad.settings.paper != "wet"
     // The refill goes off with a clean brush.
     if settings.drop == "empty" && pad.settings.drop != "empty" {
       pad.brush = Some({color: None, load: 0.})
     }
-    if soaking {
-      pad.settings = {...settings, paper: pad.settings.paper}
-      turnsWet(pad)
-    } else {
-      pad.settings = settings
-      tells(pad)
+    pad.settings = settings
+    tells(pad)
+  }
+  // The selected vector lines, or all of them with none selected, become
+  // pixels, then the function runs. The lines of the host soak with them:
+  // they are paint, and lie under the vector lines.
+  let pixels = (pad: t, ~then) => {
+    let chosen = chosenLines(pad)
+    let lines = chosen == [] ? vectorsIn(pad, pad.strokes) : chosen
+    if lines != [] {
+      let ids = Set.fromArray(lines->Array.map(stroke => stroke.id))
+      let asked = pad.strokes->Array.filter(stroke => ids->Set.has(stroke.id) || hostPaints(pad, stroke))
+      soaks(pad, asked, ~then=() => {
+        tells(pad)
+        then()
+      })
     }
   }
   let erases = (pad: t, a: Ink.point, b: Ink.point) => {
@@ -2838,6 +2906,7 @@ let make = (
             gravity: ?(gravity ? Some(true) : None),
             line: Bezier(freezer.contents.curves),
             area: ?(pad.settings.tool == "paint" ? Some([]) : None),
+            hosted: ?(pad.hostLayer == None ? None : pad.hostLines),
           }),
         )
       }
@@ -3284,6 +3353,7 @@ let make = (
       tool: well.color != None && settings.tool == "eraser" ? "ink" : settings.tool,
       width: well.width->Option.getOr(settings.width),
       opacity: well.opacity->Option.getOr(settings.opacity),
+      mix: well.mix->Option.getOr(settings.mix),
     }
     // A color chosen with the smudge puts the refill on (Anna, 2026-12-23).
     let taken = well.color != None ? {...taken, drop: "half"} : taken
@@ -3352,6 +3422,14 @@ let make = (
     ...well,
     width: well.width->Option.getOr(pad.settings.width),
   }
+  // The pen takes a brush of the host, and the host hears it. While the pen
+  // draws vector lines, a well only gives the brush for the next time that
+  // it paints: a tap on a well never changes the paper.
+  let chooses = (pad: t, brush: string, ~paints) =>
+    if pad.soaking == None && pad.brushes->Array.includes(brush) {
+      pad.hostBrush = Some(brush)
+      onBrush(brush, ~paints)
+    }
   // While a well is selected, what the person changes on the pen goes into
   // the well at once, and turns its toggle on: the color, the line, the
   // opacity, the pressure and the drop. The toggles then take back what she
@@ -3364,6 +3442,7 @@ let make = (
           let well = now.color != settings.color ? {...well, color: now.color} : well
           let well = now.width != settings.width ? {...well, width: now.width} : well
           let well = now.opacity != settings.opacity ? {...well, opacity: now.opacity} : well
+          let well = now.mix != settings.mix ? {...well, mix: now.mix, brush: ?pad.hostBrush} : well
           now.pressure != settings.pressure
             ? now.pressure ? {...lined(pad, well), pressure: true} : {...well, pressure: ?None}
             : well
@@ -3376,17 +3455,26 @@ let make = (
     if !pad.mobile && pad.settings.boardOpen == pad.boardShut {
       setting(pad, {...pad.settings, boardOpen: !pad.boardShut})
     }
-  let appliesTray = (pad: t, action: Tray.action) => {
+  let rec appliesTray = (pad: t, action: Tray.action) => {
     // A tap on a well closes the well options, and the rows under them show
     // again.
     switch (action, pad.wellRow) {
-    | (Takes(index), Some(_)) if index < Tray.wells => {
+    | (Takes(index) | Touches(index), Some(_)) if index < Tray.wells => {
         pad.wellRow = None
         refits(pad)
       }
     | _ => ()
     }
     switch action {
+    | Touches(index) => {
+        wellFrom := Some((pad.settings, pad.brush))
+        appliesTray(pad, Takes(index))
+      }
+    | Restores =>
+      wellFrom.contents->Option.forEach(((settings, brush)) => {
+        setting(pad, settings)
+        pad.brush = brush
+      })
     | Copies(target, color) => picks(pad, target, {color: color})
     // On a line, the eyedropper reads the line, and off the lines, the color
     // the screen shows. With no color read, nothing changes.
@@ -3473,7 +3561,15 @@ let make = (
         setting(pad, {...pad.settings, pressure: on})
       }
     | Acts(Undo | Redo) if pad.soaking != None => ()
-    | Flips(WetPaper) if pad.soaking != None => ()
+    | (Flips(WetPaper) | Pixels) if pad.soaking != None => ()
+    // The person makes pixels to paint on them: the pen then paints, with its
+    // last brush (Anna, 2026-12-24).
+    | Pixels =>
+      pixels(pad, ~then=() =>
+        if !painting(pad) {
+          appliesTray(pad, Flips(WetPaper))
+        }
+      )
     | Acts(Undo) => undo(pad)
     | Acts(Redo) => redo(pad)
     | Acts(Eraser) =>
@@ -3487,6 +3583,23 @@ let make = (
         refits(pad)
       }
     | Mixes(mode) => setting(pad, {...pad.settings, mix: (Mix.modes->Array.getUnsafe(mode)).name})
+    | Brushes(index) =>
+      pad.brushes[index]->Option.forEach(brush => {
+        chooses(pad, brush, ~paints=true)
+        // As the other changes of the pen, it goes into the well whose
+        // options show.
+        pad.wellRow->Option.forEach(index =>
+          changesWell(pad, index, well => {...well, mix: pad.settings.mix, brush: ?pad.hostBrush})
+        )
+      })
+    | Settles(index) =>
+      wellOf(pad, index)
+      ->Option.flatMap(well => well.brush)
+      ->Option.forEach(brush =>
+        if pad.hostBrush != Some(brush) {
+          chooses(pad, brush, ~paints=painting(pad))
+        }
+      )
     | Tuned => onTune->Option.forEach(logs => logs(tuneOf(pad)))
     | Tunes(knob, value) => {
         setting(
@@ -3527,6 +3640,11 @@ let make = (
         refits(pad)
       }
     | Flips(ClearPaper) => desks(pad, "")
+    | OpensPalette => {
+        pad.wellRow = None
+        pad.paintRow = Some(PaintRow)
+        refits(pad)
+      }
     | OpensWell(index) => {
         pad.wellRow = Some(index)
         refits(pad)
@@ -3562,6 +3680,13 @@ let make = (
                 on ? {...lined(pad, well), pressure: true} : {...well, pressure: ?None}
               )
             }
+          // The brush and its mixing mode are one option.
+          | KeepBrush =>
+            changesWell(pad, index, well =>
+              well.mix == Some(settings.mix) && well.brush == pad.hostBrush
+                ? {...well, mix: ?None, brush: ?None}
+                : {...well, mix: settings.mix, brush: ?pad.hostBrush}
+            )
           }
         }
       | None => ()
@@ -3603,6 +3728,7 @@ let make = (
       }
     // A tap goes from the refill to the smudge, and back (Anna, 2026-12-23).
     // The refill fills the brush at once, and the smudge cleans it.
+    | Flips(Drop) if levelless(pad) => ()
     | Flips(Drop) => {
         let drop = next(Tray.drops, pad.settings.drop)
         pad.brush = drop == "empty" ? Some({color: None, load: 0.}) : None
@@ -3631,6 +3757,16 @@ let make = (
     | Flips(Zoom) =>
       setting(pad, {...pad.settings, screenWidth: !pad.settings.screenWidth, zoomChosen: true})
     | Flips(Gravity) => setting(pad, {...pad.settings, gravity: !pad.settings.gravity})
+    // With brushes of the host, the host turns the brush on or off.
+    | Flips(WetPaper) if pad.brushes != [] => {
+        let paints = !painting(pad)
+        if paints {
+          setting(pad, {...pad.settings, drop: "half"})
+        }
+        pad.hostBrush
+        ->Option.orElse(pad.brushes[0])
+        ->Option.forEach(brush => chooses(pad, brush, ~paints))
+      }
     | Flips(WetPaper) =>
       setting(
         pad,
@@ -3640,7 +3776,6 @@ let make = (
     | Flips(Hand) =>
       setting(pad, {...pad.settings, hand: flipped(pad.settings.hand, "right", "left")})
     | Flips(Theme) => onTheme->Option.forEach(tell => tell(flipped(pad.theme, "light", "dark")))
-    | Flips(Brush) => onBrush->Option.forEach(tell => tell())
     // A drag changes only the place. The host hears it at the lift.
     | Carries(dx, dy) => {
         let at = trayPlace(pad)
@@ -3763,6 +3898,11 @@ let make = (
       }
     let dropped = Tray.fingerOn(pad.tray) != None || charges(pad.tray)
     let (next, actions) = Tray.step(pad.tray, event, trayContext(pad))
+    // A move or a repeat that changes nothing is no line.
+    switch event {
+    | Move(_) | Again(_) | Hovers(_) if actions == [] && tagOf(next) == tagOf(pad.tray) => ()
+    | _ => traces("tray", event, pad.tray, next, actions)
+    }
     pad.tray = next
     actions->Array.forEach(action => {
       let before = (pad.wellRow, pad.settings)
@@ -4081,11 +4221,13 @@ let make = (
     scrub: [],
     scrubTip: None,
     themeSwitch: onTheme != None,
-    brushSwitch: onBrush != None,
-    hostBrush: None,
+    brushes,
+    hostBrush: brushes[0],
     hostLayer: None,
+    hostLines: None,
+    hostDrawn: 0,
     hostLevels: false,
-    flattens: derived(pad => then => batch(() => soaks(pad, ~then))),
+    flattens: derived(pad => then => batch(() => soaks(pad, pad.strokes->Array.filter(stroke => hostPaints(pad, stroke)), ~then))),
     takes: derived(pad =>
       event =>
         batch(
@@ -4095,7 +4237,7 @@ let make = (
                 pad.glide = None
                 // A touch on the page closes the hexagons of the palettes.
                 switch pad.tray {
-                | Picking({id: None}) => pad.tray = Idle
+                | Picking({id: None}) | Brushing({id: None}) => pad.tray = Idle
                 | _ => ()
                 }
               }
@@ -4116,6 +4258,17 @@ let make = (
                 | Down(pointer) | Move(pointer) | Up(pointer) | Cancel(pointer) => pointer.kind == Touch
                 }
               let (next, actions) = Gesture.step(pad.gesture, event, pad.view, ~finger=pad.finger)
+              if (
+                tagOf(next) != tagOf(pad.gesture) ||
+                  actions->Array.some(action =>
+                    switch action {
+                    | Gesture.Extends(_) => false
+                    | _ => true
+                    }
+                  )
+              ) {
+                traces("page", event, pad.gesture, next, actions)
+              }
               pad.gesture = next
               actions->Array.forEach(action => applies(pad, action))
               if next == Idle {
@@ -4274,6 +4427,9 @@ let make = (
                 ~wet=isWet(pad) || pad.hostLevels,
                 ~rest=restRule.contents->Option.getOr(Board.paperRestOf(brush)),
               )
+              if actions != [] {
+                traces("rest", ms, pad.gesture, next, actions)
+              }
               pad.gesture = next
               actions->Array.forEach(action => applies(pad, action))
             },

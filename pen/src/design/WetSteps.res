@@ -29,9 +29,11 @@ given("a blank pad with wet paper", ({step}) => {
   let host = Fixture.host()
   host.saved = Some(Pad.saving({...Ink.defaults, paper: "wet"}, Tray.first(), None))
   let fingers = ref(false)
+  let mobile = ref(false)
   let make = (~paint=?) =>
     Pad.make(
       ~finger=fingers.contents,
+      ~mobile=mobile.contents,
       ~settings=?host.saved,
       ~onSettings=json => {
         host.saved = Some(json)
@@ -144,7 +146,7 @@ given("a blank pad with wet paper", ({step}) => {
     pixels
   }
   let shot: ref<option<Wet.raster>> = ref(None)
-  step("a pad where the finger draws", () => {
+  let fingerPad = () => {
     fingers := true
     pad := make()
     // A small pane: the painter of the scenarios draws each pixel by hand.
@@ -156,7 +158,15 @@ given("a blank pad with wet paper", ({step}) => {
         Some(raster)
       },
     )
+  }
+  step("a pad where the finger draws", fingerPad)
+  step("a phone's pad", () => {
+    mobile := true
+    fingerPad()
   })
+  step("the paper holds paint at ({number},{number})", (x, y) =>
+    expect(Wet.at(pad.contents.paper, {x, y})->Option.isSome).toBe(true)
+  )
   step("the screen shows the same pixels as before the switch", () => {
     let {x, y, columns, rows, pixels} = shot.contents->Option.getOrThrow(~message="the painter gave no picture")
     let now = screen(~x, ~y, ~columns, ~rows)
@@ -307,6 +317,37 @@ given("a blank pad with wet paper", ({step}) => {
   }
   step("the pen makes the paper wet with the drop {string}", wetsWith)
   step("the pen made the paper wet with the drop {string}", wetsWith)
+  let holdsWet = () => {
+    let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: place().x, y: place().y}
+    pad.contents.trays(Down(at, Extra(WetPaper)))
+    pad.contents.trays(Held(Fixture.pen))
+    pad.contents.trays(Up(at))
+  }
+  step("the pen taps the wet button", () => taps(Extra(WetPaper), place()))
+  step("the pen holds the wet button", holdsWet)
+  step("the grid of the mixing modes is open", () =>
+    expect(Tray.mixingOf(pad.contents.tray) != None).toBe(true)
+  )
+  step("the wet button turns no line into pixels", () =>
+    expect(Pad.chosenLines(pad.contents)).toEqual([])
+  )
+  let allPixels = () => {
+    pad.contents.selection = pad.contents.strokes->Array.map(stroke => stroke.id)
+    taps(Extra(WetPaper), place())
+  }
+  step("the pen turns all the lines into pixels", allPixels)
+  step("the pen turned all the lines into pixels", allPixels)
+  step("the host paints the lines as {string}", name => {
+    pad.contents.hostLines = Some(name)
+    pad.contents.hostLayer = Some(() => None)
+  })
+  step("the host soaks its lines", () => pad.contents.flattens(() => ()))
+  step("the host paints {number} line, and {number} vector line lies above", (own: int, vectors: int) => {
+    let pad = pad.contents
+    expect(pad.strokes->Array.filter(stroke => Pad.hostPaints(pad, stroke))->Array.length).toBe(own)
+    expect(Pad.vectorsIn(pad, pad.strokes)->Array.length).toBe(vectors)
+    expect(Pad.vectorsOver(pad)).toBe(true)
+  })
   step("the pen draws through {string}", draws)
   step("the pen drew through {string}", draws)
   step("the pen taps at ({number},{number})", (x, y) => Fixture.draws(pad.contents, [{x, y, p: 1.}]))

@@ -81,6 +81,14 @@ given("a blank pad with pages", ({step}) => {
       pad.contents.trays(Down(at, Extra(WetPaper)))
       pad.contents.trays(Up(at))
     }
+  let pixels = () => {
+    pad.contents.selection = pad.contents.strokes->Array.map(stroke => stroke.id)
+    let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: 0., y: 0.}
+    pad.contents.trays(Down(at, Extra(WetPaper)))
+    pad.contents.trays(Up(at))
+  }
+  step("the lines become pixels", pixels)
+  step("the lines became pixels", pixels)
   step("the paper becomes wet", wets)
   step("the paper became wet", wets)
   let fingerDraws = text => Fixture.traces(pad.contents, Fixture.points(text->String.replaceRegExp(/[()]/g, "")))
@@ -101,14 +109,12 @@ given("a blank pad with pages", ({step}) => {
     | None => JsError.throwWithMessage("no frame waits")
     }
   )
-  step("the switch to wet is at {number}%", percent =>
+  step("the change to pixels is at {number}%", percent =>
     expect(pad.contents.soaking).toEqual(Some(percent /. 100.))
   )
-  step("the switch to wet is done", () => {
+  step("the change to pixels is done", () => {
     expect(pad.contents.soaking).toEqual(None)
-    expect(pad.contents.settings.paper).toBe("wet")
   })
-  step("the paper is still dry", () => expect(pad.contents.settings.paper).toBe("strokes"))
   step("the pad has {number} stroke(s)", (count: int) => expect(pad.contents.strokes->Array.length).toBe(count))
   step("the paper holds paint at ({number},{number})", (x, y) =>
     expect(Wet.at(pad.contents.paper, {x, y})->Option.isSome).toBe(true)

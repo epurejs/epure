@@ -197,19 +197,19 @@ wet paper and `mobile`. Refused: one option for each finger rule.
 - **The take-back.** A second finger within 250 ms of the first touch takes the stroke of the
   first back, since it was the start of a pinch. A later second finger ends the stroke, and
   the stroke stays.
-- **A still finger picks.** A finger still for 330 ms on dry paper, within 6 px, takes its dot
+- **A still finger picks.** In its first 150 ms, a finger can roll 16 px and still rest. A finger still for 330 ms on dry paper, within 6 px, takes its dot
   back. On a line, the topmost one, it gives the pen only the line's color: the pen keeps its
   width and its opacity. Bare paper gives nothing. The finger then draws nothing until it
   lifts. Refused: the whole look of the line, as the eyedropper takes it.
 - **A rest loads the brush.** On wet paper and on the board, a finger that rests loads the
-  brush, the longer the more, until it moves. On wet paper and on the board, a brush under 30%
-  of paint fills, a brush over 70% empties at the same speed, and a brush between stays: it
+  brush, the longer the more, until it moves. A brush under 30%
+  of paint fills, and a brush over 70% empties at the same speed. Between, a brush fills on wet paper and stays on the board: it
   starts after 330 ms and takes 1000 ms. On paint, the brush takes that paint; on an empty place, the color of the pen. A drop
-  above the finger shows the paint of the brush. With the drop empty, the lift of a line
-  empties the brush (Anna, 2026-12-23); a rest that loaded it keeps its paint. A tap of a finger on paint fills the brush with it; on
+  above the finger shows the paint of the brush. A tap of a finger on paint fills the brush with it; on
   bare paper, it lays a dot.
 - **The board's rule on wet paper.** Wet paper paints as the board, at the pen's resolution:
-  a full brush covers, a brush under half its load mixes, and its edge fades over a rim of
+  a full brush covers, a brush under 95% of its load mixes (after 30 px, the most after 240 px; the board waits for a half,
+  300 px), and its edge fades over a rim of
   1.5 px, so it has no steps. A full brush is empty after 600 px of stroke, as on the board.
   Tried and reverted on 2026-12-23: a brush that kept its load on bare paper, a mix from 60 px,
   and a shade where the edge faded before the center. The next try is a brush that picks paint
@@ -226,11 +226,14 @@ wet paper and `mobile`. Refused: one option for each finger rule.
   makes of the paint and of the cell before the stroke: over, multiply, add, subtract, lighten,
   darken, difference, pigment, hue, grain. Each cell keeps one layer of paint. Refused: the
   modes of the edges, which needed a second layer, too slow live.
-- **The switch to wet turns the ink into pixels,** in the tiles that the ink meets, at the
-  sharpness of the screen at zoom 1: the selection, or all the ink when nothing is selected. A
-  zoom past it shows the pixels. A brush mixes only the cells it touches. New ink on dry paper is
-  vector again until the next switch. The switch is one moment of undo, and its undo gives the
-  strokes back. It takes three frames: a ring turns and fills around the wet option, and the pad
+- **Lines become pixels only when the person asks** (Anna, 2026-12-24). The switch to wet converts
+  nothing: the vector lines stay above the paint. While lines are selected, the wet button shows
+  the squares of a line, and a tap turns these lines alone into pixels. On a phone, where the
+  finger always draws and selects nothing, a hold on the button turns all the lines into pixels,
+  while the pen draws vector lines. The pixels lie in the tiles that the ink meets, at the
+  sharpness of the screen at zoom 1. A zoom past it shows them. A brush mixes only the cells it
+  touches. The pen then paints, with its last brush. The change is one moment of undo. Refused: a switch to wet that turned all the ink into
+  paint. It takes three frames: a ring turns and fills around the wet option, and the pad
   takes no stroke meanwhile. See [Wet storage](./wet-storage.html).
 - **The canvas has no page** (Anna, 2026-12-23): the whole canvas is paper, and the paint goes
   anywhere. The home button gives the first view back. The image that the pad gives is what the
@@ -987,10 +990,14 @@ from the prototype below in a few rules:
 - **One brush.** The wet paper and the board share one brush, with its load:
   a stroke on the board spends the load that the paper gets, and the other
   way. The color button shows that load. The paper takes the paint rules of
-  [Board](#board-b-paint-on-the-page): a load of a half or more lays pure
-  paint and takes none, and under a half the brush takes more and more of
-  the paint under it. A full brush is empty after 1500 pad units. The drop
-  still says how the brush refills on wet paper: with "half", at each lift.
+  [Board](#board-b-paint-on-the-page): a load of 0.95 or more lays pure
+  paint and takes none (the board: a half), and under it the brush takes more
+  and more of the paint under it. A full brush is empty after 600 pad units. The drop
+  is the refill on wet paper, a toggle (Anna, 2026-12-23). With the smudge, the brush stays dirty.
+  With the refill, each lift fills the brush with the last color set, which the drop shows. A tap
+  goes from one to the other, and a hold cleans the brush. A color chosen in the tray, a tap on the
+  board and a long press that fills the brush put the refill on. Refused: a lift that empties the
+  brush, and a third level with paint that never runs out.
 - **The brush is as wide as the width,** with no limit. Refused: a brush
   that stopped at 96 units, which froze the phone while the mix ran on the
   CPU.
@@ -1027,7 +1034,8 @@ strokes of ink are sharp above it.
   the brush. On paint it mixes the brush into the paint that is there.
 - **The brush takes paint.** At each touch it takes some of the paint under
   its center. A full brush takes little. An empty brush takes most, 12% at
-  each touch. In the pen, a brush with a load of a half or more takes none.
+  each touch. In the pen, a brush with a load of a half or more takes none; on wet
+  paper, of 0.95 or more.
 - **The load runs out.** A full brush is empty after 1500 px of strokes. An
   empty brush lays nothing on bare paper. It only mixes the paint that it
   crosses: it is a mixer. A new pick fills it again.
@@ -1268,7 +1276,7 @@ the board. The floating tray dragged to the bottom of the window reaches it: its
 well, as docked, and a drag up on it opens the board (Anna, 2026-12-22: the strip left a gap
 on the iPad). The fill and wet paper lie only in the bar: no option repeats. On wet paper, the drop
 takes the fill's place in the bar, and the fill goes to the brush options (Anna,
-2026-12-22: she changes the drop all the time there). The switch to wet paper always gives
+2026-12-22: she changes the drop all the time there). The switch to wet paper always puts
 the drop half, the default, with the finger too. The sizes are px times the size unit, as the croquis's rem, so a phone
 that asks for the desktop site keeps the same size on the glass. Docked is
 only meaningful on a phone, so the option is named `mobile`. Refused: the
@@ -1378,7 +1386,7 @@ one, and the pen's while it does not. A tap on a well closes the well
 options, and the paint and the brush options show again as they were.
 Refused: a hold that loads the well into the pen, and well options that
 change the pen: a well could not take another's values. Under the Teacher colors, a hold on a Teacher
-well opens nothing.
+well opens the paint options, to change the palette.
 
 Refused: the ring of a well and its hexagons, its width and its opacity:
 the pen sets them, and the well takes them. Refused: the eyedropper of a
@@ -1464,8 +1472,8 @@ them. The palette shows its kind, and a tap turns it: nothing else to set.
   - **Ring**: every well is free; a press on the color button opens the ring.
   - **Teacher**: the first row is locked: its first five wells to the
     Teacher colors, and its last two wells to lines of a fixed width, 1 and
-    1.75, with no color. A tap gives a locked well to the pen; a long press does
-    nothing. The other wells stay free.
+    1.75, with no color. A tap gives a locked well to the pen; a long press opens
+    the paint options, to change the palette. The other wells stay free.
   - **Hexagons**: a press on the color button opens the hexagons of the
     fixed colors around the press, in place of the ring; a slide to a
     hexagon and a lift choose its color, and a finger selects with the dot
@@ -1484,7 +1492,7 @@ paper's. Refused: the hexagons of the palettes around the pen.
 
 **The brush options**, from a tap on the line: **redo** (a tap; its long
 press is the help, so redo no longer repeats), **pressure**, **gravity**,
-the **drop** with wet paper (empty, half, full, in turn; the paper stays as
+the **drop** with wet paper (a tap goes from empty to half to full, a hold cleans the brush; the paper stays as
 it is), **zoom** (the setting `screenWidth`), **hand**, and the **finger**,
 a hand that points: the finger mode. With wet paper they are seven, one
 line. The width of the eraser is the hold on the eraser of the bar: the
@@ -1697,7 +1705,7 @@ The palettes name what changes the color of a well:
 
 - **R**, the wells.
 - **T** shows the five Teacher colors in place of the first row of wells.
-  They are fixed: a hold opens nothing on them. A stroke of a Teacher color
+  They are fixed: a hold on them opens the paint options, to change the palette. A stroke of a Teacher color
   follows the theme. The wells come back with R or B. The second row keeps
   its wells.
 - **B** shows the board of paint under the rows.

@@ -54,7 +54,6 @@ let cellName = (cell: Tray.cell) =>
   | Extra(WetPaper) => "wet"
   | Tool(Paint) => "fill"
   | Extra(Theme) => "theme"
-  | Extra(Brush) => "brush"
   | Tool(Redo) => "redo"
   | Tool(PressureTool) => "pressure"
   | Extra(Gravity) => "gravity"
@@ -71,6 +70,7 @@ let cellName = (cell: Tray.cell) =>
   | Keep(KeepLine) => "line"
   | Keep(KeepOpacity) => "opacity"
   | Keep(KeepPressure) => "pressure"
+  | Keep(KeepBrush) => "brush"
   | Keep(Clears) => "empty"
   | Tool(Undo) => "undo"
   | Tool(Eraser) => "eraser"
@@ -81,6 +81,7 @@ let cellName = (cell: Tray.cell) =>
   | Board => "board"
   | Well(_) => "well"
   | Mixer(mode) => (Mix.modes->Array.getUnsafe(mode)).name
+  | Brusher(brush) => `brush ${brush->Int.toString}`
   | Tuner(knob) => Tune.nameOf(knob)
   | Palette(_) | Page => "other"
   | Gap => "gap"
@@ -134,14 +135,20 @@ given("a blank pad with its first tray", ({step}) => {
   let taken: array<Gesture.spot> = []
   // The page settings the host heard.
   let pageHeard: array<Pages.t> = []
+  // The brushes of the host, and those it heard.
+  let brushes = ref([])
+  let brushesHeard: array<(string, bool)> = []
   let make = () =>
     Pad.make(
+      ~brushes=brushes.contents,
+      ~onBrush=(name, ~paints) => brushesHeard->Array.push((name, paints)),
       ~onPage=page => pageHeard->Array.push(page),
       ~settings=?host.saved,
       ~onSettings=json => {
         host.saved = Some(json)
         host.heard->Array.push(json)
       },
+      ~finger=brushes.contents != [] || fingers.contents,
       ~onTheme=?themed.contents ? Some(_ => ()) : None,
       ~onTap=?takesTaps.contents
         ? Some(
@@ -152,7 +159,6 @@ given("a blank pad with its first tray", ({step}) => {
           )
         : None,
       ~wet=wet.contents,
-      ~finger=fingers.contents,
       ~mobile=mobile.contents,
     )
   let pad = ref(make())
@@ -709,6 +715,64 @@ given("a blank pad with its first tray", ({step}) => {
     let (index, place) = modeAt(name)
     taps(Mixer(index), place)
   })
+  // The brushes of the host.
+  let brushAt = name => {
+    let index = brushes.contents->Array.indexOf(name)
+    let (at, _) = Tray.brushingOf(pad.contents.tray)->Option.getOrThrow(~message="no list of brushes is open")
+    let places = Tray.brushPlaces(at, ~count=brushes.contents->Array.length, ~window=pad.contents.window)
+    (index, places->Array.getUnsafe(index))
+  }
+  step("the host gives the brushes {string}", names => {
+    wet := true
+    brushes := names->String.split(", ")
+    pad := make()
+    pad.contents.fits({width: 1024., height: 768.})
+  })
+  step("the list of the brushes is open", () =>
+    expect(Tray.brushingOf(pad.contents.tray) != None).toBe(true)
+  )
+  step("the list of the brushes is closed", () =>
+    expect(Tray.brushingOf(pad.contents.tray)).toEqual(None)
+  )
+  step("the pen slides to the brush {string} and lifts", name => {
+    let (_, place) = brushAt(name)
+    moves(place)
+    lifts()
+  })
+  step("the pen taps the brush {string}", name => {
+    let (index, place) = brushAt(name)
+    taps(Brusher(index), place)
+  })
+  step("the host heard the brush {string}, to paint", name =>
+    expect(brushesHeard).toEqual([(name, true)])
+  )
+  step("the host heard the brush {string}, not to paint", name =>
+    expect(brushesHeard).toEqual([(name, false)])
+  )
+  step("the pen turns all the lines into pixels", () => {
+    pad.contents.selection = pad.contents.strokes->Array.map(stroke => stroke.id)
+    tapsOption("wet")
+  })
+  step("the host heard no brush", () => expect(brushesHeard).toEqual([]))
+  step("the brush of the pen is {string} with the mode {string}", (name, mix) => {
+    if name != "" {
+      pad.contents.hostBrush = Some(name)
+    }
+    pad.contents.sets({...pad.contents.settings, mix})
+  })
+  step("the {string} well is given the brush {string} with the mode {string}", (name, brush, mix) =>
+    gives(name, well => {...well, brush, mix})
+  )
+  step("the {string} well holds the brush {string} with the mode {string}", (name, brush, mix) => {
+    expect(well(name)->Option.flatMap(well => well.brush)).toEqual(Some(brush))
+    expect(well(name)->Option.flatMap(well => well.mix)).toEqual(Some(mix))
+  })
+  step("the {string} well holds the mode {string}", (name, mix) =>
+    expect(well(name)->Option.flatMap(well => well.mix)).toEqual(Some(mix))
+  )
+  step("the {string} well holds no brush", name =>
+    expect(well(name)->Option.flatMap(well => well.mix)).toEqual(None)
+  )
   step("the mixing mode of the pen is {string}", name => expect(pad.contents.settings.mix).toBe(name))
   step("the pen taps the option {string}", name => tapsOption(name))
   step("the pen taps the button {string} of the bar", name => tapsOption(name))
@@ -773,6 +837,22 @@ given("a blank pad with its first tray", ({step}) => {
     stays(Tool(toolOf(name)), place(), ms)
   )
   step("the pen holds the {string} well", holds)
+  step("the pen touches the {string} well", name => down(Well(indexOf(name)), middle(indexOf(name))))
+  // A finger that slides a little on a well, then stays: the hold counts
+  // from the touch.
+  step("a finger moves {number} px on the {string} well and stays there {number} ms", (
+    distance,
+    name,
+    ms,
+  ) => {
+    let from = middle(indexOf(name))
+    down(~id=finger, ~kind=Touch, Well(indexOf(name)), from)
+    moves(~id=finger, ~kind=Touch, {x: from.x +. distance, y: from.y})
+    if ms >= Int.toFloat(Tray.holdOf(Well(indexOf(name)), Touch)) {
+      pad.contents.trays(Held(finger))
+    }
+    lifts(~id=finger, ~kind=Touch)
+  })
   // A hold on a well opens its options: the pen then lifts.
   step("the pen held the {string} well", name => {
     holds(name)

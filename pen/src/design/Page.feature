@@ -62,9 +62,10 @@ Feature: Page
   2026-12-23). The image that the pad gives is what the screen shows, at
   its pan and its zoom. Refused: one wet page, the first screen fixed at the
   first stroke, on a desk of its own, where the paint stopped at its edges.
-  The switch to wet takes three frames of the view: the wet option shows a
-  ring that turns and fills with the share done, and the pad takes no
-  stroke, no undo and no switch meanwhile. With no view, it is at once. The view goes anywhere: a pan or a zoom keeps no limit, and
+  The change of lines to pixels takes three frames of the view: the wet
+  option shows a ring that turns and fills with the share done, and the pad
+  takes no stroke, no undo and no switch meanwhile. With no view, it is at
+  once. The view goes anywhere: a pan or a zoom keeps no limit, and
   the home button gives the first view back. The zoom keeps its limits, from
   10% to 3200%.
   Refused: a zoom that stops at the whole page, and a view kept inside it.
@@ -369,25 +370,25 @@ Feature: Page
     When the host asks the image of the drawing
     Then the image frames 800 by 1200 at (100,50)
 
-  Scenario: With the finger, the switch to wet shows its progress
+  Scenario: With the finger, the change to pixels shows its progress
     Given a pad where the finger draws
     And the view of the pad gives it frames
     And the pane is 400 by 600 px
     And the finger drew through "(10,10) (50,10)"
-    When the paper becomes wet
-    Then the switch to wet is at 0%
-    And the paper is still dry
+    When the lines become pixels
+    Then the change to pixels is at 0%
+    And the pad has 1 stroke
     When the next frame comes
-    Then the switch to wet is at 50%
+    Then the change to pixels is at 50%
     When the next frame comes
-    Then the switch to wet is done
+    Then the change to pixels is done
 
-  Scenario: While the paper soaks, the finger draws nothing
+  Scenario: While the lines become pixels, the finger draws nothing
     Given a pad where the finger draws
     And the view of the pad gives it frames
     And the pane is 400 by 600 px
     And the finger drew through "(10,10) (50,10)"
-    And the paper became wet
+    And the lines became pixels
     When the finger draws through "(10,100) (50,100)"
     Then the pad has 1 stroke
 

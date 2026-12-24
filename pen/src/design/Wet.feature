@@ -81,23 +81,27 @@ Feature: Wet paper
   since the format would need a section of tiles. A pen file saved from
   the play page has no paint.
 
-  With the option `finger`, the switch to wet turns the ink into paint: the
-  selection, or all the ink when nothing is selected. The ink becomes
+  With the option `finger`, vector lines become pixels only when the person
+  asks (Anna, 2026-12-24): the switch to wet converts nothing, and the
+  vector lines stay above the paint. While lines are selected, the wet button
+  shows the squares of a line, and a tap turns these lines alone into
+  pixels. On a phone, the finger always draws and selects nothing: there, a
+  hold on the button turns all the lines into pixels, while the pen draws
+  vector lines. The pen then paints, with its last brush. Refused: a pen that
+  still drew vector lines after it. Refused: a switch to wet that turned
+  all the ink into paint. The ink becomes
   pixels in the tiles that it meets, and only there, at the sharpness of
   the screen at zoom 1, whatever the zoom: a zoom past it shows the pixels.
-  A brush mixes only the cells it touches. New ink on dry paper is vector
-  again, above the paint, until the next switch soaks it (Anna,
-  2026-12-23).
+  A brush mixes only the cells it touches.
 
   A tile with a picture costs about 2.75 MiB of the GPU at 3 pixels for a
   pad unit, and the paper holds 100 of them at most. A line whose tiles are
   all wet already costs nothing: it always soaks (Anna, 2026-12-23). The
   other lines soak while the budget has room, the nearest the middle of the
   screen first; the rest stay ink, and the pad says how many: "The phone
-  holds no more wet paper. 3 lines stay ink." The paper turns wet all the
-  same. Refused (Anna, 2026-12-23): a zone of the budget's size that a
-  finger moved, with a check and a cross. The switch is one moment
-  of undo: its undo gives the strokes back, and the paper is dry.
+  holds no more wet paper. 3 lines stay ink." Refused (Anna, 2026-12-23): a zone of the budget's size that a
+  finger moved, with a check and a cross. The change to pixels is one moment
+  of undo: its undo gives the strokes back.
   Refused: a brush that soaks the ink only where it passes, for the
   phone, since the ink painted again by a wet brush changed the image.
 
@@ -471,23 +475,67 @@ Feature: Wet paper
     When the host loads the pad again with its paint
     Then the paper holds the color of the "red" well at (35,10)
 
-  # With the finger, the switch to wet turns the ink into paint
+  # With the finger, vector lines become pixels when the person asks
 
-  Scenario: With the finger, the switch to wet turns the ink into paint
+  Scenario: With the finger, the switch to wet keeps the vector lines
+    Given a pad where the finger draws
+    And the paper is dry
+    And the pen drew through "(10,30) (60,30)"
+    When the pen makes the paper wet with the drop "half"
+    Then the paper is "wet"
+    And the pad has 1 stroke
+    And the paper is bare at (35,30)
+
+  Scenario: A tap on the pixels button turns the selected lines alone into paint
     Given a pad where the finger draws
     And the paper is dry
     And the pen tapped the "red" well
     And the pen drew through "(10,30) (60,30)"
-    When the pen makes the paper wet with the drop "half"
-    Then the paper is "wet"
-    And the pad has 0 strokes
+    And the pen drew through "(10,60) (60,60)"
+    And the stroke through (35,30) is selected
+    When the pen taps the wet button
+    Then the pad has 1 stroke
+    And the paper is "wet"
     And the paper holds the color of the "red" well at (35,30)
+    And the paper is bare at (35,60)
+    And the wet button turns no line into pixels
 
-  Scenario: With the finger, the switch to wet changes no pixel
+  Scenario: On wet paper, the pixels button leaves the paper wet
     Given a pad where the finger draws
     And the paper is dry
     And the pen drew through "(10,30) (60,30)"
-    When the pen makes the paper wet with the drop "half"
+    And the pen made the paper wet with the drop "half"
+    And the stroke through (35,30) is selected
+    When the pen taps the wet button
+    Then the pad has 0 strokes
+    And the paper is "wet"
+
+  Scenario: On the phone, a hold on the wet button turns all the lines into paint
+    Given a phone's pad
+    And the paper is dry
+    And the pen tapped the "red" well
+    And the pen drew through "(10,30) (60,30)"
+    And the pen drew through "(10,60) (60,60)"
+    When the pen holds the wet button
+    Then the pad has 0 strokes
+    And the paper is "wet"
+    And the paper holds the color of the "red" well at (35,30)
+    And the paper holds the color of the "red" well at (35,60)
+
+  Scenario: On the phone, a hold on the wet button of wet paper opens the mixing modes
+    Given a phone's pad
+    And the paper is dry
+    And the pen drew through "(10,30) (60,30)"
+    And the pen made the paper wet with the drop "half"
+    When the pen holds the wet button
+    Then the pad has 1 stroke
+    And the grid of the mixing modes is open
+
+  Scenario: The pixels change no pixel of the screen
+    Given a pad where the finger draws
+    And the paper is dry
+    And the pen drew through "(10,30) (60,30)"
+    When the pen turns all the lines into pixels
     Then the screen shows the same pixels as before the switch
 
   Scenario: With the finger, a brush mixes only the cells it touches
@@ -495,65 +543,58 @@ Feature: Wet paper
     And the paper is dry
     And the pen tapped the "red" well
     And the pen drew through "(10,30.5) (60,30.5)"
+    And the pen turned all the lines into pixels
     And the pen made the paper wet with the drop "half"
     And the pen tapped the "blue" well
     When the pen draws through "(35.5,0) (35.5,60)"
     Then the paper holds the color of the "blue" well at (35,30)
     And the paper holds the color of the "red" well at (15,30)
 
-  Scenario: With the finger, undo of the switch gives the strokes back
+  Scenario: Undo of the pixels gives the strokes back
     Given a pad where the finger draws
     And the paper is dry
     And the pen drew through "(10,30) (60,30)"
-    And the pen made the paper wet with the drop "half"
+    And the pen turned all the lines into pixels
     When the pen taps the tool "undo"
     Then the pad has 1 stroke
-    And the paper is "strokes"
     And the paper is bare at (35,30)
 
-  # With the finger, the switch to wet soaks the ink into tiles
-
-  Scenario: With the finger, the switch to wet soaks only the tiles that hold ink
+  Scenario: The pixels fill only the tiles that hold ink
     Given a pad where the finger draws
     And the paper is dry
     And the pen tapped the "red" well
     And the pen drew through "(10,30) (60,30)"
     And the pen drew through "(3000,30) (3050,30)"
-    When the pen makes the paper wet with the drop "half"
+    When the pen turns all the lines into pixels
     Then the pad has 0 strokes
     And the paper has 2 tiles with a picture
     And the paper holds the color of the "red" well at (3025,30)
     And the paper is bare at (1500,30)
 
-  Scenario: With the finger, the switch to wet soaks the selection alone
+  # The lines of a host's brush, as oil and ink on the phone page
+
+  Scenario: The lines that the host paints soak alone, and the vector lines stay
     Given a pad where the finger draws
     And the paper is dry
-    And the pen tapped the "red" well
     And the pen drew through "(10,30) (60,30)"
+    And the host paints the lines as "ink"
     And the pen drew through "(10,60) (60,60)"
-    And the stroke through (35,30) is selected
-    When the pen makes the paper wet with the drop "half"
+    When the host soaks its lines
     Then the pad has 1 stroke
-    And the paper holds the color of the "red" well at (35,30)
-    And the paper is bare at (35,60)
+    And the paper is bare at (35,30)
+    And the paper holds paint at (35,60)
 
-  Scenario: With the finger, a second switch to wet soaks the new ink
+  Scenario: The host paints only the lines of its brush
     Given a pad where the finger draws
     And the paper is dry
-    And the pen tapped the "red" well
     And the pen drew through "(10,30) (60,30)"
-    And the pen made the paper wet with the drop "half"
-    And the paper is dry
-    And the pen tapped the "blue" well
-    And the pen drew through "(10,60) (60,60)"
-    When the pen makes the paper wet with the drop "half"
-    Then the pad has 0 strokes
-    And the paper holds the color of the "red" well at (35,30)
-    And the paper holds the color of the "blue" well at (35,60)
+    When the host paints the lines as "ink"
+    And the pen draws through "(10,60) (60,60)"
+    Then the host paints 1 line, and 1 vector line lies above
 
-  # Over the budget of tiles, wet what fits
+  # Over the budget of tiles, what fits becomes pixels
 
-  Scenario: Over the budget, the switch soaks what fits and the rest stays ink
+  Scenario: Over the budget, what fits becomes pixels and the rest stays ink
     Given a pad where the finger draws
     And the paper is dry
     And the budget of the switch is 4 tiles
@@ -562,35 +603,34 @@ Feature: Wet paper
     And the pen drew through "(600,30) (650,30)"
     And the pen drew through "(900,30) (950,30)"
     And the pen drew through "(1200,30) (1250,30)"
-    When the pen makes the paper wet with the drop "half"
-    Then the paper is "wet"
-    And the pad has 1 stroke
+    When the pen turns all the lines into pixels
+    Then the pad has 1 stroke
     And the paper has 4 tiles with a picture
     And the paper is bare at (1225,30)
     And the pad says "The phone holds no more wet paper. 1 line stays ink."
 
-  Scenario: A line in tiles already wet soaks again for free
+  Scenario: A line in tiles that hold pixels already is free
     Given a pad where the finger draws
     And the paper is dry
     And the budget of the switch is 1 tiles
     And the pen tapped the "red" well
     And the pen drew through "(10,30) (60,30)"
-    And the pen made the paper wet with the drop "half"
+    And the pen turned all the lines into pixels
     And the paper is dry
     And the pen tapped the "blue" well
     And the pen drew through "(10,60) (60,60)"
     And the pen drew through "(300,30) (350,30)"
-    When the pen makes the paper wet with the drop "half"
+    When the pen turns all the lines into pixels
     Then the pad has 1 stroke
     And the paper holds the color of the "blue" well at (35,60)
     And the paper has 1 tiles with a picture
     And the pad says "The phone holds no more wet paper. 1 line stays ink."
 
-  Scenario: Within the budget, the switch says nothing
+  Scenario: Within the budget, the pad says nothing
     Given a pad where the finger draws
     And the paper is dry
     And the pen drew through "(10,30) (60,30)"
-    When the pen makes the paper wet with the drop "half"
+    When the pen turns all the lines into pixels
     Then the pad has 0 strokes
     And the pad says nothing
 
@@ -625,6 +665,19 @@ Feature: Wet paper
     And the setting "opacity" is 0.4
     When the pen draws through "(35,0) (35,20)"
     Then the paper at (35,10) holds a color at most 0.4 of the way from the "red" to the "blue" well
+
+  # Anna, 2026-12-24: the way back over a purple line on yellow erased it. The
+  # brush took the yellow, and the cap of the opacity then went by the yellow.
+  Scenario: A line at 70% over paint that goes back keeps what it laid
+    Given the pen tapped the "red" well
+    And the setting "width" is 30
+    And the pen drew through "(10,10) (300,10)"
+    And the pen drew through "(600,10) (300,10)"
+    And the pen tapped the "blue" well
+    And the setting "width" is 8
+    And the setting "opacity" is 0.7
+    When the pen draws through "(20,10) (400,10) (20,10)"
+    Then the paper at (30,10) holds a color at least 0.6 of the way from the "red" to the "blue" well
 
   # With the finger, a tap paints and a rest loads the brush. On the paper,
   # only an empty brush loads: a brush with paint lays it (Anna,

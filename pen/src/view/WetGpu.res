@@ -187,6 +187,10 @@ vec4 lays(vec4 old, vec4 before, vec2 mid, vec4 dab, vec4 b, inout bool touched)
   if (u_opacity < 1.0) {
     amount = min(amount, max(had, before.w + (1.0 - before.w) * u_opacity));
     vec3 allowed = blend(before.xyz, paint, u_opacity);
+    // As Wet.capped: a brush that took the paint of the ground has a lower
+    // cap, and the cap never takes back what the line laid (Anna, 2026-12-24:
+    // the way back over a purple line on yellow erased it).
+    if (had >= TRACE && gap(before.xyz, old.xyz) > gap(before.xyz, allowed)) allowed = old.xyz;
     if (before.w >= TRACE && gap(before.xyz, mixed) > gap(before.xyz, allowed)) mixed = allowed;
   }
   return vec4(mixed, amount);

@@ -188,9 +188,22 @@ are all optional:
 | `~settings` | the JSON that `onSettings` gave last |
 | `~onSettings` | hears each change of the settings, the wells, the tray and the board |
 | `~onTheme` | shows the Theme switch, and hears `"light"` or `"dark"` |
+| `~brushes` | the names of the brushes of the host, in the list that a long press on the drop opens |
+| `~onBrush` | hears the brush that the person chose, and whether the pen paints or draws vector lines |
 | `~onTap` | hears a tap at a pad point, and returns `true` to take it |
 | `~wet` | allows wet paper in the tray |
 | `~page`, `~pages`, `~onPage` | the page settings, pages on for a new pen, and each change the tray makes |
+
+A host that paints the lines itself sets `pad.hostLayer`: a function that
+draws its canvas and gives it with its box in pad units, and
+`pad.hostLines`, the name that its strokes take (`stroke.hosted`). The
+painter does not draw these strokes, and a soak, a snapshot and the
+eyedropper take this picture. With vector lines above (`Pad.vectorsOver`),
+the painter draws the picture under them: the host hides its canvas, and
+adds 1 to `pad.hostDrawn` at each change of it.
+`pad.flattens(then)` soaks the lines of the host into the paper. With
+`pad.hostLevels`, the bar shows the drop and the level of the brush, as on
+wet paper.
 
 `<Pen.ScribbleView pad />` draws the pad, the selection and the tray. Its
 other props are `theme`, `mode` (`#cover` or `#glaze`), `effect`,

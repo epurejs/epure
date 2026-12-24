@@ -268,6 +268,22 @@
   color: var(--tray-ink); font: 500 17px "Times New Roman", Times, serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
 }
 .scribble .tray__mixer.at { background: var(--pen-tray-contrast); color: var(--pen-tray-panel); }
+/* The list of the brushes: their names, over the page. */
+.scribble .tray__brush {
+  position: absolute; z-index: 3; pointer-events: auto; display: grid; place-items: center;
+  border-radius: 20px; background: var(--pen-tray-panel); border: 1px solid var(--tray-edge);
+  color: var(--tray-ink); font: 500 15px/1 system-ui, sans-serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
+}
+.scribble .tray .tray__brush.on::after { border-radius: 24px; }
+.scribble .tray__brush.at { background: var(--pen-tray-contrast); color: var(--pen-tray-panel); }
+/* The mixing mode of a well that keeps its brush, in its corner. */
+.scribble .tray__badge {
+  position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 15px; height: 15px;
+  border-radius: 50%; background: #fff; color: #111; box-shadow: 0 0 0 1px rgba(0, 0, 0, .27);
+  font: 500 12px/1 "Times New Roman", Times, serif; pointer-events: none;
+}
+/* The name of the brush, under the drop of the option that keeps it. */
+.scribble .tray__brush-name { position: absolute; bottom: -2px; left: 0; right: 0; text-align: center; font: 9px/1 system-ui, sans-serif; pointer-events: none; }
 /* The paper, the page color and the color of a well: the color itself. */
 .scribble .tray__chip { display: block; width: 42%; height: 42%; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .27); }
 /* The kind of palette: its sign in the middle of its cell, as the icons. */

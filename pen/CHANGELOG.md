@@ -18,6 +18,7 @@
   - Draw the fill as a wash brush.
   - Show the icons of the bar at 70%, at 100% when the button is on, and at 25% when it can do nothing.
   - In the help mode, a tap on the part whose help shows leaves the help mode.
+  - Give a well to the pen at its touch, and give the pen back what it held at a hold, so the color option of the well options copies the pen of before. A finger may slide 16 px on a well while it holds it.
   - Add ten mixing modes on wet paper: a long press on wet paper opens their grid, and the drop shows the sign of the mode. Each touch mixes the cell toward what the mode makes of the paint and of the cell before the stroke: over, multiply, add, subtract, lighten, darken, difference, pigment, hue, grain. Each cell keeps one layer.
   - Fix the brush of wet paper on the GPU: it was sent again at each piece of a stroke, so it never took paint from the paper and only ran dry.
   - While a stroke paints wet paper on the GPU, the color and line buttons show a glimpse of the GPU's brush, read back with no wait, as the board shows its brush.
@@ -63,7 +64,11 @@
   - Decide the first pressure of a line 30 ms after Safari's first value ends, at the lightest pressure until then (`Ink.firstEnds`, `Ink.settle`): the pressure falls from that value over a few events, and a line that moved early started with a dot.
   - Take away a tile of wet paper that the eraser leaves bare (`Wet.dropsBare`), so it leaves the budget; undo gives it back.
   - With the eraser on, let a touch on the color or the line button turn it off, then open the ring or dial the line.
-  - Let a host give brushes of its own: with `Pad.make(~onBrush)`, the paint options show a Brush switch with the name in `pad.hostBrush`, and a tap tells the host.
+  - Let a host give brushes by name: `Pad.make(~brushes, ~onBrush)`. A long press on the drop opens their list, and the tap on wet paper goes from the brush to vector lines and back. `onBrush` hears the name and whether the pen paints. With no brushes, a long press on the drop cleans the brush.
+  - With `finger`, the switch to wet no longer turns the ink into paint: the vector lines stay above it. While lines are selected, the wet button turns these lines alone into pixels; on a mobile pad, a hold on it turns them all. The pen then paints, with its last brush. A host that paints lines names its own with `pad.hostLines`, and the painter draws the others above its picture.
+  - Fix wet paper on the GPU: under 100% of opacity, a line that went back over itself on paint erased what it had laid.
+  - Under the Teacher colors, let a hold on a locked well open the paint options, to change the palette. It did nothing before.
+  - Let a well keep the brush and its mixing mode, as one option of the well options. The well shows the sign of the mode in its corner. On vector lines, the brush of a well waits until the pen paints.
   - Make the drop of wet paper a toggle: the refill, a drop full of the refill color, or the smudge, a brush with no refill. Paint without end goes: a saved "full" reads as "half". A color chosen in the tray and a tap on the board put the refill on; a long press that fills the brush keeps the drop, so the smudge stays.
   - On wet paper, a long press that fills the brush from paint gives the pen that color, and the lift of a long press keeps the level of the brush, also when the finger rolls as it lifts.
   - On the board, let the pen or a finger paint only one width of the brush from its touch, so a touch that moves a little takes the color and lays no paint.

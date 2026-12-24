@@ -420,6 +420,16 @@ let mixDropIcon = (sign: string) =>
     <text className="tray__sign" x="12" y="19.4" textAnchor="middle"> {React.string(sign)} </text>
   </svg>
 
+/** The selected lines become pixels: the squares of a line. */
+let pixelsIcon = icon(
+  <path
+    d="M4.5 14.5H9.5V19.5H4.5ZM9.5 9.5H14.5V14.5H9.5ZM14.5 4.5H19.5V9.5H14.5Z"
+    fill="currentColor"
+    fillOpacity="0.35"
+    className="tray__pixels"
+  />,
+)
+
 /** The rows of wells: two lines, one, or a dotted line for none. */
 let rowsIcon = (rows: int) =>
   switch rows {
@@ -504,7 +514,6 @@ let extraName = (extra: Tray.extra) =>
   | Margin => "margin"
   | Gravity => "gravity"
   | WetPaper => "wet"
-  | Brush => "brush"
   | Drop => "drop"
   | Fingers => "finger"
   }
@@ -524,7 +533,6 @@ let extras: array<Tray.extra> = [
   Margin,
   Gravity,
   WetPaper,
-  Brush,
   Drop,
   Fingers,
 ]
@@ -537,10 +545,11 @@ let keepName = (keep: Tray.keep) =>
   | KeepLine => "line"
   | KeepOpacity => "opacity"
   | KeepPressure => "pressure"
+  | KeepBrush => "brush"
   | Clears => "empty"
   }
 
-let keeps: array<Tray.keep> = [KeepColor, KeepLine, KeepOpacity, KeepPressure, Clears]
+let keeps: array<Tray.keep> = [KeepColor, KeepLine, KeepOpacity, KeepPressure, KeepBrush, Clears]
 
 let testIdOf = (cell: Tray.cell) =>
   switch cell {
@@ -556,6 +565,7 @@ let testIdOf = (cell: Tray.cell) =>
   | Keep(keep) => `k:${keepName(keep)}`
   | Palette(picker) => `p:${picker}`
   | Mixer(mode) => `m:${mode->Int.toString}`
+  | Brusher(brush) => `b:${brush->Int.toString}`
   | Tuner(knob) => `u:${Tune.nameOf(knob)}`
   | Gap => "gap"
   }
@@ -739,10 +749,16 @@ module Well = {
         | (None, Dotted(color)) => ("dotted", place, dot(cssOf(pad, color), opacity))
         | (None, Lined) => ("dotted", place, dot("#111", opacity))
         | (None, Shaded(opacity)) => ("dotted", place, opacityIcon(opacity))
+        | (None, Signed(mix)) => ("dotted", place, mixDropIcon(Mix.modeOf(mix).sign))
         | (None, Dashed) => ("empty", place, React.null)
         }
+        // A well that keeps its brush shows its mixing mode in the corner.
+        let badge = teacher == None ? Tray.badgeOf(well) : None
         <Cell pad cell=Well(index) at base={`tray__well tray__well--${look}`} selected style>
           content
+          {badge->Option.mapOr(React.null, mix =>
+            <b className="tray__badge"> {React.string(Mix.modeOf(mix).sign)} </b>
+          )}
         </Cell>
       }
     }
@@ -798,11 +814,6 @@ let optionFace = (pad: Pad.t, cell: Tray.cell) =>
     | Hand => handIcon(~left=pad.settings.hand == "left")
     | Zoom => zoomIcon
     | Theme => themeIcon
-    // The brush of the host shows its name.
-    | Brush =>
-      <span className="tray__kind" style={{fontSize: "9px", lineHeight: "1", textAlign: "center"}}>
-        {React.string(pad.hostBrush->Option.getOr(""))}
-      </span>
     | Paper => paperIcon(Pad.wellOf(pad, Tray.deskSwatch)->Option.flatMap(well => well.color)->Option.map(Ink.opaque))
     // The palette shows its kind: the ring, the Teacher colors or the
     // hexagons.
@@ -822,8 +833,9 @@ let optionFace = (pad: Pad.t, cell: Tray.cell) =>
     | Spacing => spacingIcon(pad.page.spacing)
     | Margin => marginIcon(~wide=pad.page.marginWidth == "wide", ~none=!pad.page.margin)
     | Gravity => gravityIcon
-    | WetPaper => pad.settings.paper == "wet" ? mixDropIcon(Mix.modeOf(pad.settings.mix).sign) : dryIcon
-    | Drop => dropIcon(pad.settings.drop, cssOf(pad, pad.settings.color))
+    | WetPaper if Pad.chosenLines(pad) != [] => pixelsIcon
+    | WetPaper => Pad.painting(pad) ? mixDropIcon(Mix.modeOf(pad.settings.mix).sign) : dryIcon
+    | Drop => dropIcon(Pad.levelless(pad) ? "half" : pad.settings.drop, cssOf(pad, pad.settings.color))
     | Fingers => fingerIcon
     }
   | Keep(keep) => {
@@ -842,6 +854,16 @@ let optionFace = (pad: Pad.t, cell: Tray.cell) =>
       | KeepOpacity =>
         opacityIcon(kept ? held->Option.flatMap(well => well.opacity)->Option.getOr(opacity) : opacity)
       | KeepPressure => pressureIcon
+      | KeepBrush => {
+          let mix = kept ? held->Option.flatMap(well => well.mix)->Option.getOr(pad.settings.mix) : pad.settings.mix
+          let brush = kept ? held->Option.flatMap(well => well.brush) : pad.hostBrush
+          <>
+            {mixDropIcon(Mix.modeOf(mix).sign)}
+            {brush->Option.mapOr(React.null, brush =>
+              <span className="tray__brush-name"> {React.string(brush)} </span>
+            )}
+          </>
+        }
       | Clears => trashIcon
       }
     }
@@ -1085,6 +1107,8 @@ let cellOf = (name: string): option<Tray.cell> =>
     ->Option.map(knob => Tray.Tuner(knob))
   } else if name->String.startsWith("m:") {
     name->String.slice(~start=2)->Int.fromString->Option.map(mode => Tray.Mixer(mode))
+  } else if name->String.startsWith("b:") {
+    name->String.slice(~start=2)->Int.fromString->Option.map(brush => Tray.Brusher(brush))
   } else if name->String.startsWith("t:") {
     tools
     ->Array.find(tool => toolName(tool) == name->String.slice(~start=2))
@@ -1160,6 +1184,40 @@ module MixGrid = {
           })
           ->React.array}
         </>
+      }
+    }
+  )
+}
+
+/** The list of the brushes, while a long press on the drop holds it open: the
+ * brush of the pen with a ring, the one under the pointer filled. */
+module BrushList = {
+  @react.component
+  let make = leaf((~pad: Pad.t) =>
+    switch Tray.brushingOf(pad.tray) {
+    | None => React.null
+    | Some((at, on)) => {
+        let corner = frameCorner(pad)
+        let {width, height} = Tray.brushSize
+        Tray.brushPlaces(at, ~count=pad.brushes->Array.length, ~window=pad.window)
+        ->Array.mapWithIndex((place, index) => {
+          let name = pad.brushes->Array.getUnsafe(index)
+          let current = pad.hostBrush == Some(name) ? " on" : ""
+          <div
+            key={name}
+            className={`tray__brush${current}${on == Some(index) ? " at" : ""}`}
+            dataTestId={testIdOf(Brusher(index))}
+            style={placeOf({
+              x: place.x -. corner.x -. width /. 2.,
+              y: place.y -. corner.y -. height /. 2.,
+              w: width,
+              h: height,
+            })}
+          >
+            {React.string(name)}
+          </div>
+        })
+        ->React.array
       }
     }
   )
@@ -1321,6 +1379,7 @@ module Frame = {
       <Body pad />
       <Palettes pad />
       <MixGrid pad />
+      <BrushList pad />
     </div>
   })
 }

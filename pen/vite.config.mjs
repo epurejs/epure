@@ -41,8 +41,29 @@ const tunes = {
   },
 }
 
+/** The trace of a device: each POST appends its lines to trace.log, not
+ * kept in git, after a line with the time. Temporary. */
+const trace = {
+  name: 'pen-trace',
+  configureServer(server) {
+    server.middlewares.use('/__trace', (request, response) => {
+      if (request.method !== 'POST') {
+        response.statusCode = 405
+        response.end()
+        return
+      }
+      let body = ''
+      request.on('data', (chunk) => (body += chunk))
+      request.on('end', () => {
+        appendFileSync(join(import.meta.dirname, 'trace.log'), `# ${new Date().toISOString()}\n${body.slice(0, 200000)}\n`)
+        response.end()
+      })
+    })
+  },
+}
+
 export default defineConfig({
-  plugins: [cases, tunes],
+  plugins: [cases, tunes, trace],
   publicDir: maiaPublic,
   server: {
     // In a container, maia gives HOST and PORT.

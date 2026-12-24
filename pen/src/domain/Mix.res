@@ -126,18 +126,20 @@ vec3 mixOfRgb(vec3 rgb) {
 }
 vec3 mixKs(vec3 v) { v = max(v, vec3(0.001)); return (1.0 - v) * (1.0 - v) / (2.0 * v); }
 vec3 mixUnks(vec3 k) { return 1.0 + k - sqrt(k * k + 2.0 * k); }
+// The modes 1 to 7, on linear light.
+vec3 mixLight(int mode, vec3 u, vec3 v) {
+  if (mode == 1) return u * v;
+  if (mode == 2) return min(vec3(1.0), u + v);
+  if (mode == 3) return max(vec3(0.0), u + v - 1.0);
+  if (mode == 4) return max(u, v);
+  if (mode == 5) return min(u, v);
+  if (mode == 6) return abs(u - v);
+  return mixUnks((mixKs(u) + mixKs(v)) / 2.0);
+}
 vec3 mixTarget(int mode, vec3 under, vec3 paint) {
   if (mode == 8) return vec3(under.x, max(under.y, paint.y * 0.5), paint.z);
   if (mode < 1 || mode > 7) return paint;
-  vec3 u = mixRgb(under), v = mixRgb(paint), o;
-  if (mode == 1) o = u * v;
-  else if (mode == 2) o = min(vec3(1.0), u + v);
-  else if (mode == 3) o = max(vec3(0.0), u + v - 1.0);
-  else if (mode == 4) o = max(u, v);
-  else if (mode == 5) o = min(u, v);
-  else if (mode == 6) o = abs(u - v);
-  else o = mixUnks((mixKs(u) + mixKs(v)) / 2.0);
-  return mixOfRgb(o);
+  return mixOfRgb(mixLight(mode, mixRgb(under), mixRgb(paint)));
 }
 float mixShare(int mode, float x, float y) {
   return mode == 9 ? clamp(0.15 + 1.4 * mixNoise(x * 0.9, y * 0.9, 0.0), 0.0, 1.0) : 1.0;

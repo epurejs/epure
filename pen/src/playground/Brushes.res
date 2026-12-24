@@ -267,6 +267,9 @@ let paintsDraw = (brush: DrawBrush.t, pad: Pad.t, drawing: drawing, ~cells) => {
   )
 }
 
+/** `?mix=multiply` paints the cases with a mixing mode. */
+let paintMode = query("mix")->Option.mapOr(0, Mix.indexOf)
+
 let paintBrush = Lazy.make(() => PaintBrush.make(false))
 
 /** The painting of a case by a brush, from its start. The strokes are known
@@ -286,7 +289,7 @@ let paintingOf = (brush: PaintBrush.t, drawing: drawing, kind) => {
           density: PaintBrush.densityOf(color),
         })
       : [],
-    PaintBrush.strokesOf(hidden, drawing.case),
+    PaintBrush.strokesOf(hidden, drawing.case, ~mode=paintMode),
   )
 }
 

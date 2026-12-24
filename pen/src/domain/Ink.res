@@ -11,8 +11,18 @@
 
 /** A well of the tray. A color is "#rrggbbaa", or "text" for the text color
  * of the theme. The color, the opacity and the width stand alone, and the
- * pressure and the drop are options of the width. */
-type well = {color?: string, width?: float, opacity?: float, pressure?: bool, drop?: string}
+ * pressure and the drop are options of the width. The brush is one more
+ * thing that stands alone: `mix` is its mixing mode, by its name in `Mix`,
+ * and `brush` its name, when the host gives brushes. */
+type well = {
+  color?: string,
+  width?: float,
+  opacity?: float,
+  pressure?: bool,
+  drop?: string,
+  mix?: string,
+  brush?: string,
+}
 
 /** A place in the window, in CSS pixels. */
 type place = {x: float, y: float}

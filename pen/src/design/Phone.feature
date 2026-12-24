@@ -5,8 +5,8 @@ Feature: Phone
   iPad but in the sizes of the croquis, and a finger that draws. The host
   option `finger` holds the rules of a finger on a phone: a finger draws,
   two fingers pan and zoom, a still finger picks a color, a rest on wet
-  paper or on the board loads the brush, the switch to wet turns the ink
-  into paint, and the canvas has no page. The gravity and the back
+  paper or on the board loads the brush, a hold on the wet button
+  turns the vector lines into pixels, and the canvas has no page. The gravity and the back
   guard are options of their own.
   Refused: one option for each finger rule.
   Refused: a second palette for the phone, the croquis's, with its tubes,
