@@ -179,6 +179,9 @@ Feature: Tray
   Refused: the croquis's rules for the finger, the ring in the middle of the
   window at a tap on the color, the sheet at a tap on the line and the ring
   of a tube at a hold: the phone uses the mobile tray.
+  On wet paper, the drop takes the place of the fill in the bar, and a finger
+  taps and holds it too. The buttons of the tray allow a slide of 16 px, as a
+  well does (Anna, 2026-12-25: past 6 px, the tap and the hold did nothing).
   Refused: a finger that picks a well or turns an option in pen mode: a palm
   or a finger that holds the iPad changed the pen. Only the four buttons of
   the bar and the handle of the board answer a finger in pen mode.
@@ -930,6 +933,13 @@ Feature: Tray
     Then the paper is "wet"
     And the button "wet" of the bar is on
 
+  Scenario: The change to wet paper turns the fill off
+    Given the host allows wet paper
+    And the pen tapped the button "fill" of the bar
+    When the pen taps the button "wet" of the bar
+    Then the paper is "wet"
+    And the tool is "ink"
+
   Scenario: A tap on the fill of the bar chooses the filled area
     When the pen taps the button "fill" of the bar
     Then the tool is "paint"
@@ -1127,6 +1137,19 @@ Feature: Tray
     When a finger moves 12 px on the "red" well and stays there 330 ms
     Then the well options of the "red" well are open
     And the pen has the color of the "blue" well
+
+  Scenario: In finger mode, a finger hold on the drop that moves 12 px acts
+    Given the host allows wet paper
+    And the pen paints on wet paper
+    And the finger mode is turned on
+    When a finger moves 12 px on the option "drop" and stays there 330 ms
+    Then the pen's drop is "empty"
+
+  Scenario: In pen mode, a finger hold on the drop acts
+    Given the host allows wet paper
+    And the pen paints on wet paper
+    When a finger moves 0 px on the option "drop" and stays there 330 ms
+    Then the pen's drop is "empty"
 
   Scenario: In finger mode, a finger that moves 24 px on a well opens nothing, and gives it to the pen
     Given the finger mode is turned on

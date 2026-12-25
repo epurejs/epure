@@ -853,6 +853,20 @@ given("a blank pad with its first tray", ({step}) => {
     }
     lifts(~id=finger, ~kind=Touch)
   })
+  step("a finger moves {number} px on the option {string} and stays there {number} ms", (
+    distance,
+    name,
+    ms,
+  ) => {
+    let cell = optionOf(name)
+    let from = optionMiddle(cell)
+    down(~id=finger, ~kind=Touch, cell, from)
+    moves(~id=finger, ~kind=Touch, {x: from.x +. distance, y: from.y})
+    if ms >= Int.toFloat(Tray.holdOf(cell, Touch)) {
+      pad.contents.trays(Held(finger))
+    }
+    lifts(~id=finger, ~kind=Touch)
+  })
   // A hold on a well opens its options: the pen then lifts.
   step("the pen held the {string} well", name => {
     holds(name)

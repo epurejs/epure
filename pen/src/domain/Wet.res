@@ -410,11 +410,11 @@ let uncrisps = (tile: tile, index) => blanks(tile.crisp, index)
 
 /** Paint laid over a cell, by this share, covers its dry lines. As
  * `capped`, a whole stroke covers them by its opacity at most, from `old`,
- * the tile before it. The modes that mix with what is under them, 1 to 8,
- * leave the lines. */
-let hides = (tile: tile, index, share, ~old: option<tile>=?, ~opacity=1., ~mode=0) =>
+ * the tile before it. It covers them in every mixing mode, as oil and ink do
+ * (Anna, 2026-12-25). Refused: the modes 1 to 8 that left the lines on top. */
+let hides = (tile: tile, index, share, ~old: option<tile>=?, ~opacity=1.) =>
   switch tile.dry {
-  | Some({scale, pixels}) if share >= trace && (mode == 0 || mode == 9) => {
+  | Some({scale, pixels}) if share >= trace => {
       let before = switch old {
       | Some({dry: Some(dry)}) if dry.scale == scale => dry.pixels
       | _ => pixels
@@ -681,7 +681,11 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~ahead=p, ~fro
             let current = colorOf(tile, index)
             let (mixed, amount) = capped(mixed, amount, ~had, ~paint, ~old, ~opacity=curves ? opacity *. profile : opacity, ~current)
             if tile.dry != None {
-              hides(tile, index, k, ~old=?tileBefore(before, tile), ~opacity, ~mode)
+              // Where the ground was bare, the band covers the lines as it
+              // covers the paper: the soft edge of the disc left them in
+              // streaks (Anna, 2026-12-25).
+              let k = rimmed ? Math.max(k, (1. -. old->Pair.second) *. band *. opacity) : k
+              hides(tile, index, k, ~old=?tileBefore(before, tile), ~opacity)
             }
             sets(tile, index, mixed, amount)
           }
@@ -991,7 +995,7 @@ let fills = (paper: t, kept: patch, outline: array<spot>, brush: brush, ~opacity
             let mixed = had < trace ? paint : Board.blend(current, paint, weight)
             let (mixed, amount) = capped(mixed, amount, ~had, ~paint, ~old, ~opacity, ~current)
             if tile.dry != None {
-              hides(tile, index, weight *. amount, ~old=?tileBefore(before, tile), ~opacity, ~mode)
+              hides(tile, index, weight *. amount, ~old=?tileBefore(before, tile), ~opacity)
             }
             sets(tile, index, mixed, amount)
           }

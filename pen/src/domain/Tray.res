@@ -1976,15 +1976,16 @@ type action =
 
 let spotOf = (pointer: pointer): spot => {x: pointer.x, y: pointer.y}
 
-/** How far a finger slides on a well while it holds it, in pixels
- * (Anna, 2026-12-24: on the phone, a finger slid past 6 px). */
+/** How far a finger slides on a well or a button while it holds it, in pixels
+ * (Anna, 2026-12-24: on the phone, a finger slid past 6 px; 2026-12-25: on
+ * the buttons too, where the slide lost the tap and the hold). */
 let wellSlop = 16.
 
 /** How far a pointer moves from its touch on a cell before it drags, in
  * pixels. */
 let slopOf = (cell, ~kind=Gesture.Pen) =>
   switch (cell, kind) {
-  | (Well(_), Touch) => wellSlop
+  | (Well(_) | Tool(_) | Extra(_) | Keep(_) | Lock, Touch) => wellSlop
   | _ => slop
   }
 
@@ -2133,7 +2134,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
   // nothing, but on the four buttons of the bar, undo, the color, the line
   // and the eraser, and on the handle and the lock of the board.
   | (Idle | Picking({id: None}), Down({kind: Touch} as pointer, cell))
-    if !context.finger && cell != Grip && cell != Lock && !(bar->Array.some(one => one == cell)) => (
+    if !context.finger && cell != Grip && cell != Lock && cell != Extra(Drop) && !(bar->Array.some(one => one == cell)) => (
       Pressing({id: pointer.id, kind: Touch, cell: Bar, start: spotOf(pointer)}),
       [],
     )

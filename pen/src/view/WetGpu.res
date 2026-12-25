@@ -100,7 +100,50 @@ uniform highp sampler2D u_dry;
 uniform int u_dried;
 in vec2 v_uv;
 out vec4 color;
+// A cell in sRGB, fitted, multiplied by its amount.
+vec4 shows(vec4 cell) {
+  if (cell.w <= 0.0) return vec4(0.0);
+  vec3 lin = clamp(toLinear(cell.x, fitChroma(cell.x, cell.y, cell.z), cell.z), 0.0, 1.0);
+  vec3 shown = mix(12.92 * lin, 1.055 * pow(lin, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, lin));
+  return vec4(shown * cell.w, cell.w);
+}
+// Where a cell covers more than one pixel, its edge is smooth and sharp: the
+// four cells around the pixel blend, then the blend goes to one of the two
+// colors of the edge, within about one pixel. Soft changes only blend.
+vec4 smooths(vec4 own, float pixels) {
+  vec2 place = v_uv * 256.0 - 0.5;
+  ivec2 low = ivec2(floor(place));
+  vec2 part = place - floor(place);
+  ivec2 middle = clamp(ivec2(floor(v_uv * 256.0)), ivec2(0), ivec2(255));
+  vec4 cells[9];
+  bool same = true;
+  for (int i = 0; i < 9; i++) {
+    cells[i] = texelFetch(u_image, clamp(middle + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), ivec2(255)), 0);
+    if (cells[i] != own && max(cells[i].w, own.w) > 0.0) same = false;
+  }
+  if (same) return shows(own);
+  for (int i = 0; i < 9; i++) cells[i] = shows(cells[i]);
+  ivec2 at = clamp(low - middle + 1, ivec2(0), ivec2(1));
+  int first = at.y * 3 + at.x;
+  vec4 blended = mix(mix(cells[first], cells[first + 1], part.x), mix(cells[first + 3], cells[first + 4], part.x), part.y);
+  // The two ends of the edge: the farthest from the middle, then the
+  // farthest from that one.
+  vec4 a = cells[4];
+  vec4 b = cells[4];
+  for (int i = 0; i < 9; i++) if (distance(cells[i], cells[4]) > distance(a, cells[4])) a = cells[i];
+  for (int i = 0; i < 9; i++) if (distance(cells[i], a) > distance(b, a)) b = cells[i];
+  vec4 way = b - a;
+  float size = dot(way, way);
+  if (size < 1e-6) return blended;
+  float t = clamp(dot(blended - a, way) / size, 0.0, 1.0);
+  float sharp = mix(1.0, max(1.0, 1.5 * pixels), smoothstep(0.08, 0.3, sqrt(size)));
+  float edge = clamp((t - 0.5) * sharp + 0.5, 0.0, 1.0);
+  vec4 made = clamp(blended + (edge - t) * way, 0.0, 1.0);
+  return vec4(min(made.rgb, vec3(made.a)), made.a);
+}
 void paints() {
+  // The pixels of the screen on a side of a cell.
+  float pixels = 1.0 / max(fwidth(v_uv.x) * 256.0, 1e-6);
   vec4 cell = texture(u_image, v_uv);
   bool crisped = false;
   ivec2 at = ivec2(0);
@@ -119,13 +162,7 @@ void paints() {
     color = texture(u_crisp, clamp(v_uv, low, high));
     return;
   }
-  if (cell.w <= 0.0) {
-    color = vec4(0.0);
-    return;
-  }
-  vec3 lin = clamp(toLinear(cell.x, fitChroma(cell.x, cell.y, cell.z), cell.z), 0.0, 1.0);
-  vec3 shown = mix(12.92 * lin, 1.055 * pow(lin, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, lin));
-  color = vec4(shown * cell.w, cell.w);
+  color = pixels > 1.2 ? smooths(cell, pixels) : shows(cell);
 }
 // The dry lines are over the paint.
 void main() {
@@ -202,7 +239,8 @@ vec4 lays(vec4 old, vec4 before, vec2 mid, vec4 dab, vec2 from, vec4 b, inout bo
   if (rimmed && had < TRACE) k = 0.0;
   float amount = rimmed ? had + fresh : had + (1.0 - had) * k;
   if (rimmed && amount > 0.0) k = min(1.0, (fresh + had * k) / amount) * amount;
-  share = k;
+  // As Wet.dab: on a bare ground, the band covers the dry lines.
+  share = rimmed ? max(k, (1.0 - before.w) * band * u_opacity) : k;
   // The mode mixes toward what it makes of the paint and of the cell as it
   // was before the stroke: on paint only.
   vec3 paint = u_mode == 0 || before.w < TRACE ? b.xyz : mixTarget(u_mode, before.xyz, b.xyz);
@@ -736,9 +774,9 @@ let make: Gl.t => option<Wet.engine> = %raw(`(gl) => {
           gl.uniform1i(at("u_dry"), 4)
           gl.uniform1i(at("u_dryBefore"), 5)
         })
-      // The modes that mix with what is under them leave the dry lines. The
-      // units 4 and 5 always hold a picture that no lay draws into.
-      const covers = held.dry && (first.mode === 0 || first.mode === 9)
+      // The touches cover the dry lines in every mode. The units 4 and 5 always
+      // hold a picture that no lay draws into.
+      const covers = !!held.dry
       const under = dryScratch(held.dryScale || 1)
       if (covers) blit(held.dryTarget, under.target, SIZE * held.dryScale)
       const old = part.before === part.handle ? null : part.before?.held

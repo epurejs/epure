@@ -401,6 +401,13 @@ given("a blank pad with wet paper", ({step}) => {
         Int.toFloat(pixels->Wet.byte(4 * (index / Wet.size * scale * Wet.size * scale + mod(index, Wet.size) * scale) + 3)) /. 255.
       )
     )->Option.getOr(0.)
+  step("where the paint is whole, no dry line shows along the row {number}", (y: int) => {
+    let whole = Array.fromInitializer(~length=100, x => x + 10)->Array.filter(x =>
+      Wet.cellAt(pad.contents.paper, x, y)->Option.mapOr(false, ((tile, index)) => Wet.amountOf(tile, index) > 0.99)
+    )
+    expect(whole->Array.length > 20).toBe(true)
+    expect(whole->Array.filter(x => lineAt(x, y) > 0.02)).toEqual([])
+  })
   step("the dry line at ({number},{number}) shows by {number}", (x: int, y: int, share: float) =>
     expect(Math.abs(lineAt(x, y) -. share)).toBeLessThan(0.02)
   )

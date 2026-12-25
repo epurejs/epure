@@ -51,6 +51,24 @@ given("a blank pad", ({step}) => {
     next.loads(pad.contents.strokes)
     pad := next
   })
+  // The view says that the pointer is no mouse.
+  step("a pencil touches the tablet at ({number},{number}) and lifts", (x, y) => {
+    let at = {...Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x, ~y), mouse: false}
+    pad.contents.takes(Down(at))
+    pad.contents.takes(Up(at))
+  })
+  step("a mouse clicks at ({number},{number})", (x, y) => {
+    let at = {...Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x, ~y), mouse: true}
+    pad.contents.takes(Down(at))
+    pad.contents.takes(Up(at))
+  })
+  step("the person turned the finger mode on again", () =>
+    pad.contents.sets({...pad.contents.settings, finger: true, fingerChosen: true})
+  )
+  step("the page opens again with its settings", () =>
+    pad := Pad.make(~finger=true, ~settings=pad.contents.settings->JSON.stringifyAny->Option.getOrThrow->JSON.parseOrThrow)
+  )
+  step("the finger mode is {string}", state => expect(pad.contents.finger).toBe(state == "on"))
   step("the pen drew a stroke {string} in {string} with the width {number} at {number}% through {string}", (
     name,
     color,

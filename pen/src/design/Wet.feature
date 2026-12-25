@@ -6,8 +6,10 @@ Feature: Wet paper
   paper wet or dry at each tap on a well: wet paper is the whole page's,
   or none. On wet paper,
   the pen lays paint, not strokes. The paint lies under the ink, in square
-  cells of one pad unit. At zoom 1 a cell is about one pixel of the
-  screen, and a zoom shows the cells as larger squares. The cells come in
+  cells of one pad unit. A cell is 3 by 3 pixels of the screen on a phone,
+  2 by 2 on an iPad, and more with a zoom. The view smooths the edge
+  between two cells to about one pixel (Anna, 2026-12-25: the edges showed
+  steps). Refused: cells of half a unit, 4 times the memory. The cells come in
   tiles of 256 by 256, made where the brush first lays paint.
 
   The brush has a color and a load. It is one brush with the board: a
@@ -687,6 +689,54 @@ Feature: Wet paper
     And the brush holds the color of the "blue" well
     And the dry line at (60,40) shows by 0
     And the dry line at (20,40) shows by 1
+
+  Scenario: The edge of gouache on bare paper covers a pencil line as the paper
+    Given a pad where the finger draws
+    And the pen tapped the "red" well
+    And a pencil line soaked through "(10,40) (110,40)", and the pen takes gouache
+    And the setting "width" is 40
+    When the pen draws through "(60,10) (60,70)"
+    Then where the paint is whole, no dry line shows along the row 40
+
+  Scenario: Gouache covers a pencil line in the mixing mode "multiply"
+    Given a pad where the finger draws
+    And the pen tapped the "red" well
+    And a pencil line soaked through "(10,40) (110,40)", and the pen takes gouache
+    And the mixing mode is "multiply"
+    When the pen draws through "(60,10) (60,70)"
+    Then the dry line at (60,40) shows by 0
+
+  Scenario: Gouache covers a pencil line in the mixing mode "lighten"
+    Given a pad where the finger draws
+    And the pen tapped the "red" well
+    And a pencil line soaked through "(10,40) (110,40)", and the pen takes gouache
+    And the mixing mode is "lighten"
+    When the pen draws through "(60,10) (60,70)"
+    Then the dry line at (60,40) shows by 0
+
+  Scenario: Gouache covers a pencil line in the mixing mode "difference"
+    Given a pad where the finger draws
+    And the pen tapped the "red" well
+    And a pencil line soaked through "(10,40) (110,40)", and the pen takes gouache
+    And the mixing mode is "difference"
+    When the pen draws through "(60,10) (60,70)"
+    Then the dry line at (60,40) shows by 0
+
+  Scenario: Gouache covers a pencil line in the mixing mode "pigment"
+    Given a pad where the finger draws
+    And the pen tapped the "red" well
+    And a pencil line soaked through "(10,40) (110,40)", and the pen takes gouache
+    And the mixing mode is "pigment"
+    When the pen draws through "(60,10) (60,70)"
+    Then the dry line at (60,40) shows by 0
+
+  Scenario: Gouache covers a pencil line in the mixing mode "hue"
+    Given a pad where the finger draws
+    And the pen tapped the "red" well
+    And a pencil line soaked through "(10,40) (110,40)", and the pen takes gouache
+    And the mixing mode is "hue"
+    When the pen draws through "(60,10) (60,70)"
+    Then the dry line at (60,40) shows by 0
 
   Scenario: An empty brush takes nothing from a pencil line
     Given a pad where the finger draws

@@ -36,6 +36,10 @@ Feature: Gestures
   touch takes the stroke of the first back, since it was the start of a
   pinch. A later second finger ends the stroke, and the stroke stays. The
   pencil still writes. Without the option, a finger never draws.
+  No page can ask if a tablet has a pencil. So the first touch of a pencil,
+  not of a mouse, turns the pen mode on, and the device starts in it from
+  then on. The finger switch gives the finger back, and the pencil then
+  changes nothing. A phone keeps the finger (Anna, 2026-12-25).
 
   With the option `finger`, a finger that stays still for 330 ms on dry
   paper, within 6 px, takes its dot back and picks. On a line, the
@@ -245,6 +249,24 @@ Feature: Gestures
     Given a pad where the finger draws
     When the pen draws on the screen through (300,300) and (400,300)
     Then the pad has 2 strokes
+
+  Scenario: The first touch of a pencil turns the pen mode on, and the device keeps it
+    Given a pad where the finger draws
+    When a pencil touches the tablet at (300,300) and lifts
+    Then the finger mode is "off"
+    When the page opens again with its settings
+    Then the finger mode is "off"
+
+  Scenario: The pencil leaves the finger mode that the person chose
+    Given a pad where the finger draws
+    And the person turned the finger mode on again
+    When a pencil touches the tablet at (300,300) and lifts
+    Then the finger mode is "on"
+
+  Scenario: A mouse does not turn the pen mode on
+    Given a pad where the finger draws
+    When a mouse clicks at (300,300)
+    Then the finger mode is "on"
 
   # With the finger, a still finger picks a color
 

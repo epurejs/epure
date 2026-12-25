@@ -1832,7 +1832,7 @@ let takesDevice = (pad: t, saved: JSON.t) => {
       pressure: held.pressure,
       gravity: held.gravity,
       tool: held.tool,
-      finger: pad.fingerHost || pad.mobile || held.finger,
+      finger: pad.mobile || (pad.fingerHost && !held.fingerChosen) || held.finger,
       fingerChosen: held.fingerChosen,
       screenWidth: (pad.mobile && !held.zoomChosen) || held.screenWidth,
       zoomChosen: held.zoomChosen,
@@ -3587,11 +3587,15 @@ let make = (
     | (Some(_), true) => ()
     | _ => settles(pad)
     }
+  // A pen that starts to paint takes no fill: the fill of the vector lines goes
+  // off (Anna, 2026-12-25). The brush options still give it on wet paper.
+  let unfilled = (pad: t, settings: Ink.settings): Ink.settings =>
+    !painting(pad) && settings.tool == "paint" ? {...settings, tool: "ink"} : settings
   // The pen on wet paper with a drop, or on dry paper with none. Without the
   // host's wet paper, a drop changes nothing.
   let wetted = (pad: t, settings: Ink.settings, drop: option<string>): Ink.settings =>
     switch drop {
-    | Some(drop) if pad.wet => {...settings, paper: "wet", drop}
+    | Some(drop) if pad.wet => {...unfilled(pad, settings), paper: "wet", drop}
     | Some(_) => settings
     | None => {...settings, paper: "strokes"}
     }
@@ -3696,6 +3700,9 @@ let make = (
   // it paints: a tap on a well never changes the paper.
   let chooses = (pad: t, brush: string, ~paints) =>
     if pad.soaking == None && pad.brushes->Array.includes(brush) {
+      if paints && !painting(pad) && pad.settings.tool == "paint" {
+        setting(pad, unfilled(pad, pad.settings))
+      }
       pad.hostBrush = Some(brush)
       onBrush(brush, ~paints)
     }
@@ -4469,7 +4476,7 @@ let make = (
       // With `mobile`, the finger draws at the start, and a line keeps its
       // width on the screen, unless the person chose otherwise.
       finger
-        ? {...settings, screenWidth: true, finger: true}
+        ? {...settings, screenWidth: true, finger: mobile || !settings.fingerChosen || settings.finger}
         : mobile
         ? {
             ...settings,
@@ -4524,6 +4531,15 @@ let make = (
                 | _ => ()
                 }
               }
+            | _ => ()
+            }
+            // No page can ask if a tablet has a pen: its first touch tells it.
+            // The pad then goes to the pen mode, and starts in it from there on,
+            // until the person turns the switch (Anna, 2026-12-25).
+            switch event {
+            | Down({kind: Pen, mouse: false})
+              if pad.fingerHost && !pad.mobile && !pad.settings.fingerChosen =>
+              setting(pad, {...pad.settings, finger: false, fingerChosen: true})
             | _ => ()
             }
             switch event {
