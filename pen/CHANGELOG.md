@@ -30,7 +30,7 @@
   - On the board, a full brush is empty after 240 px, not 600, so it mixes sooner.
   - Fix paint that went grey over soaked black: a pure black or grey had no valid hue on the GPU.
   - Put a lock on the board, in its top corner on the side of the hand. Closed, a touch on paint only takes its color, and a touch that starts on an empty place paints until the lift. Open, a stroke paints as on a page, and a tap on paint still takes its color. A finger's tap lays a dot too.
-  - Let the lines of a host be dry: with `pad.hostDry`, they soak into a picture of their own over the wet paint. No brush takes their color, and the paint laid over them covers them. `pad.rasters` takes `alone`, for the ink with no paint.
+  - The pencil is dry on wet paper: its lines go into a picture of their own over the wet paint. No brush takes their color, and the paint laid over them covers them. `pad.rasters` takes `alone`, for the lines with no wet paper, and `fresh`, for the paint of the brush in hand.
   - The fill paints wet paper: the shape takes the brush's paint by the board's rule and the mixing mode, with a smooth edge, as one step of undo.
   - With the pressure, a line takes its first pressure where the pen starts to move (3 units) or after 150 ms: a line can start thin.
   - On wet paper, the drop takes the fill's place in the bar, and the fill goes to the brush options. The switch to wet paper gives the drop half; the finger no longer makes it empty.
@@ -71,7 +71,7 @@
   - Take away a tile of wet paper that the eraser leaves bare (`Wet.dropsBare`), so it leaves the budget; undo gives it back.
   - With the eraser on, let a touch on the color or the line button turn it off, then open the ring or dial the line.
   - Let a host give brushes by name: `Pad.make(~brushes, ~onBrush)`. A long press on the drop opens their list, and the tap on wet paper goes from the brush to vector lines and back. `onBrush` hears the name and whether the pen paints. With no brushes, a long press on the drop cleans the brush.
-  - With `finger`, the switch to wet no longer turns the ink into paint: the vector lines stay above it. While lines are selected, the wet button turns these lines alone into pixels; on a mobile pad, a hold on it turns them all. The pen then paints, with its last brush. A host that paints lines names its own with `pad.hostLines`, and the painter draws the others above its picture.
+  - With `finger`, the switch to wet no longer turns the ink into paint: the vector lines stay above it. While lines are selected, the wet button turns these lines alone into pixels; on a mobile pad, a hold on it turns them all. The pen then paints, with its last brush.
   - Fix wet paper on the GPU: under 100% of opacity, a line that went back over itself on paint erased what it had laid.
   - Under the Teacher colors, let a hold on a locked well open the paint options, to change the palette. It did nothing before.
   - Let a well keep the brush and its mixing mode, as one option of the well options. The well shows the sign of the mode in its corner. On vector lines, the brush of a well waits until the pen paints.
@@ -83,4 +83,4 @@
   - After a rest, the pen or the finger is a picker until it lifts: it roams and draws nothing, picks the color of the paint it crosses, keeps the level while it moves, and each new rest goes on from there.
   - The smudge spends its paint half as fast, so a smudge from the ink goes twice as far on bare paper.
   - Draw the soaked picture of wet paper in the pass of the paint, each cell from its own pixels: the paint laid over soaked ink no longer shows a light seam along the touched cells.
-  - Let a host paint the lines itself: `pad.hostLayer` gives its picture, which a soak, a snapshot and the eyedropper take in the place of the ink, and the painter then draws no ink. `pad.flattens` soaks the lines into the paper as their picture. With `pad.hostLevels`, the bar shows the drop and the level, a still finger loads the brush, and the lift refills it, as on wet paper.
+  - Add the brushes that paint, oil, ink and the pencil: `pad.paintsWith` names one. Their paint lies in tiles on the GPU of the painter, over the wet paper and under the vector lines. Undo puts back the blocks that a line changed, and neither undo nor a pan paints a line again. The eraser wipes them. `pad.flattens` puts the paint into the wet paper.

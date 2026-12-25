@@ -194,16 +194,14 @@ are all optional:
 | `~wet` | allows wet paper in the tray |
 | `~page`, `~pages`, `~onPage` | the page settings, pages on for a new pen, and each change the tray makes |
 
-A host that paints the lines itself sets `pad.hostLayer`: a function that
-draws its canvas and gives it with its box in pad units, and
-`pad.hostLines`, the name that its strokes take (`stroke.hosted`). The
-painter does not draw these strokes, and a soak, a snapshot and the
-eyedropper take this picture. With vector lines above (`Pad.vectorsOver`),
-the painter draws the picture under them: the host hides its canvas, and
-adds 1 to `pad.hostDrawn` at each change of it.
-`pad.flattens(then)` soaks the lines of the host into the paper. With
-`pad.hostLevels`, the bar shows the drop and the level of the brush, as on
-wet paper.
+`pad.paintsWith` is the brush that paints: `Some(Oil2)`, `Some(Ink)` or
+`Some(Pencil)`, from `Tip`. Its lines are paint from the lift, in tiles over the
+wet paper and under the vector lines: `pad.strokes` holds none of them. With
+`None`, the pen draws vector lines, or paints wet paper. Undo puts the tiles
+back, and paints no line again. `pad.flattens(then)` puts the paint of the brush
+into the wet paper: a host calls it before it changes `paintsWith`. With ink, the
+bar shows the drop and the level of the brush, as on wet paper. The brushes need
+a GPU that draws into float textures: without one, the pen draws vector lines.
 
 `<Pen.ScribbleView pad />` draws the pad, the selection and the tray. Its
 other props are `theme`, `mode` (`#cover` or `#glaze`), `effect`,

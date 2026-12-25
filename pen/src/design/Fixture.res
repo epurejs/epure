@@ -184,3 +184,126 @@ let presses = (pad: Pad.t, tool) => {
 
 let undo = pad => presses(pad, Undo)
 let redo = pad => presses(pad, Redo)
+
+/** A line of the brushes in the scenarios: its color, and its points with
+ * their radius. */
+type tipLine = {color: (int, int, int), points: array<(float, float, float)>}
+
+/** The brushes that paint, with no GPU: the paint is a list of lines, and a
+ * patch is the list as it was. `lines` gives them, for the painter of the
+ * scenarios. */
+module Tips = {
+  external patchOf: ((option<Tip.kind>, array<tipLine>)) => Tip.patch = "%identity"
+  external ofPatch: Tip.patch => (option<Tip.kind>, array<tipLine>) = "%identity"
+
+  type t = {engine: Tip.engine, lines: unit => array<tipLine>}
+
+  /** A point more, and the line to it, in steps of 1 unit. */
+  let joins = (points, (x, y, r)) =>
+    switch points->Array.at(-1) {
+    | None => [(x, y, r)]
+    | Some((x0, y0, r0)) => {
+        let count = Math.Int.max(1, Math.ceil(Math.hypot(x -. x0, y -. y0))->Float.toInt)
+        [
+          ...points,
+          ...Array.fromInitializer(~length=count, index => {
+            let k = Int.toFloat(index + 1) /. Int.toFloat(count)
+            (x0 +. (x -. x0) *. k, y0 +. (y -. y0) *. k, r0 +. (r -. r0) *. k)
+          }),
+        ]
+      }
+    }
+
+  let make = (): t => {
+    let kind = ref(None)
+    let lines: ref<array<tipLine>> = ref([])
+    let before = ref(None)
+    let color = ref((0, 0, 0))
+    let live = ref(false)
+    let laid = ref(0)
+    let steps = ref(0)
+    let keys = () => {
+      let found = Set.make()
+      lines.contents->Array.forEach(line =>
+        line.points->Array.forEach(((x, y, r)) =>
+          Wet.tilesIn({left: x -. r, top: y -. r, right: x +. r, bottom: y +. r})->Array.forEach((
+            (column, row),
+          ) => found->Set.add(Wet.keyOf(column, row)))
+        )
+      )
+      found->Set.values->Array.fromIterator
+    }
+    let now = () => patchOf((kind.contents, lines.contents))
+    {
+      lines: () => lines.contents,
+      engine: {
+        held: () => lines.contents == [] ? None : kind.contents,
+        keys,
+        begins: start => {
+          before := Some(lines.contents)
+          kind := Some(start.kind)
+          let one = k => {
+            let lin = Math.exp(0. -. start.density->Array.getUnsafe(k))
+            Math.round(255. *. (lin <= 0.0031308 ? 12.92 *. lin : 1.055 *. Math.pow(lin, ~exp=1. /. 2.4) -. 0.055))->Float.toInt
+          }
+          color := (one(0), one(1), one(2))
+          live := true
+          laid := 0
+          lines := [...lines.contents, {color: color.contents, points: []}]
+        },
+        goes: (points, count) => {
+          let more = Array.fromInitializer(~length=Math.Int.max(0, count - laid.contents), index => {
+            let at = k => points->TypedArray.get(5 * (laid.contents + index) + k)->Option.getOr(0.)
+            (at(0), at(1), at(2))
+          })
+          steps := steps.contents + more->Array.length
+          laid := Math.Int.max(count, laid.contents)
+          let last = lines.contents->Array.length - 1
+          lines :=
+            lines.contents->Array.mapWithIndex((line, index) =>
+              index == last ? {...line, points: more->Array.reduce(line.points, joins)} : line
+            )
+        },
+        level: () => 1.,
+        ends: () => {
+          let was = before.contents
+          before := None
+          live := false
+          was->Option.map(was => patchOf((kind.contents, was)))
+        },
+        wipes: (a, b, reach) => {
+          if before.contents == None {
+            before := Some(lines.contents)
+          }
+          lines :=
+            lines.contents->Array.map(line => {
+              ...line,
+              points: line.points->Array.filter(((x, y, _)) => Board.toSegment({x, y}, a, b) > reach),
+            })
+        },
+        swaps: patch => {
+          let back = now()
+          let (was, list) = ofPatch(patch)
+          kind := was
+          lines := list
+          back
+        },
+        clears: () =>
+          if lines.contents == [] {
+            None
+          } else {
+            let back = now()
+            lines := []
+            Some(back)
+          },
+        bytes: _ => 0.,
+        at: ({x, y}) =>
+          lines.contents
+          ->Array.toReversed
+          ->Array.find(line => line.points->Array.some(((px, py, r)) => Math.hypot(px -. x, py -. y) <= r))
+          ->Option.map(line => line.color),
+        steps: () => steps.contents,
+      },
+    }
+  }
+}

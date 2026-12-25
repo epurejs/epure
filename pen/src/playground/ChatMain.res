@@ -44,7 +44,7 @@ let chat = Chat.make({
     Promise.make((resolve, reject) =>
       // The lines of a brush of the page become paint, as at a switch.
       Phone.flattens(() =>
-        if pad.strokes->Array.some(stroke => Pad.hostPaints(pad, stroke)) {
+        if Pad.freshly(pad) {
           reject(JsError.make("The drawing is too large for the wet paper."))
         } else {
           resolve(Sample.of_(pad))

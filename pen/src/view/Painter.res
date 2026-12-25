@@ -160,6 +160,8 @@ type context = {
   cells: backs,
   /** Wet paper on the GPU, when it can draw into float textures. */
   engine: option<Wet.engine>,
+  /** The paint of the brush in hand, on the same GPU. */
+  tips: option<TipGpu.t>,
 }
 
 /** What a frame draws for a view, as the R-tree found it: the ranges of
@@ -224,9 +226,6 @@ type t = {
   /** A pixel was read in this frame, and another was asked since. */
   mutable reading: bool,
   mutable again: bool,
-  /** The picture of the host on the screen, under the vector lines, with the
-   * count of its changes when it was sent. */
-  mutable hostSent: option<(Gl.texture, int, Pad.hostPicture)>,
 }
 
 /** Where a frame looks: the pad point at its top left corner, and the
@@ -649,7 +648,7 @@ let dropsBackdrop = (painter: t, context: context) =>
  * touched are clear. With an engine, the tiles live on the GPU. Without
  * one, only a tile that changed is sent again, and the texture of a tile
  * that went goes too. With `dry` false, the dry lines do not show. */
-let drawsPaint = (painter: t, context: context, ~dry=true, ~frame: frame, ~w, ~h) => {
+let drawsTilesOfPaint = (painter: t, context: context, ~dry=true, ~frame: frame, ~w, ~h) => {
   let gl = painter.gl
   let tiles = painter.pad.paper.tiles
   let sent = context.paint
@@ -763,6 +762,26 @@ let drawsPaint = (painter: t, context: context, ~dry=true, ~frame: frame, ~w, ~h
   }
 }
 
+/** The paint of the brush in hand, over the wet paper. */
+let drawsFreshPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) =>
+  if Pad.freshly(painter.pad) {
+    context.tips->Option.forEach(tips => {
+      let gl = painter.gl
+      Gl.disable(gl, Gl.depthTest)
+      Stage.masks(gl, painter.holed)
+      Gl.enable(gl, Gl.blend)
+      Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
+      Gl.bindVertexArray(gl, context.fx.empty)
+      tips.draws({x: frame.x, y: frame.y, k: frame.k, w, h})
+    })
+  }
+
+/** All the paint: the wet paper, then the paint of the brush in hand. */
+let drawsPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
+  drawsTilesOfPaint(painter, context, ~frame, ~w, ~h)
+  drawsFreshPaint(painter, context, ~frame, ~w, ~h)
+}
+
 let tablesOf = (gl: Gl.t) => {
   curves: {texture: textureOf(gl, ~filter=Gl.nearest), rows: 0},
   inks: {texture: textureOf(gl, ~filter=Gl.nearest), rows: 0},
@@ -794,7 +813,6 @@ let shiftsBy = (gl: Gl.t, u: uniforms, shift) =>
 let setsUp = (painter: t) => {
   let gl = painter.gl
   let program = Gl.program(gl, ~vertex, ~fragment, ~attributes)
-  painter.hostSent = None
   let lineProgram = Gl.program(gl, ~vertex=lineVertex, ~fragment, ~attributes=[])
   let at = name => Gl.uniformLocation(gl, lineProgram, name)
   Gl.useProgram(gl, lineProgram)
@@ -839,6 +857,15 @@ let setsUp = (painter: t) => {
       painter.pad.paper.engine := engine
       engine
     },
+    tips: {
+      let tips = TipGpu.make(gl, Canvas.devicePixelRatio)
+      // The paint of a brush went with the old context, and undo with it.
+      if painter.pad.box.kept.tips != None {
+        painter.pad.forgets()
+      }
+      painter.pad.box.kept.tips = tips->Option.map(tips => tips.engine)
+      tips
+    },
     probe: None,
     stage: None,
   })
@@ -882,7 +909,7 @@ let liveDrawn = (painter: t) => {
   let count = live.lines.curves.count
   switch painter.pad.live {
   | Some({pressure: true, raw}) if !Ink.settled(raw) => []
-  | Some(live) if Pad.hostPaints(painter.pad, live) => []
+  | Some({painted: true}) => []
   | _ => [{first: 0, count, widest: Ribbons.widestIn(live.lines, (0, count))}]
   }
 }
@@ -1326,86 +1353,13 @@ let laysLayer = (painter: t, context: context, blend: Effect.blend, ~frame, ~w, 
     Gl.disable(gl, Gl.stencilTest)
   })
 
-/** The canvas of a host, as a texture. */
-let sendsHost = (gl: Gl.t, picture: Pad.hostPicture) => {
-  let texture = Gl.createTexture(gl)
-  Gl.activeTexture(gl, Gl.textureUnit0)
-  Gl.bindTexture(gl, Gl.texture2d, texture)
-  Gl.pixelStorei(gl, Gl.unpackPremultiply, true)
-  Gl.texImageOf(gl, picture.canvas)
-  Gl.pixelStorei(gl, Gl.unpackPremultiply, false)
-  Gl.texParameteri(gl, Gl.texture2d, Gl.minFilter, Gl.linear)
-  Gl.texParameteri(gl, Gl.texture2d, Gl.magFilter, Gl.linear)
-  Gl.texParameteri(gl, Gl.texture2d, Gl.wrapS, Gl.clampToEdge)
-  Gl.texParameteri(gl, Gl.texture2d, Gl.wrapT, Gl.clampToEdge)
-  texture
-}
-
-/** The picture of a host that paints the lines itself, in the place of these
- * lines: its canvas, over its box of the pad. It is sent at each call, and for
- * the screen, only when the host changed it. */
-let drawsHost = (painter: t, context: context, asks: unit => option<Pad.hostPicture>, ~screen, ~frame: frame, ~w, ~h) => {
-  let gl = painter.gl
-  let back = context.back
-  let drawn = painter.pad.hostDrawn
-  let sent = switch painter.hostSent {
-  | Some((texture, at, picture)) if screen && at == drawn => Some((texture, picture))
-  | _ =>
-    asks()->Option.map(picture => {
-      let texture = sendsHost(gl, picture)
-      if screen {
-        painter.hostSent->Option.forEach(((old, _, _)) => Gl.deleteTexture(gl, old))
-        painter.hostSent = Some((texture, drawn, picture))
-      }
-      (texture, picture)
-    })
-  }
-  sent->Option.forEach(((texture, picture)) => {
-  Gl.activeTexture(gl, Gl.textureUnit0)
-  Gl.bindTexture(gl, Gl.texture2d, texture)
-  Gl.useProgram(gl, back.program)
-  Gl.uniform2f(gl, back.at("u_origin"), frame.x, frame.y)
-  Gl.uniform1f(gl, back.at("u_k"), frame.k)
-  Gl.uniform2f(gl, back.at("u_size"), Int.toFloat(w), Int.toFloat(h))
-  Gl.uniform1i(gl, back.at("u_image"), 0)
-  Gl.disable(gl, Gl.depthTest)
-  Stage.masks(gl, false)
-  Gl.enable(gl, Gl.blend)
-  Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
-  Gl.bindVertexArray(gl, context.fx.empty)
-  Gl.uniform4f(gl, back.at("u_rect"), picture.x, picture.y, picture.width, picture.height)
-  Gl.drawArrays(gl, Gl.triangleStrip, 0, 4)
-  if !screen {
-    Gl.deleteTexture(gl, texture)
-  }
-  })
-}
-
 /** The pen's ink on the page: its layer with the glaze on a backdrop, or
- * the strokes straight on the canvas. A host that paints lines itself shows
- * them on the `screen`, over the canvas; elsewhere, and under vector lines, its
- * picture is drawn here first. With `only`, its picture comes with one of its
- * strokes. */
-let inks = (painter: t, context: context, ~only=?, ~screen=false, ~frame, ~w, ~h) => {
-  let pad = painter.pad
-  switch (pad.hostLayer, Pad.glazes(pad)) {
-  | (Some(asks), _) => {
-      let over = Pad.vectorsOver(pad)
-      let shows =
-        only->Option.mapOr(true, only =>
-          pad.strokes->Array.some(stroke => Pad.hostPaints(pad, stroke) && only->Set.has(stroke.id))
-        )
-      if shows && (over || !screen) {
-        drawsHost(painter, context, asks, ~screen, ~frame, ~w, ~h)
-      }
-      if over {
-        drawsInk(painter, context, ~only?, ~frame, ~w, ~h)
-      }
-    }
-  | (None, Some(blend)) => laysLayer(painter, context, blend, ~frame, ~w, ~h)
-  | (None, None) => drawsInk(painter, context, ~only?, ~frame, ~w, ~h)
+ * the strokes straight on the canvas. */
+let inks = (painter: t, context: context, ~only=?, ~frame, ~w, ~h) =>
+  switch Pad.glazes(painter.pad) {
+  | Some(blend) => laysLayer(painter, context, blend, ~frame, ~w, ~h)
+  | None => drawsInk(painter, context, ~only?, ~frame, ~w, ~h)
   }
-}
 
 /** The strokes written in the place of a hidden content, since it is hidden:
  * they show in the holes, and the rest of the ink does not. */
@@ -1618,6 +1572,7 @@ let rec draws = (painter: t) =>
   | Some(context) if !Gl.isContextLost(painter.gl) => {
       let start = clock()
       painter.drawn = painter.drawn + 1
+      painter.pad.brushing()
       let gl = painter.gl
       let pad = painter.pad
       let w = Canvas.getWidth(painter.canvas)
@@ -1666,7 +1621,7 @@ let rec draws = (painter: t) =>
         let time = now()
         passes->Array.forEach(pass =>
           switch pass {
-          | Ink => inks(painter, context, ~screen=true, ~frame, ~w, ~h)
+          | Ink => inks(painter, context, ~frame, ~w, ~h)
           | _ =>
             compiledOf(painter, fx, pass)->Option.forEach(compiled => {
               switch pass {
@@ -1680,7 +1635,7 @@ let rec draws = (painter: t) =>
         )
         asks(painter)
       } else {
-        inks(painter, context, ~screen=true, ~frame, ~w, ~h)
+        inks(painter, context, ~frame, ~w, ~h)
       }
       switch game {
       | Some((game, _)) if painter.holed => drawsFresh(painter, context, game, ~frame, ~w, ~h)
@@ -1734,9 +1689,10 @@ let shoots = (painter: t, shot: Pad.shot): option<string> =>
  * screen on a clear ground, at the sharpness of the screen at zoom 1: a
  * whole number of pixels on a side of a unit, from 1 to 3, whatever the
  * zoom, so a tile has the same cost everywhere. With `only`, the ink is
- * these strokes alone. With `alone`, there is no paint. The paint comes
+ * these strokes alone. With `alone`, there is no
+ * wet paper, and with `fresh`, the paint of the brush in hand comes too. The paint comes
  * without its dry lines, which stay in their own picture. */
-let rasters = (painter: t, ~x, ~y, ~columns, ~rows, ~only: option<array<string>>, ~alone): option<Wet.raster> =>
+let rasters = (painter: t, ~x, ~y, ~columns, ~rows, ~only: option<array<string>>, ~alone, ~fresh): option<Wet.raster> =>
   switch painter.context {
   | Some(context) if !Gl.isContextLost(painter.gl) => {
       let gl = painter.gl
@@ -1751,7 +1707,10 @@ let rasters = (painter: t, ~x, ~y, ~columns, ~rows, ~only: option<array<string>>
         prepares(painter, context, ~frame, ~w, ~h)
         clears(gl, ~w, ~h, (0., 0., 0., 0.))
         if !alone {
-          drawsPaint(painter, context, ~dry=false, ~frame, ~w, ~h)
+          drawsTilesOfPaint(painter, context, ~dry=false, ~frame, ~w, ~h)
+        }
+        if fresh {
+          drawsFreshPaint(painter, context, ~frame, ~w, ~h)
         }
         inks(painter, context, ~only?, ~frame, ~w, ~h)
       }
@@ -1924,19 +1883,18 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
       sample: None,
       reading: false,
       again: false,
-      hostSent: None,
     }
     readsTheme(painter)
     setsUp(painter)
     syncsStrokes(painter)
     pad.shoots = Some(shot => shoots(painter, shot))
-    pad.rasters = Some((~x, ~y, ~columns, ~rows, ~only, ~alone) => rasters(painter, ~x, ~y, ~columns, ~rows, ~only, ~alone))
+    pad.rasters = Some((~x, ~y, ~columns, ~rows, ~only, ~alone, ~fresh) => rasters(painter, ~x, ~y, ~columns, ~rows, ~only, ~alone, ~fresh))
     pad.frames = Some(frame)
     pad.samples = Some((at, ~exact) => samples(painter, at, ~exact))
     let dark = () => Canvas.setClass(host, "scribble__ink--dark", pad.theme == "dark")
     dark()
     painter.stops = [
-      Tilia.watch(() => (pad.strokes, pad.placed, pad.settings, pad.hostLayer, pad.hostLines), _ => syncsStrokes(painter)),
+      Tilia.watch(() => (pad.strokes, pad.placed, pad.settings), _ => syncsStrokes(painter)),
       Tilia.watch(() => (pad.theme, pad.tokens), _ => {
         dark()
         readsGround(painter)
@@ -1947,7 +1905,7 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
         pad.live->Option.forEach(live => painter.ribbons.fresh->Set.add(live.id))
         Ribbons.lives(
           painter.live,
-          pad.live->Option.filter(live => !Pad.hostPaints(pad, live)),
+          pad.live->Option.filter(live => live.painted != Some(true)),
           ~tail=pad.tail,
           ~looks=looks(pad),
           ~normal=pad.settings.normal,
@@ -1957,6 +1915,12 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
         asks(painter)
       }),
       Tilia.watch(() => (pad.effect, pad.host, pad.playing), _ => asks(painter)),
+      Tilia.watch(() => pad.paintsWith, kind =>
+        switch (kind, painter.context->Option.flatMap(context => context.tips)) {
+        | (Some(kind), Some(tips)) => tips.warms(kind)
+        | _ => ()
+        }
+      ),
       {
         // The page or the desk takes another theme, the pages turn on or
         // off, or a PDF comes: the ink takes its look again.
@@ -1968,7 +1932,7 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
           }
         )
       },
-      Tilia.watch(() => (pad.backdrop, pad.glaze, pad.page, pad.pages, pad.wetted, pad.hostLayer, pad.hostDrawn), _ => asks(painter)),
+      Tilia.watch(() => (pad.backdrop, pad.glaze, pad.page, pad.pages, pad.wetted), _ => asks(painter)),
       Tilia.watch(() => (pad.view, pad.hand, pad.moved, pad.selection, pad.links), _ => asks(painter)),
       Canvas.resizes(host, () => resizes(painter)),
       // The app may set the page's theme after the pad heard of it.
@@ -1983,7 +1947,15 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
   })
 
 let dispose = (painter: t) => {
-  // The paint comes back to the CPU before the context goes.
+  // The paint comes back to the CPU before the context goes. The paint of the
+  // brush in hand goes into the wet paper first, at once.
+  let {pad} = painter
+  if pad.box.kept.tips != None {
+    pad.frames = None
+    pad.flattens(() => ())
+    pad.forgets()
+    pad.box.kept.tips = None
+  }
   Wet.leaves(painter.pad.paper)
   painter.pad.shoots = None
   painter.pad.rasters = None

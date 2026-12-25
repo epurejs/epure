@@ -592,26 +592,83 @@ Feature: Wet paper
     And the paper holds the color of the "red" well at (3025,30)
     And the paper is bare at (1500,30)
 
-  # The lines of a host's brush, as oil and ink on the phone page
+  # The brushes that paint: oil, ink and the pencil
+  #
+  # Their paint lies in tiles, over the wet paper and under the vector lines. A
+  # line is paint from its lift: the pad keeps no stroke of it, so the eraser
+  # wipes it and no loop selects it, as on wet paper. Undo puts the paint back as
+  # it was: no line is painted again (Anna, 2026-12-25: with 400 lines of ink,
+  # each undo and each pan painted all of them again, 7 s on a Mac).
 
-  Scenario: The lines that the host paints soak alone, and the vector lines stay
+  Scenario: The paint of a brush soaks alone, and the vector lines stay
     Given a pad where the finger draws
     And the paper is dry
     And the pen drew through "(10,30) (60,30)"
-    And the host paints the lines as "ink"
+    And the pen took the brush "ink"
     And the pen drew through "(10,60) (60,60)"
-    When the host soaks its lines
+    When the pen takes the brush "gouache"
     Then the pad has 1 stroke
     And the paper is bare at (35,30)
     And the paper holds paint at (35,60)
 
-  Scenario: The host paints only the lines of its brush
+  Scenario: The line of a brush is paint, not a stroke
     Given a pad where the finger draws
-    And the paper is dry
+    And the pen took the brush "oil"
+    When the pen draws through "(10,60) (60,60)"
+    Then the pad has 0 strokes
+    And the brush holds 1 line of "oil"
+    And the paint of the brush shows at (35,60)
+
+  Scenario: Undo and redo of a brush paint no line again
+    Given a pad where the finger draws
+    And the pen took the brush "ink"
     And the pen drew through "(10,30) (60,30)"
-    When the host paints the lines as "ink"
-    And the pen draws through "(10,60) (60,60)"
-    Then the host paints 1 line, and 1 vector line lies above
+    And the pen drew through "(10,60) (60,60)"
+    And the count of painted steps is known
+    When the pen taps the tool "undo"
+    Then the brush holds 1 line of "ink"
+    And the paint of the brush is bare at (35,60)
+    And no line is painted again
+    When the pen taps the tool "redo"
+    Then the paint of the brush shows at (35,60)
+    And no line is painted again
+
+  Scenario: The eraser wipes the paint of a brush, as one step
+    Given a pad where the finger draws
+    And the pen took the brush "ink"
+    And the pen drew through "(10,40) (110,40)"
+    And the pen tapped the tool "eraser"
+    When the pen draws through "(60,10) (60,70)"
+    Then the paint of the brush is bare at (60,40)
+    And the paint of the brush shows at (20,40)
+    When the pen taps the tool "undo"
+    Then the paint of the brush shows at (60,40)
+
+  Scenario: Undo past a change of brush gives the paint back
+    Given a pad where the finger draws
+    And the pen took the brush "ink"
+    And the pen drew through "(10,40) (110,40)"
+    And the pen took the brush "oil"
+    When the pen taps the tool "undo"
+    Then the brush holds 1 line of "ink"
+    And the paper is bare at (60,40)
+    # The tiles hold the paint of one brush: the ink goes into the paper.
+    When the pen draws through "(10,60) (60,60)"
+    Then the brush holds 1 line of "oil"
+    And the paper holds paint at (60,40)
+
+  Scenario: A line that a second finger takes back leaves no paint
+    Given a pad where the finger draws
+    And the pen took the brush "ink"
+    When a second finger takes the line back
+    Then the paint of the brush is bare at (30,60)
+
+  Scenario: The paper that a host keeps has the paint of the brush in hand
+    Given a pad where the finger draws
+    And the pen took the brush "ink"
+    And the pen drew through "(10,40) (110,40)"
+    When the host loads the pad again with its paint
+    Then the paper holds paint at (60,40)
 
   # The pencil is dry (Anna, 2026-12-24: the gouache took its color as if it
   # was paint). Its lines lie over the paint in a picture of their own. A brush

@@ -55,9 +55,6 @@ type t = {
   /** The changes of the strokes and of the tiles that were read. */
   mutable read: int,
   mutable readTiles: int,
-  /** The strokes that a host paints when they were last read: they are not in
-   * the tables. */
-  mutable hosted: option<string>,
 }
 
 let make = () => {
@@ -79,7 +76,6 @@ let make = () => {
   fresh: Set.make(),
   builds: 0,
   read: 0,
-  hosted: None,
   readTiles: 0,
 }
 
@@ -374,7 +370,7 @@ let syncs = (ribbons: t, pad: Pad.t, ~looks: looks) => {
   let {pile, ink} = Pad.owned(pad)
   let settings = pad.settings
   let visits = stroke =>
-    switch (Pad.hostPaints(pad, stroke) ? None : Pile.rankOf(pile, stroke), ribbons.entries->Map.get(stroke)) {
+    switch (Pile.rankOf(pile, stroke), ribbons.entries->Map.get(stroke)) {
     | (None, _) => drops(ribbons, stroke)
     | (Some(rank), None) => adds(ribbons, ink, stroke, ~rank, ~settings, ~looks)
     | (Some(rank), Some(entry)) =>
@@ -384,11 +380,7 @@ let syncs = (ribbons: t, pad: Pad.t, ~looks: looks) => {
         ribbons.changes = ribbons.changes + 1
       }
     }
-  // Another brush of the host paints: other strokes are its own.
-  let hosted = pad.hostLayer == None ? None : pad.hostLines
-  let same = ribbons.hosted == hosted
-  ribbons.hosted = hosted
-  switch same ? Pile.touched(pile, ~since=ribbons.read) : None {
+  switch Pile.touched(pile, ~since=ribbons.read) {
   | Some(strokes) => strokes->Set.forEach(visits)
   | None => {
       ribbons.entries->Map.keys->Array.fromIterator->Array.forEach(visits)

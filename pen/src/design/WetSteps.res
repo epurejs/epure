@@ -97,7 +97,8 @@ given("a blank pad with wet paper", ({step}) => {
   // side of a pad unit: the paint as the view shows it, then the lines, each
   // pixel inside a line taking its color. It keeps the last picture it gave.
   let scale = 2
-  let screen = (~x, ~y, ~columns, ~rows, ~only: option<array<string>>=?, ~alone=false) => {
+  let tips = ref(Fixture.Tips.make())
+  let screen = (~x, ~y, ~columns, ~rows, ~only: option<array<string>>=?, ~alone=false, ~fresh=true) => {
     let pad = pad.contents
     let wide = columns * scale
     let pixels = Uint8Array.fromLength(wide * rows * scale * 4)
@@ -135,6 +136,13 @@ given("a blank pad with wet paper", ({step}) => {
           y: Int.toFloat(y) +. (Int.toFloat(py) +. 0.5) /. Int.toFloat(scale),
           p: 1.,
         }
+        if fresh {
+          tips.contents.lines()->Array.forEach(({color: (r, g, b), points}) =>
+            if points->Array.some(((x, y, radius)) => Math.hypot(x -. point.x, y -. point.y) <= radius) {
+              [r, g, b, 255]->Array.forEachWithIndex((value, k) => shown->Array.setUnsafe(k, value))
+            }
+          )
+        }
         lines->Array.forEach(((raw, half, color)) =>
           if raw->Array.someWithIndex((q, index) => Ink.toSegment(point, raw[index - 1]->Option.getOr(q), q) <= half) {
             color->Array.forEachWithIndex((value, k) => shown->Array.setUnsafe(k, value))
@@ -151,9 +159,11 @@ given("a blank pad with wet paper", ({step}) => {
     pad := make()
     // A small pane: the painter of the scenarios draws each pixel by hand.
     pad.contents.pane = {width: 120., height: 80.}
+    tips := Fixture.Tips.make()
+    pad.contents.box.kept.tips = Some(tips.contents.engine)
     pad.contents.rasters = Some(
-      (~x, ~y, ~columns, ~rows, ~only, ~alone) => {
-        let raster: Wet.raster = {x, y, columns, rows, scale, pixels: screen(~x, ~y, ~columns, ~rows, ~only?, ~alone)}
+      (~x, ~y, ~columns, ~rows, ~only, ~alone, ~fresh) => {
+        let raster: Wet.raster = {x, y, columns, rows, scale, pixels: screen(~x, ~y, ~columns, ~rows, ~only?, ~alone, ~fresh)}
         shot := Some(raster)
         Some(raster)
       },
@@ -337,24 +347,53 @@ given("a blank pad with wet paper", ({step}) => {
   }
   step("the pen turns all the lines into pixels", allPixels)
   step("the pen turned all the lines into pixels", allPixels)
-  step("the host paints the lines as {string}", name => {
-    pad.contents.hostLines = Some(name)
-    pad.contents.hostLayer = Some(() => None)
+  let kindOf = name =>
+    switch name {
+    | "ink" => Some(Tip.Ink)
+    | "oil" => Some(Tip.Oil2)
+    | "pencil" => Some(Tip.Pencil)
+    | "gouache" => None
+    | name => throw(Failure(`no brush ${name}`))
+    }
+  // As the page of the phone does at a change of brush.
+  let takes = name => {
+    let pad = pad.contents
+    pad.flattens(() => ())
+    pad.paintsWith = kindOf(name)
+    pad.sets({...pad.settings, paper: name == "gouache" ? "wet" : "strokes"})
+  }
+  step("the pen takes the brush {string}", takes)
+  step("the pen took the brush {string}", takes)
+  let steps = ref(0)
+  step("the count of painted steps is known", () => steps := tips.contents.engine.steps())
+  step("no line is painted again", () => expect(tips.contents.engine.steps()).toBe(steps.contents))
+  step("the brush holds {number} line(s) of {string}", (count: int, name) => {
+    expect(tips.contents.lines()->Array.filter(line => line.points != [])->Array.length).toBe(count)
+    expect(tips.contents.engine.held()).toEqual(kindOf(name))
+  })
+  step("the paint of the brush is bare at ({number},{number})", (x, y) =>
+    expect(tips.contents.engine.at({x, y})).toBe(None)
+  )
+  step("the paint of the brush shows at ({number},{number})", (x, y) =>
+    expect(tips.contents.engine.at({x, y}) != None).toBe(true)
+  )
+  // A second finger comes: the two move the view, and the line goes.
+  step("a second finger takes the line back", () => {
+    let pad = pad.contents
+    let at = (id, x): Gesture.pointer => {id, kind: Touch, x, y: 60., pressure: 0.5, t: x, mouse: false}
+    pad.takes(Down(at(41, 10.)))
+    pad.takes(Move(at(41, 30.)))
+    pad.takes(Move(at(41, 50.)))
+    pad.brushing()
+    expect(tips.contents.lines()->Array.length).toBe(1)
+    pad.takes(Down(at(42, 90.)))
   })
   // The pencil of the phone page: its lines soak as dry lines, then gouache
   // comes on wet paper.
   step("a pencil line soaked through {string}, and the pen takes gouache", text => {
-    let pad = pad.contents
-    pad.sets({...pad.settings, paper: "strokes"})
-    pad.hostLines = Some("pencil")
-    pad.hostLayer = Some(() => None)
-    pad.hostDry = true
+    takes("pencil")
     draws(text)
-    pad.flattens(() => ())
-    pad.hostLayer = None
-    pad.hostLines = None
-    pad.hostDry = false
-    pad.sets({...pad.settings, paper: "wet"})
+    takes("gouache")
   })
   let lineAt = (x, y) =>
     Wet.cellAt(pad.contents.paper, x, y)->Option.flatMap(((tile, index)) =>
@@ -365,13 +404,6 @@ given("a blank pad with wet paper", ({step}) => {
   step("the dry line at ({number},{number}) shows by {number}", (x: int, y: int, share: float) =>
     expect(Math.abs(lineAt(x, y) -. share)).toBeLessThan(0.02)
   )
-  step("the host soaks its lines", () => pad.contents.flattens(() => ()))
-  step("the host paints {number} line, and {number} vector line lies above", (own: int, vectors: int) => {
-    let pad = pad.contents
-    expect(pad.strokes->Array.filter(stroke => Pad.hostPaints(pad, stroke))->Array.length).toBe(own)
-    expect(Pad.vectorsIn(pad, pad.strokes)->Array.length).toBe(vectors)
-    expect(Pad.vectorsOver(pad)).toBe(true)
-  })
   step("the pen draws through {string}", draws)
   step("the pen drew through {string}", draws)
   step("the pen taps at ({number},{number})", (x, y) => Fixture.draws(pad.contents, [{x, y, p: 1.}]))

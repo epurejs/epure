@@ -5,8 +5,7 @@
 // it drops it. It keeps its settings in the browser.
 //
 // A long press on the drop opens the brushes: gouache, the wet paper of the
-// pad, or a brush in a layer over the paper, oil, ink or pencil (`PaintLive`). Oil is
-// `PaintBrush.Oil2`. A first try (Anna, 2026-12-23).
+// pad, or a brush that paints, oil, ink or pencil (`Tip`). Oil is `Tip.Oil2`. A first try (Anna, 2026-12-23).
 
 open TiliaReact
 
@@ -123,9 +122,9 @@ let paintsKey = "pen.phone.paints"
 let brushes = ["gouache", "oil", "ink", "pencil"]
 let kindOf = name =>
   switch name {
-  | "oil" => Some(PaintBrush.Oil2)
-  | "ink" => Some(PaintBrush.Ink)
-  | "pencil" => Some(PaintBrush.Pencil)
+  | "oil" => Some(Tip.Oil2)
+  | "ink" => Some(Tip.Ink)
+  | "pencil" => Some(Tip.Pencil)
   | _ => None
   }
 
@@ -150,41 +149,33 @@ let pad = Pad.make(
   ~page={...Pages.defaults, desk: paper},
 )
 
-/** The layer of the brushes that paint, made at its first use. */
-let layer: ref<option<PaintLive.t>> = ref(None)
-
 /** The lines of the brush before soak into the paper. */
 let switching = ref(false)
 
-/** The pad takes this brush, and paints nothing again (Anna, 2026-12-23):
- * the lines of the brush before soak into the pad's paper as their picture,
- * so the drawing stays flat under the next lines. The vector lines stay as
- * they are, above the paint (Anna, 2026-12-24). With `paints` false, the pen
- * draws vector lines, and the brush waits. Ink has the level and the drop of
- * the pad's brush. */
+/** The pad takes this brush. The paint of the brush before goes into the wet
+ * paper as its picture, so the drawing stays flat under the next lines. The
+ * vector lines stay as they are, above the paint (Anna, 2026-12-24). With
+ * `paints` false, the pen draws vector lines, and the brush waits. */
 let takesBrush = (name, ~paints, ~start=false, ~then=() => ()) => {
   let kind = paints ? kindOf(name) : None
   let ends = () => {
     switching := false
-    layer.contents->Option.forEach(PaintLive.stops)
-    pad.hostBrush = Some(name)
-    pad.hostLevels = kind == Some(PaintBrush.Ink)
-    pad.hostDry = kind == Some(PaintBrush.Pencil)
-    pad.hostLayer = kind == None
-      ? None
-      : Some(() => layer.contents->Option.flatMap(PaintLive.pictures))
-    pad.hostLines = kind == None ? None : Some(name)
-    pad.glimpse = None
+    // As one change: the paper of gouache with another brush is none.
+    Tilia.batch(() => {
+      pad.hostBrush = Some(name)
+      pad.paintsWith = kind
+      pad.glimpse = None
+      // At the start, gouache leaves the paper as it was: wet or dry.
+      let paper = paints && kind == None ? "wet" : "strokes"
+      if pad.settings.paper != paper && !(start && kind == None) {
+        pad.sets({...pad.settings, paper})
+      }
+    })
     Browser.stores(brushKey, name)
     Browser.stores(paintsKey, paints ? "yes" : "no")
-    // At the start, gouache leaves the paper as it was: wet or dry.
-    let paper = paints && kind == None ? "wet" : "strokes"
-    if pad.settings.paper != paper && !(start && kind == None) {
-      pad.sets({...pad.settings, paper})
-    }
     then()
   }
-  if pad.strokes->Array.some(stroke => Pad.hostPaints(pad, stroke)) {
+  if Pad.freshly(pad) {
     switching := true
     pad.flattens(ends)
   } else {
@@ -192,12 +183,11 @@ let takesBrush = (name, ~paints, ~start=false, ~then=() => ()) => {
   }
 }
 
-/** The lines of the brush soak into the paper, and the brush stays. Then the
+/** The paint of the brush goes into the paper, and the brush stays. Then the
  * function runs. */
 let flattens = then =>
   switch pad.hostBrush {
-  | Some(name) if pad.strokes->Array.some(stroke => Pad.hostPaints(pad, stroke)) =>
-    takesBrush(name, ~paints=true, ~then)
+  | Some(name) if Pad.freshly(pad) => takesBrush(name, ~paints=true, ~then)
   | _ => then()
   }
 
@@ -211,26 +201,14 @@ onBrush :=
 
 takesBrush(keptBrush, ~paints=Browser.stored(paintsKey) != Some("no"), ~start=true)
 
-let rec paints = _ => {
-  // While the lines soak, the layer keeps its picture for the pad.
-  if !switching.contents {
-    switch pad.hostLayer != None ? pad.hostBrush->Option.flatMap(kindOf) : None {
-    // Undo past a switch can give the wet paper back.
-    | Some(_) if pad.settings.paper == "wet" => takesBrush("gouache", ~paints=true)
-    | Some(kind) => {
-        if layer.contents == None {
-          layer := PaintLive.make()
-        }
-        layer.contents->Option.forEach(layer =>
-          PaintLive.frames(layer, pad, kind, ~levels=pad.hostLevels)
-        )
-      }
-    | None => layer.contents->Option.forEach(PaintLive.stops)
+// The wet paper is the paper of gouache.
+ignore(
+  Tilia.watch(() => pad.settings.paper == "wet" && pad.paintsWith != None, wet =>
+    if wet && !switching.contents {
+      takesBrush("gouache", ~paints=true)
     }
-  }
-  Browser.frame(paints)
-}
-Browser.frame(paints)
+  ),
+)
 
 let sign = (d: string) =>
   <svg viewBox="0 0 24 24" ariaHidden=true>

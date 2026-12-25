@@ -14,7 +14,7 @@ let homeShows = (pad: Pad.t) => {
 let goesHome = (pad: Pad.t) => pad.view = home(pad)
 
 /** The drawing holds nothing: no line and no paint. */
-let isEmpty = (pad: Pad.t) => pad.strokes == [] && pad.paper.tiles->Dict.keysToArray == []
+let isEmpty = (pad: Pad.t) => pad.strokes == [] && !Pad.freshly(pad) && pad.paper.tiles->Dict.keysToArray == []
 
 /** The pixels of the image for one pad unit: those of the screen at its
  * zoom, with at most 3000 on its longer side. The image is what the screen
