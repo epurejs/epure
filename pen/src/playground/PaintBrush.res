@@ -41,9 +41,20 @@
 // The tip then takes its paint from `base` too: else it takes back the color
 // that the mode just made, and the mode goes over its own result.
 
-type kind = Oil | Oil2 | Ink | Flow
+//
+// The pencil draws over the paint and takes none of it (Anna, 2026-12-24: a
+// brush as Procreate makes them). A stroke first covers a mask, where a cell
+// keeps its largest cover, then the paint goes over the paper as it was before
+// the stroke, once: a line that crosses itself keeps one tone. The tip sweeps
+// the line with no gap, so it needs no stamps and leaves no beads. Two textures
+// make its cover (Anna, 2026-12-24): the grain of the paper, which stays in
+// place under all the lines, and a chance of the pen, new for each line. The
+// tip presses less at its side, so the textures break the edge: a clean edge
+// looked like paint. A hard pressure keeps some of the hollows.
 
-/** A stroke for the GPU: x, y, radius and time of each point, the density of
+type kind = Oil | Oil2 | Ink | Flow | Pencil
+
+/** A stroke for the GPU: x, y, radius, time and flow of each point, the density of
  * its color, the paint in the brush at its start, and its opacity. */
 type stroke = {
   mutable points: Float32Array.t,
@@ -68,7 +79,24 @@ let densityOf = (color: Color.t) =>
     -.Math.log(Math.max(0.004, Math.min(1., value)))
   )
 
-type point = {x: float, y: float, r: float, t: float}
+/** `flow` is the strength of the tip there, from 0 to 1. Only the pencil
+ * reads it. */
+type point = {x: float, y: float, r: float, t: float, flow: float}
+
+/** The settings of a brush that draws over the paint, each from 0 to 1. */
+type tips = {
+  /** 1 for a sharp edge, 0 for a tip that fades from its center. */
+  hardness: float,
+  /** How much the hollows of the paper show under a light pressure. */
+  grain: float,
+  /** The chance of the pen: its share of the texture, and how much it eats
+   * the edge of the line. */
+  loose: float,
+  /** The width at no pressure, as a share of the width of the pen. */
+  thin: float,
+  /** The flow that no pressure takes away. */
+  fade: float,
+}
 
 /** A smooth line through the middles of the pieces, in pieces of 2 units,
  * and how many of its points stay as they are when the line gets longer: all
@@ -95,6 +123,7 @@ let pieces = (points: array<point>) => {
               y: (b.y +. next.y) /. 2.,
               r: (b.r +. next.r) /. 2.,
               t: (b.t +. next.t) /. 2.,
+              flow: (b.flow +. next.flow) /. 2.,
             }
       let length = Math.hypot(b.x -. a.x, b.y -. a.y) +. Math.hypot(c.x -. b.x, c.y -. b.y)
       let count = Math.Int.max(1, Math.ceil(length /. 2.)->Float.toInt)
@@ -107,6 +136,7 @@ let pieces = (points: array<point>) => {
           y: at(a.y, b.y, c.y),
           r: at(a.r, b.r, c.r),
           t: at(a.t, b.t, c.t),
+          flow: at(a.flow, b.flow, c.flow),
         })
       }
     }
@@ -119,8 +149,31 @@ let smoothed = (points: array<point>) => {
   out
 }
 
+/** The pressure of the full flow, over the normal one. In the cases of Anna, a
+ * light touch is 0.7 times the normal, most of a line 1.8 times, and a hard
+ * one 3 times: with the full flow at 1.5, a light touch looked like a middle
+ * one (Anna, 2026-12-24). */
+let fullFlow = 3.2
+
+/** The pressure of a line with no pressure, as a finger's, over the normal
+ * one: the middle of a hand, not the full flow (Anna, 2026-12-24). */
+let middleForce = 1.8
+
+/** The width, over that of the pen, and the flow of a tip where the pen
+ * presses `force` times the normal pressure. The middle pressure gives the
+ * width of the pen, as a finger does. Both grow up to the full flow: the
+ * width stopped at 1.5 times the normal, so most of a line had one width
+ * (Anna, 2026-12-24). */
+let pressedTip = (tips: tips, ~force) => {
+  let force = Math.min(fullFlow, force)
+  (
+    tips.thin +. (1. -. tips.thin) *. Math.pow(force /. middleForce, ~exp=1.3),
+    1. -. tips.fade *. (1. -. force /. fullFlow),
+  )
+}
+
 /** The points of a stroke of the pad, with the radius of the tip at each. */
-let rawOf = (pad: Pad.t, stroke: Pad.stroke) => {
+let rawOf = (pad: Pad.t, stroke: Pad.stroke, ~tips: option<tips>=?) => {
   let settings = {
     ...pad.settings,
     pressure: stroke.pressure == Some(true),
@@ -128,11 +181,30 @@ let rawOf = (pad: Pad.t, stroke: Pad.stroke) => {
   }
   let felt = Ink.felt(stroke.raw)
   let start = stroke.raw[0]->Option.flatMap(point => point.t)->Option.getOr(0.)
+  // A pointer that feels no pressure, as a mouse or a finger, presses at the
+  // normal pressure at each point.
+  let feels = settings.pressure && stroke.raw->Array.some(point => point.p != settings.normal)
   stroke.raw->Array.mapWithIndex((point, index) => {
-    x: point.x,
-    y: point.y,
-    r: Math.max(0.5, Ink.width(settings, felt->Array.getUnsafe(index)) /. 2.),
-    t: point.t->Option.getOr(start),
+    let pressure = felt->Array.getUnsafe(index)
+    let width = Ink.width(settings, pressure)
+    let (width, flow) = switch tips {
+    | Some(tips) if feels && settings.width > 0. => {
+        let (share, flow) = pressedTip(tips, ~force=pressure /. settings.normal)
+        (settings.width *. share, flow)
+      }
+    | Some(tips) => {
+        let (_, flow) = pressedTip(tips, ~force=middleForce)
+        (width, flow)
+      }
+    | None => (width, 1.)
+    }
+    {
+      x: point.x,
+      y: point.y,
+      r: Math.max(0.5, width /. 2.),
+      t: point.t->Option.getOr(start),
+      flow,
+    }
   })
 }
 
@@ -146,7 +218,7 @@ let hexOf = (stroke: Pad.stroke) =>
 let opacityOf = hex => hex->String.length == 9 ? Int.toFloat(Color.channel(hex, 7)) /. 255. : 1.
 
 let packed = (points: array<point>) =>
-  Float32Array.fromArray(points->Array.flatMap(({x, y, r, t}) => [x, y, r, t]))
+  Float32Array.fromArray(points->Array.flatMap(({x, y, r, t, flow}) => [x, y, r, t, flow]))
 
 /** What the brush held when a stroke started, as the case recorded it: a
  * brush cleaned in the tray is empty, and only moves the paint it meets. A
@@ -155,10 +227,10 @@ let setAt = (case: Case.t, t) =>
   case.events->Array.filter(event => event.kind == "set" && event.t <= t)->Array.at(-1)
 
 /** The strokes that a pad wrote for this case. */
-let strokesOf = (pad: Pad.t, case: Case.t, ~mode=0): array<stroke> =>
+let strokesOf = (pad: Pad.t, case: Case.t, ~mode=0, ~tips: option<tips>=?): array<stroke> =>
   pad.strokes->Array.map(stroke => {
     let start = stroke.raw[0]->Option.flatMap(point => point.t)->Option.getOr(0.)
-    let points = smoothed(rawOf(pad, stroke))
+    let points = smoothed(rawOf(pad, stroke, ~tips?))
     let hex = hexOf(stroke)
     let set = setAt(case, start)
     let held = set->Option.flatMap(event => event.brush)
@@ -466,6 +538,100 @@ void main() {
   o = max(paper + k * (tip - paper * u_takes), 0.0);
 }`
 
+/** A piece of the line of a tip, from one point to the next. */
+let sweepVertex = `${common}
+layout(location = 0) in vec3 a_from; // x, y and radius, in pad units
+layout(location = 1) in float a_fromFlow;
+layout(location = 2) in vec3 a_to;
+layout(location = 3) in float a_toFlow;
+uniform float u_cells;
+out vec2 v_at;
+flat out vec4 v_from;
+flat out vec4 v_to;
+void main() {
+  float edge = 1.0 / u_cells;
+  vec2 low = min(a_from.xy - a_from.z, a_to.xy - a_to.z) - edge;
+  vec2 high = max(a_from.xy + a_from.z, a_to.xy + a_to.z) + edge;
+  v_at = mix(low, high, vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)));
+  v_from = vec4(a_from, a_fromFlow);
+  v_to = vec4(a_to, a_toFlow);
+  gl_Position = vec4((v_at - u_box.xy) / u_box.zw * 2.0 - 1.0, 0.0, 1.0);
+}`
+
+/** The cover of that piece: the tip fades from its center by its hardness,
+ * and over one cell at its edge. A light flow leaves the hollows bare. */
+let sweepFragment = `${common}
+in vec2 v_at;
+flat in vec4 v_from;
+flat in vec4 v_to;
+uniform float u_cells;
+uniform vec3 u_look; // the hardness, the grain and the chance of the pen
+uniform vec2 u_seed; // the place of the chance of this line
+out vec4 o;
+float away() {
+  vec2 along = v_to.xy - v_from.xy;
+  float h = length(along);
+  if (h <= abs(v_from.z - v_to.z) + 1e-4)
+    return min(length(v_at - v_from.xy) - v_from.z, length(v_at - v_to.xy) - v_to.z);
+  vec2 y = along / h;
+  vec2 from = v_at - v_from.xy;
+  vec2 p = vec2(abs(from.x * y.y - from.y * y.x), dot(from, y));
+  float b = (v_from.z - v_to.z) / h;
+  float a = sqrt(1.0 - b * b);
+  float k = dot(p, vec2(-b, a));
+  if (k < 0.0) return length(p) - v_from.z;
+  if (k > a * h) return length(p - vec2(0.0, h)) - v_to.z;
+  return dot(p, vec2(a, b)) - v_from.z;
+}
+void main() {
+  vec2 along = v_to.xy - v_from.xy;
+  float k = clamp(dot(v_at - v_from.xy, along) / max(dot(along, along), 1e-6), 0.0, 1.0);
+  vec2 tip = mix(v_from.zw, v_to.zw, k); // the radius and the flow
+  // The chance of the pen moves the edge in, by 1 unit at most.
+  float d = away() + u_look.z * min(1.0, 0.5 * tip.x) * noise(v_at / 0.8 + u_seed.yx);
+  float cover = clamp(0.5 - d * u_cells, 0.0, 1.0);
+  float side = u_look.x < 1.0 ? smoothstep(0.0, 1.0, -d / max(tip.x, 1e-3) / (1.0 - u_look.x)) : 1.0;
+  float paper = 0.65 * noise(v_at / 0.45) + 0.35 * noise(v_at / 1.2 + vec2(0.0, 17.0));
+  float pen = noise(v_at / 0.5 + u_seed);
+  // Two textures mixed are flatter than one: the last factor gives the
+  // contrast back.
+  float rough = 0.5 + (mix(paper, pen, u_look.z) - 0.5) * (1.0 + 0.8 * u_look.z);
+  // The hardest pressure stops under the deepest hollows.
+  float press = tip.y * side;
+  float filled = smoothstep(0.0, 1.0, (press * (1.35 - 0.5 * press) - rough) / 0.3 + 0.35);
+  // A light flow is also paler on the tops of the grain.
+  o = vec4(cover * mix(press, filled * mix(0.4, 1.0, tip.y), u_look.y));
+}`
+
+/** The paper as it was before the stroke, with the stroke over it once. The
+ * two colors mix in Oklab. */
+let coverFragment = `${common}
+${modes}
+uniform highp sampler2D u_mask;
+uniform vec3 u_density;
+uniform float u_opacity;
+out vec4 o;
+vec3 labOf(vec3 density) {
+  vec3 lch = mixOfRgb(exp(-density));
+  return vec3(lch.x, lch.y * vec2(cos(radians(lch.z)), sin(radians(lch.z))));
+}
+void main() {
+  ivec2 cell = ivec2(gl_FragCoord.xy);
+  vec4 base = texelFetch(u_base, cell, 0);
+  float cover = texelFetch(u_mask, cell, 0).r * u_opacity * modeShare();
+  if (cover <= 0.0) { o = base; return; }
+  vec3 paint = modeOf(u_density);
+  float rest = min(base.a, 1.0) * (1.0 - cover);
+  float amount = cover + rest;
+  if (rest > 1e-4) {
+    vec3 lab = (labOf(paint) * cover + labOf(base.rgb / base.a) * rest) / amount;
+    float chroma = length(lab.yz);
+    float hue = chroma > 1e-5 ? degrees(atan(lab.z, lab.y)) : 0.0;
+    paint = -log(clamp(mixRgb(vec3(lab.x, chroma, hue < 0.0 ? hue + 360.0 : hue)), 0.004, 1.0));
+  }
+  o = vec4(paint * amount, amount);
+}`
+
 /** One step of the water and of the ink in it. Water goes to the cells around,
  * into dry paper only where it is high enough for the grain. Ink spreads
  * between wet cells, and goes with the water to the edge, where it dries: so
@@ -529,6 +695,13 @@ void main() {
   vec2 at = u_box.xy + vec2(gl_FragCoord.x, u_high - gl_FragCoord.y) / u_scale;
   vec2 uv = (at - u_box.xy) / u_box.zw;
   vec4 paint = texture(u_paper, uv);
+  // The pencil covers by its amount, on the page as on a clear ground.
+  if (u_covers == 2) {
+    float cover = clamp(paint.a, 0.0, 1.0);
+    vec3 color = screenOf(exp(-paint.rgb / max(paint.a, 1e-4)));
+    o = u_clear == 1 ? vec4(color * cover, cover) : vec4(mix(screenOf(vec3(1.0, 0.982, 0.93)), color, cover), 1.0);
+    return;
+  }
   vec3 bare = vec3(1.0, 0.982, 0.93);
   float amount = clamp(paint.a, 0.0, 1.0);
   // Oil covers: a cell shows the color of its mix, and the paper only under a
@@ -612,7 +785,7 @@ type flows = {
   reach: float,
 }
 
-type rule = {moves?: moves, flows?: flows, oils?: oils}
+type rule = {moves?: moves, flows?: flows, oils?: oils, tips?: tips}
 
 let ruleOf = kind =>
   switch kind {
@@ -626,6 +799,7 @@ let ruleOf = kind =>
     }
   | Ink => {moves: {mixes: 2.5, full: 0.8, fills: 0.25, reach: 2600., takes: 0.45}}
   | Flow => {flows: {pick: 0.25, feed: 1.2, reach: 2400.}}
+  | Pencil => {tips: {hardness: 0.5, grain: 1., loose: 0.4, thin: 0.15, fade: 0.9}}
   }
 
 type sheet = {box: EpureSurface.Model.rect, cells: float, scale: float}
@@ -671,6 +845,8 @@ let make: bool => option<t> = %raw(`(clear) => {
   const oilHold = compile(wholeVertex, oilHoldFragment)
   const oilLay = compile(combVertex, oilLayFragment)
   const flows = compile(wholeVertex, flowFragment)
+  const sweepOf = compile(sweepVertex, sweepFragment)
+  const covers = compile(wholeVertex, coverFragment)
   const shows = compile(wholeVertex, showFragment)
   const textureOf = (format, width, height) => {
     const texture = gl.createTexture()
@@ -697,7 +873,19 @@ let make: bool => option<t> = %raw(`(clear) => {
   let hairs = [0, 1].map(() => target(textureOf(exact, HAIRS, 4)))
   let held = [0, 1].map(() => target(textureOf(gl.RGBA16F, BRISTLES, 1)))
   let disc = [0, 1].map(() => target(textureOf(gl.RGBA16F, PLACES, PLACES)))
-  gl.bindVertexArray(gl.createVertexArray())
+  // The pieces of a line of the pencil: each point, then the next one.
+  const POINT = 5
+  const lines = gl.createVertexArray()
+  const buffer = gl.createBuffer()
+  gl.bindVertexArray(lines)
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+  for (const [place, size, from] of [[0, 3, 0], [1, 1, 4], [2, 3, POINT], [3, 1, POINT + 4]]) {
+    gl.enableVertexAttribArray(place)
+    gl.vertexAttribPointer(place, size, gl.FLOAT, false, 4 * POINT, 4 * from)
+    gl.vertexAttribDivisor(place, 1)
+  }
+  const plain = gl.createVertexArray()
+  gl.bindVertexArray(plain)
   const reads = (program, name, unit, texture) => {
     gl.activeTexture(gl.TEXTURE0 + unit)
     gl.bindTexture(gl.TEXTURE_2D, texture)
@@ -706,7 +894,7 @@ let make: bool => option<t> = %raw(`(clear) => {
   let sheet
   const sheetOf = (wide, high, flows, count) => {
     if (sheet && sheet.wide === wide && sheet.high === high && sheet.flows === flows && sheet.papers.length === count) return sheet
-    if (sheet) { sheet.papers.forEach(frees); if (sheet.base) frees(sheet.base) }
+    if (sheet) { sheet.papers.forEach(frees); if (sheet.base) frees(sheet.base); if (sheet.mask) frees(sheet.mask) }
     // Ink has a second paper: to read one while the other takes the paint.
     // Oil needs one only.
     const paper = () => flows
@@ -719,7 +907,7 @@ let make: bool => option<t> = %raw(`(clear) => {
   const starts = ({ box, cells, scale }, rule, stripes, strokes) => {
     const wide = Math.ceil(box.width * cells)
     const high = Math.ceil(box.height * cells)
-    const { moves: paints, flows: runs, oils } = rule
+    const { moves: paints, flows: runs, oils, tips: draws } = rule
     const { papers } = sheetOf(wide, high, !!runs, oils ? 1 : 2)
     const paper = papers[0]
     /** Keeps the paper as it is before a line with a mixing mode. */
@@ -751,6 +939,15 @@ let make: bool => option<t> = %raw(`(clear) => {
       }
     }
     all()
+
+    // The pencil: papers[1] is the paper before the stroke in hand, and the
+    // mask is clear between two strokes.
+    let touched // the cells of the stroke in hand
+    if (draws) {
+      sheet.mask ??= target(textureOf(gl.R8, wide, high))
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sheet.mask.frame)
+      gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0])
+    }
 
     let index = 0
     let next = 0
@@ -944,8 +1141,90 @@ let make: bool => option<t> = %raw(`(clear) => {
       disc.reverse()
     }
 
+    /** The pencil draws the pieces of its line up to a point. */
+    const sweepsTo = (stroke, end) => {
+      const first = Math.max(0, next - 1)
+      let data = stroke.points.subarray(POINT * first, POINT * end)
+      // A dot is a piece from a point to itself.
+      if (end - first === 1) data = new Float32Array([...data, ...data])
+      let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
+      for (let i = 0; i < data.length; i += POINT) {
+        left = Math.min(left, data[i] - data[i + 2])
+        right = Math.max(right, data[i] + data[i + 2])
+        top = Math.min(top, data[i + 1] - data[i + 2])
+        bottom = Math.max(bottom, data[i + 1] + data[i + 2])
+      }
+      const [x0, y0, x1, y1] = cellsOf(left, top, right, bottom, 1)
+      if (x1 <= x0 || y1 <= y0) return
+      touched = touched
+        ? [Math.min(touched[0], x0), Math.min(touched[1], y0), Math.max(touched[2], x1), Math.max(touched[3], y1)]
+        : [x0, y0, x1, y1]
+      gl.viewport(0, 0, wide, high)
+      gl.enable(gl.SCISSOR_TEST)
+      gl.scissor(x0, y0, x1 - x0, y1 - y0)
+      gl.useProgram(sweepOf.program)
+      boxed(sweepOf)
+      gl.uniform1f(sweepOf.at("u_cells"), cells)
+      gl.uniform3f(sweepOf.at("u_look"), draws.hardness, draws.grain, draws.loose)
+      // The chance comes from the start of the line, so the same line is the
+      // same at each drawing.
+      gl.uniform2f(sweepOf.at("u_seed"), (Math.abs(stroke.points[0]) * 71.3) % 911, (Math.abs(stroke.points[1]) * 57.7) % 787)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sheet.mask.frame)
+      gl.bindVertexArray(lines)
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW)
+      gl.enable(gl.BLEND)
+      gl.blendEquation(gl.MAX)
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, data.length / POINT - 1)
+      gl.blendEquation(gl.FUNC_ADD)
+      gl.disable(gl.BLEND)
+      gl.bindVertexArray(plain)
+      gl.useProgram(covers.program)
+      boxed(covers)
+      reads(covers, "u_mask", 0, sheet.mask.textures[0])
+      reads(covers, "u_base", 2, papers[1].textures[0])
+      gl.uniform1i(covers.at("u_mode"), stroke.mode)
+      gl.uniform3f(covers.at("u_density"), ...stroke.density)
+      gl.uniform1f(covers.at("u_opacity"), stroke.opacity)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, paper.frame)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      gl.disable(gl.SCISSOR_TEST)
+      reads(covers, "u_base", 2, null)
+    }
+    /** At the end of its line, the paper is the ground of the next one. */
+    const keepsLine = () => {
+      if (!touched) return
+      const [x0, y0, x1, y1] = touched
+      touched = undefined
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, paper.frame)
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, papers[1].frame)
+      gl.blitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sheet.mask.frame)
+      gl.enable(gl.SCISSOR_TEST)
+      gl.scissor(x0, y0, x1 - x0, y1 - y0)
+      gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0])
+      gl.disable(gl.SCISSOR_TEST)
+    }
+    /** All the pieces up to a time go in one draw. */
+    const drawsTo = (until) => {
+      while (index < strokes.length) {
+        const stroke = strokes[index]
+        let end = next
+        while (end < stroke.count && pointAt(stroke, end).t <= until) end++
+        if (end > next) {
+          sweepsTo(stroke, end)
+          next = end
+        }
+        if (next < stroke.count || stroke.live) return false
+        keepsLine()
+        index++
+        next = 0
+      }
+      return true
+    }
+
     const pointAt = (stroke, i) => {
-      const k = 4 * i
+      const k = POINT * i
       return { x: stroke.points[k], y: stroke.points[k + 1], r: stroke.points[k + 2], t: stroke.points[k + 3] }
     }
 
@@ -1020,9 +1299,10 @@ let make: bool => option<t> = %raw(`(clear) => {
     }
 
     return {
-      mb: (wide * high * (oils ? 8 : runs ? 24 : 16)) / 1e6,
+      mb: (wide * high * (oils ? 8 : runs ? 24 : draws ? 17 : 16)) / 1e6,
       goes: (until) => {
         all()
+        if (draws) return drawsTo(until)
         while (index < strokes.length) {
           const stroke = strokes[index]
           if (next >= stroke.count) {
@@ -1066,7 +1346,7 @@ let make: bool => option<t> = %raw(`(clear) => {
         gl.useProgram(shows.program)
         boxed(shows)
         reads(shows, "u_paper", 0, paper.textures[0])
-        gl.uniform1i(shows.at("u_covers"), oils ? 1 : 0)
+        gl.uniform1i(shows.at("u_covers"), draws ? 2 : oils ? 1 : 0)
         gl.uniform1i(shows.at("u_clear"), clear ? 1 : 0)
         gl.uniform1f(shows.at("u_scale"), scale)
         gl.uniform1f(shows.at("u_high"), h)

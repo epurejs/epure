@@ -121,8 +121,11 @@ vec3 mixOfRgb(vec3 rgb) {
   float l = 0.2104542553 * big + 0.793617785 * mid - 0.0040720468 * small;
   float a = 1.9779984951 * big - 2.428592205 * mid + 0.4505937099 * small;
   float b = 0.0259040371 * big + 0.7827717662 * mid - 0.808675766 * small;
-  float h = degrees(atan(b, a));
-  return vec3(l, length(vec2(a, b)), h < 0.0 ? h + 360.0 : h);
+  float c = length(vec2(a, b));
+  // A grey has no hue: atan(0, 0) is not a number on some GPUs, and each mix
+  // with it lost its color (Anna, 2026-12-24).
+  float h = c > 1e-5 ? degrees(atan(b, a)) : 0.0;
+  return vec3(l, c, h < 0.0 ? h + 360.0 : h);
 }
 vec3 mixKs(vec3 v) { v = max(v, vec3(0.001)); return (1.0 - v) * (1.0 - v) / (2.0 * v); }
 vec3 mixUnks(vec3 k) { return 1.0 + k - sqrt(k * k + 2.0 * k); }

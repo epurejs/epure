@@ -93,6 +93,8 @@ type cell =
   | Extra(extra)
   | Keep(keep)
   | Grip
+  /** The lock in the corner of the board. */
+  | Lock
   | Bar
   | Palette(string)
   | Board
@@ -151,13 +153,6 @@ let tubes = 8
 
 /** A pointer that moves farther than this, in pixels, does not tap. */
 let slop = 6.
-
-/** On the board, the pen or a finger paints only this many widths of the
- * brush from its touch: most touches pick a color, and only a clear move
- * mixes or lays paint (Anna, 2026-12-23). Refused: `slop`, then 16 px for a
- * finger: a small move still laid paint; then 1.2 widths, 24 px: a pick
- * was locked too much. */
-let boardSlop = 1.
 
 /** The ms a pointer stays still before its hold counts. The pen on a well,
  * or on the color button, has no stroke to wait for. A finger may still drag
@@ -434,10 +429,6 @@ type shape = {
   /** The paper is wet: the drop takes the fill's place in the bar, and the
    * fill goes to the brush options. */
   soaked?: bool,
-  /** The floating tray lies at the bottom of the window: it reaches the
-   * bottom, and its handle takes the last well, as docked (Anna,
-   * 2026-12-22: on the iPad, its strip left a gap under it). */
-  bottom?: bool,
 }
 
 let closed = {docked: false, rows: 2, icons: [], help: false, board: 0, unit: 1.}
@@ -495,7 +486,7 @@ let boardHeight = (shape: shape, ~width) =>
  * and the board, and its pill alone over the top edge of the board, which a
  * finger could not drag on the phone. */
 let handleWell = (shape: shape) =>
-  (shape.docked || shape.bottom == Some(true)) && shape.rows > 0
+  shape.docked && shape.rows > 0
     ? Some(Math.Int.min(shape.rows * perRow, shown) - 1)
     : None
 
@@ -526,11 +517,12 @@ let placed = (at: spot, ~window: size, ~shape: shape, ~insets=noInsets): spot =>
   } else {
     // The floating tray goes down to the very bottom, over the safe area
     // of the iPad's round corners (Anna, 2026-12-22: it stopped where the
-    // rounding starts).
+    // rounding starts). It only stops there. Refused (Anna, 2026-12-24): a
+    // tray that stuck to the bottom, with its handle in the last well.
     let low = Math.max(insets.top, window.height -. high)
     {
       x: Rings.clamp(at.x, insets.left, Math.max(insets.left, window.width -. insets.right -. wide)),
-      y: shape.bottom == Some(true) ? low : Rings.clamp(at.y, insets.top, low),
+      y: Rings.clamp(at.y, insets.top, low),
     }
   }
 }
@@ -784,6 +776,20 @@ let handleZone = (layout: layout): box => {
   }
 }
 
+/** The box of the lock: as large as a well, in the top corner of the board on
+ * the side of the hand. A low board makes it smaller. */
+let lockBox = (layout: layout): box => {
+  let board = boardOf(layout)
+  let gap = 4.
+  let side = Math.max(0., Math.min(metricsOf(layout.shape).well, board.h -. 2. *. gap))
+  {
+    x: layout.hand == "left" ? board.x +. gap : board.x +. board.w -. gap -. side,
+    y: board.y +. gap,
+    w: side,
+    h: side,
+  }
+}
+
 /** The middle of the pill of the handle: in the middle of its zone. */
 let handleMiddle = (layout: layout): spot => {
   let zone = handleZone(layout)
@@ -858,7 +864,11 @@ let helpOf = (cell: cell) =>
   | Bar => ("Tray", "Drag here, with the pen or a finger, to move the tray.")
   | Board => (
       "Paint board",
-      "Draw on it to mix the paint, as on a real palette. Tap to fill the brush with the paint under the tip.",
+      "Tap a color to take it, or start on an empty place to lay paint and mix it. Open the lock to paint anywhere.",
+    )
+  | Lock => (
+      "Lock of the paint board",
+      "Closed, a touch on paint takes its color and changes nothing. Tap to open it: then a tap still takes a color, and a stroke paints.",
     )
   | Extra(Rows) => ("Rows of wells", "Tap to show two rows of wells, one row, or none.")
   | Extra(Pick) => (
@@ -1407,9 +1417,6 @@ type context = {
   /** The tray is docked at the bottom of the window: it never moves, and the
    * handle lies on the top of the board. */
   docked: bool,
-  /** The floating tray lies at the bottom of the window: a drag up on its
-   * handle makes the board larger, as docked. */
-  bottom: bool,
   /** The kind of palette is the hexagons: a press on the color button opens
    * the hexagons of the fixed colors in place of the ring. */
   hexagons: bool,
@@ -1420,6 +1427,9 @@ type context = {
   /** The board's box in the window, when it shows: under the rows of the
    * tray, or under the drawing in the phone view. */
   boardBox: option<box>,
+  /** A touch that starts at this point of the window may paint the board:
+   * the lock is open, or the place is empty. */
+  paintsAt: spot => bool,
   /** The help mode: a tap on any part of the tray shows its help, and does
    * nothing else. */
   help: bool,
@@ -1950,6 +1960,8 @@ type action =
   | Keeps(keep)
   /** A tap on the handle opens the board at its last size, or closes it. */
   | Handles
+  /** A tap on the lock of the board opens it, or closes it. */
+  | Locks
   /** A drag on the handle gives the board this many rows: 0 closes it. */
   | SizesBoard(int)
   /** The drag on the handle ends: the host hears the size once. */
@@ -1964,16 +1976,14 @@ type action =
 
 let spotOf = (pointer: pointer): spot => {x: pointer.x, y: pointer.y}
 
-/** How far a pointer moves from its touch on a cell before it drags, in
- * pixels: on the board, `boardSlop` widths of the brush as the board shows
- * it. */
 /** How far a finger slides on a well while it holds it, in pixels
  * (Anna, 2026-12-24: on the phone, a finger slid past 6 px). */
 let wellSlop = 16.
 
-let slopOf = (cell, context: context, ~kind=Gesture.Pen) =>
+/** How far a pointer moves from its touch on a cell before it drags, in
+ * pixels. */
+let slopOf = (cell, ~kind=Gesture.Pen) =>
   switch (cell, kind) {
-  | (Board, _) => boardSlop *. 2. *. Board.brush *. context.boardCell /. Board.cell
   | (Well(_), Touch) => wellSlop
   | _ => slop
   }
@@ -2121,9 +2131,9 @@ let rec step = (state: state, event: event, context: context): (state, array<act
   | (_, Down(_, Page) | Hovers(_)) => (state, [])
   // In pen mode, a finger on any part of the tray only moves it, and acts on
   // nothing, but on the four buttons of the bar, undo, the color, the line
-  // and the eraser, and on the handle of the board.
+  // and the eraser, and on the handle and the lock of the board.
   | (Idle | Picking({id: None}), Down({kind: Touch} as pointer, cell))
-    if !context.finger && cell != Grip && !(bar->Array.some(one => one == cell)) => (
+    if !context.finger && cell != Grip && cell != Lock && !(bar->Array.some(one => one == cell)) => (
       Pressing({id: pointer.id, kind: Touch, cell: Bar, start: spotOf(pointer)}),
       [],
     )
@@ -2308,7 +2318,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     | None => (Picking({id: None, center, on: None}), [])
     }
   | (Pressing({id, kind, cell, start}), Move(pointer)) if pointer.id == id =>
-    if Rings.dist(spotOf(pointer), start) <= slopOf(cell, context, ~kind) {
+    if Rings.dist(spotOf(pointer), start) <= slopOf(cell, ~kind) {
       (state, [])
     } else if cell == Extra(Spacing) && kind == Pen {
       // The pen sets the spacing of the guides from where it touched.
@@ -2320,6 +2330,9 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       (Spent({id: id}), [])
     } else if cell == Bar {
       (Carrying({id, last: spotOf(pointer)}), [Carries(pointer.x -. start.x, pointer.y -. start.y)])
+    } else if cell == Board && !context.paintsAt(start) {
+      // The lock is closed over this paint: the lift takes its color.
+      (state, [])
     } else if cell == Board {
       (Painting({id, last: spotOf(pointer)}), [Begins(start), Smears(start, spotOf(pointer))])
     } else if Tune.knobs->Array.some(knob => cell == Tuner(knob)) {
@@ -2335,7 +2348,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       (Spent({id: id}), settlesOf(cell, context))
     }
   | (Resizing({id, start, from, rows}), Move(pointer)) if pointer.id == id => {
-      let next = boardRowsAt(from, pointer.y -. start.y, ~cell=context.boardCell, ~docked=context.docked || context.bottom)
+      let next = boardRowsAt(from, pointer.y -. start.y, ~cell=context.boardCell, ~docked=context.docked)
       (Resizing({id, start, from, rows: next}), next == rows ? [] : [SizesBoard(next)])
     }
   | (Resizing({id, from, rows}), Up(pointer)) if pointer.id == id => (
@@ -2393,7 +2406,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
   // With `finger`, a finger that rests on the board loads the brush, the
   // longer the more, until it moves. Its lift is no tap.
   | (Pressing({id, kind: Touch, cell: Board, start}), Rests(rested, ms))
-    if rested == id && context.finger && ms > Board.chargesAfter => (
+    if rested == id && context.finger && context.paintsAt(start) && ms > Board.chargesAfter => (
       Charging({id, start}),
       [Charges(start, ms -. Board.chargesAfter)],
     )
@@ -2402,7 +2415,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       [Charges(start, ms -. Board.chargesAfter)],
     )
   | (Charging({id, start}), Move(pointer)) if pointer.id == id =>
-    Rings.dist(spotOf(pointer), start) <= slopOf(Board, context)
+    Rings.dist(spotOf(pointer), start) <= slopOf(Board)
       ? (state, [])
       : (Painting({id, last: spotOf(pointer)}), [Begins(start), Smears(start, spotOf(pointer))])
   | (Charging({id}), Up(pointer) | Cancel(pointer)) if pointer.id == id => (Idle, [])
@@ -2465,6 +2478,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       | Keep(keep) => [Keeps(keep)]
       | Board => [Dabs(start, kind)]
       | Grip => [Handles]
+      | Lock => [Locks]
       | Mixer(mode) => [Mixes(mode)]
       | Tuner(knob) =>
         switch tuneValue(context.tuneTrack, knob, pointer.x) {

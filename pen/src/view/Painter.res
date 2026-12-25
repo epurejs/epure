@@ -154,6 +154,8 @@ type context = {
   paint: Dict.t<(Gl.texture, int)>,
   /** The textures of the pictures that a soak gave the tiles, by key. */
   crisp: Dict.t<(Gl.texture, int)>,
+  /** The textures of the dry lines of the tiles, by key. */
+  dry: Dict.t<(Gl.texture, int)>,
   /** The program that turns the cells of a tile into screen colors. */
   cells: backs,
   /** Wet paper on the GPU, when it can draw into float textures. */
@@ -646,8 +648,8 @@ let dropsBackdrop = (painter: t, context: context) =>
  * picture that a soak gave it, smooth, over it: its cells that a brush
  * touched are clear. With an engine, the tiles live on the GPU. Without
  * one, only a tile that changed is sent again, and the texture of a tile
- * that went goes too. */
-let drawsPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
+ * that went goes too. With `dry` false, the dry lines do not show. */
+let drawsPaint = (painter: t, context: context, ~dry=true, ~frame: frame, ~w, ~h) => {
   let gl = painter.gl
   let tiles = painter.pad.paper.tiles
   let sent = context.paint
@@ -659,14 +661,17 @@ let drawsPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
       sent->Dict.delete(key)
     }
   )
-  context.crisp
-  ->Dict.toArray
-  ->Array.forEach(((key, (texture, _))) =>
-    if tiles->Dict.get(key)->Option.flatMap(tile => tile.crisp)->Option.isNone || context.engine != None {
-      Gl.deleteTexture(gl, texture)
-      context.crisp->Dict.delete(key)
-    }
-  )
+  let frees = (store, pictureOf) =>
+    store
+    ->Dict.toArray
+    ->Array.forEach(((key, (texture, _))) =>
+      if tiles->Dict.get(key)->Option.flatMap(pictureOf)->Option.isNone || context.engine != None {
+        Gl.deleteTexture(gl, texture)
+        store->Dict.delete(key)
+      }
+    )
+  frees(context.crisp, (tile: Wet.tile) => tile.crisp)
+  frees(context.dry, (tile: Wet.tile) => tile.dry)
   if tiles->Dict.keysToArray->Array.length > 0 {
     let view = viewOf(frame, ~w, ~h)
     let shown =
@@ -682,7 +687,7 @@ let drawsPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
       switch context.engine {
       | Some(engine) => {
           let handle = Wet.gpuOf(engine, tile).handle
-          (tile, WetGpu.paintOf(handle), WetGpu.crispOf(handle)->Option.map(texture => (texture, WetGpu.scaleOf(handle))))
+          (tile, WetGpu.paintOf(handle), WetGpu.crispOf(handle)->Option.map(texture => (texture, WetGpu.scaleOf(handle))), WetGpu.dryOf(handle))
         }
       | None => {
           Wet.cpu(tile)
@@ -695,19 +700,19 @@ let drawsPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
             Gl.texImageFloats(gl, Wet.size, Wet.size, tile.cells)
             sent->Dict.set(key, (texture, tile.version))
           }
-          let crisp = tile.crisp->Option.map(({scale, pixels}) => {
-            let (texture, version) = switch context.crisp->Dict.get(key) {
+          let sends = (store, picture: option<Wet.crisp>) => picture->Option.map(({scale, pixels}) => {
+            let (texture, version) = switch store->Dict.get(key) {
             | Some(known) => known
             | None => (textureOf(gl, ~filter=Gl.linear), 0)
             }
             Gl.bindTexture(gl, Gl.texture2d, texture)
             if version != tile.version {
               Gl.texImageBytes(gl, Wet.size * scale, Wet.size * scale, pixels)
-              context.crisp->Dict.set(key, (texture, tile.version))
+              store->Dict.set(key, (texture, tile.version))
             }
             (texture, scale)
           })
-          (tile, texture, crisp)
+          (tile, texture, sends(context.crisp, tile.crisp), sends(context.dry, tile.dry)->Option.map(Pair.first))
         }
       }
     )
@@ -733,7 +738,7 @@ let drawsPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
     Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
     Gl.activeTexture(gl, Gl.textureUnit0)
     Gl.bindVertexArray(gl, context.fx.empty)
-    textures->Array.forEach(((tile, cells, crisp)) => {
+    textures->Array.forEach(((tile, cells, crisp, line)) => {
       uses(context.cells)
       rect(context.cells, tile)
       Gl.uniform1i(gl, context.cells.at("u_crisp"), 1)
@@ -743,7 +748,15 @@ let drawsPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
         Gl.bindTexture(gl, Gl.texture2d, texture)
         Gl.activeTexture(gl, Gl.textureUnit0)
       })
-      // One pass draws the paint and the picture, cell by cell.
+      let line = dry ? line : None
+      Gl.uniform1i(gl, context.cells.at("u_dried"), line == None ? 0 : 1)
+      Gl.uniform1i(gl, context.cells.at("u_dry"), line == None ? 0 : 2)
+      line->Option.forEach(texture => {
+        Gl.activeTexture(gl, Gl.textureUnit0 + 2)
+        Gl.bindTexture(gl, Gl.texture2d, texture)
+        Gl.activeTexture(gl, Gl.textureUnit0)
+      })
+      // One pass draws the paint, the picture and the dry lines, cell by cell.
       Gl.bindTexture(gl, Gl.texture2d, cells)
       Gl.drawArrays(gl, Gl.triangleStrip, 0, 4)
     })
@@ -804,6 +817,7 @@ let setsUp = (painter: t) => {
     links: linksOf(gl),
     paint: Dict.make(),
     crisp: Dict.make(),
+    dry: Dict.make(),
     cells: {
       let program = Gl.program(gl, ~vertex=backVertex, ~fragment=WetGpu.displayFragment, ~attributes=[])
       let places = Dict.make()
@@ -1720,8 +1734,9 @@ let shoots = (painter: t, shot: Pad.shot): option<string> =>
  * screen on a clear ground, at the sharpness of the screen at zoom 1: a
  * whole number of pixels on a side of a unit, from 1 to 3, whatever the
  * zoom, so a tile has the same cost everywhere. With `only`, the ink is
- * these strokes alone. */
-let rasters = (painter: t, ~x, ~y, ~columns, ~rows, ~only: option<array<string>>): option<Wet.raster> =>
+ * these strokes alone. With `alone`, there is no paint. The paint comes
+ * without its dry lines, which stay in their own picture. */
+let rasters = (painter: t, ~x, ~y, ~columns, ~rows, ~only: option<array<string>>, ~alone): option<Wet.raster> =>
   switch painter.context {
   | Some(context) if !Gl.isContextLost(painter.gl) => {
       let gl = painter.gl
@@ -1735,7 +1750,9 @@ let rasters = (painter: t, ~x, ~y, ~columns, ~rows, ~only: option<array<string>>
         binds()
         prepares(painter, context, ~frame, ~w, ~h)
         clears(gl, ~w, ~h, (0., 0., 0., 0.))
-        drawsPaint(painter, context, ~frame, ~w, ~h)
+        if !alone {
+          drawsPaint(painter, context, ~dry=false, ~frame, ~w, ~h)
+        }
         inks(painter, context, ~only?, ~frame, ~w, ~h)
       }
       // With an engine, the picture stays on the GPU: no read back.
@@ -1913,7 +1930,7 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
     setsUp(painter)
     syncsStrokes(painter)
     pad.shoots = Some(shot => shoots(painter, shot))
-    pad.rasters = Some((~x, ~y, ~columns, ~rows, ~only) => rasters(painter, ~x, ~y, ~columns, ~rows, ~only))
+    pad.rasters = Some((~x, ~y, ~columns, ~rows, ~only, ~alone) => rasters(painter, ~x, ~y, ~columns, ~rows, ~only, ~alone))
     pad.frames = Some(frame)
     pad.samples = Some((at, ~exact) => samples(painter, at, ~exact))
     let dark = () => Canvas.setClass(host, "scribble__ink--dark", pad.theme == "dark")

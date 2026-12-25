@@ -2,12 +2,14 @@ import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig } from 'vite'
 import { cases } from './vite.cases.mjs'
+import { samples } from './vite.samples.mjs'
 import { maiaPublic } from './vite.maia.mjs'
 
 // The iPad reaches this server through tailscale:
 //   tailscale serve --bg --https 8444 http://127.0.0.1:8080
 // Without a client port, the HMR socket takes the page's own port, so a
-// save reloads the iPad (wss on 8444) and the Mac (ws on 8080) alike.
+// save reloads the iPad (wss on 8444) and the Mac (ws on 8080) alike. Not
+// the chat page: see `still`.
 
 /** The tries of the curves of the brush on the phone and the bench: each
  * POST appends a line with its time to tune.log, not kept in git; GET gives
@@ -62,8 +64,22 @@ const trace = {
   },
 }
 
+/** The chat page never reloads by itself: a reload erased the drawing (Anna,
+ * 2026-12-24). It comes with no client of Vite, so a save, a restart of the
+ * server or a lost socket does nothing there. Its reload button takes the new
+ * code. */
+const still = {
+  name: 'pen-still',
+  apply: 'serve',
+  transformIndexHtml: {
+    order: 'post',
+    handler: (html, { path }) =>
+      path === '/chat.html' ? html.replace(/<script type="module" src="[^"]*@vite\/client"><\/script>/, '') : html,
+  },
+}
+
 export default defineConfig({
-  plugins: [cases, tunes, trace],
+  plugins: [cases, samples, tunes, trace, still],
   publicDir: maiaPublic,
   server: {
     // In a container, maia gives HOST and PORT.
@@ -74,7 +90,7 @@ export default defineConfig({
     // maia's themes are read from the maia repository, beside this one.
     fs: { allow: ['.', '../../maia/app/src/view'] },
     // A new case must not reload the pages.
-    watch: { ignored: ['**/cases/**'] },
+    watch: { ignored: ['**/cases/**', '**/samples/**'] },
   },
   build: {
     outDir: 'dist',

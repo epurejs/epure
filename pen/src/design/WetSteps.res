@@ -97,7 +97,7 @@ given("a blank pad with wet paper", ({step}) => {
   // side of a pad unit: the paint as the view shows it, then the lines, each
   // pixel inside a line taking its color. It keeps the last picture it gave.
   let scale = 2
-  let screen = (~x, ~y, ~columns, ~rows, ~only: option<array<string>>=?) => {
+  let screen = (~x, ~y, ~columns, ~rows, ~only: option<array<string>>=?, ~alone=false) => {
     let pad = pad.contents
     let wide = columns * scale
     let pixels = Uint8Array.fromLength(wide * rows * scale * 4)
@@ -113,7 +113,7 @@ given("a blank pad with wet paper", ({step}) => {
         let at = 4 * (py * wide + px)
         let shown = [0, 0, 0, 0]
         switch Wet.cellAt(pad.paper, cx, cy) {
-        | Some((tile, index)) => {
+        | Some((tile, index)) if !alone => {
             let crisp = switch tile.crisp {
             | Some({scale: s, pixels}) if s == scale => {
                 let side = Wet.size * scale
@@ -128,7 +128,7 @@ given("a blank pad with wet paper", ({step}) => {
               shown->Array.setUnsafe(k, crisp->Array.getUnsafe(k) + paint->Array.getUnsafe(k) * (255 - alpha) / 255)
             }
           }
-        | None => ()
+        | _ => ()
         }
         let point: Ink.point = {
           x: Int.toFloat(x) +. (Int.toFloat(px) +. 0.5) /. Int.toFloat(scale),
@@ -152,8 +152,8 @@ given("a blank pad with wet paper", ({step}) => {
     // A small pane: the painter of the scenarios draws each pixel by hand.
     pad.contents.pane = {width: 120., height: 80.}
     pad.contents.rasters = Some(
-      (~x, ~y, ~columns, ~rows, ~only) => {
-        let raster: Wet.raster = {x, y, columns, rows, scale, pixels: screen(~x, ~y, ~columns, ~rows, ~only?)}
+      (~x, ~y, ~columns, ~rows, ~only, ~alone) => {
+        let raster: Wet.raster = {x, y, columns, rows, scale, pixels: screen(~x, ~y, ~columns, ~rows, ~only?, ~alone)}
         shot := Some(raster)
         Some(raster)
       },
@@ -341,6 +341,30 @@ given("a blank pad with wet paper", ({step}) => {
     pad.contents.hostLines = Some(name)
     pad.contents.hostLayer = Some(() => None)
   })
+  // The pencil of the phone page: its lines soak as dry lines, then gouache
+  // comes on wet paper.
+  step("a pencil line soaked through {string}, and the pen takes gouache", text => {
+    let pad = pad.contents
+    pad.sets({...pad.settings, paper: "strokes"})
+    pad.hostLines = Some("pencil")
+    pad.hostLayer = Some(() => None)
+    pad.hostDry = true
+    draws(text)
+    pad.flattens(() => ())
+    pad.hostLayer = None
+    pad.hostLines = None
+    pad.hostDry = false
+    pad.sets({...pad.settings, paper: "wet"})
+  })
+  let lineAt = (x, y) =>
+    Wet.cellAt(pad.contents.paper, x, y)->Option.flatMap(((tile, index)) =>
+      tile.dry->Option.map(({scale, pixels}) =>
+        Int.toFloat(pixels->Wet.byte(4 * (index / Wet.size * scale * Wet.size * scale + mod(index, Wet.size) * scale) + 3)) /. 255.
+      )
+    )->Option.getOr(0.)
+  step("the dry line at ({number},{number}) shows by {number}", (x: int, y: int, share: float) =>
+    expect(Math.abs(lineAt(x, y) -. share)).toBeLessThan(0.02)
+  )
   step("the host soaks its lines", () => pad.contents.flattens(() => ()))
   step("the host paints {number} line, and {number} vector line lies above", (own: int, vectors: int) => {
     let pad = pad.contents

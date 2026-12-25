@@ -156,7 +156,7 @@ let frames = (layer: t, pad: Pad.t, kind: PaintBrush.kind, ~levels) => {
   let own = pad.strokes->Array.filter(stroke => Pad.hostPaints(pad, stroke))
   let all = live->Option.mapOr(own, live => [...own, live])
   let hand = live->Option.mapOr(-1, live => live.raw->Array.length)
-  let view = `${pad.view.x->Float.toString} ${pad.view.y->Float.toString} ${pad.view.zoom->Float.toString}`
+  let view = `${pad.view.x->Float.toString} ${pad.view.y->Float.toString} ${pad.view.zoom->Float.toString} ${pad.pane.width->Float.toString} ${pad.pane.height->Float.toString}`
   let same =
     layer.painting != None &&
     layer.kind == Some(kind) &&
@@ -172,7 +172,11 @@ let frames = (layer: t, pad: Pad.t, kind: PaintBrush.kind, ~levels) => {
     layer.list = pad.strokes
     layer.hand = hand
     layer.view = view
-    let fits = live != None || holds(layer.box, Pad.screenOf(pad))
+    // The first frame can come before the pad knows its window: with no line
+    // yet, a paper much larger than the screen only takes memory.
+    let screen = Pad.screenOf(pad)
+    let loose = layer.known->Array.length == 0 && layer.box.width *. layer.box.height > 1.5 *. screen.width *. screen.height
+    let fits = live != None || (holds(layer.box, screen) && !loose)
     let again = ref(false)
     let ended = ref(false)
     let painting = switch layer.painting {
@@ -185,9 +189,13 @@ let frames = (layer: t, pad: Pad.t, kind: PaintBrush.kind, ~levels) => {
         layer.strokes = []
         layer.known = []
         layer.kind = Some(kind)
+        let rule = PaintBrush.ruleOf(kind)
+        let scale = Math.min(ratio(), 4096. /. side)
+        // The pencil draws details: one cell for each pixel of the screen.
+        let cells = rule.tips == None ? Math.min(2., 4096. /. side) : scale
         let painting = layer.brush.starts(
-          {box, cells: Math.min(2., 4096. /. side), scale: Math.min(ratio(), 4096. /. side)},
-          PaintBrush.ruleOf(kind),
+          {box, cells, scale},
+          rule,
           [],
           layer.strokes,
         )
@@ -244,7 +252,7 @@ let frames = (layer: t, pad: Pad.t, kind: PaintBrush.kind, ~levels) => {
       }
       one->Option.forEach(one =>
         if !one.done {
-          let (points, steady) = PaintBrush.pieces(PaintBrush.rawOf(pad, stroke))
+          let (points, steady) = PaintBrush.pieces(PaintBrush.rawOf(pad, stroke, ~tips=?PaintBrush.ruleOf(kind).tips))
           let count = isLive ? steady : points->Array.length
           if count > one.stroke.count {
             one.stroke.points = PaintBrush.packed(points->Array.slice(~start=0, ~end=count))

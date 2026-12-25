@@ -26,8 +26,11 @@ let brush = 10.
 /** The pixels between two touches of the brush along a stroke. */
 let step = 2.
 
-/** The pixels of the board that a full brush paints before it is empty. */
-let reach = 600.
+/** The pixels of the board that a full brush paints before it is empty: less
+ * than the width of the board, so the brush mixes after half of that. Refused
+ * (Anna, 2026-12-24): 600, as on wet paper: the board is small, so the brush
+ * kept its paint too long to mix. */
+let reach = 240.
 
 /** The most load that an empty brush takes from the paint ahead of it: it
  * is wet with that paint, and moves it. */
@@ -77,6 +80,31 @@ let empties = (board: t, index) => {
     board.rgba->setByte(4 * index + k, 0)
   }
 }
+
+/** Cells of the board by their index, as they were. */
+type patch = array<(int, option<Color.t>)>
+
+/** The cells that changed since `before`, a copy of the cells, as they were. */
+let changedSince = (board: t, before: array<option<Color.t>>): patch => {
+  let patch = []
+  before->Array.forEachWithIndex((old, index) =>
+    if board.cells->Array.getUnsafe(index) !== old {
+      patch->Array.push((index, old))
+    }
+  )
+  patch
+}
+
+/** Gives the board these cells, and answers what they replaced. */
+let swaps = (board: t, patch: patch): patch =>
+  patch->Array.map(((index, color)) => {
+    let old = board.cells->Array.getUnsafe(index)
+    switch color {
+    | Some(color) => sets(board, index, color)
+    | None => empties(board, index)
+    }
+    (index, old)
+  })
 
 let mix = (a, b, t) => a +. (b -. a) *. t
 

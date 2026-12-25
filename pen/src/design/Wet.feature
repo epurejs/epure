@@ -23,7 +23,11 @@ Feature: Wet paper
   Under 0.95, it takes more and more of that paint, the most from 0.6, so a
   full brush mixes from 30 pad units, the most from 240 (Anna, 2026-12-23: after 300, as the board, it was
   unusable). A full brush is empty after 600 pad units of strokes, as
-  the board (Anna, 2026-12-22; 1500 before). An empty brush lays nothing on
+  the board (Anna, 2026-12-22; 1500 before). At its end, a line
+  on bare paper runs out in a point, 10 radii of the brush long, from 120 to
+  360 units: it gets narrow slowly, then fast, then gently (Anna drew it,
+  2026-12-24). Refused: a straight point of 120 units for every brush: a wide
+  line under pressure ended round. An empty brush lays nothing on
   bare paper and only mixes the paint that it crosses. The pressure sets
   the width of the brush, as it sets the width of the ink, with the same
   rule for the start of a contact: the brush lays nothing until the pen
@@ -174,6 +178,23 @@ Feature: Wet paper
     When the pen writes through "(0,10) (600,10)" without lifting
     Then the brush is empty
 
+  Scenario: A wide line runs out in a long point
+    Given the setting "width" is 60
+    And the pen tapped the "red" well
+    When the pen draws through "(0,200) (600,200)"
+    Then the paper holds the color of the "red" well at (290,227)
+    And the paper is bare at (450,218)
+    And the paper holds the color of the "red" well at (450,208)
+    And the paper is bare at (540,206)
+    And the paper holds the color of the "red" well at (540,200)
+
+  Scenario: The point of a thin line is shorter
+    Given the setting "width" is 20
+    And the pen tapped the "red" well
+    When the pen draws through "(0,200) (600,200)"
+    Then the paper holds the color of the "red" well at (470,207)
+    And the paper is bare at (570,206)
+
   Scenario: A brush with 97% of paint covers at its center
     Given the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
@@ -218,7 +239,7 @@ Feature: Wet paper
 
   Scenario: A stroke on the board spends the brush of the wet paper
     Given the pen tapped the "red" well
-    When the pen strokes the board through "(10,20) (280,20) (280,50)"
+    When the pen strokes the board through "(10,20) (130,20)"
     Then the brush has a load of about 0.5
 
   Scenario: A brush 200 wide lays paint 200 wide
@@ -591,6 +612,81 @@ Feature: Wet paper
     When the host paints the lines as "ink"
     And the pen draws through "(10,60) (60,60)"
     Then the host paints 1 line, and 1 vector line lies above
+
+  # The pencil is dry (Anna, 2026-12-24: the gouache took its color as if it
+  # was paint). Its lines lie over the paint in a picture of their own. A brush
+  # takes nothing from them, and its paint covers them.
+
+  Scenario: Gouache covers a pencil line and takes none of its color
+    Given a pad where the finger draws
+    And the pen tapped the "red" well
+    And a pencil line soaked through "(10,40) (110,40)", and the pen takes gouache
+    And the paper is bare at (60,40)
+    And the dry line at (60,40) shows by 1
+    And the pen tapped the "blue" well
+    When the pen draws through "(60,10) (60,70)"
+    Then the paper holds the color of the "blue" well at (60,40)
+    And the paper holds the color of the "blue" well at (60,60)
+    And the brush holds the color of the "blue" well
+    And the dry line at (60,40) shows by 0
+    And the dry line at (20,40) shows by 1
+
+  Scenario: An empty brush takes nothing from a pencil line
+    Given a pad where the finger draws
+    And the pen tapped the "red" well
+    And a pencil line soaked through "(10,40) (110,40)", and the pen takes gouache
+    And the pen made the paper wet with the drop "empty"
+    When the pen draws through "(60,10) (60,70)"
+    Then the brush holds no paint
+    And the paper is bare at (60,60)
+    And the dry line at (60,40) shows by 1
+
+  Scenario: Gouache at half its opacity covers half of a pencil line
+    Given a pad where the finger draws
+    And the pen tapped the "red" well
+    And a pencil line soaked through "(10,40) (110,40)", and the pen takes gouache
+    And the pen tapped the "blue" well
+    And the setting "opacity" is 0.5
+    When the pen draws through "(60,10) (60,70)"
+    Then the dry line at (60,40) shows by 0.5
+
+  Scenario: Undo and redo of gouache over a pencil line
+    Given a pad where the finger draws
+    And the pen tapped the "red" well
+    And a pencil line soaked through "(10,40) (110,40)", and the pen takes gouache
+    And the pen tapped the "blue" well
+    And the pen drew through "(60,10) (60,70)"
+    When the pen taps the tool "undo"
+    Then the dry line at (60,40) shows by 1
+    When the pen taps the tool "redo"
+    Then the dry line at (60,40) shows by 0
+
+  Scenario: Ink that soaks over a pencil line covers it
+    Given a pad where the finger draws
+    And the pen tapped the "red" well
+    And a pencil line soaked through "(10,40) (110,40)", and the pen takes gouache
+    And the paper is dry
+    And the pen tapped the "blue" well
+    And the pen drew through "(60,10) (60,70)"
+    When the pen turns all the lines into pixels
+    Then the paper holds the color of the "blue" well at (60,40)
+    And the dry line at (60,40) shows by 0
+    And the dry line at (20,40) shows by 1
+
+  Scenario: The eraser takes a pencil line off
+    Given a pad where the finger draws
+    And a pencil line soaked through "(10,40) (110,40)", and the pen takes gouache
+    And the pen tapped the tool "eraser"
+    When the pen draws through "(60,10) (60,70)"
+    Then the dry line at (60,40) shows by 0
+    And the dry line at (20,40) shows by 1
+
+  Scenario: The paper that a host keeps has the pencil lines as paint
+    Given a pad where the finger draws
+    And the pen tapped the "red" well
+    And a pencil line soaked through "(10,40) (110,40)", and the pen takes gouache
+    When the host loads the pad again with its paint
+    Then the paper holds the color of the "red" well at (60,40)
 
   # Over the budget of tiles, what fits becomes pixels
 

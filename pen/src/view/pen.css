@@ -189,7 +189,7 @@
   will-change: transform;
 }
 .scribble .tray__panel, .scribble .tray__round, .scribble .tray__well, .scribble .tray__option,
-.scribble .tray__help, .scribble .tray__board, .scribble .tray__handle, .scribble .tray__grab { position: absolute; pointer-events: auto; }
+.scribble .tray__help, .scribble .tray__board, .scribble .tray__lock, .scribble .tray__handle, .scribble .tray__grab { position: absolute; pointer-events: auto; }
 .scribble .tray__panel { background: var(--tray-veil); border-radius: 17px; box-shadow: 0 -2px 17px rgba(0, 0, 0, .12); }
 .scribble .tray__panel.over { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 /* The ring of a selection, or of a thing that is on, around the cell. */
@@ -317,6 +317,12 @@
 /* The board: its round bottom corners, and the paint up to its edges.
  * Refused (Anna, 2026-12-21): a line on its top, which hid the first row. */
 .scribble .tray__board { display: block; background: #efe6d6; border-radius: 0 0 17px 17px; touch-action: none; }
+/* The lock of the board, over the paint: black in a thin white halo, with no
+ * ground. Refused (Anna, 2026-12-24): a disc around it. */
+.scribble .tray__lock { display: grid; place-items: center; border-radius: 50%; color: #000; touch-action: none; }
+.scribble .tray__lock .tray__icon { width: 62%; height: 62%; }
+.scribble .tray__lock .halo { stroke: #fff; stroke-width: 5; }
+.scribble .tray__lock .body { fill: currentColor; }
 /* The handle under the floating tray: a small pill with three dots. */
 /* The handle at the edge of the tray, on the side of the hand: in the
  * middle it was too visible. */

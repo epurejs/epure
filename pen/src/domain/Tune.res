@@ -132,9 +132,9 @@ type model = {
   /** How the load changes the shape: p × load^edges, so an emptying brush
    * mixes more at its edge. 0: no change. */
   edges: float,
-  /** Under this load, the band that lays on bare paper narrows to the
-   * center: radius × load ÷ narrow. 0: it never narrows. */
-  narrow: float,
+  /** The length of the point where a line runs out on bare paper, in radii of
+   * the brush there: see `pointed`. 0: the line never narrows. */
+  point: float,
   /** How much ink the brush carries: the weight of a touch is
    * min(1, ink × load^q × (1 − d^p)). Above 1, the center stays full and
    * the edge fades, so a pointy brush draws a line that keeps its point,
@@ -178,7 +178,7 @@ let model = {
   ink: 1.,
   soft: 0.,
   smudge: 0.,
-  narrow: 0.2,
+  point: 10.,
   pickEdge: 0.,
   wetRate: 0.03,
   // Board.wet.
@@ -187,6 +187,26 @@ let model = {
   rim: 1.5,
   cell: 1.,
 }
+
+/** The least and the most load that the point of a line takes: 120 and 360 of
+ * the 600 units of a full brush. */
+let pointLeast = 0.2
+let pointMost = 0.6
+
+/** The width of a line on bare paper, as a share of its brush, at this load.
+ * Its point is as long as `perRadius` × radius, in loads. The line gets narrow
+ * slowly, then fast, then gently, as Anna drew it (2026-12-24). Refused: a
+ * straight point of 120 units for every brush: a wide one ended round, since
+ * the disc before hid the point. */
+let pointed = (~perRadius, ~load, ~radius) =>
+  if perRadius <= 0. {
+    1.
+  } else {
+    let long = Math.max(pointLeast, Math.min(pointMost, perRadius *. radius))
+    let gone = 1. -. Math.max(0., Math.min(1., load /. long))
+    let left = 1. -. Math.pow(gone, ~exp=1.5)
+    left *. left
+  }
 
 /** The share of a cell at `dpx` from the center that a disc of `radius`
  * covers: with a rim, it fades over the rim's px, half in, half out. */
@@ -227,6 +247,12 @@ float tuneLays(float shape, float fill, float load, float d) {
     return mix(0.2, 1.0, pure) * mix(1.0 - d, 1.0, pure);
   }
   return pow(max(load, 0.0), fill) * (1.0 - pow(min(d, 1.0), shape));
+}
+float tunePointed(float perRadius, float load, float radius) {
+  if (perRadius <= 0.0) return 1.0;
+  float len = clamp(perRadius * radius, ${pointLeast->Float.toString}, ${pointMost->Float.toString});
+  float left = 1.0 - pow(1.0 - clamp(load / len, 0.0, 1.0), 1.5);
+  return left * left;
 }
 float tunePicks(float fill, float pick, float load) {
   return fill == 0.0 ? mix(0.3, 0.0, tunePure(load)) : pick * (1.0 - pow(max(load, 0.0), fill));

@@ -42,6 +42,7 @@ let ways = [
   {name: "oil", settings: strokes, hand: Paint(Oil)},
   {name: "oil 2", settings: strokes, hand: Paint(Oil2)},
   {name: "ink", settings: strokes, hand: Paint(Ink)},
+  {name: "pencil", settings: strokes, hand: Paint(Pencil)},
   {name: "ink that flows and dries", settings: strokes, hand: Paint(Flow)},
   ...query("draw") == None
     ? []
@@ -279,9 +280,10 @@ let paintingOf = (brush: PaintBrush.t, drawing: drawing, kind) => {
   let player = readies(hidden, drawing)
   Case.plays(player, ~until=Float.Constants.positiveInfinity)
   let box = boxFor(drawing.case)
+  let rule = PaintBrush.ruleOf(kind)
   brush.starts(
     {box, cells: paintCells, scale: scaleOf(box)},
-    PaintBrush.ruleOf(kind),
+    rule,
     drawing.ground == Painted
       ? stripesOf(drawing.case)->Array.map(((x, width, color)): PaintBrush.stripe => {
           x,
@@ -289,7 +291,7 @@ let paintingOf = (brush: PaintBrush.t, drawing: drawing, kind) => {
           density: PaintBrush.densityOf(color),
         })
       : [],
-    PaintBrush.strokesOf(hidden, drawing.case, ~mode=paintMode),
+    PaintBrush.strokesOf(hidden, drawing.case, ~mode=paintMode, ~tips=?rule.tips),
   )
 }
 

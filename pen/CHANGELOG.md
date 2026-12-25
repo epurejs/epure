@@ -24,7 +24,13 @@
   - While a stroke paints wet paper on the GPU, the color and line buttons show a glimpse of the GPU's brush, read back with no wait, as the board shows its brush.
   - With the curves of the brush, a stroke covers at most the weight of its shape, and on bare paper a touch lays its weight: a pointy brush keeps its point. Add the setting "ink".
   - The docked tray reaches the very bottom, over the bottom safe area of the iPad (25 px).
-  - The floating tray dragged to the bottom of the window reaches it, over the bottom safe area of the iPad: its handle takes the last well, as docked, and a drag up on it opens the board.
+  - The floating tray dragged to the bottom of the window reaches it, over the bottom safe area of the iPad. It never docks there: its handle keeps its strip, and any drag moves the tray away.
+  - Undo and redo work on the board of paint: a stroke, a dot or a rub is one step, and undo gives the brush the paint it held.
+  - On wet paper, a line that runs out ends in a longer point that follows the width of the brush, so a wide line no longer ends round.
+  - On the board, a full brush is empty after 240 px, not 600, so it mixes sooner.
+  - Fix paint that went grey over soaked black: a pure black or grey had no valid hue on the GPU.
+  - Put a lock on the board, in its top corner on the side of the hand. Closed, a touch on paint only takes its color, and a touch that starts on an empty place paints until the lift. Open, a stroke paints as on a page, and a tap on paint still takes its color. A finger's tap lays a dot too.
+  - Let the lines of a host be dry: with `pad.hostDry`, they soak into a picture of their own over the wet paint. No brush takes their color, and the paint laid over them covers them. `pad.rasters` takes `alone`, for the ink with no paint.
   - The fill paints wet paper: the shape takes the brush's paint by the board's rule and the mixing mode, with a smooth edge, as one step of undo.
   - With the pressure, a line takes its first pressure where the pen starts to move (3 units) or after 150 ms: a line can start thin.
   - On wet paper, the drop takes the fill's place in the bar, and the fill goes to the brush options. The switch to wet paper gives the drop half; the finger no longer makes it empty.

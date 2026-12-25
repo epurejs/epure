@@ -18,6 +18,7 @@ let toolOf = (name: string): Tray.tool =>
   switch name {
   | "eraser" => Eraser
   | "picker" => Picker
+  | "undo" => Undo
   | _ => JsError.throwWithMessage(`no tool named ${name}`)
   }
 
@@ -121,6 +122,8 @@ given("a blank pad with a board of paint", ({step}) => {
 
   step("the picker shows the Ring", () => pad.contents.sets({...pad.contents.settings, picker: "R"}))
   step("the pen tapped the tool {string}", tapsTool)
+  step("the pen taps the tool {string}", tapsTool)
+  step("the pad does the last step again", () => Fixture.redo(pad.contents))
   step("the pen tapped the {string} well", tapsWell)
   step("the pen taps the palette {string}", tapsPalette)
   step("the pen chooses the palette {string}", chooses)
@@ -148,6 +151,22 @@ given("a blank pad with a board of paint", ({step}) => {
     pad.contents.trays(Rests(finger, ms))
     lifts(~id=finger, ~kind=Touch)
   })
+  step("the pen opened the lock", () => taps(Lock, middle(Lock)))
+  step("the pen taps the lock", () => taps(Lock, middle(Lock)))
+  step("a finger taps the lock", () => taps(~id=finger, ~kind=Touch, Lock, middle(Lock)))
+  step("the lock of the board is {string}", state => expect(pad.contents.boardLocked ? "closed" : "open").toBe(state))
+  step("the lock shows {string}", state => expect(Pad.boardOpen(pad.contents) ? "open" : "closed").toBe(state))
+  step("the hand is {string}", hand => pad.contents.sets({...pad.contents.settings, hand}))
+  step("the lock lies in the top {string} corner of the board", side => {
+    let board = Pad.boardBoxOf(pad.contents)
+    let lock = middle(Lock)
+    expect((lock.y -. board.y < 25., (side == "left" ? lock.x -. board.x : board.x +. board.w -. lock.x) < 25.)).toEqual((true, true))
+  })
+  step("the pen paints the board from ({number},{number}) to ({number},{number}) and stays down", (x0, y0, x1, y1) => {
+    down(Board, onBoard(x0, y0))
+    moves(onBoard(x1, y1))
+  })
+  step("the pen lifts", () => lifts())
   step("the brush was emptied", () => pad.contents.brush = Some({color: None, load: 0.}))
   step("the drop is {string}", drop => pad.contents.sets({...pad.contents.settings, drop}))
   step("the pen holds the {string} well", name => {

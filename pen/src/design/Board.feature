@@ -33,25 +33,44 @@ Feature: Board
   with the color of the well. A brush with a load of a half or more lays
   its pure paint: it covers the paint under it, and takes none. Under a
   half, it lays less and takes more of the paint under it, so it mixes more
-  and more. A full brush is empty after 600 px of the board, twice the
-  width of the board. At its end, the paint gets narrow on an empty place.
+  and more. A full brush is empty after 240 px of the board, less than its
+  width, so it mixes after 120 px. Refused (Anna, 2026-12-24): 600 px, as on
+  wet paper: the board is small, and the brush kept its paint too long to
+  mix. At its end, the paint gets narrow on an empty place.
   An empty brush lays nothing on an empty place. It takes the paint under
   it, and only moves and mixes it. This holds for the pencil and the
   finger, on the board and on wet paper.
   Refused: a full brush that mixes at once. Refused: the rule of the load
   for the finger only.
 
-  On the board, only a tap fills the brush, whatever the drop: the lift
-  keeps the load, and the brush always runs out. A tap on paint fills it
-  with that paint, and a tap on an empty place with the pen's color.
+  The board is a page in miniature with a lock (Anna, 2026-12-24). The lock
+  lies in the top corner on the side of the hand: right for a right hand,
+  left for a left hand. It is closed at each start.
+  Closed, a touch on paint only takes its color for the pen, and fills the
+  brush with it. It never changes the paint, however far the pen moves, or
+  with the eraser. A touch that starts on an empty place opens the lock until
+  the lift: it paints, also over the paint that it meets.
+  Open, a stroke paints everywhere, as on a page. A tap on paint, with less
+  than 6 px of move, still takes its color (Anna, 2026-12-24). Refused: an
+  open lock that takes no color.
+  A tap on an empty place lays a dot, of the pen and of a finger.
+  Refused: a pick or a stroke told apart by the way of the touch, 6 px, 16,
+  20, then 24 px: it was hard to know when to draw and when to pick.
+  Refused: a finger's tap on an empty place that lays no dot.
+
+  The lift keeps the load, whatever the drop, so the brush runs out. An empty
+  brush that taps an empty place fills with the pen's color, and puts the
+  refill of the brush on.
   Refused: a lift that fills the brush again with the drop "half", since
   a stroke then never ran out.
 
-  A tap on paint takes its color for the pen, and fills the brush with it.
-  Only a tap picks a color, for the pencil and the finger. The lift of a
-  stroke takes no color: a drag only mixes.
+  The lift of a stroke takes no color.
   Refused: the lift that takes the color under the pen, since a drag then
   changed the pen's color.
+
+  Undo and redo work on the board too, in the one history of the pad (Anna,
+  2026-12-24): a stroke, a dot or a rub is one step. Undo also gives the
+  brush the paint it held, unless the person filled it since.
 
   The eraser removes paint. In pen mode, a finger on the board drags the
   tray. A hold
@@ -59,13 +78,8 @@ Feature: Board
   paint with the tray, so a reload keeps it.
 
   In finger mode, with the option `finger` or the switch of the brush
-  options, a finger paints the board, as the pen does: a
-  tap takes the color, and a drag mixes. The pen or a finger drags only one
-  width of the brush from its touch, 20 px on a board of 288: most touches
-  pick a color, and only a clear move mixes or lays paint (Anna,
-  2026-12-23; refused: 6 px, then 16 px for a finger, then 24 px, which
-  locked the pick too much). A tap on the board
-  puts the refill of the brush on. A finger that rests on the board
+  options, a finger paints the board, as the pen does. Where a touch may
+  paint, a finger that rests on the board
   loads an empty brush, the longer the more, until it moves, and empties a
   brush with paint at the same speed. The load starts after 330 ms and is
   full 1000 ms later (Anna, 2026-12-22: 180 and 400 ms, then 600 ms, were
@@ -182,6 +196,7 @@ Feature: Board
     Given the pen laid the "red" well at (60,72) on the board
     And the pen laid the "blue" well at (140,72) on the board
     And the brush was emptied
+    And the pen opened the lock
     When the pen strokes the board from (60,72) to (140,72)
     Then the board at (140,72) holds a mix of the "red" and the "blue" wells
 
@@ -201,6 +216,7 @@ Feature: Board
     Given the pen laid the "red" well at (60,72) on the board
     And the pen laid the "blue" well at (140,72) on the board
     And the pen tapped the "amber" well
+    And the pen opened the lock
     When the pen strokes the board from (60,72) to (140,72)
     Then the pen has the color of the "amber" well
 
@@ -216,15 +232,15 @@ Feature: Board
     Given the drop is "empty"
     And the pen laid the "blue" well at (140,120) on the board
     And the pen tapped the "red" well
-    When the pen strokes the board through "(10,20) (280,20) (280,120) (140,120)"
+    When the pen strokes the board through "(10,40) (100,40) (100,120) (150,120)"
     Then the brush holds a mix of the "red" and the "blue" wells
 
-  Scenario: A full brush is empty after 600 px
+  Scenario: A full brush is empty after 240 px
     Given the drop is "empty"
     And the pen tapped the "red" well
-    When the pen strokes the board through "(10,20) (280,20) (280,120) (10,120)"
+    When the pen strokes the board through "(10,20) (270,20) (270,60)"
     Then the brush is empty
-    And the board is empty at (20,120)
+    And the board is empty at (270,60)
 
   Scenario: An empty brush lays nothing on an empty place
     Given the brush was emptied
@@ -234,7 +250,7 @@ Feature: Board
   Scenario: With the drop half, the lift keeps the load
     Given the drop is "half"
     And the pen tapped the "red" well
-    When the pen strokes the board through "(10,20) (280,20) (280,50)"
+    When the pen strokes the board from (10,20) to (130,20)
     Then the brush has a load of about 0.5
 
   Scenario: With the refill on, the brush runs out on the board
@@ -242,6 +258,44 @@ Feature: Board
     And the pen tapped the "red" well
     When the pen strokes the board through "(10,20) (280,20) (280,120) (10,120)"
     Then the brush is empty
+
+  # Undo
+
+  Scenario: Undo takes a stroke off the board
+    Given the pen tapped the "red" well
+    And the pen strokes the board from (60,60) to (100,60)
+    When the pen taps the tool "undo"
+    Then the board is empty at (60,60)
+    And the board is empty at (100,60)
+
+  Scenario: Undo gives the paint under a stroke back, and the brush its paint
+    Given the pen laid the "red" well at (60,60) on the board
+    And the pen tapped the "blue" well
+    And the pen strokes the board from (30,60) to (100,60)
+    When the pen taps the tool "undo"
+    Then the board holds the color of the "red" well at (60,60)
+    And the brush holds the color of the "blue" well with a full load
+
+  Scenario: Undo keeps the brush that the person filled since
+    Given the pen tapped the "red" well
+    And the pen strokes the board from (60,60) to (100,60)
+    And the pen tapped the "blue" well
+    When the pen taps the tool "undo"
+    Then the brush holds the color of the "blue" well with a full load
+
+  Scenario: Redo lays the stroke on the board again
+    Given the pen tapped the "red" well
+    And the pen strokes the board from (60,60) to (100,60)
+    And the pen tapped the tool "undo"
+    When the pad does the last step again
+    Then the board holds the color of the "red" well at (60,60)
+
+  Scenario: Undo gives back what the eraser took from the board
+    Given the pen laid the "red" well at (60,60) on the board
+    And the pen tapped the tool "eraser"
+    And the pen strokes the board from (40,60) to (80,60)
+    When the pen taps the tool "undo"
+    Then the board holds the color of the "red" well at (60,60)
 
   Scenario: The eraser removes paint
     Given the pen laid the "red" well at (60,60) on the board
@@ -253,12 +307,79 @@ Feature: Board
     When the pen strokes the board from (40,60) to (120,60)
     Then the page is blank
 
-  Scenario: A touch of the pen that moves 18 px takes the color and lays no paint
+  # The lock
+
+  Scenario: The lock is closed at the start
+    Then the lock of the board is "closed"
+
+  Scenario: The lock lies in the top right corner for a right hand
+    Then the lock lies in the top "right" corner of the board
+
+  Scenario: The lock lies in the top left corner for a left hand
+    Given the hand is "left"
+    Then the lock lies in the top "left" corner of the board
+
+  Scenario: Under the closed lock, a drag from paint takes its color and changes nothing
     Given the pen laid the "red" well at (60,60) on the board
     And the pen tapped the "blue" well
-    When the pen strokes the board from (60,60) to (78,60)
+    When the pen strokes the board from (60,60) to (140,60)
     Then the pen has the color of the "red" well
-    And the board is empty at (78,60)
+    And the board holds the color of the "red" well at (60,60)
+    And the board is empty at (100,60)
+
+  Scenario: Under the closed lock, a stroke from an empty place paints over paint
+    Given the pen laid the "red" well at (100,60) on the board
+    And the pen tapped the "blue" well
+    When the pen strokes the board from (40,60) to (140,60)
+    Then the board holds the color of the "blue" well at (100,60)
+    And the lock of the board is "closed"
+
+  Scenario: The lock shows open while a stroke from an empty place paints
+    Given the pen tapped the "blue" well
+    When the pen paints the board from (40,60) to (80,60) and stays down
+    Then the lock shows "open"
+    When the pen lifts
+    Then the lock shows "closed"
+
+  Scenario: Take paint, put it there, and take it back
+    Given the pen laid the "red" well at (40,60) on the board
+    And the pen laid the "blue" well at (100,60) on the board
+    When the pen taps the board at (40,60)
+    And the pen taps the board at (160,60)
+    Then the board holds the color of the "red" well at (160,60)
+    When the pen taps the board at (100,60)
+    Then the pen has the color of the "blue" well
+
+  Scenario: A tap on the lock opens it, and a second tap closes it
+    When the pen taps the lock
+    Then the lock of the board is "open"
+    When the pen taps the lock
+    Then the lock of the board is "closed"
+
+  Scenario: In pen mode, a finger taps the lock
+    When a finger taps the lock
+    Then the lock of the board is "open"
+
+  Scenario: Under the open lock, a tap on paint takes its color
+    Given the pen laid the "red" well at (60,60) on the board
+    And the pen tapped the "blue" well
+    And the pen opened the lock
+    When the pen taps the board at (60,60)
+    Then the pen has the color of the "red" well
+    And the board holds the color of the "red" well at (60,60)
+
+  Scenario: Under the open lock, a stroke of 10 px from paint lays paint
+    Given the pen laid the "red" well at (60,60) on the board
+    And the pen tapped the "blue" well
+    And the pen opened the lock
+    When the pen strokes the board from (60,60) to (70,60)
+    Then the board holds the color of the "blue" well at (60,60)
+
+  Scenario: Under the closed lock, the eraser takes nothing off
+    Given the pen laid the "red" well at (60,60) on the board
+    And the pen tapped the tool "eraser"
+    When the pen strokes the board from (60,60) to (100,60)
+    Then the board holds the color of the "red" well at (60,60)
 
   # With the finger
 
@@ -278,31 +399,33 @@ Feature: Board
     Then the pen has the color of the "red" well
     And the brush holds the color of the "red" well with a full load
 
-  Scenario: With the finger, a touch that moves 18 px takes the color and lays no paint
+  Scenario: With the finger, a drag from paint takes its color and lays no paint
     Given a pad where the finger draws
     And the pen laid the "red" well at (60,60) on the board
     And the pen tapped the "blue" well
-    When a finger strokes the board from (60,60) to (78,60)
+    When a finger strokes the board from (60,60) to (140,60)
     Then the pen has the color of the "red" well
-    And the board is empty at (78,60)
+    And the board is empty at (100,60)
 
-  Scenario: With the finger, a touch that moves 24 px lays paint
-    Given a pad where the finger draws
-    And the pen tapped the "red" well
-    When a finger strokes the board from (60,60) to (84,60)
-    Then the board holds the color of the "red" well at (72,60)
-
-  Scenario: With the finger, a finger tap on an empty place lays no dot
+  Scenario: With the finger, a finger tap on an empty place lays a dot
     Given a pad where the finger draws
     And the pen tapped the "blue" well
     When a finger taps the board at (60,60)
-    Then the board is empty at (60,60)
-    And the brush holds the color of the "blue" well with a full load
+    Then the board holds the color of the "blue" well at (60,60)
+
+  Scenario: With the finger, a slow touch on paint under the closed lock takes its color
+    Given a pad where the finger draws
+    And the pen laid the "red" well at (60,60) on the board
+    And the pen tapped the "blue" well
+    When a finger stays 830 ms on the board at (60,60)
+    Then the pen has the color of the "red" well
+    And the brush holds the color of the "red" well with a full load
 
   Scenario: With the finger, a rest of 1330 ms on paint fills an empty brush with it
     Given a pad where the finger draws
     And the pen laid the "red" well at (60,60) on the board
     And the brush was emptied
+    And the pen opened the lock
     When a finger stays 1330 ms on the board at (60,60)
     Then the brush holds the color of the "red" well with a full load
 
@@ -310,6 +433,7 @@ Feature: Board
     Given a pad where the finger draws
     And the pen laid the "red" well at (60,60) on the board
     And the brush was emptied
+    And the pen opened the lock
     When a finger stays 830 ms on the board at (60,60)
     Then the brush has a load of about 0.5
 
@@ -325,6 +449,7 @@ Feature: Board
     Given a pad where the finger draws
     And the pen laid the "red" well at (60,60) on the board
     And the pen tapped the "blue" well
+    And the pen opened the lock
     When a finger stays 830 ms on the board at (60,60)
     Then the brush has a load of about 0.5
 

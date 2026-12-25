@@ -1,0 +1,250 @@
+// chat.html: a small chat, to try the pen as a host uses it. [+] opens the
+// pen of the phone page, its check asks for a name, and a send keeps the
+// drawing as a sample on the dev server. A tap on a picture opens the drawing
+// itself in full screen, to move it and zoom it. The samples test the storage
+// and the preview of the pen file.
+
+open TiliaReact
+
+let text = React.string
+
+external answers: JSON.t => array<Chat.message> = "%identity"
+external answer: JSON.t => Chat.message = "%identity"
+
+let lists: unit => promise<JSON.t> = %raw(`async () => {
+  const response = await fetch("/__samples")
+  if (!response.ok) throw new Error("the server answered " + response.status)
+  return await response.json()
+}`)
+
+let posts: (string, string, Sample.blob) => promise<JSON.t> = %raw(`async (name, image, drawing) => {
+  const form = new FormData()
+  form.set("name", name)
+  form.set("image", new Blob([Uint8Array.from(atob(image), one => one.charCodeAt(0))], {type: "image/png"}))
+  form.set("drawing", drawing)
+  const response = await fetch("/__samples", {method: "POST", body: form})
+  if (!response.ok) throw new Error("the server answered " + response.status)
+  return await response.json()
+}`)
+
+let gets: string => promise<Sample.blob> = %raw(`async id => {
+  const response = await fetch("/__samples/" + id + "/drawing.gz")
+  if (!response.ok) throw new Error("the server answered " + response.status)
+  return await response.blob()
+}`)
+
+let pad = Phone.pad
+
+let chat = Chat.make({
+  lists: async () => answers(await lists()),
+  keeps: async (~name, ~image, sample) =>
+    answer(await posts(name, image, await Sample.write(sample))),
+  opens: async id => await Sample.read(await gets(id)),
+  samples: () =>
+    Promise.make((resolve, reject) =>
+      // The lines of a brush of the page become paint, as at a switch.
+      Phone.flattens(() =>
+        if pad.strokes->Array.some(stroke => Pad.hostPaints(pad, stroke)) {
+          reject(JsError.make("The drawing is too large for the wet paper."))
+        } else {
+          resolve(Sample.of_(pad))
+        }
+      )
+    ),
+  clears: () => {
+    pad.clears()
+    Check.goesHome(pad)
+  },
+})
+
+chat.reads()->ignore
+
+// A drawing sent from another device shows when the page comes back.
+let comesBack: (unit => unit) => unit = %raw(`callback =>
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) callback() })`)
+comesBack(() => chat.reads()->ignore)
+
+/** The fingers, the mouse and the wheel on an element: `moves` gets the
+ * places before and after, in the window. */
+let follows: (
+  Dom.element,
+  (array<Gesture.spot>, array<Gesture.spot>) => unit,
+) => unit => unit = %raw(`(element, moves) => {
+  const held = new Map()
+  const down = event => {
+    event.preventDefault()
+    if (held.size === 2) return
+    element.setPointerCapture(event.pointerId)
+    held.set(event.pointerId, {x: event.clientX, y: event.clientY})
+  }
+  const move = event => {
+    if (!held.has(event.pointerId)) return
+    const before = [...held.values()]
+    held.set(event.pointerId, {x: event.clientX, y: event.clientY})
+    moves(before, [...held.values()])
+  }
+  const up = event => held.delete(event.pointerId)
+  const wheel = event => {
+    event.preventDefault()
+    const {clientX: x, clientY: y} = event
+    if (event.ctrlKey || event.metaKey) {
+      const by = Math.exp(-event.deltaY / 200)
+      moves([{x: x - 100, y}, {x: x + 100, y}], [{x: x - 100 * by, y}, {x: x + 100 * by, y}])
+    } else moves([{x, y}], [{x: x - event.deltaX, y: y - event.deltaY}])
+  }
+  const all = {pointerdown: down, pointermove: move, pointerup: up, pointercancel: up, wheel}
+  for (const name in all) element.addEventListener(name, all[name], {passive: false})
+  return () => { for (const name in all) element.removeEventListener(name, all[name]) }
+}`)
+
+let sizeOf = bytes =>
+  bytes < 1048576.
+    ? `${(bytes /. 1024.)->Float.toFixed} KiB`
+    : `${(bytes /. 1048576.)->Float.toFixed(~digits=1)} MiB`
+
+/** The drawing in full screen: the real one, not its picture. A sheet over
+ * the pad takes the fingers, so nothing draws on it. */
+module Viewer = {
+  @react.component
+  let make = (~name, ~sample: Sample.t) => {
+    let (pad, _) = React.useState(() => {
+      let {width, height} = Browser.windowSize()
+      Sample.shows(sample, ~window={width, height})
+    })
+    let sheet = React.useRef(Nullable.null)
+    React.useEffect(() =>
+      sheet.current
+      ->Nullable.toOption
+      ->Option.map(element =>
+        follows(element, (before, after) => pad.view = Chat.moved(pad.view, before, after))
+      )
+    , [pad])
+    <div className="chat-viewer" role="dialog" ariaLabel=name>
+      <ScribbleView pad tray=React.null />
+      <div className="chat-viewer__sheet" ref={ReactDOM.Ref.domRef(sheet)} />
+      <button
+        className="chat-viewer__close"
+        ariaLabel="Close"
+        onClick={_ => {
+          // The view reads the paint back from the GPU at its end: with no
+          // tile, it has nothing to read.
+          Wet.clears(pad.paper)
+          chat.closes()
+        }}
+      >
+        {text("×")}
+      </button>
+    </div>
+  }
+}
+
+/** The picture of the drawing, its name, and send or drop. */
+module Naming = {
+  @react.component
+  let make = leaf((~image: string) => {
+    let (name, setName) = React.useState(() => "")
+    let sending = chat.sending.value
+    <form
+      className="chat__draft"
+      onSubmit={event => {
+        ReactEvent.Form.preventDefault(event)
+        chat.sends(name)->ignore
+      }}
+    >
+      <button type_="button" className="chat__back" ariaLabel="Draw again" disabled=sending onClick={_ => chat.goesOn()}>
+        <img src={`data:image/png;base64,${image}`} alt="" />
+      </button>
+      <input
+        value=name
+        placeholder="Name"
+        ariaLabel="Name of the drawing"
+        autoFocus=true
+        disabled=sending
+        onChange={event => {
+          let value: string = (event->ReactEvent.Form.target)["value"]
+          setName(_ => value)
+        }}
+      />
+      <button type_="button" ariaLabel="Drop the drawing" disabled=sending onClick={_ => chat.drops()}>
+        {text("×")}
+      </button>
+      <button type_="submit" className="chat__send" disabled={sending || name->String.trim == ""}>
+        {text(sending ? "sending" : "send")}
+      </button>
+    </form>
+  })
+}
+
+module Messages = {
+  @react.component
+  let make = leaf(() => {
+    let end = React.useRef(Nullable.null)
+    let count = chat.messages.value->Array.length
+    React.useEffect(() => {
+      let shows: Nullable.t<Dom.element> => unit = %raw(`element => element?.scrollIntoView({block: "end"})`)
+      shows(end.current)
+      None
+    }, [count])
+    <div className="chat__messages">
+      {chat.messages.value
+      ->Array.map(message =>
+        <figure key=message.id>
+          <button ariaLabel={`Open ${message.name}`} onClick={_ => chat.looks(message)->ignore}>
+            <img src=message.image alt=message.name />
+          </button>
+          <figcaption>
+            <b> {text(message.name)} </b>
+            <span> {text(sizeOf(message.bytes))} </span>
+          </figcaption>
+        </figure>
+      )
+      ->React.array}
+      <div ref={ReactDOM.Ref.domRef(end)} />
+    </div>
+  })
+}
+
+/** The page loads again, with the new code. The dev server never does it: see
+ * `still` in vite.config.mjs. */
+let reloads: unit => unit = %raw(`() => location.reload()`)
+
+module Page = {
+  @react.component
+  let make = leaf(() => {
+    let stage = chat.stage.value
+    // The pen stays under the chat: its view turns the lines into paint at the
+    // send, and the drawing is still there on the way back.
+    <>
+      <Phone.Page onDone={chat.ends} />
+      {stage == Drawing
+        ? React.null
+        : <main className="chat">
+            <Messages />
+            {chat.failed.value == ""
+              ? React.null
+              : <p className="chat__failed"> {text(chat.failed.value)} </p>}
+            {switch stage {
+            | Naming(image) => <Naming image />
+            | _ =>
+              // Only here: the pen has no drawing to lose.
+              <footer>
+                <button className="chat__reload" onClick={_ => reloads()}> {text("reload")} </button>
+                <button className="chat__draw" ariaLabel="Draw" onClick={_ => chat.draws()}>
+                  {text("+")}
+                </button>
+              </footer>
+            }}
+          </main>}
+      {switch stage {
+      | Opening({name}) => <div className="chat-viewer chat-viewer--opening"> {text(`Opening ${name}`)} </div>
+      | Looking({id, name}, sample) => <Viewer key=id name sample />
+      | _ => React.null
+      }}
+    </>
+  })
+}
+
+switch ReactDOM.querySelector("#chat") {
+| Some(root) => ReactDOM.Client.createRoot(root)->ReactDOM.Client.Root.render(<Page />)
+| None => ()
+}

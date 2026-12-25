@@ -2231,6 +2231,7 @@ given("a blank pad with its first tray", ({step}) => {
       Grip,
       Bar,
       Board,
+      Lock,
       ...Tray.paintCells(~themeSwitch=true)->Array.filter(cell => cell != Gap),
       ...Tray.brushCells(~wet=true),
       ...Tray.paperCells(~pages=true),
@@ -2305,11 +2306,6 @@ given("a blank pad with its first tray", ({step}) => {
   step("the system covers {number} px at the bottom of the window", bottom =>
     pad.contents.insets = {...pad.contents.insets, bottom}
   )
-  step("the handle lies in the last well", () => {
-    let shape = layout().shape
-    let index = Math.Int.min(shape.rows * Tray.perRow, Tray.shown) - 1
-    expect(Tray.handleWell(shape)).toEqual(Some(index))
-  })
   step("the handle lies in its strip", () => {
     let shape = layout().shape
     expect(Tray.handleWell(shape)).toEqual(None)
@@ -2318,6 +2314,10 @@ given("a blank pad with its first tray", ({step}) => {
   step("the tray reaches the bottom of the window", () => {
     let {place, shape, width} = layout()
     expect(place.y +. Tray.heightOf(shape, ~width)).toBeCloseTo(pad.contents.window.height, ~digits=6)
+  })
+  step("the tray is {number} px over the bottom of the window", gap => {
+    let {place, shape, width} = layout()
+    expect(place.y +. Tray.heightOf(shape, ~width)).toBeCloseTo(pad.contents.window.height -. gap, ~digits=6)
   })
   step("the board reaches the bottom of the window", () => {
     let board = Pad.boardBoxOf(pad.contents)

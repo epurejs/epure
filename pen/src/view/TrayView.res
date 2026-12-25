@@ -311,6 +311,20 @@ let largeIcon = (body: React.element) =>
 let undoIcon = path("M8.5 5L4.5 9L8.5 13M4.5 9H14A5 5 0 0 1 14 19H8")
 let redoIcon = path("M15.5 5L19.5 9L15.5 13M19.5 9H10A5 5 0 0 0 10 19H16")
 let eraserIcon = path("M4 15L13.5 5.5L19.5 11.5L12.5 18.5H7.5ZM9 10L15 16M4.5 21H20")
+// The lock of the board has no ground: a white halo under its black line shows
+// it on any paint.
+let haloed = shackle => {
+  let body = "M6 11H18V20H6Z"
+  icon(
+    <>
+      <path className="halo" d={shackle ++ body} />
+      <path d=shackle />
+      <path className="body" d=body />
+    </>,
+  )
+}
+let lockIcon = haloed("M8.5 11V8A3.5 3.5 0 0 1 15.5 8V11")
+let unlockIcon = haloed("M8.5 11V6.5A3.5 3.5 0 0 1 15.3 5.2")
 let gravityIcon = icon(
   <>
     <rect x="8" y="3" width="8" height="15" rx="2" transform="rotate(25 12 10.5)" />
@@ -557,6 +571,7 @@ let testIdOf = (cell: Tray.cell) =>
   | LineButton => "line"
   | Board => "board"
   | Grip => "grip"
+  | Lock => "lock"
   | Bar => "bar"
   | Page => "ring"
   | Well(index) => `w${index->Int.toString}`
@@ -1016,6 +1031,23 @@ module Paint = {
   })
 }
 
+/** The lock in the top corner of the board. It also shows open while a touch
+ * that started on an empty place paints. */
+module Lock = {
+  @react.component
+  let make = leaf((~pad: Pad.t) => {
+    let layout = framed(pad)
+    let opens = useComputed(() => Pad.boardOpen(pad))
+    <div
+      className={classOf(pad, "tray__lock", Lock)}
+      dataTestId="lock"
+      style={placeOf(Tray.lockBox(layout))}
+    >
+      {opens ? unlockIcon : lockIcon}
+    </div>
+  })
+}
+
 /** The handle: a pill with three dots, in the zone that takes a touch:
  * under the floating board, or docked in the cell of the last well, where
  * the pill is as wide as the cell. */
@@ -1077,7 +1109,12 @@ module Body = {
       )
       ->React.array}
       <HelpLine pad />
-      {shape.board > 0 ? <Paint pad /> : React.null}
+      {shape.board > 0
+        ? <>
+            <Paint pad />
+            <Lock pad />
+          </>
+        : React.null}
       <Handle pad />
     </>
   })
@@ -1087,6 +1124,8 @@ module Body = {
 let cellOf = (name: string): option<Tray.cell> =>
   if name == "grip" {
     Some(Grip)
+  } else if name == "lock" {
+    Some(Lock)
   } else if name == "bar" || name == "panel" {
     Some(Bar)
   } else if name == "pen" {

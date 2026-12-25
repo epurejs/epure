@@ -5,7 +5,7 @@
 // it drops it. It keeps its settings in the browser.
 //
 // A long press on the drop opens the brushes: gouache, the wet paper of the
-// pad, or a brush in a layer over the paper, oil or ink (`PaintLive`). Oil is
+// pad, or a brush in a layer over the paper, oil, ink or pencil (`PaintLive`). Oil is
 // `PaintBrush.Oil2`. A first try (Anna, 2026-12-23).
 
 open TiliaReact
@@ -120,11 +120,12 @@ let traces: string => unit = %raw(`(() => {
 /** The brushes of the page. The first one is the pad alone. */
 let brushKey = "pen.phone.brush"
 let paintsKey = "pen.phone.paints"
-let brushes = ["gouache", "oil", "ink"]
+let brushes = ["gouache", "oil", "ink", "pencil"]
 let kindOf = name =>
   switch name {
   | "oil" => Some(PaintBrush.Oil2)
   | "ink" => Some(PaintBrush.Ink)
+  | "pencil" => Some(PaintBrush.Pencil)
   | _ => None
   }
 
@@ -161,13 +162,14 @@ let switching = ref(false)
  * they are, above the paint (Anna, 2026-12-24). With `paints` false, the pen
  * draws vector lines, and the brush waits. Ink has the level and the drop of
  * the pad's brush. */
-let takesBrush = (name, ~paints, ~start=false) => {
+let takesBrush = (name, ~paints, ~start=false, ~then=() => ()) => {
   let kind = paints ? kindOf(name) : None
   let ends = () => {
     switching := false
     layer.contents->Option.forEach(PaintLive.stops)
     pad.hostBrush = Some(name)
     pad.hostLevels = kind == Some(PaintBrush.Ink)
+    pad.hostDry = kind == Some(PaintBrush.Pencil)
     pad.hostLayer = kind == None
       ? None
       : Some(() => layer.contents->Option.flatMap(PaintLive.pictures))
@@ -180,6 +182,7 @@ let takesBrush = (name, ~paints, ~start=false) => {
     if pad.settings.paper != paper && !(start && kind == None) {
       pad.sets({...pad.settings, paper})
     }
+    then()
   }
   if pad.strokes->Array.some(stroke => Pad.hostPaints(pad, stroke)) {
     switching := true
@@ -188,6 +191,15 @@ let takesBrush = (name, ~paints, ~start=false) => {
     ends()
   }
 }
+
+/** The lines of the brush soak into the paper, and the brush stays. Then the
+ * function runs. */
+let flattens = then =>
+  switch pad.hostBrush {
+  | Some(name) if pad.strokes->Array.some(stroke => Pad.hostPaints(pad, stroke)) =>
+    takesBrush(name, ~paints=true, ~then)
+  | _ => then()
+  }
 
 onBrush :=
   (
@@ -281,7 +293,7 @@ module Home = {
 
 module Page = {
   @react.component
-  let make = () => {
+  let make = (~onDone: option<option<string> => unit>=?) => {
     let (image, setImage) = React.useState(() => None)
     <div
       style={{display: "contents"}}
@@ -308,7 +320,7 @@ module Page = {
         ariaLabel="Done"
         onClick={_ => {
           Browser.freesBack()
-          ignore(Check.ends(pad, ~ratio=ratio(), ~onDone=given => setImage(_ => given)))
+          ignore(Check.ends(pad, ~ratio=ratio(), ~onDone=onDone->Option.getOr(given => setImage(_ => given))))
         }}
       >
         {sign("M5 12.5L10 17.5L19 7")}

@@ -3250,19 +3250,25 @@ Feature: Tray
   Scenario: The tray stops at the edge of the window
     Given the tray is at (700,16) in a window of 1024 by 768
     When a finger drags from the "red" well by (-900,900)
-    Then the tray is at (0,622)
-    And the handle lies in the last well
+    Then the tray reaches the bottom of the window
+    And the handle lies in its strip
 
   Scenario: A smaller window brings the tray back in
     Given the tray is at (700,600) in a window of 1024 by 768
     When the window becomes 800 by 600
-    Then the tray is at (512,454)
+    Then the tray is at (512,436)
 
-  Scenario: At the bottom of the window, the floating tray reaches it, its handle in the last well
+  Scenario: At the bottom of the window, the floating tray keeps its handle in its strip
     Given the tray is at (700,16) in a window of 1024 by 768
     When a finger drags from the "red" well by (0,900)
     Then the tray reaches the bottom of the window
-    And the handle lies in the last well
+    And the handle lies in its strip
+
+  Scenario: The floating tray leaves the bottom of the window with a small drag
+    Given the tray is at (700,16) in a window of 1024 by 768
+    And a finger drags from the "red" well by (0,900)
+    When a finger drags from the "red" well by (0,-30)
+    Then the tray is 30 px over the bottom of the window
 
   Scenario: The floating tray goes down over the bottom inset, to the round corners of the iPad
     Given the tray is at (700,16) in a window of 1024 by 768
