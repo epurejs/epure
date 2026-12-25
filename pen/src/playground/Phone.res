@@ -5,7 +5,7 @@
 // it drops it. It keeps its settings in the browser.
 //
 // A long press on the drop opens the brushes: gouache, the wet paper of the
-// pad, or a brush that paints, oil, ink or pencil (`Tip`). Oil is `Tip.Oil2`. A first try (Anna, 2026-12-23).
+// pad, or a brush that paints, oil, ink or pencil (`Tip`). A first try (Anna, 2026-12-23).
 
 open TiliaReact
 
@@ -122,7 +122,7 @@ let paintsKey = "pen.phone.paints"
 let brushes = ["gouache", "oil", "ink", "pencil"]
 let kindOf = name =>
   switch name {
-  | "oil" => Some(Tip.Oil2)
+  | "oil" => Some(Tip.Oil)
   | "ink" => Some(Tip.Ink)
   | "pencil" => Some(Tip.Pencil)
   | _ => None

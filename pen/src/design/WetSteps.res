@@ -350,7 +350,7 @@ given("a blank pad with wet paper", ({step}) => {
   let kindOf = name =>
     switch name {
     | "ink" => Some(Tip.Ink)
-    | "oil" => Some(Tip.Oil2)
+    | "oil" => Some(Tip.Oil)
     | "pencil" => Some(Tip.Pencil)
     | "gouache" => None
     | name => throw(Failure(`no brush ${name}`))

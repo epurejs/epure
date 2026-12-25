@@ -762,6 +762,24 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
         })
       }),
     swaps,
+    floods: (next, rects) =>
+      keeps(() => {
+        if (tiles.size === 0) { kind = next; setsCells(sharp(kind)) }
+        view.valid = false
+        opens()
+        rects.forEach(([{ x, y, width, height }, density]) =>
+          inTiles(Math.round(x * cells), Math.round(y * cells), Math.round((x + width) * cells), Math.round((y + height) * cells), (column, row, _x, _y, wide, high, inX, inY) => {
+            const tile = touches(column, row)
+            gl.bindFramebuffer(gl.FRAMEBUFFER, tile.frame)
+            gl.enable(gl.SCISSOR_TEST)
+            gl.scissor(inX, inY, wide, high)
+            gl.clearBufferfv(gl.COLOR, 0, [...density, 1])
+            gl.disable(gl.SCISSOR_TEST)
+          }))
+        closes()
+        tiles.forEach((_, key) => edges(key))
+        view.reach.clear()
+      }),
     clears: () => {
       view.valid = false
       if (tiles.size === 0) return undefined
@@ -805,7 +823,7 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
       quad()
     })
   }
-  const NEEDS = { Pencil: ["sweep", "covers"], Ink: ["tips", "papers"], Oil: ["oilHold", "oilLay"], Oil2: ["oilHold", "oilLay"] }
+  const NEEDS = { Pencil: ["sweep", "covers"], Ink: ["tips", "papers"], Oil: ["oilHold", "oilLay"] }
   const warms = (kind) => keeps(() => ["show", "wipe", ...(NEEDS[kind] ?? [])].forEach(programOf))
   return { engine, draws, warms }
 }`)

@@ -1,7 +1,5 @@
-// The brushes that paint: their rules, with no GPU. Oil, Ink, Pencil, and on
-// the bench only, Ink that
-// flows and dries (Anna, 2026-12-23: colors that mix, and one try with drying
-// and physics).
+// The brushes that paint: their rules, with no GPU. Oil, ink and the pencil
+// (Anna, 2026-12-23: colors that mix). Refused: ink that flows and dries.
 //
 // Oil is wet on wet (Anna, 2026-12-23: Acrylic, before it, looked like
 // glazing). Its tip is a row of bristles across the line. Each bristle has a
@@ -26,13 +24,10 @@
 // Each cell takes the same exchange in one pass, whatever its place across the
 // line: the exchange is stronger where the tip is short. So a line is flat.
 //
-// Ink that flows and dries has a tip of bristles: a half circle that sweeps the
-// paper, one strip for each step. Then the water carries its ink.
-//
 // A color is its density: minus the log of its linear red, green and blue.
 // Mixed there, yellow and blue give green, as paints do and as light does not.
 // The paper keeps, for each cell, its density times its amount of paint, and
-// its amount. The second texture is the water of the ink that flows.
+// its amount.
 
 //
 // The mixing modes of `Mix` work on ink and on oil (Anna, 2026-12-24). As on wet
@@ -53,28 +48,9 @@
 // tip presses less at its side, so the textures break the edge: a clean edge
 // looked like paint. A hard pressure keeps some of the hollows.
 
-type kind = Oil | Oil2 | Ink | Flow | Pencil
+type kind = Oil | Ink | Pencil
 
-/** A stroke for the GPU: x, y, radius, time and flow of each point, the density of
- * its color, the paint in the brush at its start, and its opacity. */
-type stroke = {
-  mutable points: Float32Array.t,
-  mutable count: int,
-  /** The hand still draws it: more points come, and the tip stays down. */
-  mutable live: bool,
-  density: array<float>,
-  load: float,
-  /** The brush never runs out. */
-  endless: bool,
-  /** The tip keeps the paint it had at the end of the line before. */
-  keeps: bool,
-  opacity: float,
-  /** The mixing mode, by its index in `Mix.modes`. */
-  mode: int,
-}
-
-type stripe = {x: float, width: float, density: array<float>}
-
+/** The color of a paint as its density. */
 let densityOf = (color: Color.t) =>
   Color.linear(color.l, color.c, color.h)->Array.map(value =>
     -.Math.log(Math.max(0.004, Math.min(1., value)))
@@ -143,11 +119,6 @@ let pieces = (points: array<point>) => {
     }
     (out, steady.contents)
   }
-}
-
-let smoothed = (points: array<point>) => {
-  let (out, _) = pieces(points)
-  out
 }
 
 /** The pressure of the full flow, over the normal one. In the cases of Anna, a
@@ -261,29 +232,16 @@ type oils = {
   slope: float,
 }
 
-/** The settings of the ink that flows. */
-type flows = {
-  /** How fast a bristle takes the ink of the paper, for each radius. */
-  pick: float,
-  /** How fast the reserve fills the bristles, for each radius. */
-  feed: float,
-  reach: float,
-}
-
-type rule = {moves?: moves, flows?: flows, oils?: oils, tips?: tips}
+type rule = {moves?: moves, oils?: oils, tips?: tips}
 
 let ruleOf = kind =>
   switch kind {
-  | Oil => {
-      oils: {wets: 0.95, holds: 10., thin: 0.5, takes: 0.5, carries: 50., reach: 0., sides: 0.25, round: 2., slope: 0.5},
-    }
   // Anna, 2026-12-23: the paint stays in the middle, and a brush that runs out
   // ends in a long point.
-  | Oil2 => {
+  | Oil => {
       oils: {wets: 0.95, holds: 10., thin: 0.15, takes: 0., carries: 50., reach: 900., sides: 0.3, round: 1., slope: 0.8},
     }
   | Ink => {moves: {mixes: 2.5, full: 0.8, fills: 0.25, reach: 2600., takes: 0.45}}
-  | Flow => {flows: {pick: 0.25, feed: 1.2, reach: 2400.}}
   | Pencil => {tips: {hardness: 0.5, grain: 1., loose: 0.4, thin: 0.15, fade: 0.9}}
   }
 
@@ -324,6 +282,9 @@ type engine = {
   /** All the tiles go: the patch holds them. */
   clears: unit => option<patch>,
   bytes: patch => float,
+  /** Paint laid flat in rectangles, each with its density, as the ground of the
+   * paint of this brush: for a bench. No step of undo holds it. */
+  floods: (kind, array<(EpureSurface.Model.rect, array<float>)>) => unit,
   /** The paint at a point: red, green and blue from 0 to 255. */
   at: Gesture.spot => option<(int, int, int)>,
   /** How many steps of a brush the GPU ran: undo and a pan add none. */

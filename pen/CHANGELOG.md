@@ -85,3 +85,4 @@
   - Draw the soaked picture of wet paper in the pass of the paint, each cell from its own pixels: the paint laid over soaked ink no longer shows a light seam along the touched cells.
   - Add the brushes that paint, oil, ink and the pencil: `pad.paintsWith` names one. Their paint lies in tiles on the GPU of the painter, over the wet paper and under the vector lines. Undo puts back the blocks that a line changed, and neither undo nor a pan paints a line again. The eraser wipes them. `pad.flattens` puts the paint into the wet paper.
   - All the brushes use one API of the surface: a brush begins and goes, `Surface.ends` gives the patch of its line, and `Surface.swap` puts any patch back. A step of `kept.past` holds one `patch`, in place of `paint`, `tiles` and `tips`.
+  - `pad.fullLoad` is the load of a full brush: 1, or less for a bench. `Tip.kind` is `Oil`, `Ink` or `Pencil`.

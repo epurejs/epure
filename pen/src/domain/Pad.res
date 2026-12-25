@@ -324,6 +324,9 @@ type t = {
    * the wet paper and under the vector lines. None for the pen's vector lines,
    * and for the wet paper of the pad. */
   mutable paintsWith: option<Tip.kind>,
+  /** The load of a brush that is full, from 0 to 1: 1, or less for a bench,
+   * whose lines are too short to empty a full brush. */
+  mutable fullLoad: float,
   /** The brush paints the points that came since the last frame: the painter
    * asks it before it draws. */
   brushing: unit => unit,
@@ -1365,8 +1368,9 @@ let levelless = (pad: t) => pad.paintsWith != None && !inkLevels(pad)
 let penPaint = (pad: t) => Color.ofHex(shownColor(pad, penColor(pad)))
 
 /** The brush of the board and of wet paper. */
-let wetBrush = (pad: t): Wet.brush =>
-  pad.brush->Option.getOr({color: Some(penPaint(pad)), load: 1.})
+let fullBrush = (pad: t): Wet.brush => {color: Some(penPaint(pad)), load: pad.fullLoad}
+
+let wetBrush = (pad: t): Wet.brush => pad.brush->Option.getOr(fullBrush(pad))
 
 /** The brush as it shows: while a stroke paints wet paper on the GPU, its
  * last glimpse. */
@@ -3040,7 +3044,7 @@ let make = (
       begins: ({held, hex, settings} as given) => {
         start := Some(given)
         let held = levels ? held : None
-        let load = held->Option.mapOr(1., brush => brush.load)
+        let load = held->Option.mapOr(pad.fullLoad, brush => brush.load)
         tips.begins({
           kind,
           mode: Mix.indexOf(settings.mix),
@@ -3056,7 +3060,7 @@ let make = (
         })
       },
       goes: (raw, ~lifted) =>
-        start.contents->Option.forEach(({held, settings, width}) =>
+        start.contents->Option.forEach(({settings, width}) =>
           if lifted || !settings.pressure || Ink.settled(raw) {
             laidPoints := raw->Array.length
             let (points, steady) = Tip.pieces(
@@ -3222,7 +3226,7 @@ let make = (
           Some(
             Brushed({
               raw: live->Option.mapOr([], live => live.raw->Array.copy),
-              brush: held->Option.getOr({color: Some(penPaint(pad)), load: 1.}),
+              brush: held->Option.getOr(fullBrush(pad)),
               settings,
               zoom,
             }),
@@ -3436,7 +3440,7 @@ let make = (
         if pad.live->Option.mapOr(false, live => live.painted == Some(true)) {
           if isWet(pad) {
             takenFrom := Some(shownBrush(pad))
-            hand.contents->Option.forEach(((_, {held})) => pad.brush = Some(held->Option.getOr({color: Some(penPaint(pad)), load: 1.})))
+            hand.contents->Option.forEach(((_, {held})) => pad.brush = Some(held->Option.getOr(fullBrush(pad))))
           }
           surfaceOf(pad)->Surface.takesBack
           wets(pad)
@@ -4498,6 +4502,7 @@ let make = (
     brushes,
     hostBrush: brushes[0],
     paintsWith: None,
+    fullLoad: 1.,
     brushing: derived(pad => () => batch(() => brushing(pad))),
     forgets: derived(pad =>
       () =>

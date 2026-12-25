@@ -1,8 +1,6 @@
 // The shaders of the brushes that paint: see `Tip` for what they do.
 
-// The shaders.
-
-/** The bristles, and the grain of the paper, at a place in pad units. */
+/** The noise, and the bristles of a tip, at a place in pad units. */
 let common = `#version 300 es
 precision highp float;
 precision highp int;
@@ -16,9 +14,6 @@ float noise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
-float grain(vec2 at) { return 0.6 * noise(at / 1.7) + 0.4 * noise(at / 5.0 + 17.0); }
-// How far a bristle stands out, from 0 to 1, at u across the brush.
-float bristle(float u) { return 0.55 * noise(vec2(u * 22.0 + 40.0, 3.5)) + 0.45 * noise(vec2(u * 7.0 + 90.0, 8.5)); }
 // The place of a bristle: c is the center, the radius and the arc, from -1,
 // the back of the tip, to 1, its front.
 vec2 combAt(float u, vec4 c, vec2 dir) {
@@ -42,51 +37,6 @@ void main() {
 
 let wholeVertex = `#version 300 es
 void main() { gl_Position = vec4(vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0, 0.0, 1.0); }`
-
-/** What each bristle holds after a step: its density, and the share of it that
- * is the brush's own ink. */
-let holdFragment = `${common}
-uniform highp sampler2D u_held;
-uniform highp sampler2D u_paper;
-uniform vec4 u_to;
-uniform vec2 u_dir;
-uniform vec4 u_own;    // the density of the pen's color, and the reserve left
-uniform float u_step;  // the step, pad units
-uniform float u_pick;
-uniform float u_feed;
-out vec4 o;
-void main() {
-  ivec2 i = ivec2(gl_FragCoord.xy);
-  float u = gl_FragCoord.x / float(textureSize(u_held, 0).x) * 2.0 - 1.0;
-  vec4 h = texelFetch(u_held, i, 0);
-  vec2 uv = (combAt(u, u_to, u_dir) - u_box.xy) / u_box.zw;
-  bool inside = all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)));
-  vec4 p = inside ? texture(u_paper, uv) : vec4(0.0);
-  float there = clamp(p.a, 0.0, 1.0);
-  float s = u_step / max(u_to.z, 1.0);
-  float feed = (1.0 - exp(-s * u_feed)) * u_own.a;
-  float take = (1.0 - exp(-s * u_pick * (0.4 + 1.2 * bristle(u)))) * there;
-  vec4 held = mix(h, vec4(p.rgb, 0.0), take);
-  o = mix(held, vec4(u_own.rgb, 1.0), feed);
-}`
-
-/** The paint that a strip of bristles lays. */
-let layFragment = `${common}
-in float v_u;
-in vec2 v_at;
-uniform highp sampler2D u_held;
-uniform float u_opacity;
-layout(location = 0) out vec4 o_paint;
-layout(location = 1) out vec4 o_body;
-void main() {
-  vec4 h = texture(u_held, vec2(v_u * 0.5 + 0.5, 0.5));
-  float edge = clamp((1.0 - abs(v_u)) / max(fwidth(v_u), 1e-4), 0.0, 1.0);
-  float own = clamp(h.a, 0.0, 1.0);
-  // Each pass takes the place of a part of the ink there, so a scribble
-  // stops at twice the ink of one pass, and does not go black.
-  o_paint = vec4(h.rgb * u_opacity * 0.9, 0.45) * own * edge;
-  o_body = vec4(0.0, 0.9 * edge, 0.0, edge);
-}`
 
 /** The mixing mode of the paint that the tip lays, on densities for one
  * amount of paint. It fades in where the paper has little paint. */
@@ -381,97 +331,4 @@ void main() {
     paint = -log(clamp(mixRgb(vec3(lab.x, chroma, hue < 0.0 ? hue + 360.0 : hue)), 0.004, 1.0));
   }
   o = vec4(paint * amount, amount);
-}`
-
-/** One step of the water and of the ink in it. Water goes to the cells around,
- * into dry paper only where it is high enough for the grain. Ink spreads
- * between wet cells, and goes with the water to the edge, where it dries: so
- * the edge gets dark. Each exchange takes from one cell what it gives to the
- * other. */
-let flowFragment = `${common}
-uniform highp sampler2D u_paper;
-uniform highp sampler2D u_body;
-uniform ivec4 u_rect; // the cells that may be wet: from, to
-uniform int u_far;
-uniform float u_cells;
-uniform float u_dries;
-layout(location = 0) out vec4 o_paint;
-layout(location = 1) out vec4 o_body;
-float hold(ivec2 cell) {
-  vec2 at = u_box.xy + (vec2(cell) + 0.5) / u_cells;
-  return 0.1 + 0.55 * (0.6 * noise(at / 9.0) + 0.4 * noise(at / 22.0 + 7.0));
-}
-void main() {
-  ivec2 cell = ivec2(gl_FragCoord.xy);
-  vec4 paint = texelFetch(u_paper, cell, 0);
-  vec4 body = texelFetch(u_body, cell, 0);
-  float w = min(body.g, 1.2);
-  float mine = hold(cell);
-  vec4 moved = vec4(0.0);
-  float water = 0.0;
-  for (int i = 0; i < 4; i++) {
-    ivec2 to = cell + (i < 2 ? ivec2(i * 2 - 1, 0) : ivec2(0, i * 2 - 5)) * u_far;
-    if (any(lessThan(to, u_rect.xy)) || any(greaterThanEqual(to, u_rect.zw))) continue;
-    float v = min(texelFetch(u_body, to, 0).g, 1.2);
-    if (w <= 0.0 && v <= 0.0) continue;
-    // The one that is lower takes water only over the height of its grain.
-    float high = max(w, v);
-    float low = min(w, v);
-    float gate = low > 0.02 ? 1.0 : step(w < v ? mine : hold(to), high);
-    float runs = 0.2 * gate * (v - w);
-    water += runs;
-    vec4 other = texelFetch(u_paper, to, 0);
-    float both = smoothstep(0.0, 0.35, low);
-    moved += 0.2 * both * (other - paint);
-    float drift = 0.55 * runs;
-    moved += drift > 0.0 ? drift * other : drift * paint;
-  }
-  o_paint = max(paint + moved, 0.0);
-  o_body = vec4(body.r, max(0.0, w + water - u_dries), 0.0, 0.0);
-}`
-
-/** The paper on the screen: the light goes through the paint to the white
- * under it. */
-let showFragment = `${common}
-uniform highp sampler2D u_paper;
-uniform float u_scale;
-uniform float u_high;
-uniform int u_covers;
-uniform int u_clear;
-out vec4 o;
-vec3 screenOf(vec3 lin) {
-  return mix(12.92 * lin, 1.055 * pow(lin, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, lin));
-}
-void main() {
-  vec2 at = u_box.xy + vec2(gl_FragCoord.x, u_high - gl_FragCoord.y) / u_scale;
-  vec2 uv = (at - u_box.xy) / u_box.zw;
-  vec4 paint = texture(u_paper, uv);
-  // The pencil covers by its amount, on the page as on a clear ground.
-  if (u_covers == 2) {
-    float cover = clamp(paint.a, 0.0, 1.0);
-    vec3 color = screenOf(exp(-paint.rgb / max(paint.a, 1e-4)));
-    o = u_clear == 1 ? vec4(color * cover, cover) : vec4(mix(screenOf(vec3(1.0, 0.982, 0.93)), color, cover), 1.0);
-    return;
-  }
-  vec3 bare = vec3(1.0, 0.982, 0.93);
-  float amount = clamp(paint.a, 0.0, 1.0);
-  // Oil covers: a cell shows the color of its mix, and the paper only under a
-  // thin layer. Else the light goes through the paint.
-  vec3 lin = u_covers == 1
-    ? mix(bare, exp(-paint.rgb / max(paint.a, 1e-4)), 1.0 - pow(1.0 - amount, 1.5))
-    : clamp(mix(bare, vec3(1.0), amount) * exp(-paint.rgb), 0.0, 1.0);
-  o = vec4(screenOf(lin), 1.0);
-  // On a clear ground, the layer shows what is under it. Oil covers it by
-  // its amount. Ink darkens it: a canvas cannot multiply, so this is exact
-  // on white only.
-  if (u_clear == 1) {
-    if (u_covers == 1) {
-      float cover = 1.0 - pow(1.0 - amount, 1.5);
-      o = vec4(screenOf(exp(-paint.rgb / max(paint.a, 1e-4))) * cover, cover);
-    } else {
-      vec3 through = screenOf(clamp(exp(-paint.rgb), 0.0, 1.0));
-      float alpha = 1.0 - min(through.r, min(through.g, through.b));
-      o = vec4(through - 1.0 + alpha, alpha);
-    }
-  }
 }`

@@ -296,6 +296,7 @@ module Tips = {
             lines := []
             Some(back)
           },
+        floods: (_, _) => (),
         bytes: _ => 0.,
         at: ({x, y}) =>
           lines.contents

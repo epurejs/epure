@@ -3,7 +3,8 @@
 // at full opacity and at 40%, on bare paper or over stripes of paint. A tap
 // opens a drawing in full screen, to zoom, pan, play it at its real speed,
 // or lay another brush over it. `?case=over` shows only the cases with this
-// in their title. On the dev server only.
+// in their title, and `?mix=multiply` paints with a mixing mode. The brushes
+// are those of the app, on its own pad and engine, with less paint in them. On the dev server only.
 //
 // One pad draws them all, one after the other, since a browser gives few
 // WebGL contexts: it lies under the page, and shows only while a case plays.
@@ -23,39 +24,27 @@ let variants = [
 let labelOf = variant =>
   `${variant.pressure ? "pressure" : "no pressure"} · ${(variant.opacity *. 100.)->Float.toFixed}%`
 
-/** What draws a brush: the pad, the try of the brush Draw, on a paper of so
- * many cells on a side of a pad unit, or a brush that paints. */
-type hand = OnPad | Draw({cells: int}) | Paint(PaintBrush.kind)
-
-/** A brush of the page: its name, and the settings of the pen that draw it. */
-type way = {name: string, settings: array<(string, JSON.t)>, hand: hand}
+/** A brush of the page: its name, the settings of the pen that draw it, and the
+ * brush that paints: none for gouache and the vector pen. */
+type way = {name: string, settings: array<(string, JSON.t)>, paints: option<Tip.kind>}
 
 let query: string => option<string> = %raw(`name => new URLSearchParams(location.search).get(name) ?? undefined`)
 
 let strokes: array<(string, JSON.t)> = [("paper", String("strokes"))]
 
-/** The brushes that paint, against the wet brush of today. The vector pen and
- * the brush Draw show only with `?draw` (Anna, 2026-12-23: they look alike,
- * and the pen is known). */
+/** The brushes of the app. The vector pen shows only with `?pen`. */
 let ways = [
-  {name: "wet brush of today", settings: [("paper", String("wet"))], hand: OnPad},
-  {name: "oil", settings: strokes, hand: Paint(Oil)},
-  {name: "oil 2", settings: strokes, hand: Paint(Oil2)},
-  {name: "ink", settings: strokes, hand: Paint(Ink)},
-  {name: "pencil", settings: strokes, hand: Paint(Pencil)},
-  {name: "ink that flows and dries", settings: strokes, hand: Paint(Flow)},
-  ...query("draw") == None
-    ? []
-    : [
-        {name: "vector pen", settings: strokes, hand: OnPad},
-        {name: "Draw, cells of 1 unit", settings: strokes, hand: Draw({cells: 1})},
-        {name: "Draw, 3 cells for a unit", settings: strokes, hand: Draw({cells: 3})},
-      ],
+  {name: "gouache", settings: [("paper", String("wet"))], paints: None},
+  {name: "oil", settings: strokes, paints: Some(Oil)},
+  {name: "ink", settings: strokes, paints: Some(Ink)},
+  {name: "pencil", settings: strokes, paints: Some(Pencil)},
+  ...query("pen") == None ? [] : [{name: "vector pen", settings: strokes, paints: None}],
 ]
 
-/** The cells of the brushes that paint, on a side of a unit: `?cells=1` is
- * faster. */
-let paintCells = query("cells")->Option.flatMap(Float.fromString)->Option.getOr(2.)
+/** The paint in a full brush (Anna, 2026-12-25: a lot less than in the app). The
+ * lines of the cases are short: a full brush never runs out on them, and its
+ * end does not show. `?ink=1` gives the brush of the app. */
+let fullLoad = query("ink")->Option.flatMap(Float.fromString)->Option.getOr(0.25)
 
 type ground = Bare | Painted
 
@@ -73,7 +62,17 @@ let load: unit => promise<array<Case.t>> = %raw(`async () => {
 
 /** The case with the settings of its brush. The gravity goes: with it, the
  * pressure of a finger does nothing. */
-let caseOf = ({case, way, variant}) =>
+let caseOf = ({case, way, variant}) => {
+  // Where the case tells the paint in the brush, it holds as much less of it. A
+  // case that tells none starts each line with a full brush.
+  let told = case.events->Array.some(event => event.brush != None)
+  let case = {
+    ...case,
+    events: case.events->Array.map(event => {
+      ...event,
+      brush: ?(event.brush->Option.map(brush => {...brush, load: brush.load *. fullLoad})),
+    }),
+  }
   case->Case.holding(
     Dict.fromArray([
       ...way.settings,
@@ -82,10 +81,14 @@ let caseOf = ({case, way, variant}) =>
       ("gravity", JSON.Boolean(false)),
       ("pressure", JSON.Boolean(variant.pressure)),
       ("opacity", JSON.Number(variant.opacity)),
+      ...told ? [] : [("drop", JSON.String("half"))],
+      ...query("mix")->Option.mapOr([], mix => [("mix", JSON.String(mix))]),
     ]),
   )
+}
 
 let pad = Pad.make(~wet=true, ~page={...Pages.defaults, desk: "#fffdf7ff"})
+pad.fullLoad = fullLoad
 
 /** The box of a case: what its widest ink covers, with a margin, in whole
  * units. */
@@ -174,17 +177,30 @@ let groundFor = (case: Case.t) =>
 let readies = (pad: Pad.t, drawing: drawing) => {
   let case = caseOf(drawing)
   let player = Case.player(pad, case)
+  pad.paintsWith = drawing.way.paints
   case.settings->Option.forEach(settings => pad.sets(Pad.read(settings)))
   pad.brush = None
   if drawing.ground == Painted {
-    pad.soaks(groundFor(drawing.case))
+    // Oil and ink mix with paint of their own only: their ground is that paint.
+    switch (drawing.way.paints, Pad.tipsOf(pad)) {
+    | (Some((Oil | Ink) as kind), Some(tips)) => {
+        let {y, height} = boxFor(drawing.case)
+        tips.floods(
+          kind,
+          stripesOf(drawing.case)->Array.map(((x, width, color)) => (
+            {EpureSurface.Model.x, y, width, height},
+            Tip.densityOf(color),
+          )),
+        )
+      }
+    | _ => pad.soaks(groundFor(drawing.case))
+    }
   }
   player
 }
 
-/** A drawing as a picture, the ms that its ink took, and the MB of the paper
- * of Draw. */
-type picture = {src: string, ms: float, mb?: float}
+/** A drawing as a picture, and the ms that its paint took. */
+type picture = {src: string, ms: float}
 
 /** The pixels of a picture for one unit: 3, as a phone, unless the picture
  * gets longer than 4096. */
@@ -193,18 +209,6 @@ let scaleOf = (box: EpureSurface.Model.rect) => Math.min(3., 4096. /. Math.max(b
 /** The pixels for one unit of the small pictures of the grid, about 640 wide:
  * full pictures of every case would fill the memory of an iPad. */
 let smallScaleOf = (box: EpureSurface.Model.rect) => Math.min(scaleOf(box), 640. /. box.width)
-
-/** The canvas as a PNG, made smaller by `by`. */
-let pngOf: (Dom.element, float) => string = %raw(`(canvas, by) => {
-  if (by >= 1) return canvas.toDataURL("image/png")
-  const small = document.createElement("canvas")
-  small.width = Math.max(1, Math.round(canvas.width * by))
-  small.height = Math.max(1, Math.round(canvas.height * by))
-  const context = small.getContext("2d")
-  context.imageSmoothingQuality = "high"
-  context.drawImage(canvas, 0, 0, small.width, small.height)
-  return small.toDataURL("image/png")
-}`)
 
 let pictures: Dict.t<promise<option<picture>>> = Dict.make()
 
@@ -249,89 +253,22 @@ let inTurn = (work: unit => promise<'a>, ~small=false): promise<'a> =>
     goesOn()
   })
 
-let drawBrush = Lazy.make(DrawBrush.make)
-
-/** The strokes of this pad, painted by the brush Draw in its canvas. */
-let paintsDraw = (brush: DrawBrush.t, pad: Pad.t, drawing: drawing, ~cells) => {
-  let box = boxFor(drawing.case)
-  let strokes = pad.live->Option.mapOr(pad.strokes, live => [...pad.strokes, live])
-  brush.paints(
-    {box, cells, scale: scaleOf(box)},
-    drawing.ground == Painted
-      ? stripesOf(drawing.case)->Array.map(((x, width, color)): DrawBrush.stripe => {
-          x,
-          width,
-          lab: DrawBrush.labOf(color),
-        })
-      : [],
-    strokes->Array.map(stroke => DrawBrush.strokeOf(stroke, pad.settings)),
-  )
-}
-
-/** `?mix=multiply` paints the cases with a mixing mode. */
-let paintMode = query("mix")->Option.mapOr(0, Mix.indexOf)
-
-let paintBrush = Lazy.make(() => PaintBrush.make(false))
-
-/** The painting of a case by a brush, from its start. The strokes are known
- * from the case, so the painting only follows the time. */
-let paintingOf = (brush: PaintBrush.t, drawing: drawing, kind) => {
-  let hidden = Pad.make(~wet=true)
-  let player = readies(hidden, drawing)
-  Case.plays(player, ~until=Float.Constants.positiveInfinity)
-  let box = boxFor(drawing.case)
-  let rule = PaintBrush.ruleOf(kind)
-  brush.starts(
-    {box, cells: paintCells, scale: scaleOf(box)},
-    rule,
-    drawing.ground == Painted
-      ? stripesOf(drawing.case)->Array.map(((x, width, color)): PaintBrush.stripe => {
-          x,
-          width,
-          density: PaintBrush.densityOf(color),
-        })
-      : [],
-    PaintBrush.strokesOf(hidden, drawing.case, ~mode=paintMode, ~tips=?rule.tips),
-  )
-}
-
 let draws = async (drawing: drawing, ~small) => {
   let box = boxFor(drawing.case)
   let scale = small ? smallScaleOf(box) : scaleOf(box)
   // A frame lets the page answer, and the painter take the paper.
   await nextFrame()
-  switch drawing.way.hand {
-  | Paint(kind) =>
-    Lazy.get(paintBrush)->Option.map(brush => {
-      let painting = paintingOf(brush, drawing, kind)
-      let start = Browser.now()
-      ignore(painting.goes(Float.Constants.positiveInfinity))
-      brush.waits()
-      let ms = Browser.now() -. start
-      painting.shows()
-      {src: pngOf(brush.canvas, scale /. scaleOf(box)), ms, mb: painting.mb}
-    })
-  | Draw({cells}) =>
-    Lazy.get(drawBrush)->Option.map(brush => {
-      let hidden = Pad.make(~wet=true)
-      Case.plays(readies(hidden, drawing), ~until=Float.Constants.positiveInfinity)
-      let (ms, mb) = paintsDraw(brush, hidden, drawing, ~cells)
-      {src: pngOf(brush.canvas, scale /. scaleOf(box)), ms, mb}
-    })
-  | OnPad => {
-      let player = readies(pad, drawing)
-      await nextFrame()
-      let shoots = (~width, ~height, ~scale) =>
-        pad.snapshot(~x=box.x, ~y=box.y, ~width, ~height, ~scale)
-      let start = Browser.now()
-      Case.plays(player, ~until=Float.Constants.positiveInfinity)
-      // One pixel makes the GPU finish.
-      ignore(await shoots(~width=1., ~height=1., ~scale=1.))
-      let ms = Browser.now() -. start
-      let png = await shoots(~width=box.width, ~height=box.height, ~scale)
-      png->Option.map(png => {src: `data:image/png;base64,${png}`, ms})
-    }
-  }
+  let player = readies(pad, drawing)
+  await nextFrame()
+  let shoots = (~width, ~height, ~scale) =>
+    pad.snapshot(~x=box.x, ~y=box.y, ~width, ~height, ~scale)
+  let start = Browser.now()
+  Case.plays(player, ~until=Float.Constants.positiveInfinity)
+  // One pixel makes the GPU finish.
+  ignore(await shoots(~width=1., ~height=1., ~scale=1.))
+  let ms = Browser.now() -. start
+  let png = await shoots(~width=box.width, ~height=box.height, ~scale)
+  png->Option.map(png => {src: `data:image/png;base64,${png}`, ms})
 }
 
 let pictureOf = (drawing: drawing, ~small) => {
@@ -370,8 +307,7 @@ let usePicture = (drawing: drawing, ~small) => {
   picture
 }
 
-let costOf = ({ms, ?mb}: picture) =>
-  `${ms->Float.toFixed} ms` ++ mb->Option.mapOr("", mb => ` · ${mb->Float.toFixed} MB`)
+let costOf = ({ms}: picture) => `${ms->Float.toFixed} ms`
 
 module Thumb = {
   @react.component
@@ -503,53 +439,6 @@ let playsOnPad = (drawing: drawing, ~place: unit => place, ~goes: unit => bool) 
     })
   )
 
-let puts: (Dom.element, Dom.element) => unit = %raw(`(paper, canvas) => {
-  canvas.className = "full__picture"
-  paper.append(canvas)
-}`)
-let takesOut: Dom.element => unit = %raw(`canvas => canvas.remove()`)
-let places: (Dom.element, float, float, float, float) => unit = %raw(`(canvas, x, y, w, h) => {
-  canvas.style.width = w + "px"
-  canvas.style.height = h + "px"
-  canvas.style.transform = "translate(" + x + "px, " + y + "px)"
-}`)
-
-/** Plays the drawing with a brush that has a canvas of its own, put on the
- * paper. `goes` paints up to a time, in ms, and says if all is painted. */
-let playsIn = (
-  canvas: Dom.element,
-  drawing: drawing,
-  ~paints: unit => float => bool,
-  ~paper,
-  ~place: unit => place,
-  ~goes: unit => bool,
-) =>
-  inTurn(() =>
-    Promise.make((resolve, _) => {
-      let box = boxFor(drawing.case)
-      let paints = paints()
-      let start = ref(None)
-      let ended = ref(false)
-      puts(paper, canvas)
-      let rec tick = now => {
-        let from = start.contents->Option.getOr(now)
-        start := Some(from)
-        if goes() {
-          if !ended.contents {
-            ended := paints(now -. from)
-          }
-          let {x, y, k} = place()
-          places(canvas, x, y, box.width *. k, box.height *. k)
-          Browser.frame(tick)
-        } else {
-          takesOut(canvas)
-          resolve()
-        }
-      }
-      Browser.frame(tick)
-    })
-  )
-
 module Picture = {
   @react.component
   let make = (~drawing: drawing, ~place: place, ~className="") => {
@@ -613,43 +502,8 @@ module Full = {
     let plays = () => {
       goes.current = true
       setPlaying(_ => true)
-      let place = () => now.current
-      let goes = () => goes.current
-      let plays = (canvas, paints) =>
-        paper.current
-        ->Nullable.toOption
-        ->Option.forEach(paper =>
-          playsIn(canvas, drawing, ~paints, ~paper, ~place, ~goes)->ignore
-        )
-      switch drawing.way.hand {
-      | Paint(kind) =>
-        Lazy.get(paintBrush)->Option.forEach(brush =>
-          plays(brush.canvas, () => {
-            let painting = paintingOf(brush, drawing, kind)
-            until => {
-              let ended = painting.goes(until)
-              painting.shows()
-              ended
-            }
-          })
-        )
-      | Draw({cells}) =>
-        Lazy.get(drawBrush)->Option.forEach(brush =>
-          plays(brush.canvas, () => {
-            let hidden = Pad.make(~wet=true)
-            let player = readies(hidden, drawing)
-            until => {
-              Case.plays(player, ~until)
-              ignore(paintsDraw(brush, hidden, drawing, ~cells))
-              until > player.ends
-            }
-          })
-        )
-      | OnPad => {
-          raises(true)
-          playsOnPad(drawing, ~place, ~goes)->ignore
-        }
-      }
+      raises(true)
+      playsOnPad(drawing, ~place=() => now.current, ~goes=() => goes.current)->ignore
     }
     let changes = next => {
       stops()

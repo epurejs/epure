@@ -194,7 +194,7 @@ are all optional:
 | `~wet` | allows wet paper in the tray |
 | `~page`, `~pages`, `~onPage` | the page settings, pages on for a new pen, and each change the tray makes |
 
-`pad.paintsWith` is the brush that paints: `Some(Oil2)`, `Some(Ink)` or
+`pad.paintsWith` is the brush that paints: `Some(Oil)`, `Some(Ink)` or
 `Some(Pencil)`, from `Tip`. Its lines are paint from the lift, in tiles over the
 wet paper and under the vector lines: `pad.strokes` holds none of them. With
 `None`, the pen draws vector lines, or paints wet paper. Undo puts the tiles
