@@ -559,14 +559,14 @@ given("a blank pad with wet paper", ({step}) => {
     let {past, future} = pad.contents.box.kept
     let kept =
       [...past, ...future]->Array.reduce(0., (sum, moment) =>
-        sum +. moment.paint->Option.mapOr(0., Wet.weightOf)
+        sum +. EpureSurface.Surface.bytes(moment.patch, Pad.wetLayer)
       )
     expect(kept).toBeGreaterThan(0.)
     expect(kept).toBeLessThanOrEqual(mb *. 1e6)
   })
   step("the first moment keeps the points of its stroke and no paper", () =>
     switch pad.contents.box.kept.past[0] {
-    | Some({paint: None, laid: ?Some(Brushed({raw}))}) => expect(raw->Array.length).toBe(2)
+    | Some({patch: None, laid: ?Some(Brushed({raw}))}) => expect(raw->Array.length).toBe(2)
     | _ => JsError.throwWithMessage("the first moment keeps its paper, or no points")
     }
   )

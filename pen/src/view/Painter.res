@@ -83,6 +83,9 @@ type curving = {first: Gl.location, pieces: Gl.location, sides: Gl.location}
 type table = {texture: Gl.texture, mutable rows: int}
 
 /** The curves of some lines on the GPU, their strokes and their tiles. */
+/** The vector line in hand: the line of a brush that paints is paint. */
+let vectorIn = (pad: Pad.t) => pad.live->Option.filter(live => live.painted != Some(true))
+
 type tables = {curves: table, inks: table, tiles: table}
 
 /** A range of curves to draw, with its widest half width. */
@@ -1116,7 +1119,7 @@ let sendsData = (painter: t, fx: effects) => {
     )
   )
   let seed = Ribbons.nextRow(ribbons)
-  pad.live->Option.forEach(live => rows->Array.set(seed, rowOf(live, painter.live.total)))
+  vectorIn(pad)->Option.forEach(live => rows->Array.set(seed, rowOf(live, painter.live.total)))
   sendsTable(painter.gl, fx.strokes, rows)
   fx.strokeCount = rows->Array.length
   let points = []
@@ -1131,7 +1134,7 @@ let sendsData = (painter: t, fx: effects) => {
       )
     }
   ribbons.rows->Array.forEachWithIndex((entry, row) => entry->Option.forEach(({stroke}) => adds(stroke, row)))
-  pad.live->Option.forEach(live => adds(live, seed))
+  vectorIn(pad)->Option.forEach(live => adds(live, seed))
   let sorted = points->Array.toSorted((a, b) => a->Array.getUnsafe(2) -. b->Array.getUnsafe(2))
   let kept = sorted->Array.slice(~start=Math.Int.max(0, sorted->Array.length - pointsKept))
   sendsTable(painter.gl, fx.points, kept)
@@ -1167,7 +1170,7 @@ let drawsPass = (painter: t, context: context, compiled: compiled, pass: Effect.
   | Particles({?start}) | Screen({?start}) => (start, None)
   | Ink => (None, None)
   }
-  let tip = pad.live->Option.flatMap(live => live.raw->Array.at(-1))
+  let tip = vectorIn(pad)->Option.flatMap(live => live.raw->Array.at(-1))
   Gl.uniform1f(gl, at("u_time"), now)
   Gl.uniform1f(gl, at("u_start"), start->Option.getOr(0.))
   Gl.uniform2f(gl, at("u_origin"), view.x, view.y)
@@ -1905,7 +1908,7 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
         pad.live->Option.forEach(live => painter.ribbons.fresh->Set.add(live.id))
         Ribbons.lives(
           painter.live,
-          pad.live->Option.filter(live => live.painted != Some(true)),
+          vectorIn(pad),
           ~tail=pad.tail,
           ~looks=looks(pad),
           ~normal=pad.settings.normal,

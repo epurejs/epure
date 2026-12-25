@@ -33,10 +33,11 @@ const pageOf = async () => {
   const context = await browser.newContext({ viewport: { width: 420, height: 800 }, deviceScaleFactor: 3 })
   await context.route(/__(trace|tune)/, (route) => route.fulfill({ body: '' }))
   const page = await context.newPage()
-  // The buttons of the tray change at once: a picture never takes them halfway.
+  // The buttons change at once: a picture never takes them halfway. Those of
+  // the page do not show: the paper under them does.
   await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style')
-    style.textContent = '*, *::before, *::after { transition: none !important; animation: none !important }'
+    style.textContent = '*, *::before, *::after { transition: none !important; animation: none !important } nav.tabs, .phone-done, .phone-home, .phone-recorder { visibility: hidden }'
     document.head.append(style)
   }))
   page.on('pageerror', (error) => errors.push(String(error)))
@@ -170,7 +171,7 @@ const returns = async (page, brush) => {
   await page.evaluate(line, YELLOW)
   const after = await shoots()
   const said = []
-  const tells = async (name, a, b) => { const { over, most, picture } = await compares(page, a, b); if (most > 0) { writeFileSync(join(out, `${brush}-${name}.diff.png`), Buffer.from(picture, 'base64')); bad++; said.push(`${name}: ${over} px, most ${most}`) } }
+  const tells = async (name, a, b) => { const { over, most, box, picture } = await compares(page, a, b); if (most > 0) { writeFileSync(join(out, `${brush}-${name}.diff.png`), Buffer.from(picture, 'base64')); bad++; said.push(`${name}: ${over} px, most ${most}, in ${box}`) } }
   await page.evaluate(() => the.undoes())
   // The color of the pen shows in the tray: it stays yellow.
   await page.evaluate((RED) => the.sets({ color: RED }), RED)
@@ -280,11 +281,12 @@ const compares = (page, a, b) => page.evaluate(async ([a, b]) => {
   const [one, two] = [await read(a), await read(b)]
   let over = 0, most = 0
   const far24 = []
+  let box
   const shown = new ImageData(one.width, one.height)
   // The paper only: the tray starts at 560 px.
   for (let i = 0; i < one.width * 560 * 3 * 4; i += 4) {
     const far = Math.max(...[0, 1, 2].map((k) => Math.abs(one.data[i + k] - two.data[i + k])))
-    if (far > 2) over++
+    if (far > 2) { over++; const x = (i / 4) % one.width, y = Math.floor(i / 4 / one.width); box = box ? [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x), Math.max(box[3], y)] : [x, y, x, y] }
     if (far > 24) far24.push([(i / 4) % one.width, Math.floor(i / 4 / one.width), far])
     most = Math.max(most, far)
     shown.data.set([255 - Math.min(255, far * 8), 255 - Math.min(255, far * 8), 255 - Math.min(255, far * 8), 255], i)
@@ -294,7 +296,7 @@ const compares = (page, a, b) => page.evaluate(async ([a, b]) => {
   const bytes = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer())
   let text = ''
   for (const byte of bytes) text += String.fromCharCode(byte)
-  return { over, most, places: far24.slice(0, 12), picture: btoa(text) }
+  return { over, most, box: box?.map((one) => Math.round(one / 3)), places: far24.slice(0, 12), picture: btoa(text) }
 }, [a.toString('base64'), b.toString('base64')])
 
 let bad = 0
@@ -316,9 +318,9 @@ try {
       writeFileSync(join(out, `${name}.png`), picture)
       const before = reference && join(reference, `${name}.png`)
       if (before && existsSync(before)) {
-        const { over, most, places, picture: shown } = await compares(page, readFileSync(before), picture)
+        const { over, most, box, places, picture: shown } = await compares(page, readFileSync(before), picture)
         if (over > 0) { bad++; writeFileSync(join(out, `${name}.diff.png`), Buffer.from(shown, 'base64')) }
-        console.log(`${over === 0 ? 'same' : 'DIFF'}  ${name}  ${over} px over 2, most ${most}  ${places.map((one) => one.join(',')).join(' ')}`)
+        console.log(`${over === 0 ? 'same' : 'DIFF'}  ${name}  ${over} px over 2, most ${most}  in ${box}  ${places.map((one) => one.join(',')).join(' ')}`)
       } else console.log(`drawn ${name}`)
     }
   }

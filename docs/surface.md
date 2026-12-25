@@ -51,6 +51,28 @@ A narrower region sends items to new lines. A stroke from a cut stays on its edg
 
 A gesture farther from all content than the height of the nearest item is **free**. It follows nothing.
 
+## One API for all brushes
+
+Every brush uses the same acts of `Surface` (Anna, 2026-12-25). The vector pen, gouache, oil, ink and the pencil differ only in their rule.
+
+| Act | What it does |
+| --- | --- |
+| `brush.begins(start)` | a line starts, with the look of the tray |
+| `brush.goes(points, ~lifted)` | the line goes on: the brush lays the points that are new |
+| `Surface.write` | the lift of the vector pen: the stroke goes into the ink tiles |
+| `Surface.ends` | the lift of a brush that paints, or of the eraser: the patch of what changed |
+| `Surface.wipes` | the eraser, in every layer of paint |
+| `Surface.takesBack` | a second finger comes: the line goes |
+| `Surface.swap` | undo and redo: puts a patch back, and answers the patch that undoes that |
+
+A **patch** holds the ink tiles and the paint of each layer that the act changed. A **layer** of paint gives three acts to the surface: `wipes`, `ends` and `clears` (`Paint.res`). The surface does not know how the layer keeps its paint. The pen gives two layers, `wet` and `brush`, and the vector lines lie over them. The scenarios are in `surface/src/design/Paint.feature`.
+
+::: rejected
+**A layer that paints its lines again**
+
+Ink, oil and the pencil had a canvas of their own. Undo and a pan painted all their lines again: 7 s for 400 lines of ink. A layer keeps its paint, and a patch keeps what a line changed.
+:::
+
 ## Rules
 
 ::: settled

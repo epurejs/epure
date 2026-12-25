@@ -116,6 +116,8 @@ type t = {
   caused: Map.t<string, Set.t<string>>,
   mutable mark: option<mark>,
   mutable turn: int,
+  /** The layers of paint of the host, the lowest first. */
+  mutable paints: array<Paint.layer>,
   mutable patch: patch,
   log: Log.t<news>,
 }
@@ -136,6 +138,7 @@ let make = (~tune=tuned): t => {
   caused: Map.make(),
   mark: None,
   turn: 0,
+  paints: [],
   patch: emptyPatch(),
   log: Log.make(),
 }
