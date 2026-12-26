@@ -55,9 +55,9 @@ The prefix gives the form of the block. It is not part of the text.
 | empty | empty block |
 | `#` to `####` and a space | heading |
 | `- ` | item |
-| `- [ ] `, `- [x] ` | task, open or done |
+| `- [ ] `, `- [/] `, `- [x] `, `- [-] ` | task: open, doing, done, cancelled |
 | `1. ` | numbered item |
-| `1. [ ] `, `1. [x] ` | numbered task |
+| `1. [ ] `, `1. [/] `, `1. [x] `, `1. [-] ` | numbered task |
 | `:: ` | display of one reference |
 | `---` | rule |
 | `---\|` | selected rule |
@@ -630,7 +630,7 @@ width of `1. `, as CommonMark nests it: `  1. [x] a` in a file is one step
 under the numbered task above, and the file writes it back `   1. [x] a`
 unless the item stays as the file had it. A nested item or task of a bullet is two
 spaces both ways. Enter on an empty nested numbered task puts it one step
-up as a numbered item, with no box.
+up and stays a task, open.
 
 Refused: the step inside the form, since each rule on a form would then
 carry it.
@@ -817,20 +817,27 @@ cells, as the Cells section says.
 ## Task
 
 A task is something to do, such as a proof the course asks for. It is an
-item with a box, open or done. On the port it is a GitHub task: `- [ ] text`
-or `- [x] text`.
+item with a box in one of four states: open `[ ]`, doing `[/]`, done `[x]` or
+cancelled `[-]`. On the port it is a GitHub task: `- [ ] text` or `- [x] text`.
+A cancelled task is struck through and half opaque, by `editor.css`.
 
 Two brackets and a space at the start of a paragraph, an item or a
-numbered item make an open task: `[] ` or `[ ] `. A ticked box, `[x] `, makes a done task. The text
+numbered item make an open task: `[] ` or `[ ] `. `[/] `, `[x] ` and `[-] ` make a doing, a done and a cancelled
+task. A dash may come first, with or without a space: `-[] `, `-[x] `. The text
 after the caret stays in the task. Enter after the box makes the task too.
-Backspace right after gives back what was typed. In the middle of a
+Backspace right after gives back what was typed. Backspace at the start of a task removes its box and keeps an item, `- [ ] |` becoming `- |`. In the middle of a
 paragraph, and in a block editor, the brackets stay text.
 
 Enter splits a task, as it splits an item, and the new task is always open:
 at the end, it opens an open task under it; in the middle, the second half
 is open; at the start, an open task opens above. Enter on an empty task
-leaves the list. A click on the box ticks the task, and a done task opens
-again.
+leaves the list. A click on the box ticks the task: an open task is done, and any other opens.
+
+Left arrow at the start of a task's text puts the caret in its box. `x` sets
+done, `/` doing, `-` cancelled and `o` open. Space cycles open, doing, done.
+Enter toggles open and done. Backspace or Delete removes the box and keeps an
+item with its text, at the same step. Tab or Right arrow leaves the box. Any
+other key leaves it and acts as it would in the text.
 
 Refused: an item whose text starts with `[x] `. The box is not text, as a
 heading's hashes are not, so offsets count from the first letter, and a

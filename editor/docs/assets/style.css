@@ -815,7 +815,6 @@ body {
 
 /* A task draws its box in place of the dash of an item. */
 
-.prose ul > li.task::before { content: none; }
 .prose ul > li.task { margin-left: -1.5em; }
 .prose .editor .task__box { display: inline-block; width: 0.8em; height: 0.8em; margin-right: 0.6em; vertical-align: -0.05em; border: 1.5px solid var(--black); cursor: pointer; user-select: none; }
 .prose .editor .task__box--done { background: var(--black); box-shadow: inset 0 0 0 2px #fff; }

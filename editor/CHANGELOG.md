@@ -3,6 +3,7 @@
 @epure/editor.
 
 - Unreleased
+  - Add the task states doing `[/]` and cancelled `[-]`, and the keys of a task's box: Left arrow at the start of the text enters it, `x`, `/`, `-` and `o` set the state, Space cycles, Enter toggles, Backspace or Delete removes the box, Tab leaves.
   - Fix `editor.css`: it styled no task. The box is drawn in its four states, and a cancelled task is struck through and half opaque. The box of a task in work is half full, in orange: `--editor-doing` sets the color.
 - 2026-12-15 **0.2.0**
   - Add `editor.css`, the default look of the grips, the drag, the menus and the cards. Import it once: `import "@epure/editor/editor.css"`. An editor that finds no stylesheet warns in development.

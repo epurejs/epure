@@ -92,8 +92,18 @@ let footnote: t = typed =>
   | None => None
   }
 
-// The boxes that make a task, and whether each makes it done.
-let boxes = [("[]", false), ("[ ]", false), ("[x]", true)]
+// The boxes that make a task, and the state each makes. A dash and a space
+// may come before the box, and the dash needs no space: `-[x]`.
+let boxes: array<(string, Doc.check)> = {
+  let marks: array<(string, Doc.check)> = [
+    ("[]", Todo),
+    ("[ ]", Todo),
+    ("[/]", Doing),
+    ("[x]", Done),
+    ("[-]", Cancelled),
+  ]
+  marks->Array.flatMap(((box, check)) => [(box, check), ("-" ++ box, check), ("- " ++ box, check)])
+}
 
 // A box and a space, the whole text before the caret in a paragraph, an
 // item or a numbered item, make it a task, open or done. Enter after the
@@ -108,11 +118,11 @@ let task: t = typed =>
     ->Array.find(((box, _)) =>
       enter ? before == box && typed.caret == content.text->String.length : before == box ++ " "
     )
-    ->Option.map(((_, done)) => {
+    ->Option.map(((_, check)) => {
       let content = Runs.splice(content, ~from=0, ~to=typed.caret, ~inserted=none)
       let form = switch form {
-      | Numbered(numbered) => Doc.Numbered({...numbered, box: Some(done)})
-      | _ => Task(done)
+      | Numbered(numbered) => Doc.Numbered({...numbered, box: Some(check)})
+      | _ => Task(check)
       }
       let doc = placed(typed, content, ~caret=0, ~pending=[])
       Edit.update(doc, Edit.indexOf(doc, typed.block), block => {...block, form})

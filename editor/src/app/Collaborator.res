@@ -110,7 +110,7 @@ let atCaret = (sim: t, doc: Doc.t): option<(Doc.id, int)> =>
       }
       let marked =
         Form.step->String.repeat(Doc.depthOf(block)) ++
-        Form.write(block.form, Inline.write(content, ~notation=false))
+          Form.write(block.form, Inline.write(content, ~notation=false))
       let at = marked->String.indexOf(sentinel)
       let shown = marked->String.replace(sentinel, "")
       Some((focus.block, Typed.mapped(at, ~old=shown, ~new=line)))
@@ -174,10 +174,10 @@ let splitAt = (sim: t, id: Doc.id, at: int): (Section.t, string) => {
           fresh,
           switch form {
           | Item => step ++ Form.lead(Item) ++ rest
-          | Task(_) => step ++ Form.lead(Task(false)) ++ rest
+          | Task(_) => step ++ Form.lead(Task(Todo)) ++ rest
           | Numbered(numbered) =>
             step ++
-            Form.lead(Numbered({...numbered, box: numbered.box->Option.map(_ => false)})) ++
+            Form.lead(Numbered({...numbered, box: numbered.box->Option.map(_ => Doc.Todo)})) ++
             rest
           | _ => rest
           },

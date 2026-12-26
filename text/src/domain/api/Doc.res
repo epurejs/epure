@@ -29,18 +29,22 @@ type align = Natural | Left | Right | Center
 // The header of a table: one alignment for each column.
 type table = {aligns: array<align>}
 
+// The state of a task's box: open `[ ]`, doing `[/]`, done `[x]` or
+// cancelled `[-]`.
+type check = Todo | Doing | Done | Cancelled
+
 // An item of a numbered list: the number it shows, and its box when it is
-// a task, done when true. The first item of a list holds any number, and
+// a task. The first item of a list holds any number, and
 // each item under it holds the number before plus one.
-type numbered = {number: int, box: option<bool>}
+type numbered = {number: int, box: option<check>}
 
 // The form of a block: prose, a heading with its level, an item of a
-// list, a task, which is an item with a box, done when true, an item of a
+// list, a task, which is an item with a box, an item of a
 // numbered list, a display, which holds one reference alone and draws it
 // as a block, the start of a callout, a code block, the header of a table,
 // a row of a table, a rule, which holds no text, or the definition of a
 // footnote with its label. On the port the form is the line's prefix, `# `,
-// `- `, `- [ ] ` or `- [x] `, `1. `, `:: ` or `::: `, the fence around the
+// `- `, `- [ ] `, `- [/] `, `- [x] ` or `- [-] `, `1. `, `:: ` or `::: `, the fence around the
 // code, the bars of a row, or `[^label]: `, and a rule is the row `---`; in
 // the model it is not text, so offsets count from the first letter. The text of a callout's start is its author, a newline, and
 // its date. The text of a code block is its language, a newline, and its
@@ -50,7 +54,7 @@ type form =
   | Paragraph
   | Heading(int)
   | Item
-  | Task(bool)
+  | Task(check)
   | Numbered(numbered)
   | Display
   | Callout(callout)

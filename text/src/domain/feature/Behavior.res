@@ -191,8 +191,8 @@ let halves = (form: Doc.form, ~moved): (Doc.form, Doc.form) =>
   | Prose({halves: Both}) => (form, form)
   | Prose({halves: Open}) =>
     let opened = switch form {
-    | Numbered(numbered) => Doc.Numbered({...numbered, box: Some(false)})
-    | _ => Task(false)
+    | Numbered(numbered) => Doc.Numbered({...numbered, box: Some(Todo)})
+    | _ => Task(Todo)
     }
     moved ? (opened, form) : (form, opened)
   | Prose({halves: Follows}) => moved ? (Paragraph, form) : (form, Paragraph)

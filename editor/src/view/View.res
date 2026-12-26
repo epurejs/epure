@@ -41,6 +41,9 @@ type state = {
   // The link whose address Cmd+K asks for. Selected words that are no link
   // yet have an empty address.
   mutable linking: option<Edit.linked>,
+  // The task whose box holds the caret. Left arrow at the start of a
+  // task's text enters it. The keys then set its state, and Tab leaves.
+  mutable boxed: option<Doc.id>,
   // An earlier text of the section, such as the last commit or the version
   // readers see: a block it does not hold draws with `editor__changed`.
   mutable since: option<Section.t>,
@@ -77,6 +80,7 @@ let prepare = (
     focusing: false,
     dismissed: None,
     linking: None,
+    boxed: None,
     since: None,
     touched: None,
     blocks,
@@ -115,6 +119,7 @@ let load = (state: state, loaded: Doc.t) => {
   state.selected = None
   state.dismissed = None
   state.linking = None
+  state.boxed = None
   state.live.typed = Typed.make(
     ~row=Storage.write(loaded, ~id=state.live.typed.row.id),
     ~doc=loaded,
@@ -835,18 +840,27 @@ let alignStyle = (align: option<Doc.align>): option<ReactDOM.Style.t> =>
   | Some(Natural) | None => None
   }
 
+// The word of a state in a class name.
+let state = (check: Doc.check) =>
+  switch check {
+  | Todo => "open"
+  | Doing => "doing"
+  | Done => "done"
+  | Cancelled => "cancelled"
+  }
+
 // The box of a task, drawn before its text. It counts as nothing, as a
 // separator counts as its character, and a click ticks the task.
 module TaskBox = {
   @react.component
-  let make = (~done, ~onTick: option<unit => unit>=?) => {
+  let make = (~check: Doc.check, ~focused=false, ~onTick: option<unit => unit>=?) => {
     let tagged = ReactDOM.Ref.callbackDomRef(node => {
       node->Nullable.toOption->Option.forEach(node => node->Browser.setAttribute("data-atom", ""))
       None
     })
     <>
       <span
-        className={done ? "task__box task__box--done" : "task__box"}
+        className={"task__box task__box--" ++ state(check) ++ (focused ? " task__box--focus" : "")}
         contentEditable=false
         ref=tagged
         onMouseDown={event => event->ReactEvent.Mouse.preventDefault}
@@ -1022,6 +1036,7 @@ module Block = {
     ~aligns: array<Doc.align>=[],
     ~cells: option<(int, int)>=?,
     ~onTick: option<Doc.id => unit>=?,
+    ~boxed=false,
     ~onHold: option<(Doc.id, ~extend: bool) => unit>=?,
     ~editable=true,
     ~highlight: option<highlight>=?,
@@ -1226,9 +1241,9 @@ module Block = {
     | Heading(3) => <h3 id ?className> {inner} </h3>
     | Heading(_) => <h4 id ?className> {inner} </h4>
     | Item => <li id ?className> {inner} </li>
-    | Task(done) | Numbered({box: Some(done)}) =>
-      <li id className={marked(done ? "task task--done" : "task")}>
-        <TaskBox done onTick=?{onTick->Option.map(tick => () => tick(block.id))} />
+    | Task(check) | Numbered({box: Some(check)}) =>
+      <li id className={marked("task task--" ++ state(check))}>
+        <TaskBox check focused=boxed onTick=?{onTick->Option.map(tick => () => tick(block.id))} />
         {inner}
       </li>
     | Numbered({box: None}) => <li id ?className> {inner} </li>
@@ -2231,7 +2246,58 @@ let make = (
         apply(_ => after)
       }
     }
+    // The caret in a task's box: x, o, / and - set its state, space cycles
+    // it, Enter toggles it, Backspace or Delete removes it, and Tab or an
+    // arrow leaves. Any other key leaves the box and acts as it would in the
+    // text.
+    let boxKey = switch (state.boxed, plain) {
+    | (Some(id), true) if Edit.boxAt(doc(state)) == Some(id) =>
+      let set = check => {
+        event->ReactEvent.Keyboard.preventDefault
+        apply(doc => Edit.setCheck(doc, ~id, check))
+        true
+      }
+      switch event->ReactEvent.Keyboard.key {
+      | "x" | "X" => set(Done)
+      | "o" | "O" => set(Todo)
+      | "/" => set(Doing)
+      | "-" => set(Cancelled)
+      | " " =>
+        event->ReactEvent.Keyboard.preventDefault
+        apply(doc => Edit.checked(doc, ~id, Edit.cycled))
+        true
+      | "Enter" =>
+        event->ReactEvent.Keyboard.preventDefault
+        apply(doc => Edit.tick(doc, ~id))
+        true
+      | "Backspace" | "Delete" =>
+        event->ReactEvent.Keyboard.preventDefault
+        state.boxed = None
+        apply(doc => Edit.unbox(doc, ~id))
+        true
+      | "Tab" | "ArrowRight" =>
+        event->ReactEvent.Keyboard.preventDefault
+        state.boxed = None
+        true
+      | _ =>
+        state.boxed = None
+        false
+      }
+    | (Some(_), _) =>
+      state.boxed = None
+      false
+    | (None, _) => false
+    }
+    let intoBox = if editable && plain && !boxKey && event->ReactEvent.Keyboard.key == "ArrowLeft" {
+      Edit.boxAt(doc(state))
+    } else {
+      None
+    }
     switch event->ReactEvent.Keyboard.key {
+    | _ if boxKey => ()
+    | "ArrowLeft" if intoBox != None =>
+      event->ReactEvent.Keyboard.preventDefault
+      state.boxed = intoBox
     | "Escape" if editable && carded(state) != None =>
       event->ReactEvent.Keyboard.preventDefault
       state.dismissed = carded(state)->Option.map(linkKey)
@@ -3518,6 +3584,7 @@ let make = (
                           aligns
                           cells=?{cellsOf(block)}
                           onTick=?{editable ? Some(id => apply(doc => Edit.tick(doc, ~id))) : None}
+                          boxed={state.boxed == Some(block.id)}
                           onHold=?{editable ? Some(holdRule) : None}
                           editable
                           ?highlight

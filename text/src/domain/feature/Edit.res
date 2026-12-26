@@ -668,6 +668,14 @@ let nest = (doc: Doc.t, ~up): Doc.t =>
     }
   }
 
+// The form of a task without its box: an item, or a numbered item.
+let unboxed = (form: Doc.form): option<Doc.form> =>
+  switch form {
+  | Task(_) => Some(Item)
+  | Numbered({box: Some(_)} as numbered) => Some(Numbered({...numbered, box: None}))
+  | _ => None
+  }
+
 // Backspace at the start of a block of prose. Right after a callout's start
 // it goes back into the start, and the only block of a callout, empty,
 // takes the callout with it and stays as an empty paragraph. A nested item
@@ -684,6 +692,8 @@ let backStart = (doc: Doc.t, index, prose: Behavior.prose) => {
     let paragraph = {...here, form: Paragraph, inCallout: ?None}
     {...splice(doc, ~from=index - 1, ~to=index + 1, [paragraph]), selection: caret(here.id, 0, [])}
   | _ if Doc.depthOf(here) > 0 => nest(doc, ~up=true)
+  | _ if unboxed(here.form) != None =>
+    update(doc, index, here => {...here, form: unboxed(here.form)->Option.getOr(here.form)})
   | _ if prose.unforms => update(doc, index, here => {...here, form: Paragraph})
   | Some(start) if afterStart => caretOn(doc, start.id, start.content.text->String.length)
   | Some(previous) if bare(previous) => caretOn(doc, previous.id, 0)
@@ -1130,13 +1140,7 @@ let splitProse = (doc: Doc.t, index, ~offset, ~id: Doc.id) => {
   let here = blockAt(doc, index)
   let content = here.content
   if Doc.depthOf(here) > 0 && content.text == "" {
-    let up = nest(doc, ~up=true)
-    // A numbered task that steps up empty is a numbered item.
-    switch here.form {
-    | Numbered({box: Some(_)} as numbered) =>
-      update(up, index, now => {...now, form: Numbered({...numbered, box: None})})
-    | _ => up
-    }
+    nest(doc, ~up=true)
   } else if Doc.isListed(here.form) && content.text == "" {
     update(doc, index, here => {...here, form: Paragraph})
   } else if (
@@ -2402,8 +2406,8 @@ let has = (was: Doc.form, form: Doc.form) =>
 let takes = (was: Doc.form, form: Doc.form): Doc.form =>
   switch (was, form) {
   | (Numbered(_), Numbered(_)) => was
-  | (Task(done), Numbered(numbered)) => Numbered({...numbered, box: Some(done)})
-  | (Numbered({box: Some(done)}), Item) => Task(done)
+  | (Task(check), Numbered(numbered)) => Numbered({...numbered, box: Some(check)})
+  | (Numbered({box: Some(check)}), Item) => Task(check)
   | _ => form
   }
 
@@ -2435,21 +2439,63 @@ let form = (doc: Doc.t, ~form: Doc.form): Doc.t =>
     settle({...doc, blocks})
   }
 
-// Ticks the task `id`: a done task opens, and an open one is done. Any
-// other block stays.
-let tick = (doc: Doc.t, ~id: Doc.id): Doc.t => {
+// The state after a tick: an open task is done, and any other opens.
+let ticked = (check: Doc.check): Doc.check =>
+  switch check {
+  | Todo => Done
+  | Doing | Done | Cancelled => Todo
+  }
+
+// Gives the task `id` the state `change` makes of its own. Any other block
+// stays.
+let checked = (doc: Doc.t, ~id: Doc.id, change: Doc.check => Doc.check): Doc.t => {
   ...doc,
   blocks: doc.blocks->Array.map(block =>
     switch block.form {
-    | Task(done) if block.id == id => {...block, form: Task(!done)}
-    | Numbered({box: Some(done)} as numbered) if block.id == id => {
+    | Task(check) if block.id == id => {...block, form: Task(change(check))}
+    | Numbered({box: Some(check)} as numbered) if block.id == id => {
         ...block,
-        form: Numbered({...numbered, box: Some(!done)}),
+        form: Numbered({...numbered, box: Some(change(check))}),
       }
     | _ => block
     }
   ),
 }
+
+// Ticks the task `id`: an open task is done, and any other opens.
+let tick = (doc: Doc.t, ~id: Doc.id): Doc.t => checked(doc, ~id, ticked)
+
+// Sets the state of the task `id`.
+let setCheck = (doc: Doc.t, ~id: Doc.id, check: Doc.check): Doc.t =>
+  checked(doc, ~id, _ => check)
+
+// The state after a space in the box: open, doing, done, then open again.
+// A cancelled task opens.
+let cycled = (check: Doc.check): Doc.check =>
+  switch check {
+  | Todo => Doing
+  | Doing => Done
+  | Done | Cancelled => Todo
+  }
+
+// Takes the box off a task: an item, or a numbered item, at the same step.
+let unbox = (doc: Doc.t, ~id: Doc.id): Doc.t =>
+  update(doc, indexOf(doc, id), block => {
+    ...block,
+    form: unboxed(block.form)->Option.getOr(block.form),
+  })
+
+// The task whose box a caret at the start of its text can enter: a caret,
+// no selection, at the start of a task.
+let boxAt = (doc: Doc.t): option<Doc.id> =>
+  switch doc.selection {
+  | Some(selection) if !Doc.isBlock(doc) && collapsed(selection) && selection.focus.offset == 0 =>
+    switch Doc.block(doc, selection.focus.block) {
+    | Some({form: Task(_) | Numbered({box: Some(_)}), id}) => Some(id)
+    | _ => None
+    }
+  | _ => None
+  }
 
 // Replaces the placement of an atom. No block and no text changes.
 let place = (doc: Doc.t, ~id: Doc.id, ~placement: dict<JSON.t>): Doc.t =>

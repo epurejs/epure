@@ -3,6 +3,7 @@
 @epure/text.
 
 - Unreleased
+  - Add the task states doing `[/]` and cancelled `[-]`. `Doc.Task` and a numbered task's `box` hold a `check`, and not a boolean. A dash with or without a space may come before the box typed: `-[x] `.
   - Fix an empty nested item that goes one step up: it takes the form of the item before it there, so under `1. [x]` it is `2. [ ]`.
 - 2026-12-15 **0.2.0**
   - Add nested lists: an item, a task and a numbered item have a step, in the model, the rows, the notation and a file. A file's nested list was one opaque block.

@@ -34,9 +34,27 @@ let indented = (line: string) =>
   | None => (0, line)
   }
 
-// The box of a task, after its dash: `[ ]` or `[x]`, then a space or the
-// end of the line, as GitHub reads it.
-let box = /^\[([ xX])\](?: |$)/
+// The box of a task, after its dash: `[ ]`, `[/]`, `[x]` or `[-]`, then a
+// space or the end of the line, as GitHub reads it.
+let box = /^\[([ xX\/-])\](?: |$)/
+
+// The state a character of a box stands for.
+let check = (char: string): Doc.check =>
+  switch char {
+  | "x" | "X" => Done
+  | "/" => Doing
+  | "-" => Cancelled
+  | _ => Todo
+  }
+
+// The characters between the brackets of a state.
+let mark = (check: Doc.check) =>
+  switch check {
+  | Todo => " "
+  | Doing => "/"
+  | Done => "x"
+  | Cancelled => "-"
+  }
 
 // The row of a rule.
 let rule = "---"
@@ -60,13 +78,12 @@ let footnoted = (line: string): option<(Doc.form, string)> =>
     ))
   )
 
-// The box of a task at the start of `rest`, done when ticked, and the text
-// after it.
+// The box of a task at the start of `rest`, its state, and the text after it.
 let boxed = (rest: string) =>
   box
   ->RegExp.exec(rest)
   ->Option.map(found => (
-    found->RegExp.Result.matches->Array.getUnsafe(0) != Some(" "),
+    found->RegExp.Result.matches->Array.getUnsafe(0)->Option.mapOr(Doc.Todo, check),
     rest->String.slice(~start=found->RegExp.Result.fullMatch->String.length),
   ))
 
@@ -118,12 +135,11 @@ let lead = (form: Doc.form) =>
   | Paragraph => ""
   | Heading(level) => "#"->String.repeat(level) ++ " "
   | Item => "- "
-  | Task(done) => done ? "- [x] " : "- [ ] "
+  | Task(check) => "- [" ++ mark(check) ++ "] "
   | Numbered({number, box}) =>
     Int.toString(number) ++
     switch box {
-    | Some(true) => ". [x] "
-    | Some(false) => ". [ ] "
+    | Some(check) => ". [" ++ mark(check) ++ "] "
     | None => ". "
     }
   | Display => ":: "

@@ -303,11 +303,11 @@ let rec walk = (state: state, context: context, node: node) =>
   | Element({tag: "br"}) => newLine(state, context.style)
   | Element({tag: "input"} as input) =>
     if input->attribute("type") == Some("checkbox") && trimmed(state.runs) == [] {
-      let done = input->attribute("checked") != None
+      let check = input->attribute("checked") != None ? Doc.Done : Todo
       context.form :=
         switch context.form.contents {
-        | Item => Task(done)
-        | Numbered(numbered) => Numbered({...numbered, box: Some(done)})
+        | Item => Task(check)
+        | Numbered(numbered) => Numbered({...numbered, box: Some(check)})
         | form => form
         }
     }

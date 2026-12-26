@@ -37,12 +37,89 @@ examples:
     after: |
       - [ ] |Prove that [0, 1] is compact.
 
+  - scenario: '-[] and a space make a task'
+    before: |
+      -[]|
+    when: 'input(-[] |)'
+    after: |
+      - [ ] |
+
+  - scenario: '-[x] and a space make a task'
+    before: |
+      -[x]|
+    when: 'input(-[x] |)'
+    after: |
+      - [x] |
+
+  - scenario: '[/] and a space make a task'
+    before: |
+      [/]|
+    when: 'input([/] |)'
+    after: |
+      - [/] |
+
+  - scenario: '[-] and a space make a task'
+    before: |
+      [-]|
+    when: 'input([-] |)'
+    after: |
+      - [-] |
+
+  - scenario: 'a dash, a space and [ ] make a task'
+    before: |
+      - |
+    when: 'input([ ] |)'
+    after: |
+      - [ ] |
+
+  - scenario: 'a dash, a space and [/] make a task'
+    before: |
+      - |
+    when: 'input([/] |)'
+    after: |
+      - [/] |
+
+  - scenario: 'a dash, a space and [x] make a task'
+    before: |
+      - |
+    when: 'input([x] |)'
+    after: |
+      - [x] |
+
+  - scenario: 'a dash, a space and [-] make a task'
+    before: |
+      - |
+    when: 'input([-] |)'
+    after: |
+      - [-] |
+
   - scenario: backspace right after a task is made gives back what was typed
     before: |
       []|
     when: ['input([] |)', backspace]
     after: |
       [] |
+
+  - scenario: backspace at the start of a task removes the box and keeps an item
+    before: |
+      - [ ] |
+    when: backspace
+    after: |
+      - |
+
+  - scenario: backspace at the start of a task keeps its text
+    before: |
+      - [x] |Prove it.
+    when: backspace
+    after: |
+      - |Prove it.
+
+  - scenario: backspace at the start of a numbered task keeps the number
+    before: |
+      1. [ ] |Prove it.
+    when: backspace
+    after: |
+      1. |Prove it.
 
   - scenario: two brackets in the middle of a paragraph stay text
     before: |
@@ -132,7 +209,7 @@ examples:
         1. [x] Open balls
         2. [ ] |
 
-  - scenario: enter on an empty nested numbered task leaves one step
+  - scenario: enter on an empty nested numbered task leaves one step and stays a task
     before: |
       1. [ ] Open sets
         1. [x] Open balls
@@ -141,7 +218,7 @@ examples:
     after: |
       1. [ ] Open sets
         1. [x] Open balls
-      2. |
+      2. [ ] |
 
   - scenario: two brackets and a space at the start of a nested numbered item make a nested numbered task
     before: |
