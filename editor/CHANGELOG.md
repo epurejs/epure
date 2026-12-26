@@ -2,6 +2,8 @@
 
 @epure/editor.
 
+- Unreleased
+  - Fix `editor.css`: it styled no task. The box is drawn in its four states, and a cancelled task is struck through and half opaque. The box of a task in work is half full, in orange: `--editor-doing` sets the color.
 - 2026-12-15 **0.2.0**
   - Add `editor.css`, the default look of the grips, the drag, the menus and the cards. Import it once: `import "@epure/editor/editor.css"`. An editor that finds no stylesheet warns in development.
   - Add `since`, an earlier text such as the last commit: each block that changed since has the class `editor__changed`, with a bar on its right in `editor.css`.

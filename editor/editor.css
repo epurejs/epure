@@ -2,10 +2,10 @@
    Import it once: import "@epure/editor/editor.css"
 
    A rule of the host that is in no layer wins over each rule here, but the
-   steps of a nested list. Three variables give the colors: --editor-accent,
+   steps of a nested list. Four variables give the colors: --editor-accent,
    the color of the text by default, --editor-surface, the ground of what
-   floats over the text, and --editor-changed, the mark of a block that
-   changed. --editor-step is the indent of one step of a nested list. */
+   floats over the text, --editor-changed, the mark of a block that changed,
+   and --editor-doing, the box of a task in work. --editor-step is the indent of one step of a nested list. */
 
 @layer epure.editor {
   /* The editor reads this mark in development, and warns without it. */
@@ -14,6 +14,44 @@
   /* The grips stand in the margin, which the host gives: 1.5rem on the
      left, or 3.25rem with the edit button. */
   .editor__gutter { right: 100%; width: 1.5rem; }
+  /* A task draws its box in place of the dash. Four states: open, doing,
+     done, cancelled. A cancelled task is struck through and half opaque. */
+  .editor li.task::before { content: none; }
+  .editor .task__box {
+    display: inline-block;
+    box-sizing: border-box;
+    position: relative;
+    width: 0.8em;
+    height: 0.8em;
+    margin-right: 0.6em;
+    vertical-align: -0.05em;
+    border: 1.5px solid currentColor;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  /* Half of the square of a done task. The color is important: a host that
+     sets the border of the box would hide it. */
+  .editor .task__box--doing { border-color: var(--editor-doing, #e08a1e) !important; }
+  .editor .task__box--doing::after {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    background: linear-gradient(to top left, var(--editor-doing, #e08a1e) 50%, transparent 50%);
+  }
+  .editor .task__box--done { background: currentColor; box-shadow: inset 0 0 0 2px var(--editor-surface, #fff); }
+  .editor .task__box--cancelled::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(50% - 0.75px);
+    height: 1.5px;
+    background: currentColor;
+  }
+  .editor .task__box--focus { outline: 2px solid currentColor; outline-offset: 2px; }
+  .editor .task--cancelled { text-decoration: line-through; opacity: 0.5; }
+
   .editor__grip,
   .editor__column-grip {
     text-align: center;

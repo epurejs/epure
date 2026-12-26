@@ -112,7 +112,8 @@ Peer dependencies: `react`, `react-dom`, `tilia`, `@tilia/react`,
   cards do not show, and the editor warns in development. Its rules are in
   `@layer epure.editor`, so a host rule in no layer wins, but over the steps of
   a nested list. A host with its own layers names `epure` in their order.
-- Set `--editor-accent`, `--editor-surface` and `--editor-changed` for its
+- Set `--editor-accent`, `--editor-surface`, `--editor-changed` and
+  `--editor-doing` for its
   colors. Leave 3.25rem on
   the left of the editor for the grip and the edit button.
 - The host styles the text: `callout`, `table`, `atom`, `code` and the prose.
