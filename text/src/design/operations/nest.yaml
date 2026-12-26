@@ -178,6 +178,49 @@ examples:
       - Open sets
       - |The open ball
 
+  - scenario: backspace on an empty item under a numbered task makes it the next task, open
+    before: |
+      1. [x] Open sets
+        - The open ball
+        - The whole space|
+      2. [ ] Closed sets
+    when: [enter, backspace]
+    after: |
+      1. [x] Open sets
+        - The open ball
+        - The whole space
+      2. [ ] |
+      3. [ ] Closed sets
+
+  - scenario: enter on an empty item under a numbered task makes it the next task, open
+    before: |
+      1. [x] Open sets
+        - The open ball
+        - |
+    when: enter
+    after: |
+      1. [x] Open sets
+        - The open ball
+      2. [ ] |
+
+  - scenario: shift tab on an empty item under a task makes it an open task
+    before: |
+      - [x] Open sets
+        - |
+    when: shiftTab
+    after: |
+      - [x] Open sets
+      - [ ] |
+
+  - scenario: shift tab on an item with text under a numbered task keeps its form
+    before: |
+      1. [x] Open sets
+        - The open ball|
+    when: shiftTab
+    after: |
+      1. [x] Open sets
+      - The open ball|
+
   - scenario: item on a nested item turns it into prose and brings the items under it to the first step
     before: |
       - Open sets

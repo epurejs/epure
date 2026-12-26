@@ -617,6 +617,10 @@ Enter opens an item at the same step. Enter on an empty nested item and
 Backspace at the start of a nested item put it one step up. At the first
 step they leave the list, as Item shows.
 
+An empty item that goes one step up takes the form of the item before it at its
+new step: under `1. [x]` it is `2. [ ]`, with an open box. An item with text
+keeps its form.
+
 A numbered list counts at each step on its own, and the items under an item
 do not end its list. An item that starts a list at its new step takes the
 number one.

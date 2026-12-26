@@ -609,7 +609,9 @@ let undoes = (doc: Doc.t) =>
 // Puts each item the selection holds one step deeper, or with `up` one step
 // up, and the items under it with it. A numbered item that starts a list at
 // its new step takes the number one, and so does one that its list leaves
-// behind. The document stays the same when no item can move.
+// behind. One empty item that goes up takes the form of the item before it at
+// its new step, with an open box when that one has a box. The document stays
+// the same when no item can move.
 let nest = (doc: Doc.t, ~up): Doc.t =>
   switch doc.selection {
   | None => doc
@@ -638,6 +640,18 @@ let nest = (doc: Doc.t, ~up): Doc.t =>
       doc
     } else {
       let above = (blocks, index) => blocks->Array.slice(~start=0, ~end=index)
+      let nested = nested->Array.mapWithIndex((block, index) =>
+        if up && from == to && index == from && block.content.text == "" {
+          switch Nesting.sibling(above(nested, index), block) {
+          | Some({form}) =>
+            let (_, form) = Behavior.halves(form, ~moved=false)
+            {...block, form}
+          | None => block
+          }
+        } else {
+          block
+        }
+      )
       let blocks = nested->Array.mapWithIndex((block, index) =>
         switch block.form {
         | Numbered(numbered)

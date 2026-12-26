@@ -2,6 +2,8 @@
 
 @epure/text.
 
+- Unreleased
+  - Fix an empty nested item that goes one step up: it takes the form of the item before it there, so under `1. [x]` it is `2. [ ]`.
 - 2026-12-15 **0.2.0**
   - Add nested lists: an item, a task and a numbered item have a step, in the model, the rows, the notation and a file. A file's nested list was one opaque block.
   - Add numbered tasks at a step: the reader takes two spaces under a numbered item as one step, a file writes three, and Enter on an empty nested numbered task puts it one step up.
