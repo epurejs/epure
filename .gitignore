@@ -29,3 +29,4 @@ editor/docs/dist/
 # maia keeps its open notes here while it runs.
 .maia/open-notes.json
 editor/.maia/open-notes.json
+finger/.maia/open-notes.json
