@@ -18,6 +18,7 @@ type pointer = EpureSurface.Pointer.pointer = {
   t?: float,
   altitude?: float,
   azimuth?: float,
+  turn?: float,
   /** A mouse moves as the pen does, but it never hovers as a pencil. */
   mouse?: bool,
 }
@@ -181,6 +182,7 @@ let pointOf = (view: view, pointer: pointer): Ink.point => {
     t: ?pointer.t,
     altitude: ?pointer.altitude,
     azimuth: ?pointer.azimuth,
+    turn: ?pointer.turn,
   }
 }
 

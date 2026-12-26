@@ -18,7 +18,7 @@ let blue: Wet.brush = {color: Some({l: 0.5, c: 0.15, h: 260.}), load: 1.}
 let yellow: Wet.brush = {color: Some({l: 0.85, c: 0.17, h: 95.}), load: 0.4}
 
 /** A stroke in pieces of `step` units, as a finger gives its points. */
-let strokes = (paper: Wet.t, brush: Wet.brush, a: spot, b: spot, ~radius, ~opacity=1., ~step=4., ~kept=Dict.make()) => {
+let strokes = (paper: Wet.t, brush: Wet.brush, a: spot, b: spot, ~radius, ~opacity=1., ~nib=?, ~step=4., ~kept=Dict.make(), ~model=?) => {
   let length = Math.hypot(b.x -. a.x, b.y -. a.y)
   let count = Math.max(1., Math.ceil(length /. step))->Float.toInt
   let brush = ref(brush)
@@ -33,6 +33,8 @@ let strokes = (paper: Wet.t, brush: Wet.brush, a: spot, b: spot, ~radius, ~opaci
         at(Int.toFloat(k) /. Int.toFloat(count)),
         ~radii=(radius, radius),
         ~opacity,
+        ~nib?,
+        ~model?,
       )
   }
   Wet.settled(paper, brush.contents)
@@ -52,7 +54,25 @@ let paints = (paper: Wet.t) => {
   let kept = Dict.make()
   let there = strokes(paper, blue, {x: 30., y: 300.}, {x: 400., y: 300.}, ~radius=10., ~opacity=0.7, ~kept)
   let back = strokes(paper, there, {x: 400., y: 300.}, {x: 30., y: 300.}, ~radius=10., ~opacity=0.7, ~kept)
-  [one, two, three, four, there, back]
+  // The smudge out of the paint, into it, and over its edge at 60%.
+  let model = Tune.smudge
+  let smudge = (a: spot, b: spot, ~opacity=1.) => strokes(paper, {color: None, load: 0.}, a, b, ~radius=14., ~opacity, ~model)
+  let out = smudge({x: 200., y: 300.}, {x: 200., y: 400.})
+  let into = smudge({x: 260., y: 400.}, {x: 260., y: 290.})
+  let light = smudge({x: 300., y: 280.}, {x: 340., y: 360.}, ~opacity=0.6)
+  // The eraser at 30% and at 70%, there and back in one stroke.
+  [(0.3, 80.), (0.7, 160.)]->Array.forEach(((opacity, x)) => {
+    let kept = Dict.make()
+    let (a, b): (spot, spot) = ({x, y: 260.}, {x: x +. 30., y: 340.})
+    Wet.wipe(paper, kept, a, b, ~width=30., ~opacity)
+    Wet.wipe(paper, kept, b, a, ~width=30., ~opacity)
+  })
+  // Uneven and flat brushes, on bare paper, over paint, and as the smudge.
+  let uneven = strokes(paper, red, {x: 60., y: 450.}, {x: 240., y: 520.}, ~radius=16., ~nib=Nib.make(~form=0.15, ~angle=0., ~time=Some(3000.)))
+  let nib = Nib.make(~form=0.86, ~angle=40., ~time=Some(9000.))
+  let flat = strokes(paper, blue, {x: 300., y: 440.}, {x: 120., y: 500.}, ~radius=20., ~nib)
+  let smear = strokes(paper, {color: None, load: 0.}, {x: 150., y: 420.}, {x: 180., y: 540.}, ~radius=20., ~nib, ~model)
+  [uneven, flat, smear, one, two, three, four, there, back, out, into, light]
 }
 
 let hueGap = (a, b) => Math.abs(Float.mod(a -. b +. 540., 360.) -. 180.)
@@ -87,6 +107,14 @@ let compares = (cpu: Wet.t, gpu: Wet.t) => {
     }
   })
   (cells.contents, off.contents, worst)
+}
+
+/** The time of a smudge as long, over a ground of paint and out of it. */
+let smudges = (paper: Wet.t, ~radius) => {
+  ignore(strokes(paper, red, {x: 0., y: 300.}, {x: 200., y: 300.}, ~radius))
+  let start = now()
+  ignore(strokes(paper, {color: None, load: 0.}, {x: 0., y: 300.}, {x: 400., y: 300.}, ~radius, ~model=Tune.smudge))
+  now() -. start
 }
 
 let times = (paper: Wet.t, ~radius) => {
@@ -126,6 +154,15 @@ let run = () =>
             let paper = Wet.make()
             paper.engine := Some(engine)
             let onGpu = times(paper, ~radius)
+            `  radius ${radius->Float.toString}: CPU ${onCpu->Float.toFixed(~digits=1)} ms, GPU ${onGpu->Float.toFixed(~digits=1)} ms`
+          }),
+          "",
+          "A smudge of 400 units in pieces of 4, by radius:",
+          ...[4., 12., 24., 48.]->Array.map(radius => {
+            let onCpu = smudges(Wet.make(), ~radius)
+            let paper = Wet.make()
+            paper.engine := Some(engine)
+            let onGpu = smudges(paper, ~radius)
             `  radius ${radius->Float.toString}: CPU ${onCpu->Float.toFixed(~digits=1)} ms, GPU ${onGpu->Float.toFixed(~digits=1)} ms`
           }),
         ]

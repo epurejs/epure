@@ -80,13 +80,11 @@ Feature: Tray
   options, or closes them. The paint options and the brush options may show
   at once, the brush options above (Anna, 2026-12-26). A tap on undo takes the last change
   back. A hold shows redo above it: a slide there and a lift, or a tap, does
-  redo. Refused (Anna, 2026-12-26): a hold that repeats undo. A tap on the eraser chooses it, and a hold of
-  the pen or of a finger turns its width with the dial of the line button, up and down
-  only: the same round at the top left of the pen or the finger, as wide as it erases,
-  and up widens and down thins by the same rule, in four steps of 28 px an
-  octave, and at the same speed with no steps with the switch zoom. A move to the side
-  changes nothing: an eraser has no opacity.
-  Refused: the line of the old dial above the pen for the eraser.
+  redo. Refused (Anna, 2026-12-26): a hold that repeats undo. A tap on the eraser chooses it. While it is on, the
+  line button is its dial (Anna, 2026-12-26): a drag sets the width and the opacity
+  of the eraser, and the pen keeps its own. The button and the preview show a white round
+  in a black edge. A tap on the line button, or a touch on the color, brings the pen
+  back. Refused: a hold on the eraser that turned its width, with no opacity.
   Refused: the hold of 150 ms on the color before its ring opened: the press
   on the line was at once, and the color felt slow. Refused: one row of
   options at a time, which closed the paint options at a tap on the line.
@@ -132,8 +130,8 @@ Feature: Tray
   and the eraser. A row of more than seven icons goes on to a second line,
   and each row starts on a line of its own. The paint options, one line of
   seven: the most used first, on the strong side, the pick, the filled
-  area, wet paper when the host allows it and the theme when the host gives
-  its switch; then the empty places; then the things set once, at the far
+  area, wet paper when the host allows it, the theme when the host gives
+  its switch and the finger; then the empty places; then the things set once, at the far
   end, the palette, the paper and the rows of wells. For a right hand the
   pick is at the left and the rows at the far right; a left hand mirrors
   them. The pick starts the eyedropper for the pen. The rows show two rows
@@ -159,13 +157,15 @@ Feature: Tray
   own, and its row in place of the paint options: the page settings are the
   paper's. Refused: the hexagons of the palettes around the pen: the kind
   of palette is the sign of the palette.
-  The brush options: redo, the pressure, the gravity, the drop
+  The brush options: redo, the pressure, the gravity, the shape of the brush while
+  a brush paints, the drop
   when the host allows wet paper, the width on the screen (the switch
-  "zoom"), the hand and the finger: with wet paper, one line of seven. A tap
-  on the drop cleans the brush, and a hold fills it and keeps it filled. The width of the eraser is the hold
-  on the eraser of the bar: the eraser keeps its own width.
+  "zoom") and the hand: with wet paper, one line of seven. The finger is a paint
+  option (Anna, 2026-12-26: the shape had no room). A tap
+  on the drop cleans the brush, and a hold fills it and keeps it filled. The width and the opacity of the
+  eraser are the line button while the eraser is on: the eraser keeps its own.
   Refused: a second eraser in the brush options, useless beside the one of
-  the bar. Refused: the line button setting the eraser's width.
+  the bar.
 
   The finger switches the finger mode. On, a finger draws as the pen does,
   as with the host's option `finger`, and acts on the tray as the pen. Off,
@@ -217,6 +217,8 @@ Feature: Tray
   along the way of its hue, in the band, so the ring fits in the window. If
   it still does not fit, the ring stays in the window, and the pen starts a
   little off its hue, on another hue or in the center.
+  Under a finger, the dot always starts in the middle of the band: the ring
+  moves into the window and the dot goes with it (Anna, 2026-12-26).
   Refused: hues that turn so the base hue lies under the pen. Refused: the
   ring of the color button centered on the button, with the pen in its
   center at the press: it looked nice, but the person did not see where the
@@ -257,13 +259,15 @@ Feature: Tray
   edge of the square needed a finger out of the window.
 
   The center of the ring is cut on its diagonal. One half shows the color
-  before the hold, and the other half shows the selected color. Under a
-  finger, the center does nothing: the dot there gives back the color before
-  the press, and a lift there keeps it. The pen in the center opens the
+  before the hold, and the other half shows the selected color. The pen in
+  the center, or the dot of a finger, opens the
   square of lightness and strength, on the hue the pen had before it
   entered, or the color before the hold when it never left it. A ring
   clamped into the window that starts with the pen in its center waits
   until the pen has been on the band. The ring of a swatch is the same.
+  Refused: a center that does nothing under a finger and gives back the color
+  before the press. With the tray far down, the finger has little room to
+  leave the ring, and the center is near (Anna, 2026-12-26).
   Refused: hexagons or an eyedropper in the center of the ring: the palette,
   the picker, the width, the opacity and the options. The eyedropper is in
   the paint options, the width and the opacity are the dial of the line
@@ -825,7 +829,7 @@ Feature: Tray
 
   Scenario: The paint options hold the most used first, then the palette, the paper and the rows
     When the pen taps the color button
-    Then the paint options hold "pick, palette, paper, rows"
+    Then the paint options hold "pick, finger, palette, paper, rows"
 
   Scenario: For a right hand, the most used stand at the left and the rows at the far right
     When the pen taps the color button
@@ -842,7 +846,7 @@ Feature: Tray
     Given the host allows wet paper
     And the host gives the theme switch
     When the pen taps the color button
-    Then the paint options hold "pick, theme, palette, paper, rows"
+    Then the paint options hold "pick, theme, finger, palette, paper, rows"
     And the option "rows" is in column 7 of line 1 of the options
 
   # The paper options
@@ -976,21 +980,61 @@ Feature: Tray
 
   # The brush options
 
-  Scenario: The brush options hold redo, the pressure, the gravity, the zoom, the finger and the hand
+  Scenario: The brush options hold redo, the pressure, the gravity, the zoom and the hand
     When the pen taps the line button
-    Then the brush options hold "redo, pressure, gravity, zoom, finger, hand"
+    Then the brush options hold "redo, pressure, gravity, zoom, hand"
 
   Scenario: With wet paper, the brush options hold the drop
     Given the host allows wet paper
     When the pen taps the line button
-    Then the brush options hold "redo, pressure, gravity, drop, zoom, finger, hand"
+    Then the brush options hold "redo, pressure, gravity, drop, zoom, hand"
 
   Scenario: On wet paper, the drop lies in the bar and the fill in the brush options
     Given the host allows wet paper
     And the pen paints on wet paper
     When the pen taps the line button
     Then the bar holds "undo, drop, color, line, wet, eraser"
-    And the brush options hold "redo, pressure, gravity, fill, zoom, finger, hand"
+    And the brush options hold "redo, pressure, gravity, shape, fill, zoom, hand"
+
+  # The shape of gouache, ink and the pencil: a drag up makes the brush
+  # irregular, then flat, and a drag to the side turns
+  # it (Anna, 2026-12-26).
+
+  Scenario: The brush is round and a little irregular at the start
+    Then the brush has the form 0.15 and an angle of 0
+
+  Scenario: A drag up on the shape makes the brush flat, and a drag to the right turns it
+    Given the host allows wet paper
+    And the pen paints on wet paper
+    And the pen tapped the line button
+    When the pen touches the option "shape"
+    And the pen moves by (30,-80)
+    Then the brush has the form 0.55 and an angle of 30
+
+  Scenario: A drag down on the shape makes the brush a circle
+    Given the host allows wet paper
+    And the pen paints on wet paper
+    And the pen tapped the line button
+    When the pen touches the option "shape"
+    And the pen moves by (0,60)
+    Then the brush has the form 0 and an angle of 0
+
+  Scenario: The option shows one outline for the whole drag, new at each touch
+    Given the host allows wet paper
+    And the pen paints on wet paper
+    And the pen tapped the line button
+    When the pen touches the option "shape"
+    Then the option "shape" shows a new outline
+    When the pen moves by (30,-80)
+    Then the option "shape" shows the same outline
+
+  Scenario: The angle of the brush turns round after 90 degrees
+    Given the host allows wet paper
+    And the pen paints on wet paper
+    And the pen tapped the line button
+    When the pen touches the option "shape"
+    And the pen moves by (100,-80)
+    Then the brush has the form 0.55 and an angle of -80
 
   Scenario: The switch to wet paper gives the drop half
     Given the host allows wet paper
@@ -1065,24 +1109,24 @@ Feature: Tray
   # The finger mode
 
   Scenario: The pen mode is on at the start
-    When the pen taps the line button
+    When the pen taps the color button
     Then the finger mode is off
     And the option "finger" is off
 
   Scenario: A tap on the finger turns the finger mode on
-    Given the pen opened the brush options
+    Given the pen opened the paint options
     When the pen taps the option "finger"
     Then the finger mode is on
     And the option "finger" is on
 
   Scenario: A second tap on the finger turns the pen mode back on
-    Given the pen opened the brush options
+    Given the pen opened the paint options
     And the pen tapped the option "finger"
     When the pen taps the option "finger"
     Then the finger mode is off
 
   Scenario: The device keeps the finger mode
-    Given the pen opened the brush options
+    Given the pen opened the paint options
     And the pen tapped the option "finger"
     When the host loads the pad again from its settings
     Then the finger mode is on
@@ -1845,17 +1889,68 @@ Feature: Tray
     And the ring is inside the window
 
   # With no wells and no board, the bar lies at the bottom of the phone. The
-  # ring keeps 86 units under it, 46 for the finger under its dot and 40 for its
-  # way on the square, and starts higher (Anna, 2026-12-26): else the finger
-  # could not leave the ring on the side of the blue.
+  # dot still starts halfway between the center and the outer edge, on its color:
+  # a ring that would leave the window moves up, and the dot with it. The dot goes
+  # down faster than the finger there, so it reaches the square and its dark
+  # edge (Anna, 2026-12-26). Refused: a ring that kept 86 units under it, where
+  # the dot started at the outer edge, and the square opened at once.
+
+  Scenario: On mobile, with no wells and no board, the ring of a purple starts in the middle of the band
+    Given a mobile pad in a window of 390 by 664
+    And a finger tapped the handle
+    And the pen has the color of "purple"
+    When a finger touches the color button
+    Then the dot is halfway between the center and the outer edge
+    And the ring is inside the window
+
+  Scenario: On mobile, with no wells and no board, the ring of a blue starts in the middle of the band
+    Given a mobile pad in a window of 390 by 664
+    And a finger tapped the handle
+    And the pen has the color of "blue"
+    When a finger touches the color button
+    Then the dot is halfway between the center and the outer edge
+    And the ring is inside the window
+
+  Scenario: On mobile, with no wells and no board, the ring of a yellow starts in the middle of the band
+    Given a mobile pad in a window of 390 by 664
+    And a finger tapped the handle
+    And the pen has the color of "yellow"
+    When a finger touches the color button
+    Then the dot is halfway between the center and the outer edge
+    And the ring is inside the window
+
+  Scenario: On mobile, with no wells and no board, the ring of a green starts in the middle of the band
+    Given a mobile pad in a window of 390 by 664
+    And a finger tapped the handle
+    And the pen has the color of "green"
+    When a finger touches the color button
+    Then the dot is halfway between the center and the outer edge
+    And the ring is inside the window
+
+  Scenario: On mobile, with no wells and no board, the ring of a red starts in the middle of the band
+    Given a mobile pad in a window of 390 by 664
+    And a finger tapped the handle
+    And the pen has the color of "red"
+    When a finger touches the color button
+    Then the dot is halfway between the center and the outer edge
+    And the ring is inside the window
+
+  Scenario: On mobile, a small move down from a purple opens no square
+    Given a mobile pad in a window of 390 by 664
+    And a finger tapped the handle
+    And the pen has the color of "purple"
+    When a finger touches the color button and moves down 14 px
+    Then no square is open
 
   Scenario: On mobile, with no wells and no board, the finger reaches the square of blue
-    Given a mobile pad in a window of 390 by 844
+    Given a mobile pad in a window of 390 by 664
     And a finger tapped the handle
+    And a finger tapped the "blue" well
     When a finger presses the color button and slides out over the hue of the "blue" well
     Then the square is open on the hue of the "blue" well
-    And the finger has at least 60 px under it
     And the square lies whole in the window
+    When the finger moves to the bottom edge of the window
+    Then the selected color is nearly black
 
   Scenario: On mobile, a square that would cross the edge lies whole in the window
     Given a mobile pad in a window of 390 by 844
@@ -2259,7 +2354,7 @@ Feature: Tray
     And the pen lifts
     Then the pen has the color "#000000ff"
 
-  # The center: the square for the pen, nothing under a finger
+  # The center: the square, for the pen and for a finger
 
   Scenario: The pen in the center of the ring opens the square
     Given the pen tapped the "red" well
@@ -2276,15 +2371,26 @@ Feature: Tray
     Then the square is open
     And the square holds another hue than the "red" well
 
-  Scenario: Under a finger, the center of the ring does nothing
+  Scenario: Under a finger, the center of the ring opens the square
     Given a pad where the finger draws
     And the tray is at (400,300) in a window of 1024 by 768
     And a finger tapped the "red" well
     And a finger touched the color button
     And the finger moves a quarter turn along the band
     When the finger moves the dot into the center
-    Then the ring gives back the color before the press
-    And the color button shows the color of the "red" well
+    Then the square is open
+    And the square holds another hue than the "red" well
+
+  Scenario: On mobile, with the tray far down, the center opens the square on the color of the pen
+    Given a mobile pad in a window of 390 by 664
+    And a finger tapped the handle
+    And the pen has the color of "purple"
+    When a finger presses the color button and slides into the center
+    Then the square is open on the hue of the pen
+    And the square lies whole in the window
+    And the dot lies on the selected color in the square
+    When the finger moves to the bottom edge of the window
+    Then the selected color is nearly black
 
   # The eyedropper of the pen copies the color of a well
 
@@ -2583,7 +2689,7 @@ Feature: Tray
     Given the host allows wet paper
     And the pen paints on wet paper with the drop "empty"
     And the pen tapped the "red" well
-    When the pen draws a line 300 long on the page without lifting
+    When the pen draws a line 132 long on the page without lifting
     Then the color button shows a load of 50% in its circle
 
   Scenario: Under the Board, the color button shows a full load
@@ -2776,6 +2882,69 @@ Feature: Tray
     When the pen taps the first line
     Then the pen has the width 16 at 35%
 
+  # With the switch zoom, the width of the pen is on the screen, and a line keeps
+  # its width on the paper: the picker gives the width that the line shows, so
+  # the next line is as wide (Anna, 2026-12-26).
+
+  Scenario: With the switch zoom, a line gives the pen the width that it shows on the screen
+    Given the pen is set to the width 3 at 100%
+    And the pen drew 1 lines on the page
+    And the width stays on the screen at any zoom
+    And the page is zoomed to 2
+    And the pen tapped the "brush 8" well
+    And the pen chose the picker of the pen
+    When the pen taps the first line where it shows
+    Then the pen has the width 6 at 100%
+
+  Scenario: With no switch zoom, a line gives the pen its width on the paper at each zoom
+    Given the pen is set to the width 3 at 100%
+    And the pen drew 1 lines on the page
+    And the page is zoomed to 2
+    And the pen tapped the "brush 8" well
+    And the pen chose the picker of the pen
+    When the pen taps the first line where it shows
+    Then the pen has the width 3 at 100%
+
+  Scenario: With the switch zoom, a line gives the selected line its width on the paper
+    Given the pen is set to the width 3 at 100%
+    And the pen drew 1 lines on the page
+    And the pen is set to the width 5 at 100%
+    And the pen drew 1 lines on the page
+    And a finger circled the first line
+    And the width stays on the screen at any zoom
+    And the page is zoomed to 2
+    And the pen chose the picker of the pen
+    When the pen taps the last of the two lines where it shows
+    Then the first line has the width 5 at 100%
+
+  # The tray shows and gives a width on the screen to the selected lines too.
+
+  Scenario: With the switch zoom, the tray shows the width of the selected line on the screen
+    Given the pen is set to the width 3 at 50%
+    And the pen drew 1 lines on the page
+    And the width stays on the screen at any zoom
+    And a finger circled the first line
+    And the page is zoomed to 2
+    Then the tray shows the width 6
+
+  Scenario: With the switch zoom, the dial doubles the width of the selected line
+    Given the pen is set to the width 3 at 100%
+    And the pen drew 1 lines on the page
+    And the width stays on the screen at any zoom
+    And a finger circled the first line
+    And the page is zoomed to 2
+    When the pen drags the line button by (0,-28)
+    Then the first line has the width 6 at 100%
+
+  Scenario: With the switch zoom, a well gives the selected line the width that the pen would draw
+    Given the pen is set to the width 3 at 100%
+    And the pen drew 1 lines on the page
+    And the width stays on the screen at any zoom
+    And a finger circled the first line
+    And the page is zoomed to 2
+    When the pen taps the "brush 8" well
+    Then the first line has the width 4 at 100%
+
   Scenario: A line gives the pen its color
     Given the pen tapped the "highlighter" well
     And the pen drew 1 lines on the page
@@ -2907,10 +3076,16 @@ Feature: Tray
     Then the tool is "ink"
     And the ring of the pen is open
 
-  Scenario: With the eraser on, a touch on the line button goes back to the pen
+  Scenario: With the eraser on, a tap on the line button goes back to the pen and opens its options
+    Given the pen tapped the tool "eraser"
+    When the pen taps the line button
+    Then the tool is "ink"
+    And the brush options are open
+
+  Scenario: With the eraser on, a touch on the line button keeps the eraser
     Given the pen tapped the tool "eraser"
     When the pen touches the line button
-    Then the tool is "ink"
+    Then the tool is "eraser"
 
   Scenario: Mobile, a second finger tap on the eraser gives the pen back
     Given a mobile pad in a window of 390 by 844
@@ -2918,89 +3093,67 @@ Feature: Tray
     When a finger taps the tool "eraser"
     Then the tool is "ink"
 
-  Scenario: A hold on the eraser shows its width
+  Scenario: A hold on the eraser only chooses it
     When the pen holds the tool "eraser"
-    Then the line shows the width 12
+    And the pen moves up 28 px
+    Then no preview shows
+    And the eraser has the width 12
 
-  Scenario: A hold on the eraser shows the round of its width, as the line button does
+  Scenario: With the eraser on, the line button shows the round of the eraser
     Given the tray is at (700,660) in a window of 1024 by 768
-    When the pen holds the tool "eraser"
+    And the pen tapped the tool "eraser"
+    When the pen touches the line button
     Then the round of the eraser is 12 px wide, at the top left of the pen
 
-  Scenario: On mobile, a finger's long press on the eraser sets its width
+  Scenario: On mobile, with the eraser on, a finger on the line button sets the eraser
     Given a mobile pad in a window of 390 by 844
-    When a finger holds the tool "eraser"
-    And the finger moves up 28 px
-    And the finger lifts
+    And a finger tapped the tool "eraser"
+    When a finger drags the line button by (0,-28)
     Then the eraser has the width 24
     And the tool is "eraser"
 
-  Scenario: A finger's long press on the eraser shows the round at its top left
-    Given a mobile pad in a window of 390 by 844
-    When a finger holds the tool "eraser"
-    Then the round of the eraser lies at the top left of the finger
-
-  Scenario: In pen mode, a finger's long press on the eraser sets its width too
-    Given the width stays on the screen at any zoom
-    When a finger holds the tool "eraser"
-    And the finger moves up 28 px
-    And the finger lifts
+  Scenario: With the eraser on, a move up on the line button widens the eraser
+    Given the pen tapped the tool "eraser"
+    When the pen drags the line button by (0,-28)
     Then the eraser has the width 24
+    And the eraser has the opacity 100%
+    And the tool is "eraser"
 
-  Scenario: A move to the side from a hold on the eraser changes nothing
-    Given the pen held the tool "eraser"
-    When the pen moves right 80 px
-    And the pen lifts
-    Then the eraser has the width 12
-
-  Scenario: With the switch zoom, 28 px up from a hold on the eraser double its width
-    Given the width stays on the screen at any zoom
-    And the pen held the tool "eraser"
-    When the pen moves up 28 px
-    And the pen lifts
-    Then the eraser has the width 24
-
-  Scenario: A move up from a hold on the eraser widens it
-    Given the pen held the tool "eraser"
-    When the pen moves up 28 px
-    And the pen lifts
-    Then the eraser has the width 24
-
-  Scenario: A move down from a hold on the eraser thins it
-    Given the pen held the tool "eraser"
-    When the pen moves down 28 px
-    And the pen lifts
+  Scenario: With the eraser on, a move down on the line button thins the eraser
+    Given the pen tapped the tool "eraser"
+    When the pen drags the line button by (0,28)
     Then the eraser has the width 6
 
-  Scenario: A lift after a hold on the eraser chooses it
-    Given the pen held the tool "eraser"
-    When the pen lifts
-    Then the tool is "eraser"
+  Scenario: With the eraser on, a move to the left of the line button lowers its opacity
+    Given the pen tapped the tool "eraser"
+    When the pen drags the line button by (-140,0) past the safe zone
+    Then the eraser has the opacity 30%
     And the eraser has the width 12
 
-  Scenario: A hold on the eraser keeps it chosen
-    Given the pen tapped the tool "eraser"
-    And the pen held the tool "eraser"
-    When the pen lifts
-    Then the tool is "eraser"
+  Scenario: With the switch zoom, 28 px up on the line button double the width of the eraser
+    Given the width stays on the screen at any zoom
+    And the pen tapped the tool "eraser"
+    When the pen drags the line button by (0,-28)
+    Then the eraser has the width 24
 
   Scenario: The width 0 of the eraser shows in red
-    Given the pen held the tool "eraser"
-    When the pen moves down 400 px
+    Given the pen tapped the tool "eraser"
+    And the pen touches the line button
+    When the pen moves by (0,400)
     Then the line shows in red
 
   Scenario: A lift at the width 0 gives the eraser the width 0.0625
-    Given the pen held the tool "eraser"
-    When the pen moves down 400 px
-    And the pen lifts
+    Given the pen tapped the tool "eraser"
+    When the pen drags the line button by (0,400)
     Then the eraser has the width 0.0625
 
-  Scenario: The width of the eraser leaves the pen's width
-    Given the pen is set to the width 3 at 100%
-    And the pen held the tool "eraser"
-    When the pen moves up 36 px
-    And the pen lifts
-    Then the pen has the width 3 at 100%
+  Scenario: The eraser and the pen keep their own width and opacity
+    Given the pen is set to the width 3 at 80%
+    And the pen tapped the tool "eraser"
+    When the pen drags the line button by (-140,-28) past the safe zone
+    And the pen taps the tool "eraser"
+    Then the pen has the width 3 at 80%
+    And the line button shows the width 3 at 80%
 
   Scenario: A line keeps the eraser
     Given the pen tapped the tool "eraser"
@@ -3928,7 +4081,8 @@ Feature: Tray
 
   Scenario: At zoom 2, the line of the eraser is twice its width
     Given the page is zoomed to 2
-    When the pen holds the tool "eraser"
+    And the pen tapped the tool "eraser"
+    When the pen touches the line button
     Then the line above the pen is 24 px wide
 
   Scenario: A width set at zoom 2 keeps its width on the page
@@ -3958,7 +4112,8 @@ Feature: Tray
   Scenario: With the switch zoom, at zoom 2, the line of the eraser keeps its width on the screen
     Given the width stays on the screen at any zoom
     And the page is zoomed to 2
-    When the pen holds the tool "eraser"
+    And the pen tapped the tool "eraser"
+    When the pen touches the line button
     Then the line above the pen is 12 px wide
 
   Scenario: With the switch zoom, a width set at zoom 2 is the width on the screen
@@ -4046,12 +4201,12 @@ Feature: Tray
     When the host loads the pad again from its settings
     Then the tool is "ink"
 
-  Scenario: A reload keeps the width of the eraser
-    Given the pen held the tool "eraser"
-    And the pen moved up 28 px
-    And the pen lifted
+  Scenario: A reload keeps the width and the opacity of the eraser
+    Given the pen tapped the tool "eraser"
+    And the pen drags the line button by (-140,-28) past the safe zone
     When the host loads the pad again from its settings
     Then the eraser has the width 24
+    And the eraser has the opacity 30%
 
   Scenario: A wrong saved color reads as the text color
     Given the host saved the color "blue"
@@ -4278,10 +4433,6 @@ Feature: Tray
     And the pen moves by (-400,0)
     Then the dial is at 50%
 
-  Scenario: The width of the eraser shows its number alone
-    When the pen holds the tool "eraser"
-    Then the numbers of the eraser hold no opacity
-
   Scenario: With the switch zoom, the dial shows its opacity alone
     Given the tray is at (700,300) in a window of 1024 by 768
     And the width stays on the screen at any zoom
@@ -4290,15 +4441,11 @@ Feature: Tray
     Then the numbers of the dial are "50%", over the preview
 
   Scenario: At the width 0, a slow move down keeps the eraser at 0
-    Given the pen held the tool "eraser"
-    And the pen moves down 400 px
-    When the pen moves down 2 px
+    Given the pen tapped the tool "eraser"
+    And the pen touches the line button
+    And the pen moves by (0,400)
+    When the pen moves by (0,2)
     Then the line shows in red
-
-  Scenario: With the switch zoom, the eraser shows no number
-    Given the width stays on the screen at any zoom
-    When the pen holds the tool "eraser"
-    Then the eraser shows no number
 
   Scenario: The preview of the line shows at the top left of the pen
     Given the tray is at (100,400) in a window of 1000 by 800

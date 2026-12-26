@@ -42,10 +42,10 @@ type way = Whole(array<stroke>) | Local(array<Pile.change<stroke>>)
 
 /** What a step laid on wet paper, to lay it again: the raw points of the
  * brush, with the brush, the settings and the zoom at their start, or the
- * points of the eraser with its width. */
+ * points of the eraser with its width and its opacity. */
 type laid =
   | Brushed({raw: array<Ink.point>, brush: Wet.brush, settings: Ink.settings, zoom: float})
-  | Wiped({raw: array<Ink.point>, width: float})
+  | Wiped({raw: array<Ink.point>, width: float, opacity: float})
   /** The fill on wet paper: its outline, with the brush and the settings at
    * the lift. */
   | Filled({outline: array<Ink.point>, brush: Wet.brush, settings: Ink.settings})
@@ -76,7 +76,7 @@ let tipLayer = "brush"
 /** What a brush needs to start a line: the brush of the tray, none when it is
  * full of the color of the pen, the settings of the line, with its width in pad
  * units, and the zoom. */
-type lineStart = {held: option<Wet.brush>, hex: string, settings: Ink.settings, width: float, zoom: float}
+type lineStart = {held: option<Wet.brush>, hex: string, settings: Ink.settings, width: float, zoom: float, nib: Nib.t}
 
 /** What the pad keeps beside its strokes. It changes in place: no view reads
  * it. `ink` holds the host's items and the ink tiles. `index` finds the
@@ -197,6 +197,8 @@ type t = {
   mutable home: Ink.place,
   /** A finger tap on the page hid the tray. A reload shows it. */
   mutable trayHidden: bool,
+  /** The chance of the outline that the option "shape" shows, taken at its touch. */
+  mutable outline: float,
   /** The board of paint, under the Board. A host that loads other settings
    * replaces it whole. */
   mutable board: Board.t,
@@ -238,10 +240,6 @@ type t = {
   boardSize: int,
   /** With `mobile`, the handle closed the board. */
   mutable boardShut: bool,
-  /** The lock of the board is closed (Anna, 2026-12-24): a touch on paint only
-   * takes its color. A touch that starts on an empty place paints until its
-   * lift. It is closed at each start. */
-  mutable boardLocked: bool,
   /** The help mode, and the cell whose help shows. */
   mutable help: bool,
   mutable helped: option<Tray.cell>,
@@ -493,6 +491,7 @@ let read = (saved: JSON.t): Ink.settings =>
     {
       ...settings,
       eraser: Ink.readEraser(json(settings.eraser)),
+      eraserOpacity: Ink.readEraserOpacity(json(settings.eraserOpacity)),
       tool: Ink.readTool(json(settings.tool)),
       gravity: json(settings.gravity) == JSON.Boolean(true),
       screenWidth: json(settings.screenWidth) == JSON.Boolean(true),
@@ -503,6 +502,8 @@ let read = (saved: JSON.t): Ink.settings =>
       brushShape: Tune.known(Shape, json(settings.brushShape)->JSON.Decode.float->Option.getOr(-1.), ~default=Tune.shape),
       brushFill: Tune.known(Fill, json(settings.brushFill)->JSON.Decode.float->Option.getOr(-1.), ~default=Tune.fill),
       brushPick: Tune.known(Pick, json(settings.brushPick)->JSON.Decode.float->Option.getOr(-1.), ~default=Tune.pick),
+      brushForm: Ink.readForm(json(settings.brushForm)),
+      brushAngle: Ink.readAngle(json(settings.brushAngle)),
       paper: settings.paper == "wet" ? "wet" : "strokes",
       finger: json(settings.finger) == JSON.Boolean(true),
       fingerChosen: json(settings.fingerChosen) == JSON.Boolean(true),
@@ -577,7 +578,7 @@ let saving = (settings: Ink.settings, wells, tray, ~hidden=false, ~board: option
  * and zoom switches, the gravity of its sensor) and the place of the tray.
  * The other fields, what stays once the tray is set up (the wells, the
  * board, the picker, the hand, the rows, the size of the board, the drop,
- * the paper, the eraser's width), are the same on each device of a person. */
+ * the paper, the eraser's width and opacity), are the same on each device of a person. */
 let deviceFields = [
   "color",
   "width",
@@ -588,6 +589,8 @@ let deviceFields = [
   "brushShape",
   "brushFill",
   "brushPick",
+  "brushForm",
+  "brushAngle",
   "screenWidth",
   "tool",
   "finger",
@@ -1260,8 +1263,13 @@ let inkNow = (pad: t): Ink.ink => inkOf(pad)->Ink.faded(pad.settings.opacity)
 
 let brushNow = (_pad: t) => Brush.pen
 
+/** The zoom that divides a width: the view's with the setting
+ * "screenWidth", else 1, and the width is in pad units. */
+let widthZoom = (settings: Ink.settings, zoom) => settings.screenWidth ? zoom : 1.
+
 /** A stroke with the things of a well: a color as a well holds one, a width
- * and an opacity. It keeps its own where none is given. A paint area takes
+ * and an opacity. The width is the tray's: with "screenWidth", on the screen. It
+ * keeps its own where none is given. A paint area takes
  * only the color. The stroke is the same when nothing changes. */
 let restyled = (
   pad: t,
@@ -1279,7 +1287,15 @@ let restyled = (
   | None if opacity == 1. => None
   | ink => Some(ink->Option.getOr(Ink.textInk)->Ink.withOpacity(opacity))
   }
-  let width = width == None || area ? stroke.width : width
+  // The width of the tray, on the paper. A width that did not change keeps every
+  // digit of the stroke's own.
+  let zoom = widthZoom(pad.settings, pad.view.zoom)
+  let width = switch (width, stroke.width) {
+  | (None, own) => own
+  | (_, own) if area => own
+  | (Some(width), Some(own)) if zoom != 1. && Math.abs(width /. zoom -. own) <= own *. 1e-5 => Some(own)
+  | (Some(width), _) => Some(zoom == 1. ? width : Tray.sixDigits(width /. zoom))
+  }
   ink == stroke.ink && width == stroke.width ? stroke : {...stroke, ?ink, ?width}
 }
 
@@ -1295,7 +1311,11 @@ let wellColorOf = (pad: t, stroke: stroke) =>
  * percents, as the tray steps it: the ink keeps it in one byte. */
 let lookOf = (pad: t, stroke: stroke): Tray.pen => {
   color: wellColorOf(pad, stroke),
-  width: widthOf(stroke, pad.settings),
+  width: {
+    let width = widthOf(stroke, pad.settings)
+    let zoom = widthZoom(pad.settings, pad.view.zoom)
+    zoom == 1. ? width : Tray.sixDigits(width *. zoom)
+  },
   opacity: Math.round(
     stroke.ink->Option.mapOr(1., ink => Ink.alphaOf(ink, ~theme=pad.theme)) *. 100.,
   ) /. 100.,
@@ -1366,13 +1386,12 @@ let chosenLines = (pad: t) =>
   pad.wet && pad.fingerHost && pad.selection != [] ? selected(pad) : []
 
 /** What turns vector lines into pixels on the wet button: a tap, while lines
- * are selected, or on a phone a hold, for all of them, while the pen draws
- * vector lines: the finger always draws there, so it selects nothing (Anna,
- * 2026-12-24). */
+ * are selected, or a hold, for all of them, while the pen draws vector lines
+ * (Anna, 2026-12-26: on the iPad too, as on the phone). */
 let pixelsBy = (pad: t): Tray.pixels =>
   if chosenLines(pad) != [] {
     OnTap
-  } else if pad.wet && pad.fingerHost && pad.mobile && !painting(pad) && pad.selection == [] {
+  } else if pad.wet && pad.fingerHost && !painting(pad) && pad.selection == [] {
     OnHold
   } else {
     Never
@@ -1393,10 +1412,6 @@ let wetBrush = (pad: t): Wet.brush => pad.brush->Option.getOr(fullBrush(pad))
 /** The brush as it shows: while a stroke paints wet paper on the GPU, its
  * last glimpse. */
 let shownBrush = (pad: t): Wet.brush => pad.glimpse->Option.getOr(wetBrush(pad))
-
-/** The zoom that divides a width: the view's with the setting
- * "screenWidth", else 1, and the width is in pad units. */
-let widthZoom = (settings: Ink.settings, zoom) => settings.screenWidth ? zoom : 1.
 
 /** The width of a new line in pad units: with "screenWidth", the width is
  * on the screen, so a zoom in gives a finer line. */
@@ -1421,30 +1436,37 @@ let wetRadius = (settings: Ink.settings, value, ~zoom) => {
  * touch at the first point, then each piece once, with the pressure that
  * `Ink.felt` gives, or the tilt that each point keeps. Answers the brush at
  * the end. */
-/** With the smudge, the brush spends its paint this many times slower: a
- * smudge that starts on ink goes this much farther on bare paper (Anna,
- * 2026-12-23: it ran out too fast). */
-let smudgeLasts = 2.
-
 /** The rule of the wet brush: the board's, at the pen's resolution (Anna,
  * 2026-12-22), and with the smudge, a longer reach. The curves of the tray
  * no longer apply. */
 let wetModel = (settings: Ink.settings) =>
-  settings.drop == "empty" ? {...Tune.model, length: Tune.model.length *. smudgeLasts} : Tune.model
+  settings.drop == "empty" ? Tune.smudge : Tune.model
+
+/** A brush with a shape paints: the pen turns it. */
+let shaped = (pad: t) => painting(pad) && pad.settings.brushForm > 0.
+
+/** The shape of the brush for a line that starts at this point. */
+let nibOf = (settings: Ink.settings, first: Ink.point) =>
+  Nib.make(~form=settings.brushForm, ~angle=settings.brushAngle, ~time=first.t)
 
 let brushed = (paper, patch, brush, raw: array<Ink.point>, settings: Ink.settings, ~zoom, ~laid, ~within=?, ~before=?) => {
   let model = wetModel(settings)
   let felt = settings.gravity ? raw->Array.map(point => point.p) : Ink.felt(raw)
   let brush = ref(brush)
-  let piece = (a, b) =>
+  // The time of the touch lies in its first point, so an undo and a redo lay the
+  // same shape again.
+  let nib = raw->Array.get(0)->Option.mapOr(Nib.round, nibOf(settings, _))
+  let turns = Nib.turns(raw)
+  let part = (a: Gesture.spot, b, ~radii, ~nib) =>
     brush :=
       Wet.stroke(
         paper,
         patch,
         brush.contents,
-        spotOf(raw->Array.getUnsafe(a)),
-        spotOf(raw->Array.getUnsafe(b)),
-        ~radii=(wetRadius(settings, felt->Array.getUnsafe(a), ~zoom), wetRadius(settings, felt->Array.getUnsafe(b), ~zoom)),
+        a,
+        b,
+        ~radii,
+        ~nib,
         ~opacity=settings.opacity,
         ~mode=Mix.indexOf(settings.mix),
         ~model,
@@ -1452,6 +1474,23 @@ let brushed = (paper, patch, brush, raw: array<Ink.point>, settings: Ink.setting
         ~within?,
         ~before?,
       )
+  // While the pen turns, a piece is laid in parts, so a flat brush leaves no steps.
+  let piece = (a, b) => {
+    let (from, to) = (spotOf(raw->Array.getUnsafe(a)), spotOf(raw->Array.getUnsafe(b)))
+    let (first, last) = (wetRadius(settings, felt->Array.getUnsafe(a), ~zoom), wetRadius(settings, felt->Array.getUnsafe(b), ~zoom))
+    let (start, end) = (turns->Array.getUnsafe(a), turns->Array.getUnsafe(b))
+    let count = Math.Int.min(8, Math.Int.max(1, Math.ceil(Math.abs(end -. start) /. 0.07)->Float.toInt))
+    let mix = (a, b, k) => a +. (b -. a) *. Int.toFloat(k) /. Int.toFloat(count)
+    for k in 1 to count {
+      let at = (k): Gesture.spot => {x: mix(from.x, to.x, k), y: mix(from.y, to.y, k)}
+      part(
+        k == 1 ? from : at(k - 1),
+        k == count ? to : at(k),
+        ~radii=(mix(first, last, k - 1), mix(first, last, k)),
+        ~nib=Nib.turned(nib, mix(start, end, k)),
+      )
+    }
+  }
   if laid == 0 && raw->Array.length > 0 {
     piece(0, 0)
   }
@@ -1494,10 +1533,11 @@ let laysAgain = (paper, patch, laid: laid, ~within=?, ~alone=true) =>
   | Filled({outline, brush, settings}) =>
     let before = alone ? None : Some(Dict.make())
     ignore(filled(paper, patch, outline, brush, settings, ~within?, ~before?))
-  | Wiped({raw, width}) =>
+  | Wiped({raw, width, opacity}) =>
+    let before = alone ? None : Some(Dict.make())
     raw->Array.forEachWithIndex((b, index) => {
       let a = raw[index - 1]->Option.getOr(b)
-      Wet.wipe(paper, patch, spotOf(a), spotOf(b), ~width)
+      Wet.wipe(paper, patch, spotOf(a), spotOf(b), ~width, ~opacity, ~before?)
       if index == raw->Array.length - 1 {
         Wet.dropsBare(paper, patch)
       }
@@ -1507,6 +1547,9 @@ let laysAgain = (paper, patch, laid: laid, ~within=?, ~alone=true) =>
 /** The width of the dot of the line button, in pixels: the pen's line as
  * it writes at the zoom of the page, or on the screen with "screenWidth". */
 let lineDot = (pad: t) => Math.min(pad.settings.width *. shownZoom(pad), Tray.widestShown)
+
+/** The dot of the line button with the eraser on. */
+let eraserDot = (pad: t) => Math.min(pad.settings.eraser *. shownZoom(pad), Tray.widestShown)
 
 /** The width that the preview of the line button shows, in pixels: a line
  * drawn now, at the zoom of the page or on the screen, and with the
@@ -1575,7 +1618,7 @@ let liveWell = (pad: t, index: int): option<Tray.well> => {
     | Open({menu: {well: ringed, phase: Coloring({value: Some(color)}) | Squaring({value: color})}})
       if ringed == Tray.penWell =>
       Some({...kept, color: Color.hex(color)})
-    | Dialing({line, opacity, moved: true}) =>
+    | Dialing({well, line, opacity, moved: true}) if well != Tray.eraserWell =>
       Some({
         ...kept,
         width: line.width,
@@ -1589,8 +1632,8 @@ let liveWell = (pad: t, index: int): option<Tray.well> => {
 /** The cells of a row of options. */
 let rowCells = (pad: t, row: Tray.row) =>
   switch row {
-  | PaintRow => Tray.paintCells(~themeSwitch=pad.themeSwitch)
-  | BrushRow => Tray.brushCells(~wet=pad.wet, ~mobile=pad.mobile, ~soaked=painting(pad))
+  | PaintRow => Tray.paintCells(~themeSwitch=pad.themeSwitch, ~mobile=pad.mobile)
+  | BrushRow => Tray.brushCells(~wet=pad.wet, ~soaked=painting(pad), ~shaped=painting(pad))
   | PaperRow => Tray.paperCells(~pages=!holdsPdf(pad))
   | WellRow(_) => Tray.keepCells(~wet=pad.wet)
   | TuneRow(knob) => Tray.tuneCells(knob)
@@ -1689,6 +1732,13 @@ let extraSign = (pad: t, extra: Tray.extra) =>
     )
   | Margin => (marginOf(pad.page), false)
   | Gravity => ("gravity", pad.settings.gravity)
+  | Shape => (
+      `shape ${pad.settings.brushForm->Float.toString} ${pad.settings.brushAngle->Float.toString}`,
+      switch pad.tray {
+      | Shaping(_) => true
+      | _ => false
+      },
+    )
   | WetPaper => chosenLines(pad) != [] ? ("pixels", false) : ("wet", painting(pad))
   | Drop => (pad.settings.drop == "empty" && !levelless(pad) ? "smudge" : "refill", false)
   | Fingers => ("finger", pad.finger)
@@ -1895,7 +1945,10 @@ let boardShows = (pad: t) => boardOn(pad) && trayShows(pad)
  * half, while the paint shows: on wet paper or under the Board. */
 let penLoad = (pad: t) =>
   pad.settings.paper == "wet" || inkLevels(pad) || boardOn(pad) || pad.boardBox != None
-    ? Some(shownBrush(pad).load)
+    ? {
+        let {load, ?amount} = shownBrush(pad)
+        Some(load *. amount->Option.getOr(1.))
+      }
     : None
 
 /** The color that the color and line buttons show: while the paint shows,
@@ -1959,10 +2012,6 @@ let cellMiddle = (pad: t, cell: Tray.cell): option<Gesture.spot> => {
   | cell if Tray.inBar(layout.shape, cell) && (cell != Extra(WetPaper) || pad.wet) =>
     Some(Tray.barMiddle(layout, cell))
   | Grip => Some(Tray.handleMiddle(layout))
-  | Lock if layout.shape.board > 0 => {
-      let {x, y, w, h} = Tray.lockBox(layout)
-      Some({x: x +. w /. 2., y: y +. h /. 2.})
-    }
   | Bar => Some(Tray.barSpace(layout))
   | Board => {
       let {x, y, w, h} = Tray.boardOf(layout)
@@ -1992,18 +2041,15 @@ let onBoard = (pad: t, at: Gesture.spot): Gesture.spot => {
   {x: (at.x -. x) *. k, y: (at.y -. y) *. k}
 }
 
-/** A touch that starts at this point of the window may paint the board: the
- * lock is open, or no paint lies there. */
-let paintsBoardAt = (pad: t, at: Gesture.spot) =>
-  !pad.boardLocked || Board.at(pad.board, onBoard(pad, at)) == None
+/** The paint options show: a stroke then paints the board everywhere. With
+ * them closed, a touch on paint only takes its color, and a touch that starts
+ * on an empty place paints until its lift (Anna, 2026-12-26). */
+let boardOpen = (pad: t) => openRows(pad)->Array.some(row => row == Tray.PaintRow)
 
-/** The lock shows open: it is, or a touch paints now. */
-let boardOpen = (pad: t) =>
-  !pad.boardLocked ||
-  switch pad.tray {
-  | Painting(_) | Charging(_) => true
-  | _ => false
-  }
+/** A touch that starts at this point of the window may paint the board: the
+ * paint options show, or no paint lies there. */
+let paintsBoardAt = (pad: t, at: Gesture.spot) =>
+  boardOpen(pad) || Board.at(pad.board, onBoard(pad, at)) == None
 
 let trayContext = (pad: t): Tray.context => {
   hand: pad.settings.hand,
@@ -2019,8 +2065,10 @@ let trayContext = (pad: t): Tray.context => {
   pen: trayPen(pad),
   selected: selects(pad),
   eraser: pad.settings.eraser,
+  eraserOpacity: pad.settings.eraserOpacity,
   erasing: pad.settings.tool == "eraser",
   spacing: pad.page.spacing,
+  shape: (pad.settings.brushForm, pad.settings.brushAngle),
   color: index =>
     Color.ofHex(
       shownColor(
@@ -2604,12 +2652,13 @@ let make = (
     {
       name: wetLayer,
       wipes: (a, b, ~width) => {
-        Wet.wipe(pad.paper, opened(), {x: a.x, y: a.y}, {x: b.x, y: b.y}, ~width)
+        let opacity = pad.settings.eraserOpacity
+        Wet.wipe(pad.paper, opened(), {x: a.x, y: a.y}, {x: b.x, y: b.y}, ~width, ~opacity)
         let b: Ink.point = {x: b.x, y: b.y, p: 1.}
         wiping :=
           switch wiping.contents {
-          | Some(Wiped({raw, width})) => Some(Wiped({raw: [...raw, b], width}))
-          | _ => Some(Wiped({raw: [b], width}))
+          | Some(Wiped({raw, width, opacity})) => Some(Wiped({raw: [...raw, b], width, opacity}))
+          | _ => Some(Wiped({raw: [b], width, opacity}))
           }
       },
       ends: () => {
@@ -3006,12 +3055,13 @@ let make = (
   }
   let isWet = (pad: t) => pad.settings.paper == "wet"
   // The pen up on wet paper: with the refill on, the brush takes the pen's
-  // color and a full load; off, it stays dirty, with the paint it holds
-  // (Anna, 2026-12-23). Refused (Anna, 2026-12-23): a lift that empties the
-  // brush, and a refill with the color the brush held at the lift.
+  // color and a full load; off, it is clean, so the next smudge starts with
+  // none of the paint of the last (Anna, 2026-12-26). The lift of a rest keeps
+  // what the rest loaded. Refused: a smudge that stays dirty, as dirty fingers;
+  // a refill with the color the brush held at the lift.
   let refills = (pad: t) =>
-    if pad.settings.drop != "empty" && !rested.contents {
-      pad.brush = None
+    if !rested.contents {
+      pad.brush = pad.settings.drop == "empty" ? Some({color: None, load: 0.}) : None
     }
   // With the gravity, a finger's line takes the width of the tilt: each
   // point keeps its factor as its `p`, swayed from the point before. With
@@ -3093,12 +3143,13 @@ let make = (
     let start = ref(None)
     {
       atOnce: false,
-      begins: ({held, hex, settings} as given) => {
+      begins: ({held, hex, settings, nib} as given) => {
         start := Some(given)
         let held = levels ? held : None
         let load = held->Option.mapOr(pad.fullLoad, brush => brush.load)
         tips.begins({
           kind,
+          nib,
           mode: Mix.indexOf(settings.mix),
           density: Tip.densityOf(
             held->Option.flatMap(brush => brush.color)->Option.getOr(levels ? penPaint(pad) : Color.ofHex(hex)),
@@ -3178,6 +3229,7 @@ let make = (
           settings,
           width: lineWidth(pad),
           zoom: pad.view.zoom,
+          nib: nibOf(settings, point),
         }
         // The vector pen begins its curves here: the line then holds them.
         let brush = brush->Option.getOr(vector(pad))
@@ -3293,14 +3345,18 @@ let make = (
         pad.outcome = wet ? "painted: wet paper" : "painted: a brush"
         patch->Option.forEach(patch => remembers(pad, ~patch, ~laid?, []))
         wets(pad)
-        // With no refill, the brush keeps the level of its line.
+        // With no refill, the lift cleans the brush.
         if wet || inkLevels(pad) {
           refills(pad)
         }
         if inkLevels(pad) {
           let level = kept.tips->Option.map(tips => tips.level())
           left :=
-            pad.brush->Option.map(brush => {
+            pad.brush
+            // The tip of a clean brush keeps no paint of its line (Anna, 2026-12-26):
+            // the next smudge laid it.
+            ->Option.filter(brush => brush.color != None)
+            ->Option.map(brush => {
               let load = Math.min(brush.load, level->Option.getOr(brush.load))
               pad.brush = Some({...brush, load})
               load
@@ -3539,7 +3595,7 @@ let make = (
             if color != pad.settings.color {
               setting(pad, {...pad.settings, color})
             }
-            {...wetBrush(pad), color: Some(paint)}
+            ({color: Some(paint), load: wetBrush(pad).load}: Wet.brush)
           }
         | None => wetBrush(pad)
         }
@@ -3877,7 +3933,7 @@ let make = (
     | ClearsLine(index) => changesWell(pad, index, well => {...well, width: ?None})
     | ClearsOpacity(index) => changesWell(pad, index, well => {...well, opacity: ?None})
     | ClearsColor(index) => changesWell(pad, index, well => {...well, color: ?None})
-    | Erases(eraser) => setting(pad, {...pad.settings, eraser, tool: "eraser"})
+    | Erases(eraser, eraserOpacity) => setting(pad, {...pad.settings, eraser, eraserOpacity})
     // A well keeps no drop: the drop goes to the pen only.
     | Wets(_, drop) => setting(pad, wetted(pad, pad.settings, drop))
     | Pressures(index, on) => {
@@ -4036,7 +4092,6 @@ let make = (
         refits(pad)
       }
     | SizedBoard => tells(pad)
-    | Locks => pad.boardLocked = !pad.boardLocked
     | Flips(Fingers) =>
       setting(pad, {...pad.settings, finger: !pad.settings.finger, fingerChosen: true})
     // A tap on the handle opens the board at its last size, or closes it.
@@ -4075,7 +4130,10 @@ let make = (
     | Flips(Pick) => ()
     | Flips(Sheets) => paging(pad, {...pad.page, on: !pad.page.on})
     | Flips(Guides) => paging(pad, {...pad.page, guides: next(Pages.guideKinds, pad.page.guides)})
-    | Flips(Spacing) => ()
+    | Flips(Spacing | Shape) => ()
+    // The whole drag shows one outline.
+    | Outlines => pad.outline = Date.now()
+    | Shapes((brushForm, brushAngle)) => setting(pad, {...pad.settings, brushForm, brushAngle})
     | Spaces(spacing) => paging(pad, {...pad.page, spacing})
     // The margin goes from wide to narrow, then to none, and back to wide.
     | Flips(Margin) =>
@@ -4115,7 +4173,7 @@ let make = (
         places(pad, {x: at.x +. dx, y: at.y +. dy})
       }
     // A tap on paint takes its color for the pen and fills the brush with it,
-    // under the open lock too (Anna, 2026-12-24), and under the closed lock
+    // with the paint options open too (Anna, 2026-12-24), and with them closed
     // with the eraser. Else the eraser rubs, and the brush lays one touch: an empty brush on an empty place fills with
     // the pen's color. The host hears the paint with the settings.
     | Dabs(at, kind) => {
@@ -4487,6 +4545,7 @@ let make = (
     trayAt,
     home: {x: 16., y: 16.},
     trayHidden: readHidden(settings),
+    outline: 1.,
     board: freeze(board),
     painted: 0,
     paper: freeze(paper),
@@ -4504,7 +4563,6 @@ let make = (
     boardSize: derived(pad => pad.settings.boardSize > 0 ? pad.settings.boardSize : Tray.smallBoard),
     // A phone opens the board at the start, a floating tray as the device
     // kept it.
-    boardLocked: true,
     boardShut: !mobile && !(settings->Option.mapOr(false, saved => read(saved).boardOpen)),
     help: false,
     helped: None,

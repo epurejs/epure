@@ -4,8 +4,9 @@
 
 type spot = {x: float, y: float}
 
-/** Altitude and azimuth, in radians, exist only when a brush asks for tilt. */
-type point = {x: float, y: float, p: float, t?: float, altitude?: float, azimuth?: float}
+/** Altitude and azimuth, in radians, exist only when a brush asks for tilt, and
+ * `turn` only while a brush with a shape paints: how the pen turns it. */
+type point = {x: float, y: float, p: float, t?: float, altitude?: float, azimuth?: float, turn?: float}
 
 /** One cut of a paint area: a stretch the eraser went along, and its width. */
 type cut = {a: point, b: point, width: float}

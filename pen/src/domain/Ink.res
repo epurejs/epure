@@ -27,8 +27,9 @@ type well = {
 /** A place in the window, in CSS pixels. */
 type place = {x: float, y: float}
 
-/** Altitude and azimuth, in radians, exist only when a brush asks for tilt. */
-type point = EpureSurface.Shape.point = {x: float, y: float, p: float, t?: float, altitude?: float, azimuth?: float}
+/** Altitude and azimuth, in radians, exist only when a brush asks for tilt, and
+ * `turn` only while a brush with a shape paints: how the pen turns it. */
+type point = EpureSurface.Shape.point = {x: float, y: float, p: float, t?: float, altitude?: float, azimuth?: float, turn?: float}
 
 type settings = {
   /** The tolerance of the fit, as a part of the stroke's diagonal on the
@@ -69,6 +70,9 @@ type settings = {
   hand: string,
   /** The eraser's width, in pad units. */
   eraser: float,
+  /** The most paint that one stroke of the eraser takes off wet paper, from 0
+   * to 1. */
+  eraserOpacity: float,
   /** "ink", "paint" or "eraser". */
   tool: string,
   /** The pen's color: "text" for the text color of the theme, "teacher:2"
@@ -90,6 +94,10 @@ type settings = {
   brushShape: float,
   brushFill: float,
   brushPick: float,
+  /** The shape of the brush, as `Nib` says: its form, from 0, a circle, to 1, flat,
+   * and the angle of its long side, in degrees. */
+  brushForm: float,
+  brushAngle: float,
   /** "strokes" or "wet": a tap on a well with a drop makes it wet, and a
    * tap on a brush with no drop makes it "strokes". */
   paper: string,
@@ -131,6 +139,7 @@ let defaults = {
   gaps: false,
   hand: "right",
   eraser: 12.,
+  eraserOpacity: 1.,
   tool: "ink",
   color: "text",
   picker: "R",
@@ -139,6 +148,8 @@ let defaults = {
   brushShape: Tune.shape,
   brushFill: Tune.fill,
   brushPick: Tune.pick,
+  brushForm: 0.15,
+  brushAngle: 0.,
   paper: "strokes",
   finger: false,
   fingerChosen: false,
@@ -252,6 +263,24 @@ let readEraser = (value: JSON.t) =>
   switch value {
   | JSON.Number(width) if width > 0. => width
   | _ => defaults.eraser
+  }
+
+let readEraserOpacity = (value: JSON.t) =>
+  switch value {
+  | JSON.Number(opacity) if opacity > 0. && opacity <= 1. => opacity
+  | _ => defaults.eraserOpacity
+  }
+
+let readForm = (value: JSON.t) =>
+  switch value {
+  | JSON.Number(flat) if flat >= 0. && flat <= 1. => flat
+  | _ => defaults.brushForm
+  }
+
+let readAngle = (value: JSON.t) =>
+  switch value {
+  | JSON.Number(angle) if Math.abs(angle) <= 90. => angle
+  | _ => defaults.brushAngle
   }
 
 /** A saved eraser reads as the pen: a reload ends the eraser. */

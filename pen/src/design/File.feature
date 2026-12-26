@@ -53,10 +53,20 @@ Feature: File
     When I save it with a loss of 1
     Then the file has 0 tiles
 
+  Scenario: The paint takes WebP by default
+    When I save it with no option
+    Then the paint is in WebP
+
   Scenario: The preview needs no reading of the drawing
     When I save it with a preview 780 pixels wide
     Then the first bytes of the file give the preview, with its size and its frame
     And fewer bytes give no preview
+
+  Scenario: A page shows the preview with no codec
+    When I save it with a preview 780 pixels wide
+    Then the address of the preview gives its JPEG
+    And the first bytes of the file draw a picture with the size of the preview
+    And fewer bytes draw what the host shows in its place
 
   Scenario: A file with no preview
     When I save it with a loss of 1 and open the file

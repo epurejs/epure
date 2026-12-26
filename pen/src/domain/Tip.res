@@ -46,8 +46,9 @@ let densityOf = (color: Color.t) =>
   )
 
 /** `flow` is the strength of the tip there, from 0 to 1. Only the pencil
- * reads it. */
-type point = {x: float, y: float, r: float, t: float, flow: float}
+ * reads it.
+ * `turn` is how the pen turns the tip, in radians. */
+type point = {x: float, y: float, r: float, t: float, flow: float, turn: float}
 
 /** The settings of a brush that draws over the paint, each from 0 to 1. */
 type tips = {
@@ -95,6 +96,7 @@ let pieces = (points: array<point>) => {
               r: (b.r +. next.r) /. 2.,
               t: (b.t +. next.t) /. 2.,
               flow: (b.flow +. next.flow) /. 2.,
+              turn: (b.turn +. next.turn) /. 2.,
             }
       let length = Math.hypot(b.x -. a.x, b.y -. a.y) +. Math.hypot(c.x -. b.x, c.y -. b.y)
       let count = Math.Int.max(1, Math.ceil(length /. 2.)->Float.toInt)
@@ -108,6 +110,7 @@ let pieces = (points: array<point>) => {
           r: at(a.r, b.r, c.r),
           t: at(a.t, b.t, c.t),
           flow: at(a.flow, b.flow, c.flow),
+          turn: at(a.turn, b.turn, c.turn),
         })
       }
     }
@@ -142,6 +145,7 @@ let pressedTip = (tips: tips, ~force) => {
  * hold the width of the line, and say if it feels the pressure. */
 let pointsOf = (raw: array<Ink.point>, settings: Ink.settings, ~tips: option<tips>=?) => {
   let felt = Ink.felt(raw)
+  let turns = Nib.turns(raw)
   let start = raw[0]->Option.flatMap(point => point.t)->Option.getOr(0.)
   // A pointer that feels no pressure, as a mouse or a finger, presses at the
   // normal pressure at each point.
@@ -166,6 +170,7 @@ let pointsOf = (raw: array<Ink.point>, settings: Ink.settings, ~tips: option<tip
       r: Math.max(0.5, width /. 2.),
       t: point.t->Option.getOr(start),
       flow,
+      turn: turns->Array.getUnsafe(index),
     }
   })
 }
@@ -173,7 +178,7 @@ let pointsOf = (raw: array<Ink.point>, settings: Ink.settings, ~tips: option<tip
 let opacityOf = hex => hex->String.length == 9 ? Int.toFloat(Color.channel(hex, 7)) /. 255. : 1.
 
 let packed = (points: array<point>) =>
-  Float32Array.fromArray(points->Array.flatMap(({x, y, r, t, flow}) => [x, y, r, t, flow]))
+  Float32Array.fromArray(points->Array.flatMap(({x, y, r, t, flow, turn}) => [x, y, r, t, flow, turn]))
 
 /** The settings of a brush that moves the paint. */
 type moves = {
@@ -202,6 +207,8 @@ let ruleOf = kind =>
 /** How a line starts. */
 type start = {
   kind: kind,
+  /** The shape of the tip, for the whole line. */
+  nib: Nib.t,
   /** The mixing mode, by its index in `Mix.modes`. */
   mode: int,
   /** The density of its color, the paint in the brush and the opacity. */

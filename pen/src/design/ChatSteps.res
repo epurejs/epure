@@ -40,13 +40,13 @@ given("an empty chat", ({step}) => {
       opens: async id =>
         {
           let (_, _, pen) = server->Array.find(((one, _, _)) => one.id == id)->Option.getOrThrow
-          await Chat.drawingOf(pen, ~webp=Webp.decode)
+          await Chat.drawingOf(pen)
         },
       samples: async () => Sample.of_(pad),
       region: async () => region.contents,
       pens: async frame => {
         await Fixture.readiesWebp()
-        await File.encode(pad.strokes, pad.settings, ~page=pad.page, ~paper=pad.paper, ~webp=Webp.encode, ~preview=preview(frame))
+        await File.encode(pad.strokes, pad.settings, ~page=pad.page, ~paper=pad.paper, ~preview=preview(frame))
       },
       clears: () => pad.clears(),
     })

@@ -26,10 +26,15 @@
   - The docked tray reaches the very bottom, over the bottom safe area of the iPad (25 px).
   - The floating tray dragged to the bottom of the window reaches it, over the bottom safe area of the iPad. It never docks there: its handle keeps its strip, and any drag moves the tray away.
   - Undo and redo work on the board of paint: a stroke, a dot or a rub is one step, and undo gives the brush the paint it held.
-  - On wet paper, a line that runs out ends in a longer point that follows the width of the brush, so a wide line no longer ends round.
+  - On wet paper, the length of a line follows the width of the brush: 1000 × (width / 100)^0.3 units. Its end narrows, gets soft and fades out.
+  - On wet paper, each lift of the smudge cleans the brush, with ink too.
+  - On wet paper, the brush has a shape: an ellipse with an angle and a slightly irregular outline, new at each touch. Ink and the pencil have it too. Add the option "shape" and the settings `brushForm` and `brushAngle`.
+  - The pen turns the brush along the line: by its rotation, where Safari gives it, else by the direction of its tilt.
+  - On the iPad too, a hold on the wet button offers to turn all the vector lines into pixels.
+  - The switch of the finger lies in the paint options, no longer in the brush options.
   - On the board, a full brush is empty after 240 px, not 600, so it mixes sooner.
   - Fix paint that went grey over soaked black: a pure black or grey had no valid hue on the GPU.
-  - Put a lock on the board, in its top corner on the side of the hand. Closed, a touch on paint only takes its color, and a touch that starts on an empty place paints until the lift. Open, a stroke paints as on a page, and a tap on paint still takes its color. A finger's tap lays a dot too.
+  - The paint options decide what the board does. Closed, a touch on paint only takes its color, and a touch that starts on an empty place paints until the lift. Open, a stroke paints as on a page, and a tap still takes a color. A finger's tap lays a dot too.
   - The pencil is dry on wet paper: its lines go into a picture of their own over the wet paint. No brush takes their color, and the paint laid over them covers them. `pad.rasters` takes `alone`, for the lines with no wet paper, and `fresh`, for the paint of the brush in hand.
   - The fill paints wet paper: the shape takes the brush's paint by the board's rule and the mixing mode, with a smooth edge, as one step of undo.
   - With the pressure, a line takes its first pressure where the pen starts to move (3 units) or after 150 ms: a line can start thin.
@@ -37,7 +42,7 @@
   - The color toggle of a well keeps the paint that the color button shows, once the brush took paint, not the pen's color.
   - Wet paper takes the board's rule at the pen's resolution: a rim of 1.5 px where the edge fades, and a brush empty after 600 px, as the board's (CPU and GPU). The tray rows of the curves go away. A finger's tap on the paper lays a dot again; on the board, it never lays one.
   - With `finger`, a finger that rolls up to 16 px in the first 150 ms of its press still makes a long press: it must then rest within 6 px for 330 ms. Later, a move of 6 px is a line.
-  - The drop of wet paper is the refill of the brush. A tap goes from empty (the brush stays dirty) to half (each lift fills it) to full (it never runs out). A hold cleans the brush. The drop shows the color of the refill, the last one set.
+  - The drop of wet paper is the refill of the brush. A tap goes from empty (the smudge) to half (each lift fills it) to full (it never runs out). A hold cleans the brush. The drop shows the color of the refill, the last one set.
   - On wet paper, an empty brush lays nothing before its center meets the ink: it takes only the paint that was there before the stroke, and its last color is gone.
   - On wet paper, a long press fills every brush up to 70% of paint, and empties one above it.
   - On wet paper, a full brush starts to mix after 30 px of line, not 300, and mixes the most after 240 px. It is still empty after 600 px.
@@ -89,17 +94,25 @@
   - The pen file holds the paint and a preview. `File.encode` takes `~paper`, `~loss` (1 of 255 by default, 0 for none), `~webp` and `~preview`; `File.paperOf`, `File.tilesIn` and `File.readsTile` read the paint, and `File.previewOf` the preview from the first bytes. The format number is 3: an older pen refuses the file, and this one still reads number 2.
   - `pad.loads` takes the paint of a file, `~paper`. The play page saves and opens the paint.
   - Fix undo after a load or a clear: the undo of paint gave back the strokes of before.
-  - `Saving.encode` writes the file of a mounted pad with its preview: `~look` sets the width, the format and the frame. The frame is `Close` (the place where the most happens) by default, or `Fill`, `Whole` or a `Box`. `Frame.viewOf` opens a drawing in the frame of its preview. With `alpha` in the format, `Webp({quality, alpha})` or `Png({alpha})`, the ground of the preview is clear; `~lossy` gives the codec of the WebP, for Safari.
+  - `Saving.encode` writes the file of a mounted pad with its preview: `~look` sets the width, the format and the frame. The frame is `Close` (the place where the most happens) by default, or `Fill`, `Whole` or a `Box`. `Frame.viewOf` opens a drawing in the frame of its preview. With `alpha` in the format, `Webp({quality, alpha})` or `Png({alpha})`, the ground of the preview is clear.
   - Fix undo and redo: with a view that follows the selection, the lines went and came back in the wrong order.
   - A mobile pad starts with no wells, and on wet paper when the host allows it. With no wells, a drag up on the eraser opens the board.
   - A hold on undo shows redo above it, in place of more undo steps.
   - On a phone, a hold on the wet button shows the option that turns all the lines into pixels, in place of doing it at once.
-  - Under the closed lock of the board, a slide from paint picks a color. A brush on the board takes the paint ahead of it, so it mixes from the first pixels.
+  - With the paint options closed, a slide from paint on the board picks a color. A brush on the board takes the paint ahead of it, so it mixes from the first pixels.
   - Move the hand to the far end of the brush options.
+  - Add the dependency `@jsquash/webp`: the pen file saves and opens its paint in WebP with no option. It loads at its first use. `~webp=None` saves with deflate.
+  - `Preview` shows the preview of a pen file as an `<img>`, with no codec. `File.urlOf` gives its address in a host with no React, and `File.revokes` frees it.
   - `Saving.region(pad)` lets the person choose the region of the preview on the drawing. The tray becomes its bar.
+  - On wet paper, the smudge moves the paint: both sides of an edge get soft, the total paint stays, and nothing gets transparent between two full paints. `Tune.model.smudges` turns it on. A brush may hold an `amount`, the share of paint in what it holds.
+  - On wet paper, a brush with little load turns into the smudge at the first paint it meets, until the lift. An earlier pass of the same stroke counts as paint.
+  - The smudge works in 24 lanes across its way, each with its own color, so lines along the way stay apart. A brush may hold its `lanes` and its `axis`.
+  - Fix the eyedropper with the switch "zoom": a line gives the pen the width that it shows on the screen, so the next line is as wide. The tray also shows and gives the selected lines a width on the screen.
+  - The icon of the pressure is a waved line that gets thicker, not a wedge.
   - The dial shows its width and its opacity in small numbers. With the switch "zoom", it shows the opacity alone, and an opacity of 100% does not show. The center of the drag keeps the opacity of the press. The width changes at one speed, 28 px for the double, with or without the switch. In page units, it takes one step for 7 px, not 9, and the dial of the eraser stays at 0 during a slow move down. The last fixed line of the Teacher colors is 10 wide, not 1.75.
   - Over paint on wet paper, a brush that mixes is wet at 100%: it carries the paint farther on. It gets drier down to an opacity of 50%.
-  - A brush that mixes on wet paper takes more of the paint out with it: its line on bare paper keeps its width, then ends in a point.
-  - The ring of a finger keeps space under it, so near the bottom of a phone the finger reaches the square of each hue.
+  - The ring of a finger always opens with its dot on the color, in the middle of the band. Near an edge of the window, the ring moves in and the dot with it, and the dot moves faster toward that edge, so the finger reaches the square of each hue.
+  - The eraser has an opacity, the setting `eraserOpacity`. On wet paper, a stroke takes at most its opacity off, and its edge gets softer as the opacity goes down. While the eraser is on, the line button sets its width and its opacity; the hold on the eraser is gone. `Wet.wipe` takes `~opacity` and `~before`.
+  - The center of the ring opens the square of lightness and strength under a finger too, as with the pencil. It gave back the color before the press.
   - Show the brush options above the paint options, and link the color and the line buttons to their options: a ring, a line and a lane of one color.
   - The pressure of the pencil has a slow noise, so lines on one spot end black. Remove oil: `Tip.kind` has `Ink` and `Pencil`.

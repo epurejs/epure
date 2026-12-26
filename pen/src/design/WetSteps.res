@@ -89,7 +89,7 @@ given("a blank pad with wet paper", ({step}) => {
   let paintAt = (x, y) =>
     Wet.at(pad.contents.paper, {x, y})->Option.getOrThrow(~message=`the paper is bare at (${x->Float.toString},${y->Float.toString})`)
   let brushColor = () =>
-    Pad.wetBrush(pad.contents).color->Option.getOrThrow(~message="the brush holds no paint")
+    Pad.shownBrush(pad.contents).color->Option.getOrThrow(~message="the brush holds no paint")
   let holdsWell = (color, name) => expect(Fixture.apart(color, wellPaint(name))).toBeLessThan(0.01)
   let holdsMix = (color, one, other) => expect(Fixture.mixes(color, wellPaint(one), wellPaint(other))).toEqual((true, true))
 
@@ -397,6 +397,17 @@ given("a blank pad with wet paper", ({step}) => {
     expect(tips.contents.lines()->Array.filter(line => line.points != [])->Array.length).toBe(count)
     expect(tips.contents.engine.held()).toEqual(kindOf(name))
   })
+  let lastTip = () => (tips.contents.lines()->Array.at(-1)->Option.getOrThrow).start
+  step("the tip of the last line started clean", () => {
+    let {keeps, load} = lastTip()
+    expect((keeps, load)).toEqual((false, 0.))
+  })
+  step("the tip of the last line has a flatness of {number} and an angle of {number}", (flat, angle) => {
+    let {ratio, angle: turned} = lastTip().nib
+    expect(ratio).toBeCloseTo(1. -. flat *. (1. -. Nib.flattest), ~digits=6)
+    // Chance turns it a little.
+    expect(Math.abs(turned *. 180. /. Math.Constants.pi -. angle)).toBeLessThan(Nib.sways +. 0.01)
+  })
   step("the paint of the brush is bare at ({number},{number})", (x, y) =>
     expect(tips.contents.engine.at({x, y})).toBe(None)
   )
@@ -438,6 +449,26 @@ given("a blank pad with wet paper", ({step}) => {
     expect(Math.abs(lineAt(x, y) -. share)).toBeLessThan(0.02)
   )
   step("the pen draws through {string}", draws)
+  step("the pen draws {number} times through {string}", (times, text) =>
+    for _ in 1 to times {
+      draws(text)
+    }
+  )
+  let total = () => {
+    let sum = ref(0.)
+    pad.contents.paper.tiles->Dict.forEach(tile => {
+      Wet.cpu(tile)
+      for index in 0 to Wet.size * Wet.size - 1 {
+        sum := sum.contents +. Wet.amountOf(tile, index)
+      }
+    })
+    sum.contents
+  }
+  let known = ref(0.)
+  step("the total paint is known", () => known := total())
+  step("the total paint is at least {number}% of it", (least: float) =>
+    expect(100. *. total() /. known.contents).toBeGreaterThanOrEqual(least)
+  )
   step("the pen drew through {string}", draws)
   step("the pen taps at ({number},{number})", (x, y) => Fixture.draws(pad.contents, [{x, y, p: 1.}]))
   step("the pen tapped at ({number},{number})", (x, y) => Fixture.draws(pad.contents, [{x, y, p: 1.}]))
@@ -461,12 +492,70 @@ given("a blank pad with wet paper", ({step}) => {
     switch name {
     | "width" => pad.contents.sets({...pad.contents.settings, width: value})
     | "opacity" => pad.contents.sets({...pad.contents.settings, opacity: value})
+    | "eraser" => pad.contents.sets({...pad.contents.settings, eraser: value})
+    | "form" => pad.contents.sets({...pad.contents.settings, brushForm: value})
+    | "angle" => pad.contents.sets({...pad.contents.settings, brushAngle: value})
+    | "eraserOpacity" => pad.contents.sets({...pad.contents.settings, eraserOpacity: value})
     | _ => JsError.throwWithMessage(`no setting ${name}`)
     }
   )
   step("the brush holds the color of the {string} well with a load of {number}", (name, load) =>
     pad.contents.brush = Some({color: Some(wellPaint(name)), load})
   )
+  // The most that the outline changes between two touches, in radii.
+  let changes = (~form, a, b) => {
+    let nibAt = time => Nib.make(~form, ~angle=0., ~time=Some(time))
+    let (one, other) = (nibAt(a), nibAt(b))
+    Array.fromInitializer(~length=72, index => {
+      let around = Int.toFloat(index) *. Math.Constants.pi /. 36.
+      Math.abs(Nib.outline(one, around) -. Nib.outline(other, around))
+    })->Math.maxMany
+  }
+  step("two touches {number} ms apart have outlines at most {number} apart", (wait, most) =>
+    [1000., 13000., 50000.]->Array.forEach(start => expect(changes(~form=0.15, start, start +. wait)).toBeLessThan(most))
+  )
+  step("two touches {number} ms apart have outlines at least {number} apart", (wait, least) =>
+    [1000., 13000., 50000.]->Array.forEach(start => expect(changes(~form=0.15, start, start +. wait)).toBeGreaterThan(least))
+  )
+  step("a brush with the form {number} is the same circle at each touch", form => expect(Nib.make(~form, ~angle=30., ~time=Some(5000.))).toEqual(Nib.round))
+  step("a brush with the form {number} has a flatness of {number} and {number} of the irregularity", (form, flat, share) => {
+    let {ratio, waves} = Nib.make(~form, ~angle=0., ~time=Some(5000.))
+    let {waves: whole} = Nib.make(~form=1., ~angle=0., ~time=Some(5000.))
+    expect((1. -. ratio) /. (1. -. Nib.flattest)).toBeCloseTo(flat, ~digits=3)
+    expect(waves->Array.getUnsafe(0) /. whole->Array.getUnsafe(0)).toBeCloseTo(share, ~digits=3)
+  })
+  // Straight from one point to the other, in 60 points, 8 ms apart.
+  step("the pen draws from ({number},{number}) to ({number},{number}) while it turns from {number} to {number} degrees", (
+    x0,
+    y0,
+    x1,
+    y1,
+    from,
+    to,
+  ) =>
+    Fixture.draws(
+      pad.contents,
+      Array.fromInitializer(~length=60, index => {
+        let at = (a, b) => a +. (b -. a) *. Int.toFloat(index) /. 59.
+        ({x: at(x0, x1), y: at(y0, y1), p: 1., t: 8. *. Int.toFloat(index), turn: at(from, to) *. Math.Constants.pi /. 180.}: Ink.point)
+      }),
+    )
+  )
+  let hand = Nib.hand()
+  let turn = ref(None)
+  let degrees = value => value *. Math.Constants.pi /. 180.
+  let tells = (twist, tilt, azimuth) =>
+    turn := Nib.turnOf(hand, ~twist=Some(twist), ~altitude=Some(degrees(90. -. tilt)), ~azimuth=Some(degrees(azimuth)))
+  step("the pen tells a rotation of {number}, a tilt of {number} and a direction of {number} degrees", tells)
+  step("the pen told a rotation of {number}, a tilt of {number} and a direction of {number} degrees", tells)
+  step("the pen turns the brush by {number} degrees", value =>
+    expect(turn.contents->Option.getOr(-1.)).toBeCloseTo(degrees(value), ~digits=6)
+  )
+  step("a pen that turns from {number} to {number} degrees turns the brush by {number} degrees", (from, to, by) => {
+    let point = (t, turn): Ink.point => {x: 0., y: 0., p: 1., t, turn: degrees(turn)}
+    let turns = Nib.turns([point(0., from), point(1000., to)])
+    expect(turns->Array.getUnsafe(1) -. turns->Array.getUnsafe(0)).toBeCloseTo(degrees(by), ~digits=6)
+  })
   step("the mixing mode is {string}", mix => pad.contents.sets({...pad.contents.settings, mix}))
   step("the curves of the brush are shape {number}, fill {number}, pickup {number}", (shape, fill, pick) =>
     pad.contents.sets({...pad.contents.settings, brushShape: shape, brushFill: fill, brushPick: pick})
@@ -547,6 +636,13 @@ given("a blank pad with wet paper", ({step}) => {
   )
   step("the paper at ({number},{number}) holds {number} of paint at most", (x, y, amount: float) =>
     expect(paintAt(x, y)->Pair.second).toBeLessThanOrEqual(amount +. 0.005)
+  )
+  step("the paper at ({number},{number}) holds between {number} and {number} of paint", (x, y, least: float, most: float) => {
+    let amount = paintAt(x, y)->Pair.second
+    expect((amount, amount >= least && amount <= most)).toEqual((amount, true))
+  })
+  step("the paper at ({number},{number}) holds less paint than at ({number},{number})", (x, y, u, v) =>
+    expect(paintAt(x, y)->Pair.second).toBeLessThan(paintAt(u, v)->Pair.second)
   )
   step("the paper at ({number},{number}) holds {number} of paint", (x, y, amount: float) =>
     expect(paintAt(x, y)->Pair.second).toBeCloseTo(amount, ~digits=2)

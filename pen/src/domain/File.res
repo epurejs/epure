@@ -447,14 +447,6 @@ type image = Jpeg | Png | Webp
  * pixels, and the frame of the drawing that it shows, in pad units. */
 type preview = {image: image, width: int, height: int, frame: Ink.bounds, data: bytes}
 
-/** The host gives WebP, since not every browser writes it: RGBA bytes of a
- * square with this side become a WebP file with no loss, which keeps the
- * color of a clear pixel too. */
-type encoder = (bytes, int) => promise<bytes>
-
-/** The exact RGBA bytes of such a file. */
-type decoder = bytes => promise<bytes>
-
 let imageCode = image =>
   switch image {
   | Jpeg => 0
@@ -483,7 +475,7 @@ let kindCode = (kind: Layers.kind) =>
  * (0 raw, 1 deflate, 2 WebP) and its bytes. */
 type coded = {kind: int, scale: int, coding: int, data: bytes}
 
-let codes = async (layer: Layers.t, ~webp: option<encoder>): coded => {
+let codes = async (layer: Layers.t, ~webp: option<Webp.encoder>): coded => {
   let (coding, data) = switch (webp, layer.kind) {
   | (Some(encode), Cells | Crisp | Dry) => (2, await encode(layer.bytes, Layers.sideOf(layer.scale)))
   | _ =>
@@ -496,7 +488,7 @@ let codes = async (layer: Layers.t, ~webp: option<encoder>): coded => {
 }
 
 type memory
-type saved = {version: int, loss: int, webp: option<encoder>, layers: array<coded>}
+type saved = {version: int, loss: int, webp: option<Webp.encoder>, layers: array<coded>}
 let saves: memory = %raw(`new WeakMap()`)
 @send external savedOf: (memory, Wet.tile) => option<saved> = "get"
 @send external remembers: (memory, Wet.tile, saved) => unit = "set"
@@ -571,9 +563,9 @@ let writesPage = (out: writer, page: Pages.t) => {
  * cannot deflate it.
  *
  * `paper` is the paint of wet paper. No byte of it changes by more than
- * `loss`, of 255: 1 by default, and 0 keeps the paint as it is. `webp`
- * compresses it, and with none, deflate: the file is then about 1.6 times
- * larger. Do not paint while it runs. `Saving.preview` makes the `preview`. */
+ * `loss`, of 255: 1 by default, and 0 keeps the paint as it is. WebP
+ * compresses it. With `~webp=None`, deflate does: the file is then about 1.6
+ * times larger. Do not paint while it runs. `Saving.preview` makes the `preview`. */
 let encode = async (
   strokes: array<Pad.stroke>,
   settings: Ink.settings,
@@ -583,7 +575,7 @@ let encode = async (
   ~page: option<Pages.t>=?,
   ~paper: option<Wet.t>=?,
   ~loss=1,
-  ~webp: option<encoder>=?,
+  ~webp: option<Webp.encoder>=Some(Webp.encode),
   ~preview: option<preview>=?,
 ): bytes => {
   let prepared = prepares(strokes, settings)
@@ -881,10 +873,9 @@ let tilesIn = (file: table, view: Ink.bounds) =>
     Ink.near({left, top, right: left +. Wet.side, bottom: top +. Wet.side}, view, 0.)
   })
 
-/** One tile of paint, decompressed. `webp` reads the layers in WebP: the file
- * does not open with no reader for them. A layer of a kind that this pen does
+/** One tile of paint, decompressed. A layer of a kind that this pen does
  * not know is not shown. */
-let readsTile = async (file: table, tile: tile, ~webp: option<decoder>=?): Wet.tile => {
+let readsTile = async (file: table, tile: tile, ~webp: Webp.decoder=Webp.decode): Wet.tile => {
   let layers = []
   for index in 0 to tile.layers->Array.length - 1 {
     let {kind, scale, coding, length, offset} = tile.layers->Array.getUnsafe(index)
@@ -898,11 +889,10 @@ let readsTile = async (file: table, tile: tile, ~webp: option<decoder>=?): Wet.t
     switch known {
     | Some(kind) => {
         let slice = file.data->sliceBytes(offset, offset + length)
-        let bytes = switch (coding, webp) {
-        | (0, _) => slice
-        | (1, _) => inflate(slice)
-        | (2, Some(decode)) => await decode(slice)
-        | (2, None) => JsError.throwWithMessage("the paint of this pen file needs a reader of WebP")
+        let bytes = switch coding {
+        | 0 => slice
+        | 1 => inflate(slice)
+        | 2 => await webp(slice)
         | _ => JsError.throwWithMessage("the paint of this pen file needs a newer pen")
         }
         let side = Layers.sideOf(scale)
@@ -918,11 +908,11 @@ let readsTile = async (file: table, tile: tile, ~webp: option<decoder>=?): Wet.t
 }
 
 /** All the paint of a file: bare paper from an older pen. */
-let paperOf = async (data: bytes, ~webp: option<decoder>=?): Wet.t => {
+let paperOf = async (data: bytes, ~webp: Webp.decoder=Webp.decode): Wet.t => {
   let file = table(data)
   let paper = Wet.make()
   for index in 0 to file.tiles->Array.length - 1 {
-    let tile = await readsTile(file, file.tiles->Array.getUnsafe(index), ~webp?)
+    let tile = await readsTile(file, file.tiles->Array.getUnsafe(index), ~webp)
     paper.tiles->Dict.set(Wet.keyOf(tile.column, tile.row), tile)
   }
   paper
@@ -955,6 +945,21 @@ let previewOf = (data: bytes): option<preview> => {
     }
   }
 }
+
+/** The type of the picture of a preview, for a browser. */
+let mimeOf = image =>
+  switch image {
+  | Jpeg => "image/jpeg"
+  | Png => "image/png"
+  | Webp => "image/webp"
+  }
+
+let addresses: (bytes, string) => string = %raw(`(data, type) => URL.createObjectURL(new Blob([data], {type}))`)
+
+/** The address of the picture, for the `src` of an `<img>`. The browser keeps
+ * the picture until `revokes`. */
+let urlOf = ({image, data}: preview) => addresses(data, mimeOf(image))
+let revokes: string => unit = %raw(`url => URL.revokeObjectURL(url)`)
 
 let readsPoint = (r: reader, last: ref<(int, int)>): Ink.point => {
   let (lx, ly) = last.contents

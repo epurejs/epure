@@ -110,7 +110,7 @@ let stem: unit => string = %raw(`() => {
 
 /** The pen file, with the paint. The one that the browser keeps has no
  * preview. */
-let fileOf = (~look=?) => Saving.encode(pad, ~look, ~webp=Webp.encode, ~lossy=Webp.lossy)
+let fileOf = (~look=?) => Saving.encode(pad, ~look)
 
 /** A pen file's drawing, its paint and its page settings, or nothing when it
  * does not read. */
@@ -118,7 +118,7 @@ let reads = async (bytes: File.bytes) =>
   try {
     let strokes = File.decode(bytes)
     let page = File.pageOf(bytes)
-    let paper = await File.paperOf(bytes, ~webp=Webp.decode)
+    let paper = await File.paperOf(bytes)
     pad.loads(strokes, ~paper)
     page->Option.forEach(pad.setsPage)
     true

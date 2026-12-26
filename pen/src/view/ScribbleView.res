@@ -300,6 +300,7 @@ let make = leaf((
     ->Nullable.toOption
     ->Option.map(
       element => {
+        let hand = Nib.hand()
         // One read of the surface's place for each DOM event: the coalesced
         // events share it.
         let pointer = (
@@ -324,6 +325,11 @@ let make = leaf((
             t: event.timeStamp,
             altitude: ?(tilted ? event.altitudeAngle : None),
             azimuth: ?(tilted ? event.azimuthAngle : None),
+            turn: ?(
+              event.pointerType == "pen" && Pad.shaped(pad)
+                ? Nib.turnOf(hand, ~twist=event.twist, ~altitude=event.altitudeAngle, ~azimuth=event.azimuthAngle)
+                : None
+            ),
             mouse: event.pointerType == "mouse",
           }
         }

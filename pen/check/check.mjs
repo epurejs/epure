@@ -68,10 +68,10 @@ const opens = async (page, brush, view = { x: 0, y: 0, zoom: 1 }) => {
       sets: (more) => pad.sets({ ...pad.settings, ...more }),
       /** One line of the pen, `each` points for each frame of the screen. */
       line: async (points, { each = 8, p = 0.2 } = {}) => {
-        const at = (kind, [x, y, own]) => {
+        const at = (kind, [x, y, own, turn]) => {
           clock += 8
           const { view } = pad
-          pad.takes({ TAG: kind, _0: { id: 1, kind: 'Pen', x: (x - view.x) * view.zoom, y: (y - view.y) * view.zoom, pressure: own ?? p, t: clock, mouse: false } })
+          pad.takes({ TAG: kind, _0: { id: 1, kind: 'Pen', x: (x - view.x) * view.zoom, y: (y - view.y) * view.zoom, turn, pressure: own ?? p, t: clock, mouse: false } })
         }
         at('Down', points[0])
         for (let i = 1; i < points.length; i++) { at('Move', points[i]); if (each && i % each === 0) await frame() }
@@ -85,7 +85,7 @@ const opens = async (page, brush, view = { x: 0, y: 0, zoom: 1 }) => {
       }),
     }
     await frames(5)
-    the.sets({ gravity: false, pressure: true, width: 22, trayHidden: true })
+    the.sets({ gravity: false, pressure: true, width: 22, trayHidden: true, brushForm: 0 })
     pad.trayHidden = true
     pad.boardShut = true
     await the.brush(brush)
@@ -206,6 +206,30 @@ for (const brush of ['ink', 'pencil']) {
       await the.line(the.wave(40, 420, 390, 100))
       the.sets({ tool: 'ink' })
     })
+  }
+  // A flat tip that the pen turns by a whole turn along the line.
+  scenes[`${brush}-turned`] = async (page) => {
+    await opens(page, brush)
+    await page.evaluate(async (RED) => {
+      the.sets({ color: RED, width: 60, brushForm: 1, pressure: false })
+      for (const [y, brushAngle] of [[110, 0], [260, 45], [410, 90]]) {
+        the.sets({ brushAngle }); the.pad.brush = undefined
+        await the.line(Array.from({ length: 90 }, (_, i) => [50 + 3.5 * i, y, 0.2, (i / 89) * 2 * Math.PI]))
+      }
+    }, '#d6453dff')
+  }
+  // A round tip, a slightly irregular one, and flat ones, along two ways.
+  scenes[`${brush}-shapes`] = async (page) => {
+    await opens(page, brush)
+    await page.evaluate(async (RED) => {
+      const shapes = [[0, 0], [0.15, 0], [0.3, 0], [0.65, 45], [1, 0]]
+      for (const [i, [brushForm, brushAngle]] of shapes.entries()) {
+        the.sets({ color: RED, width: 44, brushForm, brushAngle }); the.pad.brush = undefined
+        await the.line(the.wave(45 + 80 * i, 60, 45 + 80 * i, 300, 60, 20))
+        the.sets({ width: 6 }); the.pad.brush = undefined
+        await the.line(the.wave(45 + 80 * i, 350, 45 + 80 * i, 520, 60, 25))
+      }
+    }, '#d6453dff')
   }
   scenes[`${brush}-wide`] = async (page) => {
     await opens(page, brush)

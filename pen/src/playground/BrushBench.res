@@ -212,7 +212,7 @@ let paints = (bench: bench) => {
         points->Array.getUnsafe(index),
         ~radii=(bench.radius *. scale, bench.radius *. scale),
         ~opacity=bench.opacity,
-        ~model={...bench.model, length: bench.model.length *. scale, cell: 1. /. scale},
+        ~model={...bench.model, long: bench.model.long *. scale, cell: 1. /. scale},
       )
     brushes->Array.push(brush.contents)
   }
@@ -755,8 +755,8 @@ let sliders: array<slider> = [
     min: 100.,
     max: 6000.,
     step: 50.,
-    get: b => b.model.length,
-    set: (b, v) => {...b, model: {...b.model, length: v}},
+    get: b => b.model.long,
+    set: (b, v) => {...b, model: {...b.model, long: v}},
     label: v => `${fixed(0, v)} px`,
   },
   {
@@ -827,16 +827,6 @@ let sliders: array<slider> = [
     step: 0.01,
     get: b => b.model.smudge,
     set: (b, v) => {...b, model: {...b.model, smudge: v}},
-    label: fixed2,
-  },
-  {
-    name: "point",
-    title: "Point: its length where a line runs out on bare paper, in radii",
-    min: 0.,
-    max: 20.,
-    step: 0.5,
-    get: b => b.model.point,
-    set: (b, v) => {...b, model: {...b.model, point: v}},
     label: fixed2,
   },
   {
@@ -1171,12 +1161,12 @@ let start = {
   },
   board: penRule,
   model: {
-    length: 5550.,
+    long: 5550.,
+    power: 0.,
     shape: 1.23,
     fill: 0.3,
     edges: 4.,
     ink: 4.8,
-    point: 10.,
     pick: 0.81,
     pickEdge: 0.51,
     wetRate: 0.05,
@@ -1186,6 +1176,7 @@ let start = {
     // Anna: the smudge did not work, with artifacts.
     smudge: 0.,
     rim: 0.,
+    smudges: false,
     cell: 1.,
   },
   start: 1.,

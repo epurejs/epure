@@ -36,36 +36,11 @@ let gets: (string, option<int>) => promise<File.bytes> = %raw(`async (id, first)
   return new Uint8Array(await response.arrayBuffer())
 }`)
 
-/** The preview of a drawing on the server, from the start of its file. */
-let previewOf = async id =>
-  switch File.previewOf(await gets(id, Some(262144))) {
-  | Some(preview) => Some(preview)
+/** The start of a drawing on the server, long enough for its preview. */
+let startOf = async id => {
+  let start = await gets(id, Some(262144))
   // The preview is longer than that.
-  | None => File.previewOf(await gets(id, None))
-  }
-
-let urlOf: (File.bytes, string) => string = %raw(`(data, type) => URL.createObjectURL(new Blob([data], {type}))`)
-let revokes: string => unit = %raw(`url => URL.revokeObjectURL(url)`)
-
-/** The picture of a preview. */
-module Picture = {
-  @react.component
-  let make = (~preview: File.preview, ~alt) => {
-    let (url, setUrl) = React.useState(() => None)
-    React.useEffect(() => {
-      let url = urlOf(
-        preview.data,
-        switch preview.image {
-        | Jpeg => "image/jpeg"
-        | Png => "image/png"
-        | Webp => "image/webp"
-        },
-      )
-      setUrl(_ => Some(url))
-      Some(() => revokes(url))
-    }, [preview])
-    <img src=?url alt width={preview.width->Int.toString} height={preview.height->Int.toString} />
-  }
+  File.previewOf(start) == None ? await gets(id, None) : start
 }
 
 let pad = ChatPen.pad
@@ -90,7 +65,7 @@ let chat = Chat.make({
   lists: async () => answers(await lists()),
   keeps: async (~name, ~image, sample, pen) =>
     answer(await posts(name, image, await Sample.write(sample), pen)),
-  opens: async id => await Chat.drawingOf(await gets(id, None), ~webp=Webp.decode),
+  opens: async id => await Chat.drawingOf(await gets(id, None)),
   samples: async () => {
     await flattens()
     Sample.of_(pad)
@@ -101,7 +76,7 @@ let chat = Chat.make({
   },
   pens: async frame => {
     await flattens()
-    await Saving.encode(pad, ~look=Some({...clear, frame}), ~webp=Webp.encode, ~lossy=Webp.lossy)
+    await Saving.encode(pad, ~look=Some({...clear, frame}))
   },
   clears: () => {
     pad.clears()
@@ -190,20 +165,17 @@ module Viewer = {
   }
 }
 
+let blank = why => <div className="chat__blank"> {text(why)} </div>
+
 /** The preview of a drawing in the chat. */
 module Bubble = {
   @react.component
   let make = (~message: Chat.message) => {
-    let (preview, setPreview) = React.useState(() => None)
+    let (bytes, setBytes) = React.useState(() => None)
     let (failed, setFailed) = React.useState(() => "")
     React.useEffect(() => {
-      previewOf(message.id)
-      ->Promise.thenResolve(preview =>
-        switch preview {
-        | Some(preview) => setPreview(_ => Some(preview))
-        | None => setFailed(_ => "no preview")
-        }
-      )
+      startOf(message.id)
+      ->Promise.thenResolve(bytes => setBytes(_ => Some(bytes)))
       ->Promise.catch(async error =>
         switch error {
         | JsExn(error) => setFailed(_ => Chat.why(error))
@@ -215,9 +187,9 @@ module Bubble = {
     }, [message.id])
     <figure>
       <button ariaLabel={`Open ${message.name}`} onClick={_ => chat.looks(message)->ignore}>
-        {switch preview {
-        | Some(preview) => <Picture preview alt=message.name />
-        | None => <div className="chat__blank"> {text(failed)} </div>
+        {switch bytes {
+        | Some(bytes) => <Preview bytes alt=message.name otherwise={blank("no preview")} />
+        | None => blank(failed)
         }}
       </button>
       <figcaption>

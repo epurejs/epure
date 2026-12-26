@@ -16,8 +16,8 @@ const make = async (id) => {
   // The modules of the page, as the page loads them.
   const urls = performance.getEntriesByType('resource').map((one) => one.name)
   const of = (name) => import(urls.find((url) => url.includes(name)))
-  const [Sample, Saving, Webp, File, Layers, View, R, D] = await Promise.all(
-    ['/Sample.mjs', '/Saving.mjs', '/Webp.mjs', '/File.mjs', '/Layers.mjs', '/ScribbleView.mjs', '/deps/react.js', '/deps/react-dom_client.js'].map(of),
+  const [Sample, Saving, File, Layers, View, R, D] = await Promise.all(
+    ['/Sample.mjs', '/Saving.mjs', '/File.mjs', '/Layers.mjs', '/ScribbleView.mjs', '/deps/react.js', '/deps/react-dom_client.js'].map(of),
   )
   const blob = await (await fetch(`/__samples/${id}/drawing.gz`)).blob()
   const sample = await Sample.read(blob)
@@ -29,10 +29,10 @@ const make = async (id) => {
   ;(D.default ?? D).createRoot(div).render(createElement(View.make, { pad, tray: null }))
   await new Promise((done) => setTimeout(done, 1500))
   let start = performance.now()
-  const pen = await Saving.encode(pad, undefined, undefined, Webp.encode)
+  const pen = await Saving.encode(pad)
   const saved = performance.now() - start
   start = performance.now()
-  const paper = await File.paperOf(pen, Webp.decode)
+  const paper = await File.paperOf(pen)
   const opened = performance.now() - start
   const raw = await Sample.read(blob)
   let most = 0

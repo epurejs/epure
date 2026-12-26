@@ -42,8 +42,14 @@ let wet = 0.12
 let picks = 0.06
 
 /** A brush: its color, none on a clean brush, and its load from 1 to 0. One
- * brush paints the board and the wet paper. */
-type brush = {color: option<Color.t>, load: float}
+ * brush paints the board and the wet paper. On wet paper, a brush that mixes
+ * takes transparent as a color: `amount` is how much of what it holds is paint,
+ * from 0, all transparent, to 1. With none, its color is whole. */
+/** A lane of a brush that mixes: its color, and how much of what it holds is
+ * paint, under 0 before it meets anything. */
+type lane = {color: option<Color.t>, amount: float}
+
+type brush = {color: option<Color.t>, load: float, amount?: float, lanes?: array<lane>, axis?: Gesture.spot}
 
 /** `rgba` holds four bytes for each cell, in rows: an empty cell is all 0. */
 type t = {cells: array<option<Color.t>>, rgba: Uint8ClampedArray.t}

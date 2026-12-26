@@ -42,7 +42,8 @@ let trace = 0.004
 /** The brush takes the color under its center only from this amount. */
 let thick = 0.02
 
-type brush = Board.brush = {color: option<Color.t>, load: float}
+type lane = Board.lane = {color: option<Color.t>, amount: float}
+type brush = Board.brush = {color: option<Color.t>, load: float, amount?: float, lanes?: array<lane>, axis?: Gesture.spot}
 
 /** The picture that a soak gave a tile: `scale` pixels on a side of a
  * cell, in rows from the top, their colors multiplied by their alpha. */
@@ -76,7 +77,7 @@ type raster = {
  * cell under its center, with its tile, if any. Each also has its tile as it was before the stroke: none when it was bare. */
 type part = {handle: handle, before: option<handle>, column: int, row: int, x0: int, y0: int, x1: int, y1: int}
 
-type cell = {held: option<handle>, before: option<handle>, x: int, y: int, cx: int, cy: int}
+type under = {held: option<handle>, before: option<handle>, column: int, row: int}
 
 type dab = {
   parts: array<part>,
@@ -96,13 +97,21 @@ type dab = {
   pick: float,
   /** The rim of the board's rule, px. */
   rim: float,
-  /** The load that the point of a line takes, for one unit of radius. */
-  point: float,
+  /** The footprint of the brush. */
+  nib: Nib.t,
+  /** The brush is the smudge: see `Tune.clearing`. */
+  smudges: bool,
   within: Ink.bounds,
-  center: cell,
+  /** The line along which the brush goes, with no sense: its lanes lie across
+   * it. The dot of a pen that does not move has none. */
+  axis: option<spot>,
+  /** The tiles under the brush, and the one in front of it. */
+  tiles: array<under>,
+  /** The brush may mix: see `Tune.lanes`. */
+  laned: bool,
 }
 
-type wipe = {parts: array<part>, a: spot, b: spot, reach: float}
+type wipe = {parts: array<part>, a: spot, b: spot, reach: float, opacity: float}
 
 /** The GPU side of the paper, given by a view. `brush` reads back the brush
  * that the GPU holds; `sends` gives it one. `reads` fills the cells, the
@@ -503,6 +512,8 @@ let capped = (mixed: Color.t, amount, ~had, ~paint, ~old: (Color.t, float), ~opa
   } else {
     let (color0, amount0) = old
     let amount = Math.min(amount, Math.max(had, amount0 +. (1. -. amount0) *. opacity))
+    // The smudge thins the paint by at most the opacity too.
+    let amount = Math.max(amount, Math.min(had, amount0 *. (1. -. opacity)))
     let allowed = Board.blend(color0, paint, opacity)
     // A touch with a lower cap than an earlier one keeps what the earlier
     // one laid: the cap never takes paint back.
@@ -514,6 +525,124 @@ let capped = (mixed: Color.t, amount, ~had, ~paint, ~old: (Color.t, float), ~opa
     (mixed, amount)
   }
 
+let blank: Color.t = {l: 0., c: 0., h: 0.}
+
+/** The place in front of a brush that this pass did not touch yet. */
+let frontOf = (p: spot, way: spot, radius, ~reach): spot => {
+  x: p.x +. way.x *. (radius *. reach +. 2.),
+  y: p.y +. way.y *. (radius *. reach +. 2.),
+}
+
+/** The mean of the paint that lies on the line of a lane, front to back, bare
+ * paper too: its color, and its amount. Each place counts as the touch lays
+ * there, so the cells that go toward this mean lose together what
+ * they gain. */
+let meanUnder = (paper: t, p: spot, axis: spot, radius, lane, ~nib, ~weight): lane => {
+  let side = Tune.laneAt(lane)
+  let half = Math.sqrt(1. -. side *. side)
+  let weights = ref(0.)
+  let all = ref(0.)
+  let color = ref(None)
+  for read in 0 to Tune.reads - 1 {
+    let far = Tune.readAt(~lane, ~read) *. half
+    let (dx, dy) = ((axis.x *. far -. axis.y *. side) *. radius, (axis.y *. far +. axis.x *. side) *. radius)
+    let (x, y) = (p.x +. dx, p.y +. dy)
+    // A lane out of a flat brush still reads its line, by an even weight.
+    let d = Math.hypot(side, far) *. radius /. Nib.toward(nib, ~radius, dx, dy)
+    let w = d < 1. ? weight(d) : 0.001
+    weights := weights.contents +. w
+    switch cellAt(paper, floor(x), floor(y)) {
+    | Some((tile, index)) if amountOf(tile, index) >= trace => {
+        let more = w *. amountOf(tile, index)
+        all := all.contents +. more
+        color :=
+          Some(
+            switch color.contents {
+            | None => colorOf(tile, index)
+            | Some(color) => Board.blend(color, colorOf(tile, index), more /. all.contents)
+            },
+          )
+      }
+    | _ => ()
+    }
+  }
+  {color: color.contents, amount: weights.contents > 0. ? all.contents /. weights.contents : 0.}
+}
+
+/** The paint under a place that the brush meets: what was there before the
+ * stroke, or an earlier pass of the stroke. The brush goes over that pass when
+ * the paper in front of it has paint of the stroke too: its own trail lies
+ * only behind it. */
+let wasAt = (paper: t, before: patch, at: spot, ~front: option<spot>) => {
+  let was = beforeAt(paper, before, floor(at.x), floor(at.y))->Pair.second
+  switch front {
+  | Some(front) => {
+      let (cx, cy) = (floor(front.x), floor(front.y))
+      let own = Math.max(0., amountAt(paper, cx, cy) -. beforeAt(paper, before, cx, cy)->Pair.second)
+      own > 0. ? Math.max(was, Math.min(own, amountAt(paper, floor(at.x), floor(at.y)))) : was
+    }
+  | None => was
+  }
+}
+
+/** A lane after a touch: it holds the mean of what lies under it, and keeps a part
+ * of the paint that it had over this mean. So the smudge moves the paint
+ * (Anna, 2026-12-26). Refused: cells that never lose paint, where each
+ * shape kept its hard outline under the smudge, as on glass. */
+let takes = (lane: lane, under: lane, ~load, ~opacity, ~step): lane => {
+  // A clean lane takes all that it meets first.
+  if lane.amount < 0. && (lane.color == None || load <= 0.) {
+    under
+  } else {
+    let whole = lane.amount < 0. ? 1. : lane.amount
+    let amount = under.amount +. Tune.keeping(~load, ~step) *. Math.max(0., whole -. under.amount)
+    let share = 1. -. Math.pow(1. -. Tune.picks(~fill=0., ~pick=0., ~load, ~opacity), ~exp=step)
+    let color = switch (lane.color, under.color) {
+    | (Some(one), Some(other)) => {
+        let (kept, met) = (whole *. (1. -. share), under.amount *. share)
+        Some(kept +. met > 0. ? Board.blend(one, other, met /. (kept +. met)) : other)
+      }
+    | (None, color) | (color, None) => color
+    }
+    {color, amount}
+  }
+}
+
+/** Two paints as one, the second by the share `t`, each by its amount. */
+let joins = (a: lane, b: lane, t): (Color.t, float) => {
+  let amountOf = (lane: lane) => lane.color == None ? 0. : lane.amount < 0. ? 1. : lane.amount
+  let (one, other) = (amountOf(a) *. (1. -. t), amountOf(b) *. t)
+  let amount = one +. other
+  switch (a.color, b.color) {
+  | (Some(a), Some(b)) => (amount > 0. ? Board.blend(a, b, other /. amount) : a, amount)
+  | (Some(color), None) | (None, Some(color)) => (color, amount)
+  | (None, None) => (blank, 0.)
+  }
+}
+
+/** What the lanes hold over a cell: between the two nearest. */
+let laneOver = (lanes: array<lane>, p: spot, axis: spot, radius, cx, cy) => {
+  let (x, y) = (Int.toFloat(cx) +. 0.5 -. p.x, Int.toFloat(cy) +. 0.5 -. p.y)
+  let side = (y *. axis.x -. x *. axis.y) /. (radius *. Tune.across)
+  let last = Tune.lanes - 1
+  let at = Math.max(0., Math.min(Int.toFloat(last), (side +. 1.) /. 2. *. Int.toFloat(Tune.lanes) -. 0.5))
+  let first = Math.Int.min(floor(at), last - 1)
+  joins(lanes->Array.getUnsafe(first), lanes->Array.getUnsafe(first + 1), at -. Int.toFloat(first))
+}
+
+/** The brush with its lanes as one color and one amount: their mean. */
+let gathered = (brush: brush): brush =>
+  switch brush.lanes {
+  | None => {color: brush.color, load: brush.load, amount: ?brush.amount}
+  | Some(lanes) => {
+      let all = lanes->Array.reduceWithIndex(({color: None, amount: 0.}: lane), (all, lane, index) => {
+        let (color, amount) = joins(all, lane, 1. /. Int.toFloat(index + 1))
+        {color: all.color == None && lane.color == None ? None : Some(color), amount}
+      })
+      {color: all.color, load: brush.load, amount: all.amount}
+    }
+  }
+
 /** One touch of the brush at p, of this radius, that spends `cost` of its
  * load, by the rule of the board (Anna, 2026-12-22: the paper kept layers).
  * On paint, a full brush covers the cell, and a brush with less paint mixes
@@ -522,10 +651,18 @@ let capped = (mixed: Color.t, amount, ~had, ~paint, ~old: (Color.t, float), ~opa
  * `opacity` of the line makes each touch lighter: the cell is then one layer
  * of paint, with an amount. The distance runs to the near side of a cell,
  * so the cell under the pen takes the whole touch: a thin brush lays as
- * much paint as a wide one. `ahead` is a place in front of it, for the smudge.
+ * much paint as a wide one. `ahead` is a place in front of it, for the smudge
+ * of the bench. `way` is the way it goes, none for a dot.
  * Answers the brush after the touch. Refused: a touch that laid at most 70%
- * over paint, so the paint under it showed through as a layer. */
-let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~ahead=p, ~from=p, ~cost, ~opacity, ~mode=0, ~model: Tune.model=Tune.model, ~within=?, ~before=kept) => {
+ * over paint, so the paint under it showed through as a layer.
+ *
+ * A brush that mixes is the smudge: with the refill off, or with a load under
+ * `Tune.mixed` from the first paint that it meets (Anna, 2026-12-26: an empty
+ * brush laid a hard band). It holds a color and an amount for each lane
+ * across its `axis`. Bare paper counts as paint with an amount of 0. Refused: a
+ * smudge that drags each cell under it, in place of a smudge that works well on
+ * ink. */
+let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~nib=Nib.round, ~ahead=p, ~from=p, ~way: option<spot>=?, ~axis: option<spot>=?, ~cost, ~opacity, ~mode=0, ~model: Tune.model=Tune.model, ~within=?, ~before=kept) => {
   let {fill, pick, ink} = model
   let inside = (cx, cy) =>
     within->Option.mapOr(true, (box: Ink.bounds) => {
@@ -574,7 +711,38 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~ahead=p, ~fro
       Some((Board.blend(one, disc, model.pickEdge), mix(amount, amounts.contents /. weights.contents, model.pickEdge)))
     }
   }
+  // The rule of the board has a rim, where its edge fades. Only it mixes with
+  // transparent.
+  let rimmed = model.rim > 0. && !(fill > 0.)
+  let {smudges} = model
+  let was = wasAt(paper, before, p, ~front=way->Option.map(way => frontOf(p, way, r, ~reach=nib.reach)))
+  // The paint of the paper wets the brush where its center meets it: the
+  // paint that was there before the stroke, or an earlier pass of the stroke,
+  // but not the trail that the brush lays now (Anna, 2026-12-23 and
+  // 2026-12-26). Refused: the paint at its front edge, which made an
+  // empty brush lay its old color on bare paper before it touched the ink.
+  let meets = was > thick
+  let mixes = rimmed && (smudges || brush.lanes != None || (meets && load < Tune.mixed))
+  let s = !mixes ? 0. : smudges ? 1. : Tune.smears(~load)
+  // The way since the touch before, in thirds of a radius: the touches of a slow
+  // finger lie nearer, and each does less.
+  let step = Math.min(1., Math.hypot(p.x -. from.x, p.y -. from.y) *. 3. /. r)
+  let lanes = switch axis {
+  | Some(axis) if mixes =>
+    let lanes =
+      brush.lanes->Option.getOr(
+        Array.make(~length=Tune.lanes, ({color, amount: brush.amount->Option.getOr(-1.)}: lane)),
+      )
+    Some(
+      lanes->Array.mapWithIndex((lane, index) => {
+        let under = meanUnder(paper, p, axis, r, index, ~nib, ~weight=d => Tune.lays(~shape, ~fill, ~load, ~d, ~opacity))
+        takes(lane, under, ~load, ~opacity, ~step)
+      }),
+    )
+  | _ => None
+  }
   let color = switch (under, color) {
+  | (_, color) if mixes => color
   | (Some((paint, amount)), Some(color)) if load > 0. =>
     Some(Board.blend(color, paint, Tune.picks(~fill, ~pick, ~load, ~opacity) *. amount))
   | (Some((paint, _)), _) => Some(paint)
@@ -582,16 +750,18 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~ahead=p, ~fro
   // color is gone.
   | (None, color) => load > 0. ? color : None
   }
-  // The paint of the paper wets the brush where its center meets it, and
-  // only the paint that was there before the stroke, not its own trail
-  // (Anna, 2026-12-23). Refused: the paint at its front edge, which made an
-  // empty brush lay its old color on bare paper before it touched the ink.
-  let meets = beforeAt(paper, before, floor(p.x), floor(p.y))->Pair.second > thick
+  let spent = () => {
+    let load = Math.max(0., load -. cost)
+    meets ? Math.max(load, Math.min(model.wetCap, load +. model.wetRate)) : load
+  }
   switch color {
-  | None => {color: None, load}
-  | Some(paint) => {
+  // With no way, a brush that mixes changes nothing: it has no lanes yet.
+  | _ if mixes && lanes == None => {...brush, load: spent()}
+  | None if !mixes => {color: None, load}
+  | color => {
+      let own = color->Option.getOr(blank)
       // At its end, the paint gets narrow on bare paper.
-      let dry = Tune.pointed(~perRadius=model.point /. model.length, ~load, ~radius=r)
+      let dry = load > 0. ? Tune.narrows(~load) : 0.
       // The smudge: the cells under the brush take the paint half a radius
       // behind them, read before the touch changes any.
       if model.smudge > 0. {
@@ -608,7 +778,7 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~ahead=p, ~fro
                   model.smudge *. (1. -. Math.pow(d, ~exp=shape)) *. Tune.edgeAt(model, ~radius=r, ~d)
                 let back = cellAt(paper, floor(Int.toFloat(cx) +. 0.5 -. bx), floor(Int.toFloat(cy) +. 0.5 -. by))
                 let (backColor, backAmount) =
-                  back->Option.mapOr(((paint: Color.t), 0.), ((tile, index)) => (colorOf(tile, index), amountOf(tile, index)))
+                  back->Option.mapOr((own, 0.), ((tile, index)) => (colorOf(tile, index), amountOf(tile, index)))
                 let had = amountAt(paper, cx, cy)
                 if w > 0. && (backAmount >= trace || had >= trace) {
                   let amount = mix(had, backAmount, w)
@@ -631,23 +801,33 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~ahead=p, ~fro
         }
       }
       let curves = fill > 0.
-      // The rule of the board has a rim, where its edge fades: the disc
-      // over paint, and the band, narrower as the load ends, on bare paper.
-      let rimmed = model.rim > 0. && !curves
-      let reach = r +. (rimmed ? model.rim /. 2. : 0.)
+      // The disc over paint, and the band, narrower as the load ends, on bare
+      // paper. The smudge has no band: bare paper is paint for it.
+      let reach = r *. nib.reach +. (rimmed ? model.rim /. 2. : 0.)
       for cy in floor(Math.min(p.y, from.y) -. reach) - 1 to Math.ceil(Math.max(p.y, from.y) +. reach)->Float.toInt + 1 {
         for cx in floor(Math.min(p.x, from.x) -. reach) - 1 to Math.ceil(Math.max(p.x, from.x) +. reach)->Float.toInt + 1 {
-          let dpx = Math.max(0., Math.hypot(Int.toFloat(cx) +. 0.5 -. p.x, Int.toFloat(cy) +. 0.5 -. p.y) -. 0.5)
-          let d = dpx /. r
+          let (mx, my) = (Int.toFloat(cx) +. 0.5, Int.toFloat(cy) +. 0.5)
+          let dpx = Math.max(0., Math.hypot(mx -. p.x, my -. p.y) -. 0.5)
+          // The radius of the brush toward this cell.
+          let side = Nib.toward(nib, ~radius=r, mx -. p.x, my -. p.y)
+          let d = dpx /. side
           let had = amountAt(paper, cx, cy)
-          // With the rim: the disc mixes the paint there, and the band lays
-          // fresh paint on what the cell lacks of a whole amount, so the
-          // rims of the touches that follow one another make no rings.
-          let disc = rimmed ? Tune.covers(model, ~dpx, ~radius=r) : 1.
-          let band = rimmed ? Tune.covers(model, ~dpx=Math.max(0., Board.toSegment({x: Int.toFloat(cx) +. 0.5, y: Int.toFloat(cy) +. 0.5}, from, p) -. 0.5), ~radius=r *. dry) : 1.
+          // With the rim: the disc mixes the paint there, and the band brings
+          // the cell up to its profile, never past it, so the touches that follow
+          // one another do not add up and make no rings.
+          let disc = rimmed ? Tune.covers(model, ~dpx, ~radius=side) : 1.
+          let t = Nib.along(nib, ~radius=r, mx -. from.x, my -. from.y, p.x -. from.x, p.y -. from.y)
+          let (bx, by) = (mx -. mix(from.x, p.x, t), my -. mix(from.y, p.y, t))
+          let bandPx = Math.max(0., Math.hypot(bx, by) -. 0.5)
+          let bandRadius = Nib.toward(nib, ~radius=r, bx, by)
+          let band = rimmed ? Tune.covers(model, ~dpx=bandPx, ~radius=bandRadius *. dry) *. (1. -. s) : 1.
           let rim = disc
+          let (paint, holds) = switch (lanes, axis) {
+          | (Some(lanes), Some(axis)) => laneOver(lanes, p, axis, r, cx, cy)
+          | _ => (own, 1.)
+          }
           let touches = rimmed
-            ? (had >= trace && disc > 0.) || band > 0.
+            ? (had >= trace || (s > 0. && holds >= trace)) && disc > 0. || band > 0.
             : d <= 1. && (had >= trace || d < dry)
           if touches && inside(cx, cy) {
             // The weight of the touch, and the paint over the cell as one
@@ -663,40 +843,51 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~ahead=p, ~fro
             let profile = Math.min(1., ink *. (1. -. Math.pow(Math.min(d, 1.), ~exp=shape))) *. edge
             let k =
               edge *.
-              (had >= trace || curves ? Math.min(1., ink *. Tune.lays(~shape, ~fill, ~load, ~d, ~opacity)) : 1.) *.
+              (had >= trace || curves || mixes ? Math.min(1., ink *. Tune.lays(~shape, ~fill, ~load, ~d, ~opacity)) : 1.) *.
               opacity *.
+              mix(1., step, s) *.
               Mix.share(mode, ~x=Int.toFloat(cx), ~y=Int.toFloat(cy))
-            let (tile, index) = writable(paper, kept, cx, cy, ~before)
             // With the rim, the fresh paint of the band, and the mix of the
             // disc over the paint the cell had, as one share of the paint.
-            let fresh = rimmed ? (1. -. had) *. band *. opacity : 0.
-            let k = rimmed ? (had >= trace ? k : 0.) : k
-            let amount = rimmed ? had +. fresh : had +. (1. -. had) *. k
-            let k = rimmed && amount > 0. ? Math.min(1., (fresh +. had *. k) /. amount) *. amount : k
+            // The disc brings the cell toward the amount of its lane, up or
+            // down: the cells of a lane exchange their paint.
+            let toward = had +. (holds -. had) *. s
+            let k = rimmed ? (had >= trace ? k : k *. s) : k
+            let left = rimmed ? had +. (toward -. had) *. k : had
+            let tint = left > 0. ? toward *. k /. left : 0.
+            let ground = Pair.second(beforeAt(paper, before, cx, cy))
+            let fresh = if rimmed && band > 0. {
+              let goal = ground +. Math.max(0., holds -. ground) *. Tune.profile(~rim=model.rim, ~load, ~dpx=bandPx, ~radius=bandRadius)
+              Math.max(0., goal -. left) *. band *. opacity
+            } else {
+              0.
+            }
+            let amount = rimmed ? left +. fresh : had +. (1. -. had) *. k
+            let k = rimmed ? (amount > 0. ? Math.min(1., (fresh +. left *. tint) /. amount) *. amount : 0.) : k
+            if k > 0. || amount != had || !rimmed {
+            let (tile, index) = writable(paper, kept, cx, cy, ~before)
             // The mode mixes toward what it makes of the paint and of the
             // cell as it was before the stroke: on paint only.
             let old = beforeAt(paper, before, cx, cy)
             let paint = mode == 0 || old->Pair.second < trace ? paint : Mix.target(mode, ~under=old->Pair.first, ~paint)
-            let mixed = had < trace ? paint : Board.blend(colorOf(tile, index), paint, k /. amount)
+            let mixed = had < trace ? paint : amount < trace ? colorOf(tile, index) : Board.blend(colorOf(tile, index), paint, k /. amount)
             let current = colorOf(tile, index)
             let (mixed, amount) = capped(mixed, amount, ~had, ~paint, ~old, ~opacity=curves ? opacity *. profile : opacity, ~current)
             if tile.dry != None {
               // Where the ground was bare, the band covers the lines as it
               // covers the paper: the soft edge of the disc left them in
-              // streaks (Anna, 2026-12-25).
-              let k = rimmed ? Math.max(k, (1. -. old->Pair.second) *. band *. opacity) : k
+              // streaks (Anna, 2026-12-25). Where the line fades, it covers
+              // them by its paint: only what the cell gains counts.
+              let gain = had < 1. ? Math.max(0., amount -. had) /. (1. -. had) : 0.
+              let k = rimmed ? Math.max(mixes ? k : k *. ground, (1. -. ground) *. gain) : k
               hides(tile, index, k, ~old=?tileBefore(before, tile), ~opacity)
             }
-            sets(tile, index, mixed, amount)
+            sets(tile, index, mixed, amount < trace ? 0. : amount)
+            }
           }
         }
       }
-      let load = Math.max(0., load -. cost)
-      let load =
-        meets
-          ? Math.max(load, Math.min(model.wetCap, load +. model.wetRate))
-          : load
-      {color, load}
+      {color, load: spent(), amount: ?brush.amount, ?lanes, axis: ?brush.axis}
     }
   }
 }
@@ -770,18 +961,42 @@ let gpuParts = (paper: t, engine: engine, kept: patch, x0, y0, x1, y1, ~within: 
   parts
 }
 
-/** The cell under a point on the GPU, with its tile if it has one. */
-let gpuCell = (paper: t, engine: engine, p: spot, ~before: patch): cell => {
-  let (cx, cy) = (floor(p.x), floor(p.y))
-  let (key, index, _, _) = place(cx, cy)
-  let held = paper.tiles->Dict.get(key)->Option.map(tile => gpuOf(engine, tile).handle)
-  {
-    held,
-    before: beforeOf(engine, before, key, held),
-    x: mod(index, size),
-    y: index / size,
-    cx,
-    cy,
+/** The tiles on the GPU under a box of cells. */
+let gpuUnder = (paper: t, engine: engine, x0, y0, x1, y1, ~before: patch): array<under> => {
+  let found = []
+  let at = value => floor(Int.toFloat(value) /. side)
+  for row in at(y0) to at(y1) {
+    for column in at(x0) to at(x1) {
+      let key = keyOf(column, row)
+      paper.tiles->Dict.get(key)->Option.forEach(tile => {
+        let held = Some(gpuOf(engine, tile).handle)
+        found->Array.push({held, before: beforeOf(engine, before, key, held), column, row})
+      })
+    }
+  }
+  found
+}
+
+/** The line along which a brush goes, after a touch from `from` to `p`. It turns
+ * over half a radius, so the steps of a slow finger do not shake the lanes. A way
+ * back keeps the line, so the lanes stay on their side. */
+let axisAfter = (axis: option<spot>, from: spot, p: spot, ~radius): option<spot> => {
+  let (dx, dy) = (p.x -. from.x, p.y -. from.y)
+  let far = Math.hypot(dx, dy)
+  if far <= 0. {
+    axis
+  } else {
+    let way: spot = {x: dx /. far, y: dy /. far}
+    switch axis {
+    | None => Some(way)
+    | Some(axis) => {
+        let sense = way.x *. axis.x +. way.y *. axis.y < 0. ? -1. : 1.
+        let t = Math.min(1., far /. (radius *. 0.5))
+        let (x, y) = (mix(axis.x, way.x *. sense, t), mix(axis.y, way.y *. sense, t))
+        let size = Math.hypot(x, y)
+        Some({x: x /. size, y: y /. size})
+      }
+    }
   }
 }
 
@@ -789,7 +1004,7 @@ let gpuCell = (paper: t, engine: engine, p: spot, ~before: patch): cell => {
  * store may hand the brush back in a wrapper of its own, so the identity of
  * the record says nothing (the GPU's brush was sent again at each piece, and
  * lost what it took from the paper). */
-let same = (held: brush, brush: brush) => held.load == brush.load && held.color == brush.color
+let same = (held: brush, brush: brush) => held.load == brush.load && held.color == brush.color && held.amount == brush.amount
 
 /** The brush from a to b, its radius going from `radii`'s first to its
  * second, with a touch every third of the radius and at least every half
@@ -800,24 +1015,31 @@ let same = (held: brush, brush: brush) => held.load == brush.load && held.color 
  * opacity: by default the patch, when the patch holds that stroke alone.
  * With an engine, the GPU lays the touches and keeps the brush: the answer
  * holds the load the touches spent, and `settled` reads the brush back. */
-let stroke = (paper: t, kept: patch, brush: brush, a: spot, b: spot, ~radii, ~opacity, ~mode=0, ~model: Tune.model=Tune.model, ~dries=true, ~within=?, ~before=kept) => {
+let stroke = (paper: t, kept: patch, brush: brush, a: spot, b: spot, ~radii, ~nib=Nib.round, ~opacity, ~mode=0, ~model: Tune.model=Tune.model, ~dries=true, ~within=?, ~before=kept) => {
   let {shape, fill, pick, rim} = model
   let (first, last) = radii
   let length = Math.hypot(b.x -. a.x, b.y -. a.y)
-  let step = Math.max(0.5, Math.min(first, last) *. model.spacing)
+  let step = Math.max(0.5, Math.min(first, last) *. Nib.spacing(nib, model.spacing))
   let count = length > 0. ? Math.ceil(length /. step)->Float.toInt : 6
   let front = length > 0. ? 2. /. length : 0.
-  let cost = dries ? Math.max(1., length) /. Int.toFloat(count) /. model.length : 0.
+  // A wide brush spends less of its load for the same way.
+  // A still pen spends as slowly at each width, so a rest finds a full brush full.
+  let costAt = radius =>
+    !dries ? 0. : length > 0. ? length /. Int.toFloat(count) /. Tune.lengthOf(model, ~radius) : 1. /. Int.toFloat(count) /. (0.6 *. model.long)
   let at = t => ({x: mix(a.x, b.x, t), y: mix(a.y, b.y, t)}: spot)
+  let way: option<spot> = length > 0. ? Some({x: (b.x -. a.x) /. length, y: (b.y -. a.y) /. length}) : None
+  let axis = ref(brush.axis)
   switch paper.engine.contents {
   | None => {
       let brush = ref(brush)
       for k in 1 to count {
         let t = Int.toFloat(k) /. Int.toFloat(count)
         let radius = mix(first, last, t)
-        brush := dab(paper, kept, brush.contents, at(t), ~radius, ~ahead=at(t +. front *. (radius +. 1.)), ~from=at(Int.toFloat(k - 1) /. Int.toFloat(count)), ~cost, ~opacity, ~mode, ~model, ~within?, ~before)
+        let from = at(Int.toFloat(k - 1) /. Int.toFloat(count))
+        axis := axisAfter(axis.contents, from, at(t), ~radius=Math.max(radius, 0.8))
+        brush := dab(paper, kept, brush.contents, at(t), ~radius, ~nib, ~way?, ~axis=?(way == None ? None : axis.contents), ~ahead=at(t +. front *. (radius +. 1.)), ~from, ~cost=costAt(radius), ~opacity, ~mode, ~model, ~within?, ~before)
       }
-      brush.contents
+      {...brush.contents, axis: ?axis.contents}
     }
   | Some(engine) => {
       switch engine.held {
@@ -826,27 +1048,38 @@ let stroke = (paper: t, kept: patch, brush: brush, a: spot, b: spot, ~radii, ~op
       }
       let within = within->Option.getOr(everywhere)
       let touches = []
+      let spent = ref(0.)
+      for k in 1 to count {
+        spent := spent.contents +. costAt(mix(first, last, Int.toFloat(k) /. Int.toFloat(count)))
+      }
+      let left = Math.max(0., brush.load -. spent.contents)
+      // A full brush reads the paint under its center only.
+      let laned = model.smudges || left < Tune.mixed
       for k in 1 to count {
         let t = Int.toFloat(k) /. Int.toFloat(count)
         let radius = Math.max(mix(first, last, t), 0.8)
         let p = at(t)
         let from = at(Int.toFloat(k - 1) /. Int.toFloat(count))
-        let center = gpuCell(paper, engine, p, ~before)
+        axis := axisAfter(axis.contents, from, p, ~radius)
+        let line = way == None ? None : axis.contents
+        let far = radius *. nib.reach
+        let wide = laned ? far +. 3. : 0.
+        let tiles = gpuUnder(paper, engine, floor(p.x -. wide), floor(p.y -. wide), floor(p.x +. wide), floor(p.y +. wide), ~before)
         let parts = gpuParts(
           paper,
           engine,
           kept,
-          floor(Math.min(p.x, from.x) -. radius) - 1,
-          floor(Math.min(p.y, from.y) -. radius) - 1,
-          Math.ceil(Math.max(p.x, from.x) +. radius)->Float.toInt + 1,
-          Math.ceil(Math.max(p.y, from.y) +. radius)->Float.toInt + 1,
+          floor(Math.min(p.x, from.x) -. far) - 1,
+          floor(Math.min(p.y, from.y) -. far) - 1,
+          Math.ceil(Math.max(p.x, from.x) +. far)->Float.toInt + 1,
+          Math.ceil(Math.max(p.y, from.y) +. far)->Float.toInt + 1,
           ~within,
           ~before,
         )
-        touches->Array.push({parts, p, from, radius, cost, opacity, mode, shape, fill, pick, rim, point: model.point /. model.length, within, center})
+        touches->Array.push({parts, p, from, radius, cost: costAt(mix(first, last, t)), opacity, mode, shape, fill, pick, rim, nib, smudges: model.smudges, within, axis: line, tiles, laned})
       }
       engine.dabs(touches)
-      let answer = {...brush, load: Math.max(0., brush.load -. cost *. Int.toFloat(count))}
+      let answer = {...brush, load: left, axis: ?axis.contents}
       engine.held = Some(answer)
       answer
     }
@@ -863,28 +1096,65 @@ let glimpsed = (paper: t, brush: brush) =>
     | Some(held) if same(held, brush) => engine.peeks()->Option.getOr(brush)
     | _ => brush
     }
-  | None => brush
+  | None => gathered(brush)
   }
 
-/** The brush as it is after a stroke: with an engine, as the GPU holds it. */
-let settled = (paper: t, brush: brush) =>
+/** The brush after a stroke, as the GPU holds it. Its lanes become one color,
+ * and the next stroke starts with it. */
+let settles = (paper: t, brush: brush) =>
   switch paper.engine.contents {
   | Some(engine) =>
     switch engine.held {
     | Some(held) if same(held, brush) => {
         let exact = engine.brush()
-        engine.held = Some(exact)
+        engine.held = None
         exact
       }
-    | _ => brush
+    | _ => gathered(brush)
     }
-  | None => brush
+  | None => gathered(brush)
   }
 
-/** The eraser from a to b: the cells whose center is in its band, of this
- * width, go bare. The band is at least one cell wide on each side. */
-let wipe = (paper: t, kept: patch, a: spot, b: spot, ~width) => {
-  let reach = Math.max(width /. 2., 1.)
+/** A brush with less paint than this in what it holds is clean at the lift. */
+let clean = 0.05
+
+/** The brush as it is after a stroke: with an engine, as the GPU holds it. A
+ * brush that lost its paint to transparent is empty. */
+let settled = (paper: t, brush: brush) =>
+  switch settles(paper, brush) {
+  | {amount} if amount < clean => {color: None, load: 0.}
+  | brush => brush
+  }
+
+/** The picture of a cell keeps this share of what it had before the
+ * stroke, if it shows more. Rounded down, so a faint one goes. */
+let fades = (picture: option<crisp>, old: option<crisp>, index, left) =>
+  picture->Option.forEach(({scale, pixels}) => {
+    let before = switch old {
+    | Some(old) if old.scale == scale => old.pixels
+    | _ => pixels
+    }
+    let wide = size * scale
+    let x = mod(index, size) * scale
+    let y = index / size * scale
+    for v in 0 to scale - 1 {
+      for u in 0 to 4 * scale - 1 {
+        let at = 4 * ((y + v) * wide + x) + u
+        let faded = Math.floor(Int.toFloat(before->byte(at)) *. left +. 0.001)->Float.toInt
+        pixels->setByte(at, Math.Int.min(pixels->byte(at), faded))
+      }
+    }
+  })
+
+/** The eraser from a to b, in its band of this width. At 100%, the cells
+ * whose center is in it go bare: the band is at least one cell wide on each
+ * side. Under it, a cell keeps a share of the paint it had in `before`, the
+ * paper before the stroke, so a stroke takes off its opacity at most, however
+ * often it comes back, and a second stroke takes more (Anna, 2026-12-26). The
+ * edge gets softer as the opacity goes down: see `Tune.erases`. */
+let wipe = (paper: t, kept: patch, a: spot, b: spot, ~width, ~opacity=1., ~before=kept) => {
+  let radius = Math.max(width /. 2., 1.)
+  let reach = opacity < 1. ? radius +. Tune.eraserRim : radius
   switch paper.engine.contents {
   | Some(engine) => {
       let parts = gpuParts(
@@ -897,20 +1167,35 @@ let wipe = (paper: t, kept: patch, a: spot, b: spot, ~width) => {
         Math.ceil(Math.max(a.y, b.y) +. reach)->Float.toInt,
         ~within=everywhere,
         ~existing=true,
+        ~before,
       )
-      engine.wipes({parts, a, b, reach})
+      engine.wipes({parts, a, b, reach: radius, opacity})
     }
   | None =>
-  for cy in floor(Math.min(a.y, b.y) -. reach) to Math.ceil(Math.max(a.y, b.y) +. reach)->Float.toInt {
-    for cx in floor(Math.min(a.x, b.x) -. reach) to Math.ceil(Math.max(a.x, b.x) +. reach)->Float.toInt {
-      let middle: spot = {x: Int.toFloat(cx) +. 0.5, y: Int.toFloat(cy) +. 0.5}
-      let there = cellAt(paper, cx, cy)->Option.mapOr(false, ((tile, index)) => amountOf(tile, index) > 0. || dried(tile, index))
-      if there && Board.toSegment(middle, a, b) <= reach {
-        let (tile, index) = writable(paper, kept, cx, cy)
-        empties(tile, index)
+    for cy in floor(Math.min(a.y, b.y) -. reach) to Math.ceil(Math.max(a.y, b.y) +. reach)->Float.toInt {
+      for cx in floor(Math.min(a.x, b.x) -. reach) to Math.ceil(Math.max(a.x, b.x) +. reach)->Float.toInt {
+        let middle: spot = {x: Int.toFloat(cx) +. 0.5, y: Int.toFloat(cy) +. 0.5}
+        let there = cellAt(paper, cx, cy)->Option.mapOr(false, ((tile, index)) => amountOf(tile, index) > 0. || dried(tile, index))
+        let far = there ? Board.toSegment(middle, a, b) : infinity
+        if opacity >= 1. {
+          if far <= radius {
+            let (tile, index) = writable(paper, kept, cx, cy, ~before)
+            empties(tile, index)
+          }
+        } else if there {
+          let left = 1. -. Tune.erases(~opacity, ~dpx=Math.max(0., far -. 0.5), ~radius)
+          if left < 1. {
+            let (tile, index) = writable(paper, kept, cx, cy, ~before)
+            let old = tileBefore(before, tile)
+            let amount = Math.min(amountOf(tile, index), beforeAt(paper, before, cx, cy)->Pair.second *. left)
+            fades(tile.crisp, old->Option.flatMap(old => old.crisp), index, left)
+            fades(tile.dry, old->Option.flatMap(old => old.dry), index, left)
+            tile.cells->setFloat(4 * index + 3, amount < trace ? 0. : amount)
+            changes(tile)
+          }
+        }
       }
     }
-  }
   }
 }
 

@@ -12,10 +12,10 @@ type message = {
 /** What a pen file gives back. */
 type drawing = {strokes: array<Pad.stroke>, page: option<Pages.t>, paper: Wet.t, preview: option<File.preview>}
 
-let drawingOf = async (bytes: File.bytes, ~webp): drawing => {
+let drawingOf = async (bytes: File.bytes): drawing => {
   strokes: File.decode(bytes),
   page: File.pageOf(bytes),
-  paper: await File.paperOf(bytes, ~webp),
+  paper: await File.paperOf(bytes),
   preview: File.previewOf(bytes),
 }
 

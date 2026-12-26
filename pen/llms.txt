@@ -63,7 +63,7 @@ it from ReScript, as `Pen.<Module>`.
   in a saved well reads as none.
 - A host that syncs the settings sends only `Pen.Pad.sharedOf(json)` (what
   stays once the tray is set up: the wells, the board, the picker, the hand,
-  `rows`, `boardSize`, the drop, the paper, the eraser's width) and keeps
+  `rows`, `boardSize`, the drop, the paper, the eraser's width and opacity) and keeps
   `Pen.Pad.deviceOf(json)` (what the pen holds now: color, width, opacity,
   pressure; its tool, the gravity, the finger and zoom switches, the tray)
   on the device. The paper row of a drawing comes by `onPage`: keep it with
@@ -116,6 +116,13 @@ it from ReScript, as `Pen.<Module>`.
   drawing. It returns the frame for `~look`, or `None` to go back.
 - `Pen.Saving.encode(pad)` returns the file of a mounted pad with its paint and
   its preview. `Pen.File.paperOf` and `Pen.File.previewOf` read them.
+- The paint is in WebP. The codec, `@jsquash/webp`, comes with the pen and loads
+  at its first use. `~webp=None` saves with deflate, about 1.6 times larger. With
+  Vite, set `optimizeDeps: {exclude: ["@jsquash/webp"]}`.
+- `<Pen.Preview bytes alt />` shows the preview of a file as an `<img>`, with no
+  codec. The first bytes of the file are enough, and `otherwise` shows when they
+  give no preview. With no React, `Pen.File.urlOf(preview)` gives the address
+  of the picture, and `Pen.File.revokes(url)` frees it.
 - `Pen.File.encode(strokes, settings)` returns `promise<Pen.File.bytes>`.
   Its optional flags are `~withPressure`, `~withTime` (both `false`) and
   `~withBoxes` (`true`). `~page` keeps the page settings in the file.

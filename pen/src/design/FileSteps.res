@@ -7,6 +7,11 @@ let cell = (paper, x, y, color: Color.t, amount) => {
   Wet.sets(tile, index, color, amount)
 }
 
+let fetched: string => promise<(string, File.bytes)> = %raw(`async url => {
+  const blob = await (await fetch(url)).blob()
+  return [blob.type, new Uint8Array(await blob.arrayBuffer())]
+}`)
+
 given("a drawing with a stroke, paint, a picture of ink and pencil lines", ({step}) => {
   let pad = Pad.make(~wet=true)
   pad.fits({width: 1000., height: 800.})
@@ -60,9 +65,9 @@ given("a drawing with a stroke, paint, a picture of ink and pencil lines", ({ste
   let saves = async (~from=paper, ~loss=1, ~preview=?) => {
     await Fixture.readiesWebp()
     coded := 0
-    file := (await File.encode(pad.strokes, pad.settings, ~paper=from, ~loss, ~webp, ~preview?))
+    file := (await File.encode(pad.strokes, pad.settings, ~paper=from, ~loss, ~webp=Some(webp), ~preview?))
   }
-  let opens = async () => opened := (await File.paperOf(file.contents, ~webp=Webp.decode))
+  let opens = async () => opened := (await File.paperOf(file.contents))
   let after = () => opened.contents.tiles->Dict.valuesToArray
   let tileCount = () => File.table(file.contents).tiles->Array.length
 
@@ -79,8 +84,19 @@ given("a drawing with a stroke, paint, a picture of ink and pencil lines", ({ste
     await opens()
   })
   step("I save it with no WebP and open the file", async () => {
-    file := (await File.encode(pad.strokes, pad.settings, ~paper))
+    file := (await File.encode(pad.strokes, pad.settings, ~paper, ~webp=None))
     opened := (await File.paperOf(file.contents))
+  })
+  step("I save it with no option", async () => {
+    await Fixture.readiesWebp()
+    file := (await File.encode(pad.strokes, pad.settings, ~paper))
+  })
+  step("the paint is in WebP", () => {
+    let layers = File.table(file.contents).tiles->Array.flatMap(tile => tile.layers)
+    // Two values in one byte are no picture.
+    let pictures = layers->Array.filter(layer => layer.kind != File.kindCode(Halves))
+    expect(pictures->Array.length > 0).toBe(true)
+    expect(pictures->Array.every(layer => layer.coding == 2)).toBe(true)
   })
   step("no byte of the pictures moved", () =>
     expect(Fixture.farthest(before, after(), ~kinds=[Crisp, Dry])).toBe(0)
@@ -105,7 +121,7 @@ given("a drawing with a stroke, paint, a picture of ink and pencil lines", ({ste
     let first = file.contents
     await saves(~from=opened.contents)
     expect(coded.contents > 0).toBe(true)
-    opened := (await File.paperOf(first, ~webp=Webp.decode))
+    opened := (await File.paperOf(first))
   })
   step("the two files have the same paint", async () => {
     let first = after()
@@ -140,6 +156,27 @@ given("a drawing with a stroke, paint, a picture of ink and pencil lines", ({ste
   )
   step("fewer bytes give no preview", () =>
     expect(File.previewOf(file.contents->File.sliceBytes(0, 2000))).toEqual(None)
+  )
+  step("the address of the preview gives its JPEG", async () => {
+    let url = File.urlOf(File.previewOf(file.contents)->Option.getOrThrow)
+    let (kind, data) = await fetched(url)
+    File.revokes(url)
+    expect(kind).toBe("image/jpeg")
+    expect(data).toEqual(preview.data)
+  })
+  let drawn = length =>
+    ReactDOMServer.renderToStaticMarkup(
+      <Preview
+        bytes={file.contents->File.sliceBytes(0, length)}
+        alt="Open sets"
+        otherwise={React.string("no preview")}
+      />,
+    )
+  step("the first bytes of the file draw a picture with the size of the preview", () =>
+    expect(drawn(3040)).toBe(`<img alt="Open sets" height="585" width="780"/>`)
+  )
+  step("fewer bytes draw what the host shows in its place", () =>
+    expect(drawn(2000)).toBe("no preview")
   )
   step("the file has no preview", () => expect(File.previewOf(file.contents)).toEqual(None))
 
@@ -218,7 +255,7 @@ given("a drawing with a stroke, paint, a picture of ink and pencil lines", ({ste
   })
   step("that pad shows the stroke and the paint of the file alone", async () => {
     expect(other.strokes->Array.length).toBe(1)
-    let first = await File.paperOf(file.contents, ~webp=Webp.decode)
+    let first = await File.paperOf(file.contents)
     let tiles = other.paper.tiles->Dict.valuesToArray
     expect(tiles->Array.length).toBe(first.tiles->Dict.valuesToArray->Array.length)
     expect(Fixture.farthest(first.tiles->Dict.valuesToArray, tiles)).toBe(0)

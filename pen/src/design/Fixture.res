@@ -46,6 +46,7 @@ let pointer = (~id, ~kind, ~x, ~y, ~pressure=1., ~t=?): Gesture.pointer => {id, 
 let draws = (pad: Pad.t, points: array<Ink.point>) =>
   points->Array.forEachWithIndex((point, index) => {
     let at = pointer(~id=pen, ~kind=Pen, ~x=point.x, ~y=point.y, ~pressure=point.p, ~t=?point.t)
+    let at = {...at, turn: ?point.turn}
     pad.takes(index == 0 ? Down(at) : Move(at))
     if index == points->Array.length - 1 {
       pad.takes(Up(at))
@@ -187,7 +188,7 @@ let redo = pad => presses(pad, Redo)
 
 /** A line of the brushes in the scenarios: its color, and its points with
  * their radius. */
-type tipLine = {color: (int, int, int), points: array<(float, float, float)>}
+type tipLine = {start: Tip.start, color: (int, int, int), points: array<(float, float, float)>}
 
 /** The brushes that paint, with no GPU: the paint is a list of lines, and a
  * patch is the list as it was. `lines` gives them, for the painter of the
@@ -249,11 +250,11 @@ module Tips = {
           color := (one(0), one(1), one(2))
           live := true
           laid := 0
-          lines := [...lines.contents, {color: color.contents, points: []}]
+          lines := [...lines.contents, {start, color: color.contents, points: []}]
         },
         goes: (points, count) => {
           let more = Array.fromInitializer(~length=Math.Int.max(0, count - laid.contents), index => {
-            let at = k => points->TypedArray.get(5 * (laid.contents + index) + k)->Option.getOr(0.)
+            let at = k => points->TypedArray.get(6 * (laid.contents + index) + k)->Option.getOr(0.)
             (at(0), at(1), at(2))
           })
           steps := steps.contents + more->Array.length

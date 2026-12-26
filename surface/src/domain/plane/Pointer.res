@@ -13,6 +13,8 @@ type pointer = {
   t?: float,
   altitude?: float,
   azimuth?: float,
+  /** How the pen turns the brush, in radians, clockwise, when a brush asks for it. */
+  turn?: float,
   /** A mouse moves as the pen does, but it never hovers as a pencil. */
   mouse?: bool,
 }

@@ -189,7 +189,7 @@
   will-change: transform;
 }
 .scribble .tray__panel, .scribble .tray__round, .scribble .tray__well, .scribble .tray__option,
-.scribble .tray__help, .scribble .tray__board, .scribble .tray__lock, .scribble .tray__handle, .scribble .tray__grab { position: absolute; pointer-events: auto; }
+.scribble .tray__help, .scribble .tray__board, .scribble .tray__handle, .scribble .tray__grab { position: absolute; pointer-events: auto; }
 .scribble .tray__panel { background: var(--tray-veil); border-radius: 17px; box-shadow: 0 -2px 17px rgba(0, 0, 0, .12); }
 .scribble .tray__panel.over { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 /* The ring of a selection, or of a thing that is on, around the cell. */
@@ -265,6 +265,7 @@
 .scribble .tray--docked .tray__line { border-width: 2px; }
 /* The line button: the pen's line as a dot. */
 .scribble .tray__nib { display: block; border-radius: 50%; }
+.scribble .tray__nib.eraser { box-shadow: 0 0 0 1px #111; }
 /* A well: a color alone fills it, a line is a dot on white, an empty well
  * is dashed, and a ring shows the well whose options show. The looks carry
  * the prefix: a host's own `.empty` once moved the empty wells. */
@@ -284,6 +285,13 @@
 /* The hand, the finger and the trash draw small in their box: they take
  * more of it. */
 .scribble .tray__option .tray__icon.large { width: 69%; height: 69%; }
+/* The shape of the brush while a drag changes it, above the finger. */
+.scribble .tray__shaping {
+  position: absolute; z-index: 3; bottom: calc(100% + 28px); left: 50%; width: 84px; height: 84px; transform: translateX(-50%);
+  display: grid; place-items: center; pointer-events: none; border-radius: 50%; color: var(--tray-ink);
+  background: var(--pen-tray-panel); border: 1px solid var(--tray-edge); box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
+}
+.scribble .tray__option .tray__shaping .tray__icon { width: 80%; height: 80%; }
 /* Wet paper: a large drop with the sign of its mixing mode inside. */
 .scribble .tray .tray__tool .tray__icon.tray__mixdrop { width: 86%; height: 86%; }
 .scribble .tray__sign { fill: currentColor; stroke: none; font: 500 11px "Times New Roman", Times, serif; }
@@ -344,12 +352,6 @@
 /* The board: its round bottom corners, and the paint up to its edges.
  * Refused (Anna, 2026-12-21): a line on its top, which hid the first row. */
 .scribble .tray__board { display: block; background: #efe6d6; border-radius: 0 0 17px 17px; touch-action: none; }
-/* The lock of the board, over the paint: black in a thin white halo, with no
- * ground. Refused (Anna, 2026-12-24): a disc around it. */
-.scribble .tray__lock { display: grid; place-items: center; border-radius: 50%; color: #000; touch-action: none; }
-.scribble .tray__lock .tray__icon { width: 62%; height: 62%; }
-.scribble .tray__lock .halo { stroke: #fff; stroke-width: 5; }
-.scribble .tray__lock .body { fill: currentColor; }
 /* The handle under the floating tray: a small pill with three dots. */
 /* The handle at the edge of the tray, on the side of the hand: in the
  * middle it was too visible. */
@@ -372,14 +374,14 @@
 /* While the ring of the color button waits, the window is the tray's. */
 .scribble .tray__catch { position: absolute; z-index: 1; pointer-events: auto; }
 .scribble .tray__preview { stroke: var(--pen-tray-bg); stroke-width: 1; }
-/* The round of the eraser: white, as the paper it gives back, in a thin
- * black edge. */
 /* The width and the opacity of the dial: small, with an edge of the panel so
  * they read over a drawing. */
 .scribble .tray__values {
   fill: var(--pen-tray-text); stroke: var(--pen-tray-panel); stroke-width: 3px; paint-order: stroke;
   stroke-linejoin: round; font: 500 11px system-ui, sans-serif; font-variant-numeric: tabular-nums;
 }
+/* The round of the eraser: white, as the paper it gives back, in a thin
+ * black edge. */
 .scribble .tray__preview.eraser { fill: #fff; stroke: #111; }
 .scribble .tray__palettes { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .scribble .tray__palettes [data-testid] { pointer-events: auto; cursor: pointer; }

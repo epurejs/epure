@@ -98,7 +98,7 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
   const SIDE = 256
   const BLOCK = 32
   const PLACES = 128
-  const POINT = 5
+  const POINT = 6
 
   // The programs, each made at its first use.
   const sources = {
@@ -334,7 +334,7 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
     buffer = gl.createBuffer()
     gl.bindVertexArray(lines)
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-    for (const [place, size, from] of [[0, 3, 0], [1, 1, 4], [2, 3, POINT], [3, 1, POINT + 4]]) {
+    for (const [place, size, from] of [[0, 3, 0], [1, 1, 4], [2, 3, POINT], [3, 1, POINT + 4], [4, 1, POINT + 5]]) {
       gl.enableVertexAttribArray(place)
       gl.vertexAttribPointer(place, size, gl.FLOAT, false, 4 * POINT, 4 * from)
       gl.vertexAttribDivisor(place, 1)
@@ -349,7 +349,7 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
   let level = 1
   const pointAt = (i) => {
     const k = POINT * i
-    return { x: stroke.points[k], y: stroke.points[k + 1], r: stroke.points[k + 2] }
+    return { x: stroke.points[k], y: stroke.points[k + 1], r: stroke.points[k + 2], turn: stroke.points[k + 5] }
   }
   const under = () => (stroke.mode ? view.base : view.papers[0])
   const modeSets = (one) => {
@@ -357,20 +357,39 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
     reads(one, "u_base", 2, stroke.mode ? view.base : undefined)
   }
 
+  /** The shape of the tip. */
+  const nibs = (one, turn) => {
+    const { ratio, reach, waves } = stroke.nib
+    const angle = stroke.nib.angle + turn
+    gl.uniform4f(one.at("u_nib"), ratio, Math.cos(angle), Math.sin(angle), reach)
+    gl.uniform2fv(one.at("u_waves"), waves)
+  }
+
+  /** How many times shorter than a circle the tip is along its way: a flat tip
+   * fills again in as much less line, and its steps are shorter. */
+  const shorter = (r, dx, dy, turn) => {
+    const { ratio } = stroke.nib
+    const angle = stroke.nib.angle + turn
+    const [c, s] = [Math.cos(angle), Math.sin(angle)]
+    return Math.hypot(c * dx + s * dy, (c * dy - s * dx) / Math.max(ratio, Math.min(1, 0.8 / r)))
+  }
+
   /** Ink: the tip and the paper under it exchange their paint, once. */
   const exchanges = (step, press) => {
     steps++
-    const { x, y, r, dx, dy } = tip
+    const { x, y, r, dx, dy, turn } = tip
     const { moves } = rule
-    holds(x - r - 2, y - r - 2, x + r + 2, y + r + 2, stroke.mode)
-    const [x0, y0, x1, y1] = dirties(x - r, y - r, x + r, y + r, 1)
+    const far = r * stroke.nib.reach
+    holds(x - far - 2, y - far - 2, x + far + 2, y + far + 2, stroke.mode)
+    const [x0, y0, x1, y1] = dirties(x - far, y - far, x + far, y + far, 1)
     const reserve = stroke.load * Math.exp(-tip.walked / moves.reach)
     level = reserve
     const full = moves.full * Math.min(1, reserve)
     const sets = (name) => {
       const one = uses(name)
       boxed(one)
-      gl.uniform4f(one.at("u_tip"), x, y, r, cells)
+      gl.uniform4f(one.at("u_tip"), x, y, far, cells)
+      nibs(one, turn)
       gl.uniform2f(one.at("u_dir"), dx, dy)
       gl.uniform1f(one.at("u_step"), step / (2 * r))
       gl.uniform1f(one.at("u_mixes"), moves.mixes)
@@ -382,7 +401,7 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
     const tips = sets("tips")
     reads(tips, "u_paper", 1, under())
     gl.uniform4f(tips.at("u_own"), ...stroke.density.map((one) => one * stroke.opacity * full), full)
-    gl.uniform1f(tips.at("u_fill"), press === 1 ? 1 : 1 - Math.exp(-step / (moves.fills * r)))
+    gl.uniform1f(tips.at("u_fill"), press === 1 ? 1 : 1 - Math.exp(-step * shorter(r, dx, dy, turn) / (moves.fills * r)))
     gl.bindFramebuffer(gl.FRAMEBUFFER, disc[1].frame)
     gl.viewport(0, 0, PLACES, PLACES)
     quad()
@@ -408,7 +427,7 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
       const far = Math.hypot(one.x - first.x, one.y - first.y)
       if (far > 0.3 * first.r || (i === stroke.count - 1 && far > 0)) { dx = (one.x - first.x) / far; dy = (one.y - first.y) / far; break }
     }
-    tip = { x: first.x, y: first.y, r: first.r, dx, dy, tail: { x: first.x - dx * first.r * 0.6, y: first.y - dy * first.r * 0.6 }, walked: 0 }
+    tip = { x: first.x, y: first.y, r: first.r, turn: first.turn, dx, dy, tail: { x: first.x - dx * first.r * 0.6, y: first.y - dy * first.r * 0.6 }, walked: 0 }
     // A mixing mode reads the paper as it is now.
     if (stroke.mode) view.valid = false
     const full = rule.moves.full * Math.min(1, stroke.load)
@@ -421,21 +440,24 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
 
   const walks = (to) => {
     const far = Math.hypot(to.x - tip.x, to.y - tip.y)
-    const most = Math.min(3, Math.max(0.5, 0.1 * tip.r))
-    const count = Math.ceil(far / most)
+    const way = far > 0 ? shorter(tip.r, (to.x - tip.x) / far, (to.y - tip.y) / far, tip.turn) : 1
+    const most = Math.min(3, Math.max(0.5, 0.1 * tip.r * Math.min(1, 2.5 / way)))
+    // The end of a tip that turns goes farther than its center.
+    const count = far > 0 ? Math.ceil(Math.max(far, Math.abs(to.turn - tip.turn) * tip.r) / most) : 0
     const from = { ...tip }
     for (let i = 1; i <= count; i++) {
       const k = i / count
       const x = from.x + (to.x - from.x) * k
       const y = from.y + (to.y - from.y) * k
       const r = from.r + (to.r - from.r) * k
+      const turn = from.turn + (to.turn - from.turn) * k
       // The tip drags its tail, so it turns as a brush does.
       const away = Math.hypot(x - tip.tail.x, y - tip.tail.y)
       const lag = 0.6 * r
       let { dx, dy } = tip
       if (away > 1e-3) { dx = (x - tip.tail.x) / away; dy = (y - tip.tail.y) / away }
       const tail = away > lag ? { x: x - dx * lag, y: y - dy * lag } : tip.tail
-      tip = { x, y, r, dx, dy, tail, walked: tip.walked + far / count }
+      tip = { x, y, r, turn, dx, dy, tail, walked: tip.walked + far / count }
       exchanges(far / count, 0)
     }
   }
@@ -461,13 +483,13 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
     if (end - first === 1) data = new Float32Array([...data, ...data])
     let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
     for (let i = 0; i < data.length; i += POINT) {
-      const [x, y, r] = [data[i], data[i + 1], data[i + 2]]
+      const [x, y, r] = [data[i], data[i + 1], data[i + 2] * stroke.nib.reach]
       left = Math.min(left, x - r)
       right = Math.max(right, x + r)
       top = Math.min(top, y - r)
       bottom = Math.max(bottom, y + r)
       if (i > 0) {
-        const [a, b, c] = [data[i - POINT], data[i - POINT + 1], data[i - POINT + 2]]
+        const [a, b, c] = [data[i - POINT], data[i - POINT + 1], data[i - POINT + 2] * stroke.nib.reach]
         marks(Math.floor((Math.min(x - r, a - c)) * cells) - 1, Math.floor((Math.min(y - r, b - c)) * cells) - 1,
           Math.ceil((Math.max(x + r, a + c)) * cells) + 1, Math.ceil((Math.max(y + r, b + c)) * cells) + 1)
       }
@@ -495,6 +517,7 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
         const sweep = uses("sweep")
         boxes(sweep)
         gl.uniform1f(sweep.at("u_cells"), cells)
+        nibs(sweep, 0)
         gl.uniform3f(sweep.at("u_look"), tips.hardness, tips.grain, tips.loose)
         gl.uniform2f(sweep.at("u_bump"), tips.bump, tips.wave)
         // The chance comes from the start of the line, so the same line is

@@ -13,6 +13,8 @@ type pointerEvent = {
   /** The pen's tilt in radians, where the browser gives it. */
   altitudeAngle?: float,
   azimuthAngle?: float,
+  /** The rotation of the pen around itself, in degrees: 0 where nothing gives it. */
+  twist?: float,
 }
 
 type rect = {left: float, top: float, width: float, height: float}

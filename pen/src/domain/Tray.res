@@ -11,10 +11,8 @@
 // A long press on an option starts the help mode: a tap on any part of the
 // tray then shows its title and what it does, and does nothing else.
 // The ring is one band: the angle of the pen around its center gives the
-// hue. A crossing of its outer edge opens the square of lightness and
-// strength. The center gives back the color before the hold, and opens the
-// hexagons of the palette, the picker, the width, the opacity and the
-// options. The picker starts the eyedropper: the next touch of the pen picks
+// hue. A crossing of its outer edge, or its center, opens the square of
+// lightness and strength. The picker starts the eyedropper: the next touch of the pen picks
 // a color from a well, the board or the page. In the width and the opacity,
 // a move up or right raises the value, and down or left lowers it. The
 // options hold the pressure of a line, and its drop on wet paper.
@@ -69,6 +67,8 @@ type extra =
   | Spacing
   | Margin
   | Gravity
+  /** The shape of the brush: how flat it is, and its angle. */
+  | Shape
   | WetPaper
   | Drop
   | Fingers
@@ -77,8 +77,8 @@ type extra =
  * are selected; by a hold; or not. */
 type pixels = Never | OnTap | OnHold
 
-/** What a hold on a button of the bar shows above it: redo over undo, and on
- * a phone the change of all the lines into pixels over the wet button. */
+/** What a hold on a button of the bar shows above it: redo over undo, and
+ * the change of all the lines into pixels over the wet button. */
 type offer = RedoOffer | PixelsOffer
 
 /** The toggles of the well options: what the well keeps, and the clearing
@@ -97,8 +97,6 @@ type cell =
   | Extra(extra)
   | Keep(keep)
   | Grip
-  /** The lock in the corner of the board. */
-  | Lock
   | Bar
   | Palette(string)
   | Board
@@ -180,6 +178,15 @@ let widthStep = 7.
 /** A move of the pen on the spacing changes it one step for this many
  * pixels: up widens it. */
 let spacingStep = Rings.double
+
+/** A drag on the shape of the brush: up makes it irregular, then flat, 200 px from
+ * a circle to the flattest, and a px to the right turns it by a degree. A half turn gives the same
+ * brush, so the angle stays between -90 and 90. */
+let shapeDrag = 200.
+let shapedBy = ((form, angle), ~right, ~up) => (
+  Math.max(0., Math.min(1., form +. up /. shapeDrag)),
+  Float.mod(Float.mod(angle +. right +. 90., 180.) +. 180., 180.) -. 90.,
+)
 
 /** The cells of the bar, from the left: undo, the color, the line and the
  * eraser. A left hand mirrors it. The floating tray adds the fill and the
@@ -271,14 +278,23 @@ let isSwatch = (index: int) => index == deskSwatch || index == pageSwatch
 let penWell =
   wells + 2
 
+/** The eraser, for the dial of the line button: it is no well. */
+let eraserWell = penWell + 1
+
 /** The paint options, the most used first, on the strong side: the
- * eyedropper, and the theme when the host gives its switch. The fill and
+ * eyedropper, the theme when the host gives its switch, and the finger (Anna,
+ * 2026-12-26: the brush options had no room for the shape). The fill and
  * wet paper lie in the bar, docked too, and an option shows only once
  * (Anna, 2026-12-22). The things set once stand apart, at the far end: the
  * palette, the paper and the rows of wells. A left hand mirrors them. They
  * always fit one line of seven. */
-let paintCells = (~themeSwitch): array<cell> => {
-  let most = [Extra(Pick), ...themeSwitch ? [Extra(Theme)] : []]
+let paintCells = (~themeSwitch, ~mobile=false): array<cell> => {
+  let most = [
+    Extra(Pick),
+    ...themeSwitch ? [Extra(Theme)] : [],
+    // A phone has no pen: the finger mode is always on, with no switch.
+    ...mobile ? [] : [Extra(Fingers)],
+  ]
   let once = [Extra(Palettes), Extra(Paper), Extra(Rows)]
   let free = perRow - Array.length(most) - Array.length(once)
   [...most, ...Array.make(~length=Math.Int.max(free, 0), Gap), ...once]
@@ -296,19 +312,18 @@ let paperCells = (~pages): array<cell> => [
 
 
 /** The brush options: redo, the pressure, the gravity, the drop when the host
- * allows wet paper, the width on the screen and the finger, then the hand at the
+ * allows wet paper, the shape of the brush and the width on the screen, then the hand at the
  * far end, since it is set once (Anna, 2026-12-26): one line of seven. The width
  * of the eraser is the hold on the eraser of the bar. */
-let brushCells = (~wet, ~mobile=false, ~soaked=false): array<cell> => {
+let brushCells = (~wet, ~soaked=false, ~shaped=false): array<cell> => {
   let most = [
     Tool(Redo),
     Tool(PressureTool),
     Extra(Gravity),
+    ...shaped ? [Extra(Shape)] : [],
     // On wet paper, the drop lies in the bar, and the fill here.
     ...wet ? [soaked ? Tool(Paint) : Extra(Drop)] : [],
     Extra(Zoom),
-    // A phone has no pen: the finger mode is always on, with no switch.
-    ...mobile ? [] : [Extra(Fingers)],
   ]
   let free = perRow - 1 - Array.length(most)
   [...most, ...Array.make(~length=Math.Int.max(free, 0), Gap), Extra(Hand)]
@@ -832,20 +847,6 @@ let handleZone = (layout: layout): box => {
   }
 }
 
-/** The box of the lock: as large as a well, in the top corner of the board on
- * the side of the hand. A low board makes it smaller. */
-let lockBox = (layout: layout): box => {
-  let board = boardOf(layout)
-  let gap = 4.
-  let side = Math.max(0., Math.min(metricsOf(layout.shape).well, board.h -. 2. *. gap))
-  {
-    x: layout.hand == "left" ? board.x +. gap : board.x +. board.w -. gap -. side,
-    y: board.y +. gap,
-    w: side,
-    h: side,
-  }
-}
-
 /** The middle of the pill of the handle: in the middle of its zone. */
 let handleMiddle = (layout: layout): spot => {
   let zone = handleZone(layout)
@@ -899,7 +900,7 @@ let helpOf = (cell: cell) =>
     )
   | Tool(Eraser) => (
       "Eraser",
-      "Tap to rub out lines, and again to draw. Hold it with the pen and drag up or down to erase wider or thinner.",
+      "Tap to rub out, and again to draw. While it is on, drag on the line button: up or down to erase wider or thinner, left to erase softly.",
     )
   | Well(index) if index == deskSwatch => (
       "Paper",
@@ -920,11 +921,7 @@ let helpOf = (cell: cell) =>
   | Bar => ("Tray", "Drag here, with the pen or a finger, to move the tray.")
   | Board => (
       "Paint board",
-      "Tap a color to take it, or start on an empty place to lay paint and mix it. Open the lock to paint anywhere.",
-    )
-  | Lock => (
-      "Lock of the paint board",
-      "Closed, a touch on paint takes its color and changes nothing. Tap to open it: then a tap still takes a color, and a stroke paints.",
+      "Tap a color to take it, or start on an empty place to lay paint and mix it. Open the paint options to paint anywhere.",
     )
   | Extra(Rows) => ("Rows of wells", "Tap to show two rows of wells, one row, or none.")
   | Extra(Pick) => (
@@ -952,6 +949,10 @@ let helpOf = (cell: cell) =>
   | Extra(Gravity) => (
       "Gravity",
       "Tilt the device and a line drawn with the finger gets wider or thinner. Tap to turn it on or off.",
+    )
+  | Extra(Shape) => (
+      "Shape of the brush",
+      "Drag up for an uneven brush, then a flat one, and down for a round one. Drag left or right to turn it.",
     )
   | Extra(Drop) => (
       "Paint in the brush",
@@ -1332,6 +1333,11 @@ type phase =
    * until the lift. */
   | Lining(line)
 
+/** The selector of a finger's ring starts at `to` when the place above the finger
+ * is at `from`, and follows it. To the left, to the right and down from there, it
+ * moves this many times faster. */
+type pull = {from: spot, to: spot, left: float, right: float, down: float}
+
 type menu = {
   well: int,
   /** Where the selector started, in the places of the ring. */
@@ -1361,6 +1367,8 @@ type menu = {
   /** With a finger, the drop that shows the chosen color, in the window: at
    * the top left of the ring. */
   chosen?: spot,
+  /** The way of the selector of a finger's ring. */
+  pull?: pull,
 }
 
 /** The ring for a finger is 1.4 times larger, since a finger hides what it
@@ -1368,6 +1376,16 @@ type menu = {
  * a phone is held close, and the finger needs a wider band. */
 let fingerScale = 1.4
 let mobileScale = 1.8
+
+/** The selector for this place above the finger. */
+let pulled = (menu: menu, p: spot): spot =>
+  switch menu.pull {
+  | None => p
+  | Some({from, to, left, right, down}) => {
+      let (x, y) = (p.x -. from.x, p.y -. from.y)
+      {x: to.x +. x *. (x < 0. ? left : right), y: to.y +. (y > 0. ? y *. down : y)}
+    }
+  }
 
 let scaleOf = (menu: menu) => menu.scale->Option.getOr(1.)
 
@@ -1452,13 +1470,16 @@ type context = {
   /** Strokes are selected: a change of width or opacity starts from `pen`,
    * not from the well's. */
   selected: bool,
-  /** The width of the eraser. */
+  /** The width of the eraser, and its opacity. */
   eraser: float,
+  eraserOpacity: float,
   /** The eraser is the tool: a touch on the color or the line button turns
    * it off first. */
   erasing: bool,
   /** The distance of the page guides, in mm. */
   spacing: float,
+  /** The form of the brush, from 0 to 1, and its angle, in degrees. */
+  shape: (float, float),
   color: int => Color.t,
   fixed: int => bool,
   /** The finger mode: a finger draws, and acts on the tray as the pen.
@@ -1484,7 +1505,7 @@ type context = {
    * tray, or under the drawing in the phone view. */
   boardBox: option<box>,
   /** A touch that starts at this point of the window may paint the board:
-   * the lock is open, or the place is empty. */
+   * the paint options show, or the place is empty. */
   paintsAt: spot => bool,
   /** The paint of the board at this point of the window. */
   paintAt: spot => option<Color.t>,
@@ -1573,24 +1594,17 @@ let inBox = (at: spot, u: spot, ~low: spot, ~high: spot) => {
   (Math.max(x0, y0), Math.min(x1, y1))
 }
 
-/** The space that a finger's ring keeps under it, in units of the ring (Anna,
- * 2026-12-26). The selector lies 46 units above the finger, so near the bottom
- * of a phone it could not leave the ring on the side of the blue, or had no way
- * left on the square of lightness: 40 units more give the square its way. */
-let ringBelow = 46. +. 40.
-
 /** The ring of hues with the selector on the base hue, at `Rings.start` from
  * the center. The hues never turn: the ring moves. At the window's edge, the
  * selector first slides along the way of the base hue, in the band, so the
  * ring fits in the window. If it still does not fit, the ring is clamped
  * into the window, and the selector starts off the base hue: on another hue
  * of the band, or in the center, which gives back the base color. A window
- * smaller than the ring holds it in its middle. `below` is the space that
- * the ring keeps under it. */
-let ringAt = (at: spot, base, ~window: size, ~below=ringMargin): Rings.ring => {
+ * smaller than the ring holds it in its middle. */
+let ringAt = (at: spot, base, ~window: size): Rings.ring => {
   let reach = Rings.outer +. ringMargin
   let low: spot = {x: reach, y: reach}
-  let high: spot = {x: window.width -. reach, y: window.height -. Rings.outer -. below}
+  let high: spot = {x: window.width -. reach, y: window.height -. reach}
   let u = Rings.wayOf(Rings.rooted(base).h)
   let (r0, r1) = inBox(at, u, ~low, ~high)
   let (r0, r1) = (Math.max(r0, Rings.inner +. 1.), Math.min(r1, Rings.outer -. 1.))
@@ -1606,6 +1620,45 @@ let ringAt = (at: spot, base, ~window: size, ~below=ringMargin): Rings.ring => {
   }
   {center, base}
 }
+
+/** The way down that a finger needs from the start of a ring: out of the band,
+ * 37 units, then 40 units on the square of lightness. */
+let ringDown = Rings.outer -. Rings.start +. 40.
+
+/** The way that a finger keeps for the square beside a ring at the edge. */
+let ringBeside = 20.
+
+/** The ring for a finger. The selector always starts on the base hue, halfway
+ * between the center and the outer edge (Anna, 2026-12-26): a ring that would
+ * leave the window moves into it, and the selector goes with it, farther from the
+ * finger. Near the bottom of the window, the selector goes down faster than the
+ * finger, so it still leaves the ring there. Refused: a ring that kept 86 units
+ * under it: the selector started at its outer edge, and the square opened at
+ * once. */
+let fingerRing = (at: spot, base, ~window: size): (Rings.ring, pull) => {
+  let reach = Rings.outer +. ringMargin
+  let way = Rings.scale(Rings.wayOf(Rings.rooted(base).h), Rings.start)
+  let wished = Rings.sub(at, way)
+  let inside = (value, whole) => whole < 2. *. reach ? whole /. 2. : Rings.clamp(value, reach, whole -. reach)
+  let center: spot = {x: inside(wished.x, window.width), y: inside(wished.y, window.height)}
+  let room = window.height -. (at.y +. liftOf(1.))
+  let down = room > 0. ? Math.max(1., ringDown /. room) : 1.
+  let to = Rings.add(center, way)
+  // A ring that moved in from a side: the finger still leaves it on that side.
+  let sideGain = (need, room) => room > 0. && need > room ? (need +. ringBeside) /. room : 1.
+  let left = sideGain(to.x, at.x)
+  let right = sideGain(window.width -. to.x, window.width -. at.x)
+  ({center, base}, {from: at, to, left, right, down})
+}
+
+/** The ring where it opens, with its selector and the way it follows. */
+let ringFrom = (at: spot, base, ~window, ~touch, ~scale): (Rings.ring, spot, option<pull>) =>
+  if touch && scale > 1. {
+    let (ring, pull) = fingerRing(at, base, ~window)
+    (ring, pull.to, Some(pull))
+  } else {
+    (ringAt(at, base, ~window), at, None)
+  }
 
 /** 1 when the center of a ring lies down from the selector, -1 when it lies
  * up. */
@@ -1637,7 +1690,7 @@ let ringed = (well: int, pointer: spot, context: context, ~taps, ~touch): menu =
     wellAt(context, well)
     ->Option.flatMap(well => well.color)
     ->Option.mapOr(green, _ => context.color(well))
-  let ring = ringAt(at, before, ~window=context.window, ~below=touch && scale > 1. ? ringBelow : ringMargin)
+  let (ring, at, pull) = ringFrom(at, before, ~window=context.window, ~touch, ~scale)
   {
     well,
     origin: at,
@@ -1646,6 +1699,7 @@ let ringed = (well: int, pointer: spot, context: context, ~taps, ~touch): menu =
     way: wayOf(at, ring),
     at,
     phase: Coloring({ring, value: None, away: false}),
+    ?pull,
     scale: ?(scale == 1. ? None : Some(scale)),
   }->fingered(pointer, ~touch, ~center=ring.center, ~window)
 }
@@ -1681,7 +1735,7 @@ let pressedRing = (pointer: spot, context: context, ~touch): menu => {
   let (scale, context) = ringSpace(context, ~touch)
   let at = selectorOf(pointer, scale, ~touch)
   let before = context.color(penWell)
-  let ring = ringAt(at, before, ~window=context.window, ~below=touch && scale > 1. ? ringBelow : ringMargin)
+  let (ring, at, pull) = ringFrom(at, before, ~window=context.window, ~touch, ~scale)
   {
     well: penWell,
     origin: at,
@@ -1690,6 +1744,7 @@ let pressedRing = (pointer: spot, context: context, ~touch): menu => {
     way: wayOf(at, ring),
     at,
     phase: Coloring({ring, value: None, away: false}),
+    ?pull,
     pressed: true,
     scale: ?(scale == 1. ? None : Some(scale)),
   }->fingered(pointer, ~touch, ~center=ring.center, ~window)
@@ -1813,8 +1868,8 @@ let squareFor = (menu: menu, color: Color.t, p: spot, context: context) => {
         ~low={x: margin, y: margin},
         ~high={x: width -. margin, y: height -. margin},
         // The dot lies above the finger, and under it near the top.
-        ~reachLow={x: 0., y: 18.},
-        ~reachHigh={x: width, y: height -. liftOf(scale) /. scale},
+        ~reachLow=pulled(menu, {x: 0., y: 18.}),
+        ~reachHigh=pulled(menu, {x: width, y: height -. liftOf(scale) /. scale}),
       )
     }
   }
@@ -1835,13 +1890,11 @@ let moves = (menu: menu, p: spot, context: context): menu => {
         let value = Rings.hueAt(ring, p, ~gaps=context.gaps)
         Squaring({square: squareFor(menu, value, p, context), value})
       }
-    // The center holds no hexagons and no eyedropper. Under a finger it does
-    // nothing: the color goes back to the one before the press. The pen
-    // opens there the square of lightness and strength, on the hue it had
-    // before it entered. A ring clamped into the window may start with the
-    // pen in its center: the square then waits until the pen has been on
-    // the band.
-    | Inside if menu.finger != None => Coloring({ring, value: None, away})
+    // The center holds no hexagons and no eyedropper. The pen or the dot of
+    // a finger opens there the square of lightness and strength, on the hue
+    // it had before it entered. A ring clamped into the window may start
+    // with the pen in its center: the square then waits until the pen has
+    // been on the band.
     | Inside if value == None && Rings.zoneOf(ring, menu.origin) == Inside => menu.phase
     | Inside => {
         let hue = value->Option.getOr(menu.before)
@@ -1910,15 +1963,12 @@ type state =
   /** A hold on a button shows its offer above it. `id` is the pointer that
    * slides to it, and `on` says it is there: the lift then does it. */
   | Offering({id: option<int>, offer: offer, on: bool})
-  /** With the lock closed, the pointer slides over the paint of the board from
+  /** With the paint options closed, the pointer slides over the paint of the board from
    * `start`, now at `at`: the lift takes `color`, the last paint met. */
   | Plucking({id: int, kind: Gesture.kind, at: spot, color: option<Color.t>})
   /** A ring, the square or hexagons are open. `id` is the pointer that moves
    * on them. */
   | Open({id: int, menu: menu})
-  /** The pen holds the eraser: the line of its width shows where it
-   * touched. */
-  | Sizing({id: int, line: line})
   /** The pointer left its cell: it does nothing until it lifts. */
   | Spent({id: int})
   /** The hexagons of the palettes around `center`, where the pointer touched
@@ -1930,6 +1980,8 @@ type state =
   /** The pen sets the spacing of the guides: it touched at `start`, on the
    * spacing `base`, and the move gives `value`. */
   | Spacing({id: int, start: spot, base: float, value: float})
+  /** A drag shapes the brush: it touched at `start`, on the shape `base`. */
+  | Shaping({id: int, start: spot, base: (float, float)})
   /** The eyedropper waits for the next touch of the pen. `target` is the
    * well that takes the color, a swatch, or `penWell` for the pen alone.
    * `disc` is where the pen hovers over the page. */
@@ -1986,8 +2038,8 @@ type action =
   | ClearsOpacity(int)
   /** The eyedropper on a well with no color: the well loses its color. */
   | ClearsColor(int)
-  /** The eraser takes this width and is chosen. */
-  | Erases(float)
+  /** The eraser takes this width and this opacity. */
+  | Erases(float, float)
   /** The line of the well and the pen take this drop, or lose theirs: the
    * pen then draws ink. */
   | Wets(int, option<string>)
@@ -2029,6 +2081,10 @@ type action =
   | Charges(spot, float)
   /** The page guides take this distance, in mm. */
   | Spaces(float)
+  /** A touch on the shape: the brush that the option shows takes a new outline. */
+  | Outlines
+  /** The brush takes this form and this angle. */
+  | Shapes((float, float))
   /** The eyedropper gives a well, a swatch or the pen this color of a well. */
   | Copies(int, string)
   /** The eyedropper gives a well, a swatch or the pen what the page shows at
@@ -2058,8 +2114,6 @@ type action =
   | Keeps(keep)
   /** A tap on the handle opens the board at its last size, or closes it. */
   | Handles
-  /** A tap on the lock of the board opens it, or closes it. */
-  | Locks
   /** A drag on the handle gives the board this many rows: 0 closes it. */
   | SizesBoard(int)
   /** The drag on the handle ends: the host hears the size once. */
@@ -2083,7 +2137,7 @@ let wellSlop = 16.
  * pixels. */
 let slopOf = (cell, ~kind=Gesture.Pen) =>
   switch (cell, kind) {
-  | (Well(_) | Tool(_) | Extra(_) | Keep(_) | Lock, Touch) => wellSlop
+  | (Well(_) | Tool(_) | Extra(_) | Keep(_), Touch) => wellSlop
   | _ => slop
   }
 
@@ -2151,22 +2205,6 @@ let onBoard = (context: context, at: spot) =>
   | Some({x, y, w, h}) => at.x >= x && at.x < x +. w && at.y >= y && at.y < y +. h
   | None => false
   }
-
-/** The line of the width of the eraser, from where the pen touched. */
-let eraserLine = (context: context, start: spot) => {
-  let width = context.eraser
-  {
-    sets: Width,
-    pen: start,
-    from: start,
-    right: rightOf(~hand=context.hand),
-    base: width,
-    floor: Rings.thinnest,
-    top: infinity,
-    width,
-    opacity: 1.,
-  }
-}
 
 /** How far from the middle of an offer a pointer still is on it. */
 let offerReach = 30.
@@ -2243,9 +2281,9 @@ let rec step = (state: state, event: event, context: context): (state, array<act
   | (_, Down(_, Page) | Hovers(_)) => (state, [])
   // In pen mode, a finger on any part of the tray only moves it, and acts on
   // nothing, but on the four buttons of the bar, undo, the color, the line
-  // and the eraser, and on the handle and the lock of the board.
+  // and the eraser, and on the handle of the board.
   | (Idle | Picking({id: None}), Down({kind: Touch} as pointer, cell))
-    if !context.finger && cell != Grip && cell != Lock && cell != Extra(Drop) && !(bar->Array.some(one => one == cell)) => (
+    if !context.finger && cell != Grip && cell != Extra(Drop) && !(bar->Array.some(one => one == cell)) => (
       Pressing({id: pointer.id, kind: Touch, cell: Bar, start: spotOf(pointer)}),
       [],
     )
@@ -2320,10 +2358,10 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       Spent({id: id}),
       [],
     )
-  // With the eraser on, a touch on the color or the line button turns it
-  // off, then does what it does: the ring opens, or the line dials (Anna,
-  // 2026-12-23). Refused: a touch that only turned the eraser off.
-  | (Idle | Picking({id: None}), Down(_, PenCell | LineButton)) if context.erasing => {
+  // With the eraser on, a touch on the color button turns it off, then opens
+  // the ring (Anna, 2026-12-23). Refused: a touch that only turned the eraser
+  // off.
+  | (Idle | Picking({id: None}), Down(_, PenCell)) if context.erasing => {
       let (next, actions) = step(state, event, {...context, erasing: false})
       (next, [Acts(Eraser), ...actions])
     }
@@ -2339,16 +2377,19 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       }),
       [],
     )
-  // The line button dials at once, as the color button opens its ring.
+  // The line button dials at once, as the color button opens its ring. With the
+  // eraser on, it dials the eraser (Anna, 2026-12-26).
   | (Idle | Picking({id: None}), Down(pointer, LineButton)) => {
       let top = infinity
-      let width = context.pen.width
+      let (well, width, opacity) = context.erasing
+        ? (eraserWell, context.eraser, context.eraserOpacity)
+        : (penWell, context.pen.width, context.pen.opacity)
       let p = spotOf(pointer)
       (
         Dialing({
           id: pointer.id,
           kind: pointer.kind,
-          well: penWell,
+          well,
           line: {
             sets: Width,
             pen: p,
@@ -2358,9 +2399,9 @@ let rec step = (state: state, event: event, context: context): (state, array<act
             floor: Rings.thinnest,
             top,
             width,
-            opacity: context.pen.opacity,
+            opacity,
           },
-          opacity: context.pen.opacity,
+          opacity,
           moved: false,
         }),
         [],
@@ -2387,7 +2428,10 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       {
         let line = given(line)
         if !moved {
-        [Toggles(BrushRow)]
+        // With the eraser on, a tap brings the pen back with its options.
+        well == eraserWell ? [Acts(Eraser), Toggles(BrushRow)] : [Toggles(BrushRow)]
+      } else if well == eraserWell {
+        [Erases(line.width, line.opacity)]
       } else if line.width <= 0. {
         [ClearsLine(well)]
       } else {
@@ -2426,9 +2470,16 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       Idle,
       value == base ? [] : [Spaces(base)],
     )
+  | (Shaping({id, start, base}), Move(pointer)) if pointer.id == id => (
+      state,
+      [Shapes(shapedBy(base, ~right=pointer.x -. start.x, ~up=start.y -. pointer.y))],
+    )
+  | (Shaping({id}), Up(pointer)) if pointer.id == id => (Idle, [])
+  | (Shaping({id, base}), Cancel(pointer)) if pointer.id == id => (Idle, [Shapes(base)])
   | (Idle | Picking({id: None}), Down(pointer, cell)) => (
       Pressing({id: pointer.id, kind: pointer.kind, cell, start: spotOf(pointer)}),
       switch takenAtTouch(cell, context) {
+      | _ if cell == Extra(Shape) => [Outlines]
       | Some(index) => [Touches(index)]
       | None => []
       },
@@ -2454,6 +2505,8 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     } else if cell == Extra(Spacing) && kind == Pen {
       // The pen sets the spacing of the guides from where it touched.
       step(Spacing({id, start, base: context.spacing, value: context.spacing}), event, context)
+    } else if cell == Extra(Shape) && (kind == Pen || context.docked) {
+      step(Shaping({id, start, base: context.shape}), event, context)
     } else if cell == Grip {
       // A drag on the handle sizes the board.
       step(Resizing({id, start, from: context.boardRows, rows: context.boardRows}), event, context)
@@ -2469,7 +2522,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     } else if cell == Bar {
       (Carrying({id, last: spotOf(pointer)}), [Carries(pointer.x -. start.x, pointer.y -. start.y)])
     } else if cell == Board && !context.paintsAt(start) {
-      // The lock is closed over this paint: the pointer picks a color, and the
+      // The paint options are closed over this paint: the pointer picks a color, and the
       // paint stays as it is (Anna, 2026-12-26).
       step(Plucking({id, kind, at: start, color: context.paintAt(start)}), event, context)
     } else if cell == Board {
@@ -2521,11 +2574,11 @@ let rec step = (state: state, event: event, context: context): (state, array<act
         Spent({id: id}),
         takenAtTouch(cell, context) == None ? [OpensPalette] : [Restores, OpensPalette],
       )
-    // A hold turns the width of the eraser, with the pen or a finger.
-    | Tool(Eraser) => (Sizing({id, line: eraserLine(context, start)}), [])
+    // Refused (Anna, 2026-12-26): a hold that turns the width of the eraser.
+    // With the eraser on, the line button does.
     // Refused (Anna, 2026-12-26): a hold that repeats undo.
     | Tool(Undo) => (Offering({id: Some(id), offer: RedoOffer, on: false}), [])
-    // On a phone, while the pen draws vector lines, a hold on the wet button
+    // While the pen draws vector lines, a hold on the wet button
     // offers to turn them all into pixels, above it (Anna, 2026-12-26). Refused:
     // a hold that did it at once, which nothing showed. While lines are selected, only its tap
     // does. Else a hold opens the grid of the mixing modes.
@@ -2582,7 +2635,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
   | (Open({id, menu}), Move(pointer)) if pointer.id == id =>
     switch moves(
       menu.finger == None ? menu : {...menu, finger: spotOf(pointer)},
-      selectorOf(spotOf(pointer), scaleOf(menu), ~touch=menu.finger != None),
+      pulled(menu, selectorOf(spotOf(pointer), scaleOf(menu), ~touch=menu.finger != None)),
       context,
     ) {
     | {phase: Lining({sets: Width} as line)} if context.relative => {
@@ -2602,25 +2655,6 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     | menu => (Open({id, menu}), [])
     }
   | (Open({id, menu}), Up(pointer)) if pointer.id == id => (Idle, lifts(menu, context))
-  // The width of the eraser is the dial of the line button, up and down
-  // only: an eraser has no opacity, so a move to the side changes nothing.
-  | (Sizing({id, line}), Move(pointer)) if pointer.id == id => (
-      Sizing({
-        id,
-        line: {
-          ...fingerDials(
-            line,
-            ~opacity=1.,
-            ~stepped=!context.relative,
-            {x: line.from.x, y: pointer.y},
-          ),
-          pen: spotOf(pointer),
-          opacity: 1.,
-        },
-      }),
-      [],
-    )
-  | (Sizing({id, line}), Up(pointer)) if pointer.id == id => (Idle, [Erases(given(line).width)])
   | (Pressing({id, kind, cell, start}), Up(pointer)) if pointer.id == id => (
       Idle,
       switch cell {
@@ -2631,7 +2665,6 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       | Keep(keep) => [Keeps(keep)]
       | Board => [Dabs(start, kind)]
       | Grip => [Handles]
-      | Lock => [Locks]
       | Mixer(mode) => [Mixes(mode)]
       | Tuner(knob) =>
         switch tuneValue(context.tuneTrack, knob, pointer.x) {
@@ -2655,7 +2688,6 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       Pressing({id})
       | Carrying({id})
       | Open({id})
-      | Sizing({id})
       | Spent({id})
       | Picking({id: Some(id)})
       | Painting({id})
@@ -2670,7 +2702,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
  * or the eraser. */
 let lineOf = (state: state) =>
   switch state {
-  | Open({menu: {phase: Lining(line)}}) | Sizing({line}) | Dialing({line}) => Some(line)
+  | Open({menu: {phase: Lining(line)}}) | Dialing({line}) => Some(line)
   | _ => None
   }
 
@@ -2695,7 +2727,7 @@ let reached = (state: state) =>
       let {sets, width, opacity} = given(line)
       Some(sets == Opacity ? Clear(opacity) : Wide(width))
     }
-  | Dialing({line, opacity, moved: true}) => {
+  | Dialing({well, line, opacity, moved: true}) if well != eraserWell => {
       let line = given(line)
       Some(Dialed(line.width, line.opacity != opacity ? Some(line.opacity) : None))
     }
@@ -2752,10 +2784,10 @@ let fingerMarks = (state: state, ~window: size={width: infinity, height: infinit
   | Open({menu: {finger: ?Some(finger), chosen: ?Some(chosen)} as menu}) => {
       let scale = scaleOf(menu)
       // On a square moved into the window, the dot lies on its color.
+      let at = pulled(menu, selectorOf(finger, scale, ~touch=true))
       let dot = switch menu.phase {
-      | Squaring({square}) =>
-        Rings.scale(Rings.dotOf(square, selectorOf(finger, scale, ~touch=true)), scale)
-      | _ => dropAbove(finger, ~scale)
+      | Squaring({square}) => Rings.scale(Rings.dotOf(square, at), scale)
+      | _ => Rings.scale(at, scale)
       }
       Some((dot, chosen, chosenOf(scale)))
     }

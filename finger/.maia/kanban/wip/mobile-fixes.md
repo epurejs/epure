@@ -1,54 +1,80 @@
-## Mobile
+## Plan
 
-1. [x] Bug: undo for vector strokes on top of gouache makes strokes disappear and reappear in random ways.
-2. [x] Default on mobile : no wells, ring palette, wet paper
-3. [x] No wells : drag up on eraser should slide the header (opens the board)
-4. [x] Board locked : dragging should show the color picker (little round and bigger preview)
-5. [x] Board should pickup other ink faster when dragging to mix (if I want to mix pink with neighbor yellow, I end up covering the yellow with the pink before they start to mix). This on both with finger mode or pen (I think pen is even worse)
-6. [x] ring needs to start higher if there is no board and no well on mobile (check for distance to bottom of view ?) or we cannot select blue and get a usable rectangle for lightness.
+- [/] Paint while 'mixing' on paint feels very 'dry'. I would expect 'empty brush' or 'smudge' to act like this at 50% opacity or less, not at 100%. => **no, I cannot mix colors anymore (the ink gets pushed on the other ink forever). _Not sure how to fix this so that 100% still mixes. Wait until we get opacity indicators and I can tell what to use for 100%._**
+- [/] **The brush erases the ink that is there**, in mix or smudge mode. Built: the brush never removes paint, and the smudge only moves it.
+  - [ ] Anna tries it on the phone and the iPad
+- [/] **Blur into transparent.** At the edge of a painted drawing, the brush mixes with transparent, so the edge gets blurry.
+  - [ ] Anna tunes it on the phone and the iPad
+  - [x] With 100% opacity, I draw and come back to smudge (no lift) and the edges stay super sharp and nothing happens. Lift, select smudge, it works. So now the near empty or empty brush does not smudge anymore.
+  - [x] Brush takes too much ink in smudge mode (first touch spreads all over the place instead of mixing), limit accumulated picked ink to less.
+  - [x] A big smudge on vertical lines does not work in lanes (I get a big round blur). _Is this change to gouache possible ? (to work in lanes without breaking everything) ?_
+- [/] **The smudge feels like drawing on glass** (Anna, 2026-12-26, for the smudge and the empty brush). Built: the smudge moves the paint from cell to cell, so the outlines get soft.
+  - [ ] Anna tries it on the phone and the iPad
+- [/] I propose that eraser gets the line/opacity selector (with its own values). Remove the long press on eraser. With opacity, the eraser removes all at 100% and can create blurry edges with 30% or less.
+  - [ ] Anna tries it on the phone and the iPad
+- [/] **The length of a line follows its width, and its end fades** (Anna, 2026-12-26, for wet paper).
+  - [x] Anna chooses the law of the length
+  - [x] Scenarios in `Wet.feature`: the length for three widths, the soft end, no point
+  - [x] The rules in `Tune.res`, `Wet.res` and `WetGpu.res`, and the same picture on the CPU and the GPU
+  - [x] `PEN.md`, the changelog, lea
+  - [ ] Anna tries it on the phone and the iPad
+- [/] **Each lift of the smudge cleans the brush** (Anna, 2026-12-26: it felt like dirty fingers). Built.
+  - [ ] Anna tries it on the phone and the iPad
+- [/] **The brush is a little irregular at each touch** (Anna, 2026-12-26), and its shape is new each time.
+  - [x] Anna chooses: the brush keeps its shape for the whole line (B)
+  - [x] The option "shape": up is flat, down is a circle, left and right turn it
+  - [ ] Anna tries it on the phone and the iPad
 
-## All devices
+## Decisions that count
 
-1. [x] Long press on undo => shows redo button above (drag and lift = redo)
-2. [x] Remove oil option from code : it has too many bugs and would need much more work.
-3. [x] Move ink options on the row above paint options.
-4. [x] Make button and options link easier to understand. Color or ink circles bigger ring when active with lines connecting to the lanes of their option (same color as the lane, 15% and 30% theme mix), same color for the ring. Ex. ink active has ring color x, line color x, row options color x background. _Propose screens for this_.
-5. [x] Pencil without pressure : repeated draw should end up black. I propose that the relation between paper texture and ink follows a rule where the pen pressure contains gaussian noise (like a slowly changing randomly bumpy pen would do) which means that after repeated strokes on the same spot, ink does accumulate in the ridges of the paper enough to make it black. _Needs an experiment to tune : 10x no pressure pass should contain 80% or more pure black. I can fine tune on the chat later._
-6. [x] Without a way to select vectors, there is no way to transform ink into paint on mobile. Painting 'under' vectors is a bit counter-intuitive. _Proposition to discuss: long press on pen when in vector mode shows the pixelise option above, drag on it and release pixel all and enter wet paper._
-7. [x] Move the right/left hand option to the far right.
-8. [/] Paint while 'mixing' on paint feels very 'dry'. I would expect 'empty brush' or 'smudge' to act like this at 50% opacity or less, not at 100%. => **no, I cannot mix colors anymore (the ink gets pushed on the other ink forever). _Not sure how to fix this so that 100% still mixes. Wait until we get opacity indicators and I can tell what to use for 100%._**
-9. [x] Make the default 'teacher' large width (right-most well) 6x bigger (respecting steps of width).
-10. [x] When changing width/opacity, show the values as small numbers, discreet. **Line width should step, no ? Or step only in teacher mode ?** Having infinite possible line steps is bad : it's hard to have consistent written text. Vector mode should step I think and this should be seen while selecting line width.\
-    Make line steps change a bit faster (at least on iPad).
-    1. [x] opacity change bugs
-       1. [x] do not show 100%. Only show if opacity < 100
-       2. [x] I start at 100% in the center, move right (it stays 100%) then tiny move left => 99%. **I should only get 99%** if I am on the left if I start at 100%.
-       3. [x] I'm at 50%, I move right => 60%, I move left 55%. Center = 50%.
-    2. [x] width does not increase fast enough on iPad yet in zoom mode. The growth is ok without zoom on. Make the change speed the same with or without line width zoom. Copy the speed of no zoom.
-11. [x] On save propose a native way to set the preview (close, etc, or drawn rectangle) region. I propose that it shows the close rectangle as maia does for zone selection in 'look' 50% black opacity outside the region and we can either draw a new region or drag edges.
+**Only the eraser removes paint** (Anna, 2026-12-26). The smudge moves it. The rules are in `PEN.md`.
+- Between red and green, no transparency ever shows. Between red and paper, the total paint stays at least the same, to about 2%. A brush with a tint of 10% adds very little.
+- Each lane takes the mean of the paint under it, and the cells go toward it, up or down. So both sides of an edge get soft.
+- The lane carries a part of its paint farther (choice B of Anna). To tune: `carries` in `Tune.res`.
+- Refused: a cell that never loses paint. It felt like drawing on glass.
 
-## State (2026-12-26)
+**The eraser removes and blurs** (Anna, 2026-12-26). The rules are in `PEN.md`, "The eraser".
+- With the eraser on, the line button sets its own width and opacity. A tap on the line button, or a touch on the color, brings the pen back. No hold on the eraser.
+- One stroke takes at most its opacity off, and a second stroke takes more. The edge is hard at 100% and soft at 30%. To tune: `softest` and `erases` in `Tune.res`.
+- Vector lines, the paint of the brushes on dry paper and the board know no opacity: the eraser takes all. So a soft eraser over paint still cuts the vector lines there.
 
-- 8 waits for Anna: she reads the numbers of the dial and says which opacity is right for 100%.
-- The 1224 scenarios of the pen pass, and lea is built. The gestures were tried in Chrome at the size of an iPhone, not on a real phone.
+**The smudge.**
+- An almost empty refill brush is the smudge from the first paint it meets until the lift, a little at a load of 72%, wholly at 35%. A brush that meets no paint keeps the point that Anna drew.
+- The smudge has 24 lanes across its way, each with its own color. On this Mac, a wide smudge takes the same time on the GPU as a line, and one 8 px wide three times as long. The speed on the phone is not measured. To tune: `lanes` in `Tune.res`.
+- A tap of the smudge changes nothing: it has no way.
+- The new smudge on ink is good (Anna, 2026-12-26): its trail is grey and fades.
+- Refused: a smudge that drags the pixels under it, cell by cell. The smudge works well on ink.
 
-## Causes and decisions
+**The dry mix.** Only wet paper, not the board. Tune in `Tune.res`.
+- At an opacity of 100%, a touch of an empty brush lays 50% at its center and takes more paint. At 50% and under, it lays 20%, as before: `wetLays` and `wetTakes`.
 
-- **Undo of vector lines**: while the pad changed its strokes, a view read them half way, and the pad took its own list for a list of the host. It then rebuilt the history from the wrong strokes. Fixed in `Pad.changing`. Checked in Chrome: 8 lines over gouache, undo and redo twice, no pixel differs.
-- **Pencil**: the pressure gets a noise about 6 units long, new for each line. Measured in Chrome, ten lines with no pressure: 90 to 93% black over three quarters of the width, 72% with the soft edge. To tune: `bump` and `wave` in `Tip.res`.
-- **Oil is out of the code.** 17 of 17 pictures of ink with no pencil are the same to the pixel.
-- **The start of a phone**: a phone that keeps its own rows, palette or paper does not change. The defaults show only where nothing was chosen.
-- **The eraser with no wells**: a drag up opens the board, and a drag down makes it smaller or closes it.
-- **The picker of the locked board**: the dot is 44 px above the finger, nearer than on a ring, since the board lies at the bottom. Over an empty place, it keeps the last color.
-- **The mix on the board**: the front of the brush covered the neighbor before the center could take it. The brush now takes 6% of the paint ahead at each step of 2 px. To tune: `picks` in `Board.res`. This replaces "a full brush takes none".
-- **Redo above undo**: a hold no longer repeats undo. After a lift beside it, redo stays for a tap.
-- **Lines into pixels on the phone** (Anna, 2026-12-26): a hold on the wet button shows the option above it, as redo above undo. A slide there and a lift, or a tap, turns all the lines into pixels and starts wet paper. Refused: the hold that did it at once, which nothing showed.
-- **The ring near the bottom of a phone**: it keeps 86 units under it, 46 for the finger under its dot and 40 for its way on the square. A color whose hue points up then starts off its hue. To tune: `ringBelow` in `Tray.res`.
-- **The link from a button to its options** (Anna, 2026-12-26): a ring, a line and a lane of one color, 30% of the contrast color for the ink and 15% for the color. The line of the color goes under the ink lane. Refused: over it, through the options; a lane that grows up around its button. The screens: `.maia/drawings/options-link.png` and `link-over-under.png`.
-- **A mixing brush that goes out on bare paper**: over paint, it held 12% of its load, and its line had a fifth to a half of its width at once. It now holds 35%: 24 px wide, with the refill, the line keeps its width for about 80 px and ends at about 200; it ended at about 80. The smudge goes twice as far. The mix over paint does not change. Only wet paper, not the board. To tune: `wetCap` in `Tune.res`.
-- **The mix over the paint** (Anna, 2026-12-26): a touch of an empty brush laid 20% at its center and nothing at its edge, whatever the opacity. At 100% it now lays 50%, with a fuller edge, and takes more of the paint. At 50% and under, nothing changes, and it gets drier between the two. Measured in Chrome, a brush 40 px wide from red into yellow: at 100%, the line still shows orange 115 px farther; it was gone before. A full brush starts to mix as before. Only wet paper, not the board. To tune: `wetLays` and `wetTakes` in `Tune.res`.
-- **The wide Teacher line** is 10: 6 times 1.75 is 10.5, and the steps there are 8, 10 and 12.
-- **The numbers of the dial** (Anna, 2026-12-26): with "zoom" off, the width steps and shows with the opacity, in 11 px over the preview, "4 · 50%"; the eraser shows its width alone. With "zoom" on, the width stays free and its number does not show, since it says nothing about the line on the paper: only the opacity shows. An opacity of 100% does not show. A step takes 7 px, not 9, so 28 px double the width; the free width has the same speed, not 80 px. The center of the drag keeps the opacity of the press: its start slid at 100%, so a small move back gave 99%. It no longer slides. Refused: steps with "zoom" on. To tune both speeds: `widthStep` in `Tray.res`.
-- **The region of the preview** (Anna, 2026-12-26): the tray becomes its bar, × in place of the color and ✓ in place of the ink. It stays docked or draggable, and a hidden tray shows for that time. Refused: dots on the edges, which distract; a bar of its own. The screens: `.maia/drawings/preview-region.png`.
-- **The two forms of the region tray** (Anna, 2026-12-26): a drag in the center moves the region. A has no text: close, fill and whole are buttons of the tray. B, asked by Anna, puts the text in the ink lane and close, fill and whole in the color lane. Settled: B, less confusing. The zone stays in its place in the window while two fingers pan or zoom the paper. A square option takes the smaller of the two sides.
-- **How the region is built** (2026-12-26): a host calls `Saving.region(pad)`. The rules are in `Zone.res`, the bar in `ZoneView.res`. In the chat it replaces the three small previews. Undo takes back one gesture, with the place of the paper. The square stays on until a second tap.
+**The length and the end of a line** (proposed, 2026-12-26). The drawing: `.maia/drawings/line-length-and-fade.png`, from a copy of the brush code on the CPU.
+- Intention: a wide brush holds more paint, so it draws a longer line. The end of the line gets soft and fades, as when Anna goes back and forward.
+- Why the back and forward does it: the brush meets its own paint, so it becomes the smudge. On bare paper it never did, and kept a hard point.
+- The end: a brush under a load of 72% becomes the smudge on bare paper too, wholly at 35%. This replaces the hard point that Anna drew on 2026-12-24.
+- The length: each touch spends its load by its own radius, so the pressure counts. A line 40 units wide keeps its 600 units. Law A: 600 × √(width / 40). Law B: 15 × the width.
+- The mix on paint starts at a load of 95%, so its distance follows the width too. The smudge still goes twice as far. The board does not change.
+- Anna, 2026-12-26: the shape of the blur is good, it starts a third earlier, and the length is perhaps 10 widths. So the end fades from a load of 81%, wholly at 57%, on bare paper only: the mix on paint keeps its 72% and 35%. The drawing: `.maia/drawings/line-ten-widths.png`. Open: a least length of 200 units for a thin line.
+- Refused (Anna, 2026-12-26): the smudge as the end of a line on bare paper: its shape is weird, with a round front and a step in the width. In its place, a profile across the line: `1 - r^p`, with `r` from 0 at the center to 1 at the current width. The width shrinks with the distance, and `p` goes down from 10 at 2 widths. Each touch keeps the most of its paint and the paint there, so no touch adds up.
+- Settled (Anna, 2026-12-26): end 3 of `.maia/drawings/line-end-profile.png`. From 2 to 10 widths, `p` goes from 10 to 1 on a log scale, the width shrinks to 40% in a straight line, and the whole profile fades to 0 (smoothstep). This replaces the loads of 81% and 57%. Refused: `1 - r^p` alone, whose center never fades: a bright thread with `p` to 0.1, a soft point with `p` to 1.
+- Settled (Anna, 2026-12-26): 10 widths, and 200 units at least. Built.
+- The mix on paint shares the load: it starts at 5% of the length, so after 13 units at a width of 1.2 and 38 at 40.
+- A slow line spent up to one unit for each small move. It now spends its real way.
+
+**The irregular brush** (built, 2026-12-26). The drawing: `.maia/drawings/irregular-start.png`.
+- The radius is 1 plus the waves 2 to 5 around the circle, up to 13% and weaker for each higher wave. A smooth noise of the clock gives each wave, with a new value every 8 s.
+- The time of the touch must stay with the stroke, so undo, redo and the GPU give the same shape again.
+- The irregularity follows the flatness: none at 0, whole from 5%, the default. The clock also turns the brush, by 6 degrees at most (Anna: a little).
+- The rules are in `Nib.res`. `Wet.stroke` takes a nib for each piece, so the rotation of the pen can later change the angle along a line.
+- The row of the iPad was full, so the finger switch goes to the paint options (Anna, 2026-12-26), and the gravity stays.
+- Changed (Anna, 2026-12-26): the outline is new at each touch. Refused: the slow change with the clock, 8 s for a new shape.
+- Settled, p = 0.3 (Anna, 2026-12-26), built: the length is 1000 × (width / 100)^p, with no least length, since a thin line is too short at 200 units. The drawing: `.maia/drawings/line-length-power.png`, with p at 0.5, 0.3 and 0.2. All keep 1000 units at a width of 100.
+- Ink and the pencil have the shape too (Anna, 2026-12-26), with the same rules in `Nib.res`. A round tip draws the same pixels as before. A flat tip of ink takes its reserve in a shorter way, else its line was pale.
+- The smudge of ink kept the paint of its tip after the lift, and laid it in the next line. The lift now cleans it.
+- The option "shape" has one value (Anna, 2026-12-26): 0% is a circle, up to 30% the brush gets irregular, and from 30% to 100% flat. The default is 15%, which looks as before. The most irregular is twice that. The option shows the real outline, with one chance for the whole drag, taken at the touch. The setting is now `brushForm`, so a saved `brushFlat` counts no more.
+
+**The rotation of the pen** (built, choice C of Anna, 2026-12-27: the rotation when Safari gives it, else the tilt).
+- Only the Apple Pencil Pro measures it. The web has `PointerEvent.twist`, but in Safari it is always 0 unless the feature flag "Expose Apple Pencil rotation for twist PointerEvent Property" is on: `ExposeRollAngleAsTwistEnabled`, off by default in WebKit, [bug 296943](https://bugs.webkit.org/show_bug.cgi?id=296943).
+- The pen already gets the direction of the tilt, `azimuthAngle`, with each Apple Pencil that has tilt.
+- `Nib.turnOf` chooses, `Nib.turns` follows the pen smoothly. The first rotation that is not 0 says that Safari gives it.
+- The flag is not in the Feature Flags of the iPad of Anna (2026-12-27), so Safari cannot give the rotation there. The tilt turns the brush. The rotation starts by itself when Safari gives it.

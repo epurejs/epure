@@ -12,10 +12,6 @@ type look = {width: int, format: format, frame: Frame.t}
 
 let usual = {width: 780, format: Jpeg({quality: 0.8}), frame: Close}
 
-/** Writes the pixels of a picture, its width and its height as WebP with
- * alpha, at a quality from 0 to 1. Safari writes no WebP by itself. */
-type encoder = (File.bytes, int, int, float) => promise<File.bytes>
-
 /** The longest side of the picture that the frame is chosen on, in pixels. */
 let studied = 1024.
 
@@ -142,12 +138,11 @@ let region = async (pad: Pad.t, ~look=usual): option<Frame.t> => {
 }
 
 /** The preview of the drawing, or none for a blank page and for a pad with no
- * mounted view. `lossy` writes the WebP. */
+ * mounted view. */
 let preview = async (
   pad: Pad.t,
   ~look=usual,
   ~map: option<Frame.map>=?,
-  ~lossy: option<encoder>=?,
 ): option<File.preview> => {
   let frame = switch (look.frame, map) {
   | (Box(box), _) => Some(box)
@@ -177,17 +172,11 @@ let preview = async (
           let (kind, data) = switch look.format {
           | Jpeg({quality}) => await writes(canvas, "image/jpeg", Some(quality))
           | Png(_) => await writes(canvas, "image/png", None)
-          | Webp({quality, alpha}) =>
-            switch lossy {
-            | Some(lossy) => ("image/webp", await lossy(clearOf(canvas), look.width, height, quality))
-            | None =>
-              switch await writes(canvas, "image/webp", Some(quality)) {
-              // Safari writes no WebP but a PNG, which keeps the alpha.
-              | (kind, _) if kind != "image/webp" && !alpha =>
-                await writes(canvas, "image/jpeg", Some(quality))
-              | written => written
-              }
-            }
+          // The codec, since Safari writes no WebP by itself.
+          | Webp({quality}) => (
+              "image/webp",
+              await Webp.lossy(clearOf(canvas), look.width, height, quality),
+            )
           }
           let image: File.image = switch kind {
           | "image/jpeg" => Jpeg
@@ -203,18 +192,17 @@ let preview = async (
 
 /** The pen file of the pad, with its paint and its preview. `look` says the
  * size, the type and the frame of the preview: `None` writes none. `loss` and
- * `webp` are those of `File.encode`, and `lossy` is that of `preview`. */
+ * `webp` are those of `File.encode`. */
 let encode = async (
   pad: Pad.t,
   ~look=Some(usual),
   ~loss=1,
-  ~webp: option<File.encoder>=?,
-  ~lossy: option<encoder>=?,
+  ~webp=Some(Webp.encode),
   ~withPressure=true,
   ~withTime=false,
 ): File.bytes => {
   let preview = switch look {
-  | Some(look) => await preview(pad, ~look, ~lossy?)
+  | Some(look) => await preview(pad, ~look)
   | None => None
   }
   await File.encode(
@@ -225,7 +213,7 @@ let encode = async (
     ~page=pad.page,
     ~paper=pad.paper,
     ~loss,
-    ~webp?,
+    ~webp,
     ~preview?,
   )
 }

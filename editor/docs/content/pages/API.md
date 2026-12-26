@@ -225,12 +225,18 @@ draw. A finger selects, moves a selection, scrolls and taps.
 | --- | --- |
 | `Pen.File.encode(strokes, settings)` | the bytes of a pen file; `~withPressure`, `~withTime`, `~withBoxes`, `~page`, `~paper` (the paint, `pad.paper`), `~loss`, `~webp` and `~preview` are optional |
 | `Pen.Saving.region(pad)` | the person chooses the region of the preview on the drawing: the frame for `~look`, or `None` to go back. Call `pad.flattens` first |
-| `Pen.Saving.encode(pad)` | the same for a mounted pad, with its paint and its preview; `~look` sets the width, the format and the frame of the preview, and `~loss` and `~webp` the compression of the paint. Call `pad.flattens` first |
+| `Pen.Saving.encode(pad)` | the same for a mounted pad, with its paint and its preview; `~look` sets the width, the format and the frame of the preview, and `~loss` the compression of the paint. Call `pad.flattens` first |
 | `Pen.File.decode(bytes)` | the strokes; it throws on a file that is not of format 2 or 3 |
 | `Pen.File.pageOf(bytes)` | the page settings of a file, or `None` |
-| `Pen.File.paperOf(bytes, ~webp)` | the paint; `~webp` is the decoder, when the file was written with WebP |
+| `Pen.File.paperOf(bytes)` | the paint |
 | `Pen.File.previewOf(bytes)` | the preview and its frame, or `None`; the first bytes of the file are enough |
+| `<Pen.Preview bytes alt />` | the preview as an `<img>`, from the file or its first bytes. The browser reads the picture, so it needs no codec. `className` goes on the `<img>`, and `otherwise` shows when there is no preview |
+| `Pen.File.urlOf(preview)` | the address of the preview for an `<img>`, in a host with no React; `Pen.File.revokes(url)` frees it |
 | `Pen.File.toBase64`, `Pen.File.ofBase64` | the bytes as text, and back |
+
+The paint is in WebP. The codec, `@jsquash/webp`, comes with the pen and loads
+at its first use. `~webp=None` saves with deflate, about 1.6 times larger. With
+Vite, set `optimizeDeps: {exclude: ["@jsquash/webp"]}`.
 
 ### Text in ink
 

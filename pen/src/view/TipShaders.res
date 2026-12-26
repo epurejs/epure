@@ -45,26 +45,36 @@ float modeShare() {
 `
 
 /** The exchange of a place of the tip with the paper under it. `q` is the
- * place on the disc, from -1 to 1 across it. */
+ * place on the tip, from -1 to 1 across the farthest reach of its shape. */
 let exchange = `${common}
-uniform vec4 u_tip;    // the center, the radius, and the cells of a unit
+${Nib.glsl}
+uniform vec4 u_tip;    // the center, the farthest reach, and the cells of a unit
 uniform vec2 u_dir;
 uniform float u_step;  // the step, over the width of the tip
 uniform float u_mixes; // the exchanges of one whole pass
 uniform int u_press;   // 0: a step; 1: the tip comes down; 2: it lifts
 uniform float u_takes; // how easily the paint leaves the paper: 1, as it leaves the tip
 float shareAt(vec2 q) {
-  float d = length(q);
-  float edge = clamp((1.0 - d) * u_tip.z * u_tip.w + 0.5, 0.0, 1.0);
-  // The half length of the tip there, along its way, and the place on it.
-  float across = dot(q, vec2(-u_dir.y, u_dir.x));
-  float half_ = sqrt(max(0.0, 1.0 - across * across));
-  float along = dot(q, u_dir);
+  float radius = u_tip.z / u_nib.w;
+  q *= u_nib.w;
+  float side = nibToward(radius, q);
+  float d = length(q) * radius / side;
+  float edge = clamp((1.0 - d) * side * u_tip.w + 0.5, 0.0, 1.0);
+  // The half length of the tip there, along its way, and the place on it: on
+  // the circle that the shape becomes, then in radii.
+  vec2 even = nibEvened(radius, q);
+  even *= d / max(length(even), 1e-6);
+  vec2 way = nibEvened(radius, u_dir);
+  float stretch = length(way);
+  way /= stretch;
+  float across = dot(even, vec2(-way.y, way.x));
+  float half_ = sqrt(max(0.0, 1.0 - across * across)) / stretch;
+  float along = dot(even, way) / stretch;
   // A press gives a place what the way of the tip does not: what lies behind
   // its middle at the start, and before it at the end.
   float part = u_press == 0
-    ? u_step / max(half_, 0.2)
-    : clamp(0.5 + (u_press == 1 ? -0.5 : 0.5) * along / max(half_, 0.05), 0.0, 1.0);
+    ? u_step / max(half_, 0.2 / stretch)
+    : clamp(0.5 + (u_press == 1 ? -0.5 : 0.5) * along / max(half_, 0.05 / stretch), 0.0, 1.0);
   return edge * (1.0 - exp(-u_mixes * part));
 }
 `
@@ -114,30 +124,38 @@ void main() {
 
 /** A piece of the line of a tip, from one point to the next. */
 let sweepVertex = `${common}
+uniform vec4 u_nib; // its reach is the last
 layout(location = 0) in vec3 a_from; // x, y and radius, in pad units
 layout(location = 1) in float a_fromFlow;
 layout(location = 2) in vec3 a_to;
 layout(location = 3) in float a_toFlow;
+layout(location = 4) in float a_turn; // how the pen turns the tip there
 uniform float u_cells;
 out vec2 v_at;
 flat out vec4 v_from;
 flat out vec4 v_to;
+flat out vec2 v_turn;
 void main() {
   float edge = 1.0 / u_cells;
-  vec2 low = min(a_from.xy - a_from.z, a_to.xy - a_to.z) - edge;
-  vec2 high = max(a_from.xy + a_from.z, a_to.xy + a_to.z) + edge;
+  vec2 low = min(a_from.xy - a_from.z * u_nib.w, a_to.xy - a_to.z * u_nib.w) - edge;
+  vec2 high = max(a_from.xy + a_from.z * u_nib.w, a_to.xy + a_to.z * u_nib.w) + edge;
   v_at = mix(low, high, vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)));
   v_from = vec4(a_from, a_fromFlow);
   v_to = vec4(a_to, a_toFlow);
+  v_turn = vec2(cos(a_turn), sin(a_turn));
   gl_Position = vec4((v_at - u_box.xy) / u_box.zw * 2.0 - 1.0, 0.0, 1.0);
 }`
 
 /** The cover of that piece: the tip fades from its center by its hardness,
  * and over one cell at its edge. A light flow leaves the hollows bare. */
 let sweepFragment = `${common}
+${Nib.glsl}
 in vec2 v_at;
 flat in vec4 v_from;
 flat in vec4 v_to;
+flat in vec2 v_turn;
+// The paper as the tip sees it, once the pen turned it.
+vec2 turned(vec2 at) { return vec2(v_turn.x * at.x + v_turn.y * at.y, v_turn.x * at.y - v_turn.y * at.x); }
 uniform float u_cells;
 uniform vec3 u_look; // the hardness, the grain and the chance of the pen
 uniform vec2 u_seed; // the place of the chance of this line
@@ -162,8 +180,21 @@ void main() {
   vec2 along = v_to.xy - v_from.xy;
   float k = clamp(dot(v_at - v_from.xy, along) / max(dot(along, along), 1e-6), 0.0, 1.0);
   vec2 tip = mix(v_from.zw, v_to.zw, k); // the radius and the flow
+  // A tip that is not a circle: its shape where it lies the nearest. The pieces
+  // are short, so its size there is that of the piece.
+  bool round_ = u_nib.x == 1.0 && u_nib.w == 1.0;
+  float out_;
+  if (round_) out_ = away();
+  else {
+    float radius = max(v_from.z, v_to.z);
+    k = nibAlong(radius, turned(v_at - v_from.xy), turned(along));
+    tip = mix(v_from.zw, v_to.zw, k);
+    vec2 off = v_at - v_from.xy - k * along;
+    tip.x = nibToward(tip.x, turned(off));
+    out_ = length(off) - tip.x;
+  }
   // The chance of the pen moves the edge in, by 1 unit at most.
-  float d = away() + u_look.z * min(1.0, 0.5 * tip.x) * noise(v_at / 0.8 + u_seed.yx);
+  float d = out_ + u_look.z * min(1.0, 0.5 * tip.x) * noise(v_at / 0.8 + u_seed.yx);
   float cover = clamp(0.5 - d * u_cells, 0.0, 1.0);
   float side = u_look.x < 1.0 ? smoothstep(0.0, 1.0, -d / max(tip.x, 1e-3) / (1.0 - u_look.x)) : 1.0;
   float paper = 0.65 * noise(v_at / 0.45) + 0.35 * noise(v_at / 1.2 + vec2(0.0, 17.0));

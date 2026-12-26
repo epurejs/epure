@@ -23,16 +23,18 @@ Feature: Wet paper
   it showed through each new stroke, as layers. A brush with a load of
   0.95 or more keeps its pure color: it takes none of the paint under it.
   Under 0.95, it takes more and more of that paint, the most from 0.72, so a
-  full brush mixes from 30 pad units, the most from 170 (Anna, 2026-12-23: after 300, as the board, it was
-  unusable; 2026-12-25: from 240, the mix showed too late and ended too fast). A full brush is empty after 600 pad units of strokes, as
-  the board (Anna, 2026-12-22; 1500 before). At its end, a line
-  on bare paper runs out in a point, 10 radii of the brush long, from 120 to
-  360 units: it gets narrow slowly, then fast, then gently (Anna drew it,
-  2026-12-24). Refused: a straight point of 120 units for every brush: a wide
-  line under pressure ended round. An empty brush lays nothing on
-  bare paper and only mixes the paint that it crosses. The paint that it
-  crosses fills it to 35%, so its line goes on past the paint, and ends in a
-  point (Anna, 2026-12-26). Refused: 12%, which ended at once. The pressure sets
+  full brush mixes after 5% of its length, the most after 28%. A full brush is empty
+  after 1000 × (width / 100)^0.3 pad units of strokes: 265 at a width of 1.2, 760 at 40
+  (Anna, 2026-12-26). Refused: 600 units for every width, where a wide line ended after
+  its own width; 10 widths and at least 200 units, where a thin line was too
+  short. On bare paper, the end of a line starts at a fifth of its length: it
+  narrows to 40%, gets soft across by `1 - r^p`, with p from 10 to 1, and fades
+  out. Refused: a hard point. An empty brush lays nothing of its own on
+  bare paper: it mixes the paint that it crosses, and the smudge mixes it with
+  the bare paper too. The paint that it
+  crosses turns it into the smudge until the lift, so its line fades past the
+  paint (Anna, 2026-12-26). Refused: a load of 35% from the paint, laid as a hard
+  line that ends in a point. The pressure sets
   the width of the brush, as it sets the width of the ink, with the same
   rule for the start of a contact: the brush lays nothing until the pen
   moves 3 units or stays 150 ms, and the start takes the pressure of that
@@ -44,7 +46,8 @@ Feature: Wet paper
   wide brush.
 
   The drop is the refill of the brush, a toggle (Anna, 2026-12-23). "Empty"
-  is the smudge: the brush stays dirty, with the paint it holds. "Half" is
+  is the smudge: each lift cleans the brush (Anna, 2026-12-26). Refused: a brush
+  that stays dirty, which felt like dirty fingers. "Half" is
   the refill: the brush empties along the line, and each pen up fills it
   with the pen's color. A tap goes from one to the other. The refill fills
   the brush at once, and the smudge cleans it. The smudge spends its paint
@@ -60,8 +63,8 @@ Feature: Wet paper
 
   The eraser takes the paint off its band. A tile that it leaves bare goes,
   its picture of ink too, so it no longer counts in the budget (Anna,
-  2026-12-23). With the eraser on, a touch on the color or the line button
-  turns it off, then opens the ring or dials the line. Undo and redo bring the paint
+  2026-12-23). With the eraser on, a touch on the color button turns
+  it off, then opens the ring, and the line button sets the eraser. Undo and redo bring the paint
   back. When the paper dries, the paint stays, and new ink lies above it.
   The play page allows wet paper, and keeps the paint in the pen file.
 
@@ -90,7 +93,7 @@ Feature: Wet paper
   asks (Anna, 2026-12-24): the switch to wet converts nothing, and the
   vector lines stay above the paint. While lines are selected, the wet button
   shows the squares of a line, and a tap turns these lines alone into
-  pixels. On a phone, the finger always draws and selects nothing: there, a
+  pixels. With no selection, on the phone and the iPad (Anna, 2026-12-26), a
   hold on the button offers to turn all the lines into pixels, while the pen draws
   vector lines: the option shows above the button, and a slide there and a
   lift, or a tap, does it. Refused (Anna, 2026-12-26): a hold that did it at
@@ -176,54 +179,155 @@ Feature: Wet paper
     When the pen taps the "red" well
     Then the brush holds the color of the "red" well with a full load
 
-  Scenario: A full brush is empty after 600 units of strokes
+  # The length of a line is a power of its width. From a fifth of the length on, its
+  # end gets narrow, soft and light (Anna, 2026-12-26). Refused: 600 units for
+  # every width. Refused: a hard point. Refused: the smudge as the end of a line,
+  # with a round front.
+
+  Scenario: A brush 4 wide spends half its paint in 190 units
+    Given the setting "width" is 4
+    And the pen tapped the "red" well
+    When the pen writes through "(0,200) (190,200)" without lifting
+    Then the brush has a load of about 0.5
+
+  Scenario: A brush 40 wide spends half its paint in 380 units
+    Given the setting "width" is 40
+    And the pen tapped the "red" well
+    When the pen writes through "(0,200) (380,200)" without lifting
+    Then the brush has a load of about 0.5
+
+  Scenario: A brush 100 wide spends half its paint in 500 units
+    Given the setting "width" is 100
+    And the pen tapped the "red" well
+    When the pen writes through "(0,200) (500,200)" without lifting
+    Then the brush has a load of about 0.5
+
+  Scenario: A thin line is 270 units long
     Given the pen tapped the "red" well
-    When the pen writes through "(0,10) (600,10)" without lifting
+    When the pen writes through "(0,10) (270,10)" without lifting
     Then the brush is empty
 
-  Scenario: A wide line runs out in a long point
-    Given the setting "width" is 60
+  Scenario: The end of a line fades and gets narrow
+    Given the setting "width" is 40
     And the pen tapped the "red" well
-    When the pen draws through "(0,200) (600,200)"
-    Then the paper holds the color of the "red" well at (290,227)
-    And the paper is bare at (450,218)
-    And the paper holds the color of the "red" well at (450,208)
-    And the paper is bare at (540,206)
-    And the paper holds the color of the "red" well at (540,200)
+    When the pen draws through "(0,200) (760,200)"
+    Then the paper at (60,200) holds 1 of paint
+    And the paper at (60,215) holds between 0.9 and 1 of paint
+    And the paper at (456,200) holds between 0.4 and 0.6 of paint
+    And the paper is bare at (456,217)
+    And the paper at (722,200) holds 0.05 of paint at most
 
-  Scenario: The point of a thin line is shorter
-    Given the setting "width" is 20
+  Scenario: The end of a line gets soft from its center to its edge
+    Given the setting "width" is 40
     And the pen tapped the "red" well
-    When the pen draws through "(0,200) (600,200)"
-    Then the paper holds the color of the "red" well at (470,207)
-    And the paper is bare at (570,206)
+    When the pen draws through "(0,200) (760,200)"
+    Then the paper at (570,204) holds less paint than at (570,200)
+    And the paper at (570,208) holds less paint than at (570,204)
+
+  # The brush is an ellipse, with a flatness and an angle. Its outline is a little
+  # irregular, and new at each touch. The
+  # brush keeps its shape until the lift (Anna, 2026-12-26). Refused: an irregular
+  # start that becomes a circle; an outline that changes slowly with the
+  # clock. One value gives the
+  # form: at 0 a circle, up to 30% more and more irregular, and from there to 100% flat.
+
+  Scenario: A flat brush is thin along its long side
+    Given the setting "width" is 40
+    And the setting "form" is 1
+    And the pen tapped the "red" well
+    When the pen draws through "(40,200) (100,200)"
+    Then the paper at (70,200) holds 1 of paint
+    And the paper is bare at (70,208)
+
+  Scenario: A flat brush is wide across its long side
+    Given the setting "width" is 40
+    And the setting "form" is 1
+    And the pen tapped the "red" well
+    When the pen draws through "(70,200) (70,260)"
+    Then the paper at (84,230) holds between 0.9 and 1 of paint
+    And the paper is bare at (93,230)
+
+  Scenario: The angle turns the flat brush
+    Given the setting "width" is 40
+    And the setting "form" is 1
+    And the setting "angle" is 90
+    And the pen tapped the "red" well
+    When the pen draws through "(70,200) (70,260)"
+    Then the paper is bare at (78,230)
+
+  Scenario: The brush has another outline at each touch
+    Then two touches 100 ms apart have outlines at least 0.05 apart
+    And two touches 0 ms apart have outlines at most 0.001 apart
+
+  Scenario: At 0, the brush is a circle
+    Then a brush with the form 0 is the same circle at each touch
+
+  Scenario: Up to 30%, the brush gets irregular, and from there to 100% it gets flat
+    Then a brush with the form 0.15 has a flatness of 0 and 0.5 of the irregularity
+    And a brush with the form 0.3 has a flatness of 0 and 1 of the irregularity
+    And a brush with the form 0.65 has a flatness of 0.5 and 1 of the irregularity
+    And a brush with the form 1 has a flatness of 1 and 1 of the irregularity
+
+  # The pen turns the brush along the line (Anna, 2026-12-26): its rotation, as the Apple
+  # Pencil Pro gives it when a flag of Safari lets it out, else the direction of its
+  # tilt. The angle of the shape adds to it. A pen that stands nearly straight has no
+  # clear tilt, so the brush keeps the direction before.
+
+  Scenario: The rotation of the pen turns the brush
+    When the pen tells a rotation of 40, a tilt of 30 and a direction of 120 degrees
+    Then the pen turns the brush by 40 degrees
+
+  Scenario: Once the pen gave its rotation, a rotation of 0 counts
+    Given the pen told a rotation of 40, a tilt of 30 and a direction of 120 degrees
+    When the pen tells a rotation of 0, a tilt of 30 and a direction of 120 degrees
+    Then the pen turns the brush by 0 degrees
+
+  Scenario: With no rotation, the tilt of the pen turns the brush
+    When the pen tells a rotation of 0, a tilt of 30 and a direction of 120 degrees
+    Then the pen turns the brush by 120 degrees
+
+  Scenario: A pen that stands straight keeps the direction before
+    Given the pen told a rotation of 0, a tilt of 30 and a direction of 120 degrees
+    When the pen tells a rotation of 0, a tilt of 5 and a direction of 300 degrees
+    Then the pen turns the brush by 120 degrees
+
+  Scenario: The brush turns the short way round
+    Then a pen that turns from 350 to 10 degrees turns the brush by 20 degrees
+
+  Scenario: A flat brush that the pen turns goes from thin to wide
+    Given the setting "width" is 60
+    And the setting "form" is 1
+    And the pen tapped the "red" well
+    When the pen draws from (40,200) to (160,200) while it turns from 0 to 90 degrees
+    Then the paper is bare at (60,220)
+    And the paper at (150,215) holds between 0.8 and 1 of paint
 
   Scenario: A brush with 97% of paint covers at its center
     Given the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
     And the brush holds the color of the "blue" well with a load of 0.97
-    When the pen draws through "(35,0) (35,20)"
+    When the pen draws through "(35,6) (35,14)"
     Then the paper holds the color of the "blue" well at (35,10)
 
-  Scenario: A full brush mixes with the paint it crosses after 30 units
+  Scenario: A thin full brush mixes with the paint it crosses after 13 units
     Given the pen tapped the "red" well
     And the pen drew through "(100,10) (160,10)"
     And the pen tapped the "blue" well
-    When the pen writes through "(50,10) (150,10)" without lifting
+    When the pen writes through "(85,10) (118,10)" without lifting
     Then the brush holds a mix of the "red" and the "blue" wells
 
   Scenario: A brush under half a load through another paint mixes them
     Given the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
     And the pen tapped the "blue" well
-    When the pen draws through "(400,40) (100,40) (49,10.5) (90,10.5)"
+    When the pen draws through "(133,40) (100,40) (49,10.5) (90,10.5)"
     Then the paper at (50,10) holds a mix of the "red" and the "blue" wells
 
   Scenario: A full brush keeps its pure color across another paint
     Given the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
     And the pen tapped the "blue" well
-    When the pen writes through "(35,10) (60,10)" without lifting
+    When the pen writes through "(52,10) (60,10)" without lifting
     Then the brush holds the color of the "blue" well
 
   Scenario: A full brush covers the paint under it, as on the board
@@ -237,7 +341,7 @@ Feature: Wet paper
     Given the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
     And the pen tapped the "blue" well
-    When the pen writes through "(400,40) (100,40) (57,10.5) (60,10.5)" without lifting
+    When the pen writes through "(163,40) (100,40) (57,10.5) (60,10.5)" without lifting
     Then the brush holds a mix of the "red" and the "blue" wells
 
   Scenario: A stroke on the board spends the brush of the wet paper
@@ -324,17 +428,17 @@ Feature: Wet paper
     Given the pen tapped the "red" well
     And the drop is "empty"
     And the brush holds the color of the "red" well with a load of 1
-    When the pen writes through "(0,10) (300,10) (600,10)" without lifting
+    When the pen writes through "(0,10) (130,10) (265,10)" without lifting
     Then the brush has a load of about 0.5
 
-  Scenario: With the refill off, the brush stays dirty at the lift
+  Scenario: With the smudge, the lift cleans the brush
     Given the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
     And the drop is "empty"
     And the brush holds the color of the "blue" well with a load of 0.5
     When the pen draws through "(30,10.5) (33,10.5)"
-    Then the brush has a load of about 0.5
-    And the brush holds a mix of the "blue" and the "red" wells
+    Then the brush holds no paint
+    And the brush drops "empty" after a stroke
 
   Scenario: An empty brush lays nothing before it meets the ink
     Given the setting "width" is 20
@@ -343,18 +447,142 @@ Feature: Wet paper
     And the drop is "empty"
     And the brush holds the color of the "blue" well with a load of 0
     When the pen draws through "(10,40) (100,40)"
-    Then the paper is bare at (46,40)
-    And the paper is bare at (48,40)
+    Then the paper is bare at (28,40)
+    And the paper holds the color of the "red" well at (46,40)
     And the paper holds the color of the "red" well at (60,40)
     And the paper holds the color of the "red" well at (75,40)
 
-  Scenario: An empty brush carries the paint far out on bare paper
-    Given the drop is "half"
+  # A brush whose load goes from 72% down to 35% turns into the smudge at the first
+  # paint it meets, until the lift (Anna, 2026-12-26). An earlier pass of the stroke
+  # counts as paint. Refused: an empty brush that took a load from the paint and
+  # laid it as a hard band, so an edge stayed sharp, and its line ended in a point.
+
+  Scenario: An empty brush that leaves the paint fades as the smudge
+    Given the setting "width" is 32
+    And the drop is "half"
     And the pen tapped the "red" well
-    And the pen drew through "(10,60) (60,60)"
+    And the pen drew through "(0,40) (60,40)"
     And the brush holds the color of the "blue" well with a load of 0
-    When the pen draws through "(20,60) (180,60)"
-    Then the paper holds paint at (150,60)
+    When the pen draws through "(30,40) (300,40)"
+    Then the paper at (80,40) holds between 0.5 and 0.95 of paint
+    And the paper at (280,40) holds 0.15 of paint at most
+
+  Scenario: In one stroke, a brush that comes back over its own line smudges its edge
+    Given the setting "width" is 32
+    And the drop is "half"
+    And the pen tapped the "red" well
+    When the pen draws through "(20,40) (400,40) (20,40) (100,40) (100,75)"
+    Then the paper at (100,40) holds between 0.6 and 1 of paint
+    And the paper at (100,66) holds between 0.1 and 0.9 of paint
+
+  # A brush that mixes holds 24 lanes across its way, each with its own color and
+  # amount (Anna, 2026-12-26). Refused: one color for the whole brush, so a wide
+  # smudge along lines made one round blur. Refused: 8 lanes, where a thin line fell
+  # between two.
+
+  Scenario: A wide smudge along two lines keeps them apart
+    Given the setting "width" is 8
+    And the pen tapped the "red" well
+    And the pen drew through "(40,0) (40,60)"
+    And the pen tapped the "blue" well
+    And the pen drew through "(70,0) (70,60)"
+    And the setting "width" is 60
+    And the drop is "empty"
+    And the brush holds the color of the "blue" well with a load of 0
+    When the pen draws through "(55,20) (55,110)"
+    Then the paper at (40,75) holds between 0.05 and 0.95 of paint
+    And the paper holds the color of the "red" well at (40,75)
+    And the paper is bare at (55,75)
+    And the paper holds the color of the "blue" well at (70,75)
+
+  Scenario: The way back of a smudge keeps its lanes on their side
+    Given the setting "width" is 8
+    And the pen tapped the "red" well
+    And the pen drew through "(40,40) (40,100)"
+    And the setting "width" is 60
+    And the drop is "empty"
+    And the brush holds the color of the "blue" well with a load of 0
+    When the pen draws through "(55,60) (55,130) (55,60) (55,130)"
+    Then the paper at (40,115) holds between 0.05 and 0.95 of paint
+    And the paper is bare at (70,115)
+
+  # Transparent is a color for a brush that mixes (Anna, 2026-12-26): the smudge
+  # always, and the refill once it met paint. Refused: a
+  # smudge that drags each cell under it, since the smudge works well on ink.
+
+  Scenario: The smudge out of the paint fades into bare paper
+    Given the setting "width" is 32
+    And the pen tapped the "red" well
+    And the pen drew through "(0,40) (60,40)"
+    And the drop is "empty"
+    And the brush holds the color of the "red" well with a load of 0
+    When the pen draws through "(40,40) (230,40)"
+    Then the paper at (100,40) holds between 0.3 and 0.7 of paint
+    And the paper at (140,40) holds less paint than at (100,40)
+    And the paper at (225,40) holds 0.15 of paint at most
+    And the paper holds the color of the "red" well at (100,40)
+
+  # The smudge moves the paint: each lane holds the mean of what lies under it, bare
+  # paper too, and the cells go toward this mean, up or down. So the edges get
+  # soft on both sides, and the total paint stays (Anna, 2026-12-26). The lane also carries a
+  # part of its paint farther. Refused: a cell that never loses paint: each shape kept its
+  # hard outline under the smudge, as on glass. Refused: a brush that pulls the paint down
+  # to its own amount, which erased the ink.
+
+  Scenario: The smudge from bare paper softens both sides of an edge
+    Given the setting "width" is 32
+    And the pen tapped the "red" well
+    And the pen drew through "(100,40) (200,40)"
+    And the drop is "empty"
+    And the brush holds the color of the "blue" well with a load of 0
+    When the pen draws through "(40,40) (150,40)"
+    Then the paper at (92,40) holds between 0.3 and 0.95 of paint
+    And the paper at (78,40) holds between 0.05 and 0.7 of paint
+    And the paper at (92,40) holds less paint than at (140,40)
+
+  Scenario: Many smudges from bare paper keep the total paint
+    Given the setting "width" is 32
+    And the pen tapped the "red" well
+    And the pen drew through "(100,40) (200,40)"
+    And the drop is "empty"
+    And the brush holds the color of the "blue" well with a load of 0
+    And the total paint is known
+    When the pen draws 20 times through "(40,40) (120,40)"
+    Then the total paint is at least 96% of it
+
+  Scenario: Between two paints, the smudge leaves nothing transparent
+    Given the setting "width" is 32
+    And the pen tapped the "red" well
+    And the pen drew through "(100,40) (200,40)"
+    And the pen tapped the "blue" well
+    And the pen drew through "(200,40) (300,40)"
+    And the drop is "empty"
+    And the brush holds the color of the "blue" well with a load of 0
+    When the pen draws through "(150,40) (240,40) (160,40) (240,40)"
+    Then the paper at (160,40) holds 1 of paint
+    And the paper at (200,40) holds 1 of paint
+    And the paper at (235,40) holds 1 of paint
+
+  Scenario: At 30%, the smudge takes at most 30% of the paint of a cell
+    Given the setting "width" is 32
+    And the pen tapped the "red" well
+    And the pen drew through "(100,40) (200,40)"
+    And the drop is "empty"
+    And the brush holds the color of the "blue" well with a load of 0
+    And the setting "opacity" is 0.3
+    When the pen draws through "(40,40) (100,40) (40,40) (100,40)"
+    Then the paper at (90,40) holds between 0.69 and 0.99 of paint
+
+  Scenario: Undo gives back the edge that the smudge softened
+    Given the setting "width" is 32
+    And the pen tapped the "red" well
+    And the pen drew through "(100,40) (200,40)"
+    And the drop is "empty"
+    And the brush holds the color of the "blue" well with a load of 0
+    And the pen drew through "(40,40) (150,40)"
+    When the pen taps the tool "undo"
+    Then the paper at (92,40) holds 1 of paint
+    And the paper is bare at (70,40)
 
   # Over paint, a brush that mixes is wet at 100%: it takes the paint and lays it
   # farther on. It gets drier with the opacity, down to 50% (Anna, 2026-12-26).
@@ -439,6 +667,67 @@ Feature: Wet paper
     When the pen draws through "(30,0) (30,20)"
     Then the paper is bare at (30,10)
 
+  # One stroke of the eraser takes at most its opacity off, however often it comes
+  # back: a second stroke takes more. Its edge is hard at 100%, softer as the
+  # opacity goes down, and fades from the center at 30% and under (Anna, 2026-12-26).
+
+  Scenario: At 30%, a stroke of the eraser takes 30% off at its center
+    Given the setting "width" is 40
+    And the pen tapped the "red" well
+    And the pen drew through "(10,40) (200,40)"
+    And the pen tapped the tool "eraser"
+    And the setting "eraser" is 20
+    And the setting "eraserOpacity" is 0.3
+    When the pen draws through "(100,0) (100,80) (100,0) (100,80)"
+    Then the paper at (100,40) holds between 0.69 and 0.71 of paint
+    And the paper at (105,40) holds between 0.8 and 0.9 of paint
+    And the paper at (115,40) holds 1 of paint
+    And the paper holds the color of the "red" well at (100,40)
+
+  Scenario: At 30%, a second stroke of the eraser takes more
+    Given the setting "width" is 40
+    And the pen tapped the "red" well
+    And the pen drew through "(10,40) (200,40)"
+    And the pen tapped the tool "eraser"
+    And the setting "eraser" is 20
+    And the setting "eraserOpacity" is 0.3
+    And the pen drew through "(100,0) (100,80)"
+    When the pen draws through "(100,0) (100,80)"
+    Then the paper at (100,40) holds between 0.48 and 0.5 of paint
+
+  Scenario: At 100%, the eraser has a hard edge
+    Given the setting "width" is 40
+    And the pen tapped the "red" well
+    And the pen drew through "(10,40) (200,40)"
+    And the pen tapped the tool "eraser"
+    And the setting "eraser" is 20
+    When the pen draws through "(100,0) (100,80)"
+    Then the paper is bare at (108,40)
+    And the paper at (111,40) holds 1 of paint
+
+  Scenario: Undo and redo of a soft stroke of the eraser
+    Given the setting "width" is 40
+    And the pen tapped the "red" well
+    And the pen drew through "(10,40) (200,40)"
+    And the pen tapped the tool "eraser"
+    And the setting "eraser" is 20
+    And the setting "eraserOpacity" is 0.3
+    And the pen drew through "(100,0) (100,80)"
+    When the pen taps the tool "undo"
+    Then the paper at (100,40) holds 1 of paint
+    When the pen taps the tool "redo"
+    Then the paper at (100,40) holds between 0.69 and 0.71 of paint
+
+  Scenario: A soft eraser fades a pencil line
+    Given a pad where the finger draws
+    And a pencil line soaked through "(10,40) (110,40)", and the pen takes gouache
+    And the pen tapped the tool "eraser"
+    And the setting "eraser" is 20
+    And the setting "eraserOpacity" is 0.5
+    When the pen draws through "(60,10) (60,70)"
+    Then the dry line at (60,40) shows by 0.5
+    And the dry line at (20,40) shows by 1
+
   Scenario: The eraser takes away a tile it leaves bare
     Given the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
@@ -488,7 +777,8 @@ Feature: Wet paper
   # Undo keeps 64 MB of paint
 
   Scenario: Undo keeps the paper of 64 MB at most
-    Given the pen tapped the "red" well
+    Given the setting "width" is 26
+    And the pen tapped the "red" well
     When the pen draws 70 lines of paint, 256 units apart, from (10,300) down
     Then the moments of undo keep 64 MB of paper at most
     And the first moment keeps the points of its stroke and no paper
@@ -577,6 +867,18 @@ Feature: Wet paper
     And the paper holds the color of the "red" well at (35,30)
     And the paper holds the color of the "red" well at (35,60)
 
+  Scenario: On the iPad, a hold on the wet button and a slide up turn all the lines into paint
+    Given a pad where the finger draws
+    And the paper is dry
+    And the pen tapped the "red" well
+    And the pen drew through "(10,30) (60,30)"
+    And the pen drew through "(10,60) (60,60)"
+    When the pen holds the wet button, slides to the pixels above it and lifts
+    Then the pad has 0 strokes
+    And the paper is "wet"
+    And the paper holds the color of the "red" well at (35,30)
+    And the paper holds the color of the "red" well at (35,60)
+
   Scenario: On the phone, a hold on the wet button alone changes no line
     Given a phone's pad
     And the paper is dry
@@ -617,7 +919,7 @@ Feature: Wet paper
     And the pen turned all the lines into pixels
     And the pen made the paper wet with the drop "half"
     And the pen tapped the "blue" well
-    When the pen draws through "(35.5,0) (35.5,60)"
+    When the pen draws through "(35.5,25) (35.5,50)"
     Then the paper holds the color of the "blue" well at (35,30)
     And the paper holds the color of the "red" well at (15,30)
 
@@ -745,6 +1047,35 @@ Feature: Wet paper
     And the setting "width" is 40
     When the pen draws through "(60,10) (60,70)"
     Then where the paint is whole, no dry line shows along the row 40
+
+  # Ink and the pencil have the shape of gouache (Anna, 2026-12-26). The smudge of ink
+  # cleans its tip at the lift: the tip kept its paint, and laid it in the next line.
+
+  Scenario: With ink, each lift of the smudge cleans the tip
+    Given a pad where the finger draws
+    And the pen took the brush "ink"
+    And the drop is "empty"
+    And the brush holds the color of the "red" well with a load of 0.5
+    And the pen drew through "(10,30) (60,30)"
+    When the pen draws through "(10,60) (60,60)"
+    Then the tip of the last line started clean
+    And the brush holds no paint
+
+  Scenario: Ink has the shape of the brush
+    Given a pad where the finger draws
+    And the pen took the brush "ink"
+    And the setting "form" is 0.65
+    And the setting "angle" is 45
+    When the pen draws through "(10,30) (60,30)"
+    Then the tip of the last line has a flatness of 0.5 and an angle of 45
+
+  Scenario: The pencil has the shape of the brush
+    Given a pad where the finger draws
+    And the pen took the brush "pencil"
+    And the setting "form" is 0.65
+    And the setting "angle" is 45
+    When the pen draws through "(10,30) (60,30)"
+    Then the tip of the last line has a flatness of 0.5 and an angle of 45
 
   Scenario: Gouache covers a pencil line in the mixing mode "multiply"
     Given a pad where the finger draws

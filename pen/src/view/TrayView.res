@@ -27,6 +27,12 @@ let palette =
   hole(3.5, -5., 1.7) ++
   hole(6.5, -1., 1.5)
 
+/** The pressure: a line of the pen, thin then thick as the hand presses
+ * harder (Anna, 2026-12-26). In 24 units. Refused: a wedge, too clean for the
+ * complex shapes that the pressure gives; one swell; a loop; thick lines down
+ * and thin lines up. */
+let pressurePath = "M3.6 12.3L4 11.7L4.3 11.1L4.7 10.5L5 10.1L5.2 10L5.2 10L5.1 10L5.1 10.1L5.3 10.4L5.6 10.9L5.9 11.6L6.2 12.4L6.5 13.3L6.8 14.1L7.2 14.9L7.6 15.7L8.1 16.3L9 16.8L10.1 16.6L10.9 16L11.3 15.3L11.8 14.4L12.2 13.5L12.5 12.4L12.9 11.4L13.3 10.4L13.6 9.6L13.9 9L14 8.9L13.6 9.1L12.8 9L12.7 8.9L12.9 9.4L13.2 10.2L13.5 11.3L13.8 12.4L14.1 13.7L14.4 14.9L14.8 16.1L15.1 17.1L15.7 18.1L17.1 18.9L19 18.4L19.8 17.4L20.3 16.4L20.7 15.2L21.1 13.9L21.4 12.5A2 2 0 0 0 17.6 11.5L17.2 12.9L16.9 14.1L16.7 15.1L16.5 15.6L16.6 15.6L17.8 15.3L18.5 15.7L18.4 15.6L18.1 14.9L17.7 13.9L17.4 12.8L17 11.6L16.6 10.3L16.2 9.2L15.8 8.1L15.3 7.3L14.5 6.5L13 6.1L11.9 6.8L11.4 7.6L11 8.5L10.6 9.5L10.3 10.5L10 11.6L9.7 12.6L9.4 13.5L9.1 14.1L8.9 14.5L8.9 14.5L9.4 14.5L9.6 14.6L9.4 14.4L9.1 13.9L8.8 13.3L8.4 12.5L8.1 11.6L7.7 10.8L7.3 10L6.9 9.3L6.4 8.7L5.7 8.3L4.9 8.3L4.2 8.6L3.8 9.1L3.4 9.7L3 10.3L2.7 11L2.4 11.7A0.7 0.7 0 0 0 3.6 12.3Z"
+
 /** The signs of the hexagons and of the phone view, 24 px wide unless
  * `size` says otherwise, in the current color. */
 let sign = (~size=24, name: string) => {
@@ -54,7 +60,8 @@ let sign = (~size=24, name: string) => {
       <rect x="-9" y="-1.25" width="9" height="2.5" fill="currentColor" />
       <circle cx="4" cy="0" r="5" fill="currentColor" />
     </g>
-  | "pressure" => <path d="M-8 0Q0 -1 8 -4L8 4Q0 1 -8 0Z" fill="currentColor" />
+  | "pressure" =>
+    <path d=pressurePath transform="scale(0.9) translate(-12 -12)" fill="currentColor" />
   | "clear" =>
     <path
       d="M-5.5 -5.5L5.5 5.5M5.5 -5.5L-5.5 5.5"
@@ -311,20 +318,15 @@ let largeIcon = (body: React.element) =>
 let undoIcon = path("M8.5 5L4.5 9L8.5 13M4.5 9H14A5 5 0 0 1 14 19H8")
 let redoIcon = path("M15.5 5L19.5 9L15.5 13M19.5 9H10A5 5 0 0 0 10 19H16")
 let eraserIcon = path("M4 15L13.5 5.5L19.5 11.5L12.5 18.5H7.5ZM9 10L15 16M4.5 21H20")
-// The lock of the board has no ground: a white halo under its black line shows
-// it on any paint.
-let haloed = shackle => {
-  let body = "M6 11H18V20H6Z"
-  icon(
-    <>
-      <path className="halo" d={shackle ++ body} />
-      <path d=shackle />
-      <path className="body" d=body />
-    </>,
-  )
+/** The brush from above, as flat, as turned and as uneven as it paints. */
+let shapeIcon = (~form, ~angle, ~outline) => {
+  let points =
+    Nib.make(~form, ~angle, ~time=Some(outline))
+    ->Nib.drawn
+    ->Array.map(((x, y)) => `${number(12. +. 8. *. x)},${number(12. +. 8. *. y)}`)
+    ->Array.join(" ")
+  icon(<polygon points fill="currentColor" stroke="none" />)
 }
-let lockIcon = haloed("M8.5 11V8A3.5 3.5 0 0 1 15.5 8V11")
-let unlockIcon = haloed("M8.5 11V6.5A3.5 3.5 0 0 1 15.3 5.2")
 let gravityIcon = icon(
   <>
     <rect x="8" y="3" width="8" height="15" rx="2" transform="rotate(25 12 10.5)" />
@@ -332,7 +334,7 @@ let gravityIcon = icon(
   </>,
 )
 let wetPath = "M12 3.5C15 8 17.5 11 17.5 14.5A5.5 5.5 0 0 1 6.5 14.5C6.5 11 9 8 12 3.5Z"
-let pressureIcon = path("M3 13L21 8V18Z")
+let pressureIcon = icon(<path d=pressurePath fill="currentColor" stroke="none" />)
 /** The pipette of the hexagons, in the line of the croquis: its bulb, its
  * collar and its tube, tilted. */
 let pipetteIcon = icon(
@@ -527,6 +529,7 @@ let extraName = (extra: Tray.extra) =>
   | Spacing => "spacing"
   | Margin => "margin"
   | Gravity => "gravity"
+  | Shape => "shape"
   | WetPaper => "wet"
   | Drop => "drop"
   | Fingers => "finger"
@@ -546,6 +549,7 @@ let extras: array<Tray.extra> = [
   Spacing,
   Margin,
   Gravity,
+  Shape,
   WetPaper,
   Drop,
   Fingers,
@@ -571,7 +575,6 @@ let testIdOf = (cell: Tray.cell) =>
   | LineButton => "line"
   | Board => "board"
   | Grip => "grip"
-  | Lock => "lock"
   | Bar => "bar"
   | Page => "ring"
   | Well(index) => `w${index->Int.toString}`
@@ -644,15 +647,18 @@ module ColorButton = {
 
 /** The line button: a dot as wide as the pen's line writes now, in its
  * color at its opacity, and while it turns, as the dial gives it. The dot
- * stops at its button. It is on while the brush options show. */
+ * stops at its button. With the eraser on, it is the round of the eraser. It is on while the brush options show. */
 module LineButton = {
   @react.component
   let make = leaf((~pad: Pad.t) => {
     let layout = framed(pad)
     let size = Tray.metricsOf(layout.shape).line
     let pen = Pad.ownPen(pad)
+    let erases = pad.settings.tool == "eraser"
     let (shown, opacity) = switch pad.tray {
+    | Dialing({line, well}) if well == Tray.eraserWell => (Pad.dialShown(pad, line, Pen), line.opacity)
     | Dialing({line, kind, well}) if well == Tray.penWell => (Pad.dialShown(pad, line, kind), line.opacity)
+    | _ if erases => (Pad.eraserDot(pad), pad.settings.eraserOpacity)
     | _ => (Pad.lineDot(pad), pen.opacity)
     }
     let dot = Rings.clamp(shown, 1., size -. 8.)
@@ -662,12 +668,12 @@ module LineButton = {
       style={around(Tray.barMiddle(layout, LineButton), size)}
     >
       <i
-        className="tray__nib"
+        className={erases ? "tray__nib eraser" : "tray__nib"}
         style={{
           width: px(dot),
           height: px(dot),
-          backgroundColor: Pad.paintShown(pad)->Option.mapOr(cssOf(pad, pen.color), Ink.opaque),
-          opacity: number(opacity),
+          backgroundColor: erases ? `rgba(255, 255, 255, ${number(opacity)})` : Pad.paintShown(pad)->Option.mapOr(cssOf(pad, pen.color), Ink.opaque),
+          opacity: number(erases ? 1. : opacity),
         }}
       />
     </div>
@@ -849,6 +855,7 @@ let optionFace = (pad: Pad.t, cell: Tray.cell) =>
     | Spacing => spacingIcon(pad.page.spacing)
     | Margin => marginIcon(~wide=pad.page.marginWidth == "wide", ~none=!pad.page.margin)
     | Gravity => gravityIcon
+    | Shape => shapeIcon(~form=pad.settings.brushForm, ~angle=pad.settings.brushAngle, ~outline=pad.outline)
     | WetPaper if Pad.chosenLines(pad) != [] => pixelsIcon
     | WetPaper => Pad.painting(pad) ? mixDropIcon(Mix.modeOf(pad.settings.mix).sign) : dryIcon
     | Drop => dropIcon(Pad.levelless(pad) ? "half" : pad.settings.drop, cssOf(pad, pad.settings.color))
@@ -920,6 +927,11 @@ module Choice = {
       <Cell pad cell at base="tray__option" on={optionOn(pad, cell)} idle={cell == Tool(Redo) && !pad.redoable}>
         {optionFace(pad, cell)}
         {soakingRing(pad, cell)}
+        // The finger hides the button: the shape shows above it.
+        {switch (cell, pad.tray) {
+        | (Extra(Shape), Shaping(_)) => <span className="tray__shaping"> {optionFace(pad, cell)} </span>
+        | _ => React.null
+        }}
       </Cell>
     }
   })
@@ -1032,23 +1044,6 @@ module Paint = {
   })
 }
 
-/** The lock in the top corner of the board. It also shows open while a touch
- * that started on an empty place paints. */
-module Lock = {
-  @react.component
-  let make = leaf((~pad: Pad.t) => {
-    let layout = framed(pad)
-    let opens = useComputed(() => Pad.boardOpen(pad))
-    <div
-      className={classOf(pad, "tray__lock", Lock)}
-      dataTestId="lock"
-      style={placeOf(Tray.lockBox(layout))}
-    >
-      {opens ? unlockIcon : lockIcon}
-    </div>
-  })
-}
-
 /** The handle: a pill with three dots, in the zone that takes a touch:
  * under the floating board, or docked in the cell of the last well, where
  * the pill is as wide as the cell. */
@@ -1138,10 +1133,7 @@ module Body = {
       ->React.array}
       <HelpLine pad />
       {shape.board > 0
-        ? <>
-            <Paint pad />
-            <Lock pad />
-          </>
+        ? <Paint pad />
         : React.null}
       <Handle pad />
     </>
@@ -1154,8 +1146,6 @@ let cellOf = (name: string): option<Tray.cell> =>
     Some(Grip)
   } else if name == "all-pixels" {
     Some(AllPixels)
-  } else if name == "lock" {
-    Some(Lock)
   } else if name == "bar" || name == "panel" {
     Some(Bar)
   } else if name == "pen" {
@@ -1510,8 +1500,8 @@ let lining = (pad: Pad.t, {width, opacity} as line: Tray.line, ~stroke) => {
 }
 
 /** The numbers of the dial beside its preview. */
-let values = (pad: Pad.t, line: Tray.line, box: Tray.box, ~opacity) =>
-  switch Tray.valuesOf(line, ~relative=pad.settings.screenWidth, ~opacity) {
+let values = (pad: Pad.t, line: Tray.line, box: Tray.box) =>
+  switch Tray.valuesOf(line, ~relative=pad.settings.screenWidth) {
   | None => React.null
   | Some(text) => {
       let at = Tray.valuesAt(box, ~window=pad.window)
@@ -1523,29 +1513,16 @@ let values = (pad: Pad.t, line: Tray.line, box: Tray.box, ~opacity) =>
 
 /** The ring of a well, over the window: the ring of hues and its center,
  * the square, the hexagons of the palette or of a choice, and the line of a
- * width or an opacity. A hold on the eraser shows the round of its width,
- * as the dial of the line button. */
+ * width or an opacity. */
 module Ring = {
   @react.component
   let make = leaf((~pad: Pad.t) =>
     switch (pad.tray, Tray.menuOf(pad.tray)) {
-    | (Sizing({line}), _) => {
-        let shown = Pad.dialShown(pad, line, Pen)
-        let {x, y, w} as box = Tray.previewBox(line, ~shown, ~hand=pad.settings.hand, ~window=pad.window)
-        <svg className="tray__ring">
-          <circle
-            className={Tray.refuses(line) ? "tray__preview eraser refused" : "tray__preview eraser"}
-            cx={number(x +. w /. 2.)}
-            cy={number(y +. w /. 2.)}
-            r={number(Math.max(w, Tray.refuses(line) ? 4. : 1.) /. 2.)}
-          />
-          {values(pad, line, box, ~opacity=false)}
-        </svg>
-      }
     // The preview of the dial, at the top left of the pointer, in the color
-    // of the well, or of the pen.
+    // of the well, or of the pen, or white for the eraser.
     | (Dialing({line, kind, well}), _) => {
-        let shown = Pad.dialShown(pad, line, kind)
+        let erases = well == Tray.eraserWell
+        let shown = Pad.dialShown(pad, line, erases ? Pen : kind)
         let {x, y, w} as box = Tray.previewBox(line, ~shown, ~hand=pad.settings.hand, ~window=pad.window)
         let color = Pad.selects(pad)
           ? Pad.trayPen(pad).color
@@ -1554,14 +1531,14 @@ module Ring = {
             ->Option.getOr(Pad.trayPen(pad).color)
         <svg className="tray__ring">
           <circle
-            className={Tray.refuses(line) ? "tray__preview refused" : "tray__preview"}
+            className={`tray__preview${erases ? " eraser" : ""}${Tray.refuses(line) ? " refused" : ""}`}
             cx={number(x +. w /. 2.)}
             cy={number(y +. w /. 2.)}
             r={number(Math.max(w, Tray.refuses(line) ? 4. : 1.) /. 2.)}
             fill={cssOf(pad, color)}
             fillOpacity={number(line.opacity)}
           />
-          {values(pad, line, box, ~opacity=true)}
+          {values(pad, line, box)}
         </svg>
       }
     | (_, None) => React.null

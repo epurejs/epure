@@ -133,7 +133,7 @@ Feature: Phone
     Given the paper became wet
     And the drop is "empty"
     And a finger tapped the "red" well
-    When the finger draws through "(0,100) (300,100)" without lifting
+    When the finger draws through "(0,100) (132,100)" without lifting
     Then the color button shows a load of 50%
 
   Scenario: A press on the color opens the ring of the pen, not in the middle of the window
@@ -142,6 +142,7 @@ Feature: Phone
     And the ring is not in the middle of the window
 
   Scenario: On a ring, the dot lies 46 units of the ring above the finger
+    Given a finger tapped the "blue" well
     When a finger touches the color button
     Then the dot lies 46 units of the ring above the finger
 

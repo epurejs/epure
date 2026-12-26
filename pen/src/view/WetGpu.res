@@ -7,7 +7,7 @@
 // from the top. A soaked tile has its picture in an RGBA8 texture beside it,
 // and its dry lines in another.
 // The brush is one texel of RGBA32F: its color, -1 in the lightness for no
-// color, and its load. Two brush texels take turns, and a scratch texture
+// color, and its load. A second texel holds its amount. Two brush texels take turns, and a scratch texture
 // holds the cells as they were under a touch.
 //
 // A touch is three draws: the brush takes the paint under its center, the
@@ -179,28 +179,77 @@ void main() {
   gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
 }`
 
-/** The touches of a piece, at most `most` at once. `u_dabs` holds two
- * texels for each: its center, radius and cost; the cell under its center,
- * and the center of the touch before it. `u_lays` holds, for each, the brush as it lays: its
- * color, -1 in the lightness for none, and its load before the touch. */
+/** The touches of a piece, at most `most` at once, or `mostLaned` for a brush
+ * that may mix, whose lanes cost more. `u_dabs` holds a column for each: its
+ * center, radius and cost; the center of the touch before it, and its axis, 0
+ * for a dot. The brush reads the cell under its center, the one in front of it, and
+ * `Tune.reads` under each lane. A brush is a column of texels too: its
+ * color, -1 in the lightness for none, and its load; its amount, under 0 for
+ * none known, and 1 for a brush that met paint; then its lanes, each a color
+ * and an amount. A brush that mixes shows the mean of its lanes in the first two. */
 let most = 32
+let mostLaned = 2
+let rows = 2 + Tune.lanes
+let places = 2 + Tune.lanes * Tune.reads
 
 let touches = `
 ${Mix.glsl}
 ${Tune.glsl}
-const int MOST = ${most->Int.toString};
+${Nib.glsl}
 uniform highp sampler2D u_dabs;
 uniform int u_count;
 uniform float u_opacity;
 uniform int u_mode;
 uniform vec3 u_tune;
 uniform float u_rim;
-uniform float u_point;
+uniform float u_smudges;
 uniform vec4 u_within;
 
 vec4 dabAt(int j) { return texelFetch(u_dabs, ivec2(j, 0), 0); }
-vec2 fromAt(int j) { return texelFetch(u_dabs, ivec2(j, 1), 0).zw; }
-vec2 cellAt(int j) { return texelFetch(u_dabs, ivec2(j, 1), 0).xy; }
+vec2 fromAt(int j) { return texelFetch(u_dabs, ivec2(j, 1), 0).xy; }
+vec2 axisAt(int j) { return texelFetch(u_dabs, ivec2(j, 1), 0).zw; }
+// The place k that the brush reads, from its center, in radii: on the line of a lane.
+vec2 lanePlace(int k) {
+  int lane = (k - 2) / READS;
+  float side = ((float(lane) + 0.5) / float(LANES) * 2.0 - 1.0) * ACROSS;
+  return vec2(tuneReadAt(lane, (k - 2) % READS) * sqrt(1.0 - side * side), side);
+}
+vec2 cellAt(int j, int k) {
+  vec4 dab = dabAt(j);
+  if (k == 0) return floor(dab.xy);
+  if (k == 1) {
+    vec2 way = dab.xy - fromAt(j);
+    return floor(dab.xy + way / max(length(way), 1e-9) * (dab.z * u_nib.w + 2.0));
+  }
+  vec2 axis = axisAt(j);
+  vec2 place = lanePlace(k);
+  return floor(dab.xy + (axis * place.x + vec2(-axis.y, axis.x) * place.y) * dab.z);
+}
+// As step in Wet.dab.
+float strideOf(int j) {
+  vec4 dab = dabAt(j);
+  return min(1.0, distance(dab.xy, fromAt(j)) * 3.0 / dab.z);
+}
+bool isRimmed() { return u_rim > 0.0 && u_tune.y == 0.0; }
+// How much a brush is the smudge, as s in Wet.dab.
+float smearOf(float load, bool mixes) {
+  return !mixes ? 0.0 : u_smudges > 0.5 ? 1.0 : tuneSmears(load);
+}
+// As Wet.joins: two paints as one, each a color and an amount.
+vec4 joins(vec4 a, vec4 b, float t) {
+  float one = (a.x < 0.0 ? 0.0 : a.w < 0.0 ? 1.0 : a.w) * (1.0 - t);
+  float other = (b.x < 0.0 ? 0.0 : b.w < 0.0 ? 1.0 : b.w) * t;
+  float amount = one + other;
+  if (a.x < 0.0) return vec4(b.xyz, amount);
+  if (b.x < 0.0) return vec4(a.xyz, amount);
+  return vec4(amount > 0.0 ? blend(a.xyz, b.xyz, other / amount) : a.xyz, amount);
+}
+// As Wet.laneOver: the place of a cell between the lanes.
+float laneOf(vec2 mid, vec4 dab, vec2 axis) {
+  vec2 far = mid - dab.xy;
+  float side = (far.y * axis.x - far.x * axis.y) / (dab.z * ACROSS);
+  return clamp((side + 1.0) / 2.0 * float(LANES) - 0.5, 0.0, float(LANES - 1));
+}
 
 // The share of the last touch that a cell took: Wet.hides covers the dry
 // lines by it.
@@ -209,44 +258,55 @@ float share = 0.0;
 // A touch on one cell, as the loop of Wet.dab, by the rule of the board:
 // the cell as it is after it. before is the cell as it was before the
 // stroke, for Wet.capped. touched says that the touch changed it.
-vec4 lays(vec4 old, vec4 before, vec2 mid, vec4 dab, vec2 from, vec4 b, inout bool touched) {
+// b is the paint of the brush over the cell, and its amount there; s says how
+// much the brush is the smudge.
+vec4 lays(vec4 old, vec4 before, vec2 mid, vec4 dab, vec2 from, vec4 b, float load, float s, float stride, bool mixes, inout bool touched) {
   share = 0.0;
   if (b.x < 0.0) return old;
-  float load = b.w;
+  float holds = b.w;
   float dpx = max(0.0, distance(mid, dab.xy) - 0.5);
-  float d = dpx / dab.z;
+  float side = nibToward(dab.z, mid - dab.xy);
+  float d = dpx / side;
   float had = old.w;
-  float dry = tunePointed(u_point, load, dab.z);
+  float dry = load > 0.0 ? tuneNarrows(load) : 0.0;
   bool inside = mid.x > u_within.x && mid.x < u_within.z && mid.y > u_within.y && mid.y < u_within.w;
   // The rule of the board has a rim, as Tune.covers: the disc over paint,
   // the band on bare paper.
   bool rimmed = u_rim > 0.0 && u_tune.y == 0.0;
-  float disc = !rimmed ? 1.0 : clamp((dab.z - dpx) / u_rim + 0.5, 0.0, 1.0);
-  float bandRadius = dab.z * dry;
+  float disc = !rimmed ? 1.0 : clamp((side - dpx) / u_rim + 0.5, 0.0, 1.0);
   vec2 way = dab.xy - from;
-  float along = clamp(dot(mid - from, way) / max(dot(way, way), 1e-9), 0.0, 1.0);
-  float bandPx = max(0.0, distance(mid, from + along * way) - 0.5);
-  float band = !rimmed ? 1.0 : bandRadius <= 0.0 ? 0.0 : clamp((bandRadius - bandPx) / u_rim + 0.5, 0.0, 1.0);
-  bool touches = rimmed ? (had >= TRACE && disc > 0.0) || band > 0.0 : d <= 1.0 && (had >= TRACE || d < dry);
+  vec2 off = mid - from - nibAlong(dab.z, mid - from, way) * way;
+  float bandPx = max(0.0, length(off) - 0.5);
+  float bandRadius = nibToward(dab.z, off);
+  float band = !rimmed ? 1.0 : dry <= 0.0 ? 0.0 : clamp((bandRadius * dry - bandPx) / u_rim + 0.5, 0.0, 1.0) * (1.0 - s);
+  bool touches = rimmed ? (disc > 0.0 && (had >= TRACE || (s > 0.0 && holds >= TRACE))) || band > 0.0 : d <= 1.0 && (had >= TRACE || d < dry);
   if (!touches || !inside) return old;
-  touched = true;
   d = min(d, 1.0);
-  float k = disc * (had >= TRACE ? tuneLays(u_tune.x, u_tune.y, load, d, u_opacity) : 1.0) * u_opacity
+  float k = disc * (had >= TRACE || mixes ? tuneLays(u_tune.x, u_tune.y, load, d, u_opacity) : 1.0) * u_opacity * mix(1.0, stride, s)
     * mixShare(u_mode, floor(mid.x), floor(mid.y));
   // With the rim, as Wet.dab: the fresh paint of the band on what the cell
   // lacks, and the mix of the disc over what it had.
-  float fresh = rimmed ? (1.0 - had) * band * u_opacity : 0.0;
-  if (rimmed && had < TRACE) k = 0.0;
-  float amount = rimmed ? had + fresh : had + (1.0 - had) * k;
-  if (rimmed && amount > 0.0) k = min(1.0, (fresh + had * k) / amount) * amount;
+  float toward = had + (holds - had) * s;
+  if (rimmed && had < TRACE) k *= s;
+  float left = rimmed ? had + (toward - had) * k : had;
+  float tint = left > 0.0 ? toward * k / left : 0.0;
+  float goal = before.w + max(0.0, holds - before.w) * (band > 0.0 ? tuneProfile(u_rim, load, bandPx, bandRadius) : 0.0);
+  float fresh = rimmed ? max(0.0, goal - left) * band * u_opacity : 0.0;
+  float amount = rimmed ? left + fresh : had + (1.0 - had) * k;
+  if (rimmed) k = amount > 0.0 ? min(1.0, (fresh + left * tint) / amount) * amount : 0.0;
+  if (rimmed && k <= 0.0 && amount == had) return old;
+  touched = true;
   // As Wet.dab: on a bare ground, the band covers the dry lines.
-  share = rimmed ? max(k, (1.0 - before.w) * band * u_opacity) : k;
+  float gain = had < 1.0 ? max(0.0, amount - had) / (1.0 - had) : 0.0;
+  share = rimmed ? max(mixes ? k : k * before.w, (1.0 - before.w) * gain) : k;
   // The mode mixes toward what it makes of the paint and of the cell as it
   // was before the stroke: on paint only.
-  vec3 paint = u_mode == 0 || before.w < TRACE ? b.xyz : mixTarget(u_mode, before.xyz, b.xyz);
-  vec3 mixed = had < TRACE ? paint : blend(old.xyz, paint, k / amount);
+  vec3 own = b.xyz;
+  vec3 paint = u_mode == 0 || before.w < TRACE ? own : mixTarget(u_mode, before.xyz, own);
+  vec3 mixed = had < TRACE ? paint : amount < TRACE ? old.xyz : blend(old.xyz, paint, k / amount);
   if (u_opacity < 1.0) {
     amount = min(amount, max(had, before.w + (1.0 - before.w) * u_opacity));
+    amount = max(amount, min(had, before.w * (1.0 - u_opacity)));
     vec3 allowed = blend(before.xyz, paint, u_opacity);
     // As Wet.capped: a brush that took the paint of the ground has a lower
     // cap, and the cap never takes back what the line laid (Anna, 2026-12-24:
@@ -254,33 +314,37 @@ vec4 lays(vec4 old, vec4 before, vec2 mid, vec4 dab, vec2 from, vec4 b, inout bo
     if (had >= TRACE && gap(before.xyz, old.xyz) > gap(before.xyz, allowed)) allowed = old.xyz;
     if (before.w >= TRACE && gap(before.xyz, mixed) > gap(before.xyz, allowed)) mixed = allowed;
   }
-  return vec4(mixed, amount);
+  return vec4(mixed, amount < TRACE ? 0.0 : amount);
 }
 `
 
-/** The cells under the centers of the touches, as they were, from one
- * tile: a texel for each touch. A cell of another tile stays
+/** The cells that the brush reads through the touches, as they were, from one
+ * tile: a column for each touch. A cell of another tile stays
  * as the clear made it. */
 let probeFragment = `#version 300 es
 precision highp float;
+const int MOST = ${most->Int.toString};
 ${common}
 ${touches}
 uniform highp sampler2D u_tile;
 uniform vec2 u_origin;
 out vec4 o;
 void main() {
-  vec2 cell = cellAt(int(gl_FragCoord.x)) - u_origin;
+  vec2 cell = cellAt(int(gl_FragCoord.x), int(gl_FragCoord.y)) - u_origin;
   if (any(lessThan(cell, vec2(0.0))) || any(greaterThanEqual(cell, vec2(256.0)))) discard;
   o = texelFetch(u_tile, ivec2(cell), 0);
 }`
 
 /** The brush through the touches, as Wet.dab takes it: at each, it takes
- * the paint under its center, lays, then spends its load and takes some
- * from the paint that was there before the stroke. The paint under a center is the probe's,
- * with the touches before laid on it. Texel j is the brush as touch j lays;
- * texel u_count is the brush after the last touch. */
-let chainFragment = `#version 300 es
+ * the paint under its center and its lanes, lays, then spends its load and takes some
+ * from the paint that was there before the stroke. The paint under it is the probe's,
+ * with the touches before laid on it. Column j is the brush as touch j lays;
+ * column u_count is the brush after the last touch. */
+let chainOf = (~laned) => `#version 300 es
 precision highp float;
+const int MOST = ${(laned ? mostLaned : most)->Int.toString};
+const bool LANED = ${laned ? "true" : "false"};
+const int HELD = ${(laned ? Tune.lanes : 1)->Int.toString};
 ${common}
 ${touches}
 uniform highp sampler2D u_start;
@@ -288,34 +352,125 @@ uniform ivec2 u_startAt;
 uniform highp sampler2D u_probe;
 uniform highp sampler2D u_probeBefore;
 out vec4 o;
+vec4 laid[MOST];
+float smears[MOST];
+bool mixed[MOST];
+vec4 lanes[MOST * HELD];
+vec4 held[HELD];
+
+// The brush of touch m over a cell.
+vec4 paintOf(int m, vec2 mid) {
+  if (!mixed[m]) return vec4(laid[m].xyz, 1.0);
+  vec2 axis = axisAt(m);
+  if (axis == vec2(0.0)) return vec4(-1.0, 0.0, 0.0, 0.0);
+  float at = laneOf(mid, dabAt(m), axis);
+  int first = min(int(floor(at)), max(HELD - 2, 0));
+  return joins(lanes[m * HELD + first], lanes[m * HELD + min(first + 1, HELD - 1)], at - float(first));
+}
+// A cell that touch j reads, with the touches before it.
+vec4 readAt(int j, int k, out float was) {
+  vec4 cell = texelFetch(u_probe, ivec2(j, k), 0);
+  vec4 before = texelFetch(u_probeBefore, ivec2(j, k), 0);
+  vec2 mid = cellAt(j, k) + 0.5;
+  bool touched = false;
+  for (int m = 0; m < j; m++) cell = lays(cell, before, mid, dabAt(m), fromAt(m), paintOf(m, mid), laid[m].w, smears[m], strideOf(m), mixed[m], touched);
+  was = before.w;
+  return cell;
+}
+// As Wet.meanUnder.
+vec4 meanUnder(int j, int lane, float load) {
+  float weights = 0.0;
+  vec4 all = vec4(-1.0, 0.0, 0.0, 0.0);
+  for (int read = 0; read < READS; read++) {
+    int k = 2 + lane * READS + read;
+    vec2 place = lanePlace(k);
+    vec2 axis = axisAt(j);
+    float radius = dabAt(j).z;
+    float d = length(place) * radius / nibToward(radius, (axis * place.x + vec2(-axis.y, axis.x) * place.y) * radius);
+    float w = d < 1.0 ? tuneLays(u_tune.x, u_tune.y, load, d, u_opacity) : 0.001;
+    float was;
+    vec4 found = readAt(j, k, was);
+    weights += w;
+    if (found.w < TRACE) continue;
+    float more = w * found.w;
+    all = vec4(all.x < 0.0 ? found.xyz : blend(all.xyz, found.xyz, more / (all.w + more)), all.w + more);
+  }
+  return vec4(all.xyz, weights > 0.0 ? all.w / weights : 0.0);
+}
+// As Wet.takes.
+vec4 takes(vec4 lane, vec4 under, float load, float stride) {
+  if (lane.w < 0.0 && (lane.x < 0.0 || load <= 0.0)) return under;
+  float whole = lane.w < 0.0 ? 1.0 : lane.w;
+  float amount = under.w + tuneKeeping(load, stride) * max(0.0, whole - under.w);
+  if (lane.x < 0.0) return vec4(under.xyz, amount);
+  if (under.x < 0.0) return vec4(lane.xyz, amount);
+  float part = 1.0 - pow(1.0 - tunePicks(0.0, 0.0, load, u_opacity), stride);
+  float kept = whole * (1.0 - part);
+  float met = under.w * part;
+  return vec4(kept + met > 0.0 ? blend(lane.xyz, under.xyz, met / (kept + met)) : under.xyz, amount);
+}
 vec4 picks(vec4 b, vec4 under) {
   float load = b.w;
   if (under.w > THICK && b.x >= 0.0 && load > 0.0) return vec4(blend(b.xyz, under.xyz, tunePicks(u_tune.y, u_tune.z, load, u_opacity) * under.w), load);
   if (under.w > THICK) return vec4(under.xyz, load);
   return load > 0.0 ? b : vec4(-1.0, 0.0, 0.0, load);
 }
-vec4 spends(vec4 b, float met, float cost) {
-  if (b.x < 0.0) return b;
-  float load = max(0.0, b.w - cost);
-  if (met > THICK) load = max(load, min(WET, load + 0.03));
-  return vec4(b.xyz, load);
-}
 void main() {
   int index = int(gl_FragCoord.x);
+  int row = int(gl_FragCoord.y);
+  if (!LANED && row >= 2) {
+    o = vec4(-1.0, 0.0, 0.0, -1.0);
+    return;
+  }
   vec4 brush = texelFetch(u_start, u_startAt, 0);
-  vec4 laid[MOST];
-  bool touched = false;
+  vec4 more = texelFetch(u_start, u_startAt + ivec2(0, 1), 0);
+  bool dirty = more.y > 0.5;
+  if (LANED && dirty) for (int k = 0; k < HELD; k++) held[k] = texelFetch(u_start, u_startAt + ivec2(0, 2 + k), 0);
   int last = min(index, u_count - 1);
   for (int j = 0; j <= last; j++) {
     vec4 dab = dabAt(j);
-    vec2 cell = cellAt(j);
-    vec4 under = texelFetch(u_probe, ivec2(j, 0), 0);
-    vec4 underBefore = texelFetch(u_probeBefore, ivec2(j, 0), 0);
-    for (int m = 0; m < j; m++) under = lays(under, underBefore, cell + 0.5, dabAt(m), fromAt(m), laid[m], touched);
-    laid[j] = picks(brush, under);
-    brush = spends(laid[j], underBefore.w, dab.w);
+    float was;
+    vec4 under = readAt(j, 0, was);
+    bool still = axisAt(j) == vec2(0.0);
+    // As Wet.wasAt: an earlier pass of the stroke. No touch of this piece lies in
+    // front of the brush.
+    float own = 0.0;
+    if (LANED && !still) own = max(0.0, texelFetch(u_probe, ivec2(j, 1), 0).w - texelFetch(u_probeBefore, ivec2(j, 1), 0).w);
+    if (own > 0.0) was = max(was, min(own, under.w));
+    bool mixes = LANED && isRimmed() && (u_smudges > 0.5 || dirty || (was > THICK && brush.w < ${glsl(Tune.mixed)}));
+    float s = smearOf(brush.w, mixes);
+    if (mixes && !still) {
+      if (!dirty) for (int k = 0; k < HELD; k++) held[k] = vec4(brush.xyz, more.x);
+      dirty = true;
+      for (int k = 0; k < HELD; k++) {
+        held[k] = takes(held[k], meanUnder(j, k, brush.w), brush.w, strideOf(j));
+      }
+    } else if (!mixes) {
+      brush = picks(brush, under);
+    }
+    laid[j] = brush;
+    smears[j] = s;
+    mixed[j] = mixes;
+    if (LANED) for (int k = 0; k < HELD; k++) lanes[j * HELD + k] = held[k];
+    if (j < index) {
+      if (brush.x >= 0.0 || mixes) {
+        brush.w = max(0.0, brush.w - dab.w);
+        if (was > THICK) brush.w = max(brush.w, min(WET, brush.w + 0.03));
+      }
+    }
   }
-  o = index < u_count ? laid[index] : brush;
+  bool ends = index >= u_count;
+  if (row >= 2) {
+    o = LANED && dirty ? held[min(row - 2, HELD - 1)] : vec4(-1.0, 0.0, 0.0, -1.0);
+    return;
+  }
+  vec4 all = vec4(brush.xyz, more.x);
+  if (LANED && dirty) {
+    all = vec4(-1.0, 0.0, 0.0, 0.0);
+    for (int k = 0; k < HELD; k++) all = joins(all, held[k], 1.0 / float(k + 1));
+  }
+  bool blends = ends ? dirty : mixed[last];
+  o = row == 1 ? vec4(all.w, dirty ? 1.0 : 0.0, blends ? 1.0 : 0.0, 0.0) : vec4(all.xyz, brush.w);
 }`
 
 /** The touches lay their paint on a tile, in their order. With `u_crisp`,
@@ -323,6 +478,7 @@ void main() {
  * `Wet.uncrisps`. With 2, the touches cover the dry lines, as `Wet.hides`. */
 let layFragment = `#version 300 es
 precision highp float;
+const int MOST = ${most->Int.toString};
 ${common}
 ${touches}
 uniform highp sampler2D u_old;
@@ -335,6 +491,15 @@ uniform int u_scale;
 uniform highp sampler2D u_dry;
 uniform highp sampler2D u_dryBefore;
 out vec4 o;
+// The brush of touch j over a cell, as Wet.laneOver.
+vec4 paintOf(int j, vec2 mid, bool mixes) {
+  if (!mixes) return vec4(texelFetch(u_lays, ivec2(j, 0), 0).xyz, 1.0);
+  vec2 axis = axisAt(j);
+  if (axis == vec2(0.0)) return vec4(-1.0, 0.0, 0.0, 0.0);
+  float at = laneOf(mid, dabAt(j), axis);
+  int first = min(int(floor(at)), LANES - 2);
+  return joins(texelFetch(u_lays, ivec2(j, 2 + first), 0), texelFetch(u_lays, ivec2(j, 3 + first), 0), at - float(first));
+}
 void main() {
   ivec2 texel = ivec2(gl_FragCoord.xy);
   ivec2 at = u_crisp >= 1 ? texel / u_scale : texel;
@@ -344,7 +509,9 @@ void main() {
   bool touched = false;
   float left = 1.0;
   for (int j = 0; j < u_count; j++) {
-    cell = lays(cell, before, mid, dabAt(j), fromAt(j), texelFetch(u_lays, ivec2(j, 0), 0), touched);
+    float load = texelFetch(u_lays, ivec2(j, 0), 0).w;
+    bool mixes = texelFetch(u_lays, ivec2(j, 1), 0).z > 0.5;
+    cell = lays(cell, before, mid, dabAt(j), fromAt(j), paintOf(j, mid, mixes), load, smearOf(load, mixes), strideOf(j), mixes, touched);
     if (share >= TRACE) left *= 1.0 - share;
   }
   if (!touched) discard;
@@ -413,8 +580,13 @@ uniform vec2 u_origin;
 uniform vec2 u_a;
 uniform vec2 u_b;
 uniform float u_reach;
+uniform float u_opacity;
 uniform int u_crisp;
 uniform int u_scale;
+uniform highp sampler2D u_old;
+uniform highp sampler2D u_before;
+const float TRACE = ${glsl(Wet.trace)};
+${Tune.glsl}
 out vec4 o;
 void main() {
   ivec2 texel = ivec2(gl_FragCoord.xy);
@@ -423,9 +595,27 @@ void main() {
   vec2 ab = u_b - u_a;
   float length2 = dot(ab, ab);
   float t = length2 > 0.0 ? clamp(dot(mid - u_a, ab) / length2, 0.0, 1.0) : 0.0;
-  if (distance(mid, u_a + t * ab) > u_reach) discard;
-  o = vec4(0.0);
+  float far = distance(mid, u_a + t * ab);
+  if (u_opacity >= 1.0) {
+    if (far > u_reach) discard;
+    o = vec4(0.0);
+    return;
+  }
+  // As Wet.wipe: a share of what was there before the stroke.
+  float left = 1.0 - tuneErases(u_opacity, max(0.0, far - 0.5), u_reach);
+  if (left >= 1.0) discard;
+  vec4 old = texelFetch(u_old, texel, 0);
+  vec4 before = texelFetch(u_before, texel, 0);
+  if (u_crisp == 1) {
+    o = min(old, floor(before * left * 255.0 + 0.001) / 255.0);
+    return;
+  }
+  float amount = min(old.w, before.w * left);
+  o = vec4(old.xyz, amount < TRACE ? 0.0 : amount);
 }`
+
+let chainFull = chainOf(~laned=false)
+let chainLaned = chainOf(~laned=true)
 
 let keeperOf = GlKeeps.make
 
@@ -453,7 +643,8 @@ let make: Gl.t => option<Wet.engine> = %raw(`(gl) => {
   try {
     programs = {
       probe: compile(probeFragment),
-      chain: compile(chainFragment),
+      chain: compile(chainFull),
+      laned: compile(chainLaned),
       lay: compile(layFragment),
       wipe: compile(wipeFragment),
       mean: compile(meanFragment),
@@ -482,6 +673,7 @@ let make: Gl.t => option<Wet.engine> = %raw(`(gl) => {
   }
 
   const MOST = most
+  const ROWS = rows
   const floatsOf = (w, h) => {
     const texture = textureOf(gl.RGBA32F, w, h, gl.NEAREST)
     return { texture, target: targetOf(texture) }
@@ -493,17 +685,24 @@ let make: Gl.t => option<Wet.engine> = %raw(`(gl) => {
     return {
       scratch,
       scratchTarget: targetOf(scratch),
-      sent: floatsOf(1, 1),
-      chains: [floatsOf(MOST + 1, 1), floatsOf(MOST + 1, 1)],
-      probe: floatsOf(MOST, 1),
-      probeBefore: floatsOf(MOST, 1),
+      sent: floatsOf(1, ROWS),
+      chains: [floatsOf(MOST + 1, ROWS), floatsOf(MOST + 1, ROWS)],
+      probe: floatsOf(MOST, places),
+      probeBefore: floatsOf(MOST, places),
       dabsTexture: textureOf(gl.RGBA32F, MOST, 2, gl.NEAREST),
     }
   })
   let turn = 0
+  const brushOut = new Float32Array(ROWS * 4)
   const data = new Float32Array(MOST * 2 * 4)
   // Where the brush is now: a texel of one of these textures.
   let brushAt = { ...sent, x: 0 }
+  // A brush from its two texels: the color and the load, then the amount.
+  const brushOf = (out) => ({
+    color: out[0] < 0 ? undefined : { l: out[0], c: out[1], h: out[2] },
+    load: out[3],
+    ...(out[4] < 0 ? {} : { amount: out[4] }),
+  })
 
   // A tile's textures go with its tile.
   const gone = new FinalizationRegistry((held) => {
@@ -624,7 +823,7 @@ let make: Gl.t => option<Wet.engine> = %raw(`(gl) => {
   // is done. It answers the last glimpse it took.
   const pack = gl.createBuffer()
   gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack)
-  gl.bufferData(gl.PIXEL_PACK_BUFFER, 16, gl.STREAM_READ)
+  gl.bufferData(gl.PIXEL_PACK_BUFFER, 32, gl.STREAM_READ)
   gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
   let fence = null
   let glimpse = undefined
@@ -638,17 +837,17 @@ let make: Gl.t => option<Wet.engine> = %raw(`(gl) => {
       if (fence) {
         const status = gl.clientWaitSync(fence, 0, 0)
         if (status !== gl.ALREADY_SIGNALED && status !== gl.CONDITION_SATISFIED) return glimpse
-        const out = new Float32Array(4)
+        const out = new Float32Array(8)
         gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack)
         gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, out)
         gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
         gl.deleteSync(fence)
         fence = null
-        glimpse = { color: out[0] < 0 ? undefined : { l: out[0], c: out[1], h: out[2] }, load: out[3] }
+        glimpse = brushOf(out)
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, brushAt.target)
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack)
-      gl.readPixels(brushAt.x, 0, 1, 1, gl.RGBA, gl.FLOAT, 0)
+      gl.readPixels(brushAt.x, 0, 1, 2, gl.RGBA, gl.FLOAT, 0)
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
       fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
       gl.flush()
@@ -660,16 +859,18 @@ let make: Gl.t => option<Wet.engine> = %raw(`(gl) => {
       const color = brush.color
       gl.activeTexture(gl.TEXTURE0)
       gl.bindTexture(gl.TEXTURE_2D, sent.texture)
-      const value = color ? [color.l, color.c, color.h, brush.load] : [-1, 0, 0, brush.load]
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, 1, gl.RGBA, gl.FLOAT, new Float32Array(value))
+      const value = [...(color ? [color.l, color.c, color.h] : [-1, 0, 0]), brush.load, brush.amount ?? -1, 0, 0, 0]
+      brushOut.fill(0)
+      brushOut.set(value)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, ROWS, gl.RGBA, gl.FLOAT, brushOut)
       brushAt = { ...sent, x: 0 }
     })
   const brush = () =>
     keeps(() => {
-      const out = new Float32Array(4)
+      const out = new Float32Array(8)
       gl.bindFramebuffer(gl.FRAMEBUFFER, brushAt.target)
-      gl.readPixels(brushAt.x, 0, 1, 1, gl.RGBA, gl.FLOAT, out)
-      return { color: out[0] < 0 ? undefined : { l: out[0], c: out[1], h: out[2] }, load: out[3] }
+      gl.readPixels(brushAt.x, 0, 1, 2, gl.RGBA, gl.FLOAT, out)
+      return brushOf(out)
     })
   // Draws a program into a target, on a rectangle of its texels.
   const draws = (one, target, x, y, w, h, set) => {
@@ -691,7 +892,10 @@ let make: Gl.t => option<Wet.engine> = %raw(`(gl) => {
     gl.uniform1i(at("u_mode"), first.mode)
     gl.uniform3f(at("u_tune"), first.shape, first.fill, first.pick)
     gl.uniform1f(at("u_rim"), first.rim)
-    gl.uniform1f(at("u_point"), first.point)
+    const nib = first.nib
+    gl.uniform4f(at("u_nib"), nib.ratio, Math.cos(nib.angle), Math.sin(nib.angle), nib.reach)
+    gl.uniform2fv(at("u_waves"), nib.waves)
+    gl.uniform1f(at("u_smudges"), first.smudges ? 1 : 0)
     const within = first.within
     gl.uniform4f(at("u_within"), within.left, within.top, within.right, within.bottom)
   }
@@ -702,23 +906,24 @@ let make: Gl.t => option<Wet.engine> = %raw(`(gl) => {
     data.fill(0)
     list.forEach((dab, j) => {
       data.set([dab.p.x, dab.p.y, dab.radius, dab.cost], 4 * j)
-      data.set([dab.center.cx, dab.center.cy, dab.from.x, dab.from.y], 4 * (MOST + j))
+      data.set([dab.from.x, dab.from.y, dab.axis?.x ?? 0, dab.axis?.y ?? 0], 4 * (MOST + j))
     })
     bindsUnit(3, dabsTexture)
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MOST, 2, gl.RGBA, gl.FLOAT, data)
     // The paint under the centers, from each tile that holds one:
     // as it is, and as it was before the stroke.
+    const high = first.laned ? places : 1
     const probes = (into, tileOf) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, into.target)
-      gl.viewport(0, 0, count, 1)
+      gl.viewport(0, 0, count, high)
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
       // Each tile once, with the cell of its top left corner.
       const probed = new Map()
-      list.forEach(({ center }) => tileOf(center) && probed.set(tileOf(center), [center.cx - center.x, center.cy - center.y]))
+      list.forEach(({ tiles }) => tiles.forEach((tile) => tileOf(tile) && probed.set(tileOf(tile), [tile.column * SIZE, tile.row * SIZE])))
       probed.forEach((origin, handle) => {
         bindsUnit(0, handle.held.paint)
-        draws(programs.probe, into.target, 0, 0, count, 1, (at) => {
+        draws(programs.probe, into.target, 0, 0, count, high, (at) => {
           touchUniforms(at, count, first)
           gl.uniform1i(at("u_tile"), 0)
           gl.uniform2f(at("u_origin"), origin[0], origin[1])
@@ -732,7 +937,7 @@ let make: Gl.t => option<Wet.engine> = %raw(`(gl) => {
     bindsUnit(0, brushAt.texture)
     bindsUnit(1, probe.texture)
     bindsUnit(2, probeBefore.texture)
-    draws(programs.chain, chain.target, 0, 0, count + 1, 1, (at) => {
+    draws(first.laned ? programs.laned : programs.chain, chain.target, 0, 0, count + 1, ROWS, (at) => {
       touchUniforms(at, count, first)
       gl.uniform1i(at("u_start"), 0)
       gl.uniform2i(at("u_startAt"), brushAt.x, 0)
@@ -791,7 +996,9 @@ let make: Gl.t => option<Wet.engine> = %raw(`(gl) => {
   }
   const dabs = (all) =>
     keeps(() => {
-      for (let start = 0; start < all.length; start += MOST) piece(all.slice(start, start + MOST))
+      // A brush that may mix goes on in small pieces: its lanes cost more.
+      const most = all.some((dab) => dab.laned) ? mostLaned : MOST
+      for (let start = 0; start < all.length; start += most) piece(all.slice(start, start + most))
     })
   const wipes = (wipe) =>
     keeps(() => {
@@ -799,18 +1006,45 @@ let make: Gl.t => option<Wet.engine> = %raw(`(gl) => {
         const held = part.handle.held
         const w = part.x1 - part.x0 + 1
         const h = part.y1 - part.y0 + 1
+        // Under 100%, the shader reads the tile as it is, in a copy, and as it
+        // was before the stroke.
+        const soft = wipe.opacity < 1
+        const before = part.before && part.before !== part.handle ? part.before.held : undefined
+        const reads = (copy, old) => {
+          bindsUnit(0, copy.texture)
+          bindsUnit(2, old ?? copy.texture)
+        }
+        const picture = (target, scale, old) => {
+          if (!soft) return
+          const copy = dryScratch(scale)
+          blit(target, copy.target, SIZE * scale)
+          reads(copy, old)
+        }
         const clears = (target, crisp, scale) =>
           draws(programs.wipe, target, part.x0 * scale, part.y0 * scale, w * scale, h * scale, (at) => {
             gl.uniform2f(at("u_origin"), part.column * SIZE, part.row * SIZE)
             gl.uniform2f(at("u_a"), wipe.a.x, wipe.a.y)
             gl.uniform2f(at("u_b"), wipe.b.x, wipe.b.y)
             gl.uniform1f(at("u_reach"), wipe.reach)
+            gl.uniform1f(at("u_opacity"), wipe.opacity)
+            gl.uniform1i(at("u_old"), 0)
+            gl.uniform1i(at("u_before"), 2)
             gl.uniform1i(at("u_crisp"), crisp ? 1 : 0)
             gl.uniform1i(at("u_scale"), scale)
           })
+        if (soft) {
+          blit(held.target, scratchTarget, SIZE)
+          reads({ texture: scratch }, before?.paint)
+        }
         clears(held.target, false, 1)
-        if (held.crisp) clears(held.crispTarget, true, held.scale)
-        if (held.dry) clears(held.dryTarget, true, held.dryScale)
+        if (held.crisp) {
+          picture(held.crispTarget, held.scale, before?.scale === held.scale ? before.crisp : undefined)
+          clears(held.crispTarget, true, held.scale)
+        }
+        if (held.dry) {
+          picture(held.dryTarget, held.dryScale, before?.dryScale === held.dryScale ? before.dry : undefined)
+          clears(held.dryTarget, true, held.dryScale)
+        }
       })
     })
   // A picture on the GPU, rows from the bottom, goes into the pictures of

@@ -95,8 +95,8 @@ let mix = (a, b, t) => a +. (b -. a) *. t
 
 /** The load from which the brush on wet paper keeps its pure color, and the
  * load under which it mixes the most, with a straight line between. A full
- * brush is empty after 600 px, so it mixes from 30 px, and the most from
- * 170 px. Anna, 2026-12-23: with 0.9 and 0, the mix showed twice too
+ * brush mixes after 5% of its length (`lengthOf`), and the most after 28%: a
+ * line 40 px wide from 38 px, and the most from 213 px. Anna, 2026-12-23: with 0.9 and 0, the mix showed twice too
  * late, and with 0.5 and 0, as on the board, the brush was unusable.
  * Anna, 2026-12-25: with 0.6 and `takes` 0.3, the mix showed too
  * late and then ended too fast. On a line 42 px wide, it now shows from about
@@ -144,12 +144,42 @@ let lays = (~shape, ~fill, ~load, ~d, ~opacity=0.) =>
 let picks = (~fill, ~pick, ~load, ~opacity=0.) =>
   fill == 0. ? mix(mix(takes, wetTakes, wetness(~load, ~opacity)), 0., cover(load)) : pick *. (1. -. Math.pow(Math.max(load, 0.), ~exp=fill))
 
+/** How much a brush that met paint is the smudge, from 0 to 1, as its load goes
+ * from `mixed` down to `wetFrom` (Anna, 2026-12-26). */
+let smears = (~load) => Math.max(0., Math.min(1., (mixed -. load) /. (mixed -. wetFrom)))
+
+/** The lanes of a brush that mixes, across its way: each holds a color and an
+ * amount of its own, so lines along the way stay apart (Anna, 2026-12-26).
+ * With 8, a thin line fell between two lanes. They lie on this share of
+ * the radius on each side. */
+let lanes = 24
+let across = 0.95
+
+/** Where the middle of a lane lies from the center, in radii. */
+let laneAt = index => ((Int.toFloat(index) +. 0.5) /. Int.toFloat(lanes) *. 2. -. 1.) *. across
+
+/** The places that a lane reads on its line under the brush, front to back. Its
+ * neighbor reads between them, so a thin line across the way is not lost. */
+let reads = 12
+let readAt = (~lane, ~read) => {
+  let shift = Float.mod(Int.toFloat(lane) *. 0.618, 1.)
+  (Int.toFloat(read) +. shift) /. Int.toFloat(reads) *. 2. -. 1.
+}
+
+/** How much of the paint over the mean stays in a lane after a third of a
+ * radius (Anna, 2026-12-26): the trail goes farther out of a drawing. With 0, it
+ * ended at once. A brush with a load keeps all of it. */
+let carries = 0.85
+let keeping = (~load, ~step) => Math.pow(mix(1., carries, smears(~load)), ~exp=step)
+
 /** Every setting of the brush on wet paper, for the bench (`brush.html`,
  * Anna, 2026-12-22). The defaults are the brush as it is: the GPU follows
  * the shape, the fill and the pickup, and keeps the defaults of the rest. */
 type model = {
-  /** The px of stroke that empty a full brush. */
-  length: float,
+  /** The px of stroke that empty a full brush 100 px wide, and the power of the
+   * width for the others: see `lengthOf`. */
+  long: float,
+  power: float,
   /** The shape p, the fill q (0 for the board's rule) and the pickup m. */
   shape: float,
   fill: float,
@@ -157,9 +187,6 @@ type model = {
   /** How the load changes the shape: p × load^edges, so an emptying brush
    * mixes more at its edge. 0: no change. */
   edges: float,
-  /** The length of the point where a line runs out on bare paper, in radii of
-   * the brush there: see `pointed`. 0: the line never narrows. */
-  point: float,
   /** How much ink the brush carries: the weight of a touch is
    * min(1, ink × load^q × (1 − d^p)). Above 1, the center stays full and
    * the edge fades, so a pointy brush draws a line that keeps its point,
@@ -187,15 +214,16 @@ type model = {
    * fades out, so its edge is smooth at the pen's resolution (Anna,
    * 2026-12-22, from the bench). 0: a hard edge. */
   rim: float,
+  /** The smudge: it mixes with bare paper as with paint, whatever its load. */
+  smudges: bool,
   /** The px of a cell of the paper: 1 on the pad, 2 on the bench, which
    * draws a quarter of the pixels. The soft edge reads the radius in px. */
   cell: float,
 }
 
 let model = {
-  // The board's reach (Anna, 2026-12-22: the board's rule on the phone);
-  // 1500 before.
-  length: 600.,
+  long: 1000.,
+  power: 0.3,
   shape,
   fill,
   pick,
@@ -203,38 +231,53 @@ let model = {
   ink: 1.,
   soft: 0.,
   smudge: 0.,
-  point: 10.,
   pickEdge: 0.,
   wetRate: 0.03,
-  // The paint under the brush goes out with it on bare paper: 210 units of line,
-  // or 420 with the smudge, whose first part keeps its width. It mixes as before,
+  // The paint under the brush goes out with it on bare paper. It mixes as before,
   // since a load under `mixed` mixes the most. Refused (Anna, 2026-12-26): 0.12,
   // as on the board: the line got a fifth of its width at once, and ended.
   wetCap: 0.35,
   spacing: 1. /. 3.,
   rim: 1.5,
+  smudges: false,
   cell: 1.,
 }
 
-/** The least and the most load that the point of a line takes: 120 and 360 of
- * the 600 units of a full brush. */
-let pointLeast = 0.2
-let pointMost = 0.6
+/** The smudge goes twice as far (Anna, 2026-12-23: it ran out too fast). */
+let smudge = {...model, long: 2. *. model.long, smudges: true}
 
-/** The width of a line on bare paper, as a share of its brush, at this load.
- * Its point is as long as `perRadius` × radius, in loads. The line gets narrow
- * slowly, then fast, then gently, as Anna drew it (2026-12-24). Refused: a
- * straight point of 120 units for every brush: a wide one ended round, since
- * the disc before hid the point. */
-let pointed = (~perRadius, ~load, ~radius) =>
-  if perRadius <= 0. {
-    1.
-  } else {
-    let long = Math.max(pointLeast, Math.min(pointMost, perRadius *. radius))
-    let gone = 1. -. Math.max(0., Math.min(1., load /. long))
-    let left = 1. -. Math.pow(gone, ~exp=1.5)
-    left *. left
-  }
+/** The units of stroke that empty a full brush of this radius: a wide brush holds
+ * more paint (Anna, 2026-12-26). Refused: 600 units for every brush, where a
+ * wide line ended after its own width. Refused: 10 widths and at least 200 units,
+ * where a thin line was too short. */
+let lengthOf = (model: model, ~radius) => model.long *. Math.pow(2. *. radius /. 100., ~exp=model.power)
+
+/** How far a line on bare paper is in its end, from 0 to 1: the end starts after
+ * a fifth of its length. */
+let endFrom = 0.8
+let ending = load => Math.max(0., Math.min(1., (endFrom -. load) /. endFrom))
+
+/** The end of a line (Anna, 2026-12-26). Its width shrinks to 40%, and its profile
+ * across is `1 - r^p`, with r from 0 at the center to 1 at the edge: p goes from 10,
+ * nearly sharp, to 1. The whole fades out, since the center of `1 - r^p` alone
+ * never does. Refused: a hard point; the smudge as the end, with a round front
+ * and a step in the width. */
+let narrowest = 0.4
+let sharpest = 10.
+let bluntest = 1.
+let narrows = (~load) => mix(1., narrowest, ending(load))
+let sharpness = (~load) => sharpest *. Math.pow(bluntest /. sharpest, ~exp=ending(load))
+let fading = (~load) => {
+  let t = ending(load)
+  1. -. t *. t *. (3. -. 2. *. t)
+}
+
+/** The paint that a line on bare paper wants at `dpx` from its middle, from 0 to
+ * 1, inside the outline that `covers` gives. */
+let profile = (~rim, ~load, ~dpx, ~radius) => {
+  let r = Math.min(1., dpx /. (radius *. narrows(~load) +. rim /. 2.))
+  (1. -. Math.pow(r, ~exp=sharpness(~load))) *. fading(~load)
+}
 
 /** The share of a cell at `dpx` from the center that a disc of `radius`
  * covers: with a rim, it fades over the rim's px, half in, half out. */
@@ -264,8 +307,25 @@ let edgeAt = (model: model, ~radius, ~d) => {
 let shapeAt = (model: model, ~load) =>
   model.edges == 0. ? model.shape : Math.max(0.05, model.shape *. Math.pow(Math.max(load, 0.), ~exp=model.edges))
 
+/** How soft the eraser is, from 0 to 1: a hard disc at 100%, softer as its
+ * opacity goes down, and from the center to the edge at 30% and under (Anna,
+ * 2026-12-26). */
+let softest = 0.3
+let softness = opacity => Math.max(0., Math.min(1., (1. -. opacity) /. (1. -. softest)))
+
+/** The share that the eraser takes off a cell at `dpx` from its line. The
+ * edge of the hard disc fades over 1.5 px. */
+let eraserRim = 1.5
+let erases = (~opacity, ~dpx, ~radius) => {
+  let hard = Math.max(0., Math.min(1., (radius -. dpx) /. eraserRim +. 0.5))
+  let t = Math.max(0., 1. -. dpx /. radius)
+  opacity *. mix(hard, t *. t *. (3. -. 2. *. t), softness(opacity))
+}
+
 /** The same rules in GLSL, for the GPU. */
 let glsl = `
+const int LANES = ${lanes->Int.toString};
+const int READS = ${reads->Int.toString};
 float tunePure(float load) {
   return clamp((load - ${mixed->Float.toString}) / ${(pure -. mixed)->Float.toString}, 0.0, 1.0);
 }
@@ -280,12 +340,34 @@ float tuneLays(float shape, float fill, float load, float d, float opacity) {
   }
   return pow(max(load, 0.0), fill) * (1.0 - pow(min(d, 1.0), shape));
 }
-float tunePointed(float perRadius, float load, float radius) {
-  if (perRadius <= 0.0) return 1.0;
-  float len = clamp(perRadius * radius, ${pointLeast->Float.toString}, ${pointMost->Float.toString});
-  float left = 1.0 - pow(1.0 - clamp(load / len, 0.0, 1.0), 1.5);
-  return left * left;
+float tuneEnding(float load) {
+  return clamp((${endFrom->Float.toString} - load) / ${endFrom->Float.toString}, 0.0, 1.0);
 }
+float tuneNarrows(float load) {
+  return mix(1.0, ${narrowest->Float.toString}, tuneEnding(load));
+}
+float tuneProfile(float rim, float load, float dpx, float wide) {
+  float t = tuneEnding(load);
+  float r = min(1.0, dpx / (wide * tuneNarrows(load) + rim / 2.0));
+  float sharp = float(${sharpest->Float.toString}) * pow(float(${(bluntest /. sharpest)->Float.toString}), t);
+  return (1.0 - (r > 0.0 ? pow(r, sharp) : 0.0)) * (1.0 - t * t * (3.0 - 2.0 * t));
+}
+float tuneSmears(float load) {
+  return clamp((${mixed->Float.toString} - load) / ${(mixed -. wetFrom)->Float.toString}, 0.0, 1.0);
+}
+float tuneErases(float opacity, float dpx, float radius) {
+  float hard = clamp((radius - dpx) / ${eraserRim->Float.toString} + 0.5, 0.0, 1.0);
+  float t = max(0.0, 1.0 - dpx / radius);
+  float soft = clamp((1.0 - opacity) / ${(1. -. softest)->Float.toString}, 0.0, 1.0);
+  return opacity * mix(hard, t * t * (3.0 - 2.0 * t), soft);
+}
+float tuneKeeping(float load, float stride) {
+  return pow(mix(1.0, ${carries->Float.toString}, tuneSmears(load)), stride);
+}
+float tuneReadAt(int lane, int read) {
+  return (float(read) + fract(float(lane) * 0.618)) / float(READS) * 2.0 - 1.0;
+}
+const float ACROSS = ${across->Float.toString};
 float tunePicks(float fill, float pick, float load, float opacity) {
   return fill == 0.0 ? mix(mix(${takes->Float.toString}, ${wetTakes->Float.toString}, tuneWet(load, opacity)), 0.0, tunePure(load)) : pick * (1.0 - pow(max(load, 0.0), fill));
 }

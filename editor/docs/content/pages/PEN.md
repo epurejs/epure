@@ -136,9 +136,8 @@ white in the top corner away from the hand: top left for a right hand, top
 right for a left hand. The color preview stays on that side too.
 
 The eraser has a width of its own, 12 at first. Choose it, then drag: it cuts every line it
-crosses and removes the ink under it. A pen hold on the eraser shows the line of
-its width above the pen, at the zoom of the page. Up widens it and down thins it, as for a well. The lift
-sets the width and chooses the eraser. The pen keeps its own width. A color
+crosses and removes the ink under it. While it is on, the line button sets its width and
+its opacity: see [The eraser](#the-eraser). The pen keeps its own. A color
 brings the pen back. With the switch "zoom", the eraser keeps its width on the screen at any
 zoom, as a line does, so a zoom in erases finer.
 
@@ -207,12 +206,25 @@ wet paper and `mobile`. Refused: one option for each finger rule.
   starts after 330 ms and takes 1000 ms. On paint, the brush takes that paint; on an empty place, the color of the pen. A drop
   above the finger shows the paint of the brush. A tap of a finger on paint fills the brush with it; on
   bare paper, it lays a dot.
+- **The shape of the brush** (Anna, 2026-12-26). The brush of gouache, ink and the pencil is an ellipse, and its outline is a little irregular. The
+  outline is new at each touch. It stays the same until the lift, and undo and redo give it again. The option "shape" of the line button sets it: at 0% it is a circle, up to 30% it
+  gets irregular, and from there to 100% flat. Left and right turn it. At the start it is at 15%. The option shows the brush with
+  one outline for the whole drag, new at each touch. Each touch also turns the brush by 6° at most. It
+  shows while one of them paints. To make room, the finger switch lies in the paint options. The rules are in `Nib.res`. The pen turns the brush
+  along the line (Anna, 2026-12-26), and the angle of the shape adds to it: by its rotation (`twist`), as the Apple Pencil Pro
+  gives it in a Safari that has the flag "Expose Apple Pencil rotation for twist PointerEvent Property" (not on the iPad of Anna, 2026-12-27), else by the direction of its
+  tilt. The brush follows in about 30 ms, since the tilt trembles. A pen that stands nearly straight, over 80°, keeps the
+  direction before. The finger and the mouse turn nothing. Refused: an outline that changes slowly with the clock; an
+  irregular start that becomes a circle.
 - **The board's rule on wet paper.** Wet paper paints as the board, at the pen's resolution:
-  a full brush covers, a brush under 95% of its load mixes (after 30 px, the most after 170 px; the board waits for a half,
+  a full brush covers, a brush under 95% of its load mixes (after 5% of its length, the most after 28%; the board waits for a half,
   120 px), and its edge fades over a rim of
-  1.5 px, so it has no steps. A full brush is empty after 600 px of stroke; on the board, which is smaller, after 240 px.
-  On bare paper, a line runs out in a point, 10 radii of the brush long, from 120 to 360 px: slowly,
-  then fast, then gently (Anna drew it, 2026-12-24).
+  1.5 px, so it has no steps. A full brush is empty after 1000 × (width / 100)^0.3 px of stroke (Anna,
+  2026-12-26); on the board, which is smaller, after 240 px. The smudge goes twice as far.
+  On bare paper, the end of a line starts at a fifth of its length: it narrows to 40%, gets soft and fades out. Across the
+  line, the paint is `1 - r^p`, with r from 0 at the center to 1 at the edge, and p from 10 to 1. To tune:
+  `long`, `power`, `endFrom`, `narrowest`, `sharpest` and `bluntest` in `Tune.res`. Refused: 600 px for each
+  width; 10 widths and at least 200 px, too short for a thin line; a hard point; the smudge as the end, with a round front; `1 - r^p` alone, whose center never fades.
   Tried and reverted on 2026-12-23: a brush that kept its load on bare paper, a mix from 60 px,
   and a shade where the edge faded before the center. The next try is a brush that picks paint
   at its front and lays it at its back.
@@ -230,8 +242,8 @@ wet paper and `mobile`. Refused: one option for each finger rule.
   modes of the edges, which needed a second layer, too slow live.
 - **Lines become pixels only when the person asks** (Anna, 2026-12-24). The switch to wet converts
   nothing: the vector lines stay above the paint. While lines are selected, the wet button shows
-  the squares of a line, and a tap turns these lines alone into pixels. On a phone, where the
-  finger always draws and selects nothing, a hold on the button shows that option above it, while the
+  the squares of a line, and a tap turns these lines alone into pixels. With no
+  selection, a hold on the button shows that option above it, on the phone and the iPad, while the
   pen draws vector lines: a slide there and a lift, or a tap, turns all the lines into pixels
   (Anna, 2026-12-26). The pixels lie in the tiles that the ink meets, at the
   sharpness of the screen at zoom 1. A zoom past it shows them. A brush mixes only the cells it
@@ -243,7 +255,7 @@ wet paper and `mobile`. Refused: one option for each finger rule.
   screen shows, at its pan and its zoom. Refused: one wet page, the first screen fixed at the
   first stroke, on a desk of its own, where the paint stopped.
 - **The eraser takes away a tile that it leaves bare.** With the eraser on, a touch on the
-  color or the line button turns it off, then opens the ring or dials the line.
+  color button turns it off, then opens the ring.
 - **A budget of 100 tiles with a picture,** about 2.75 MiB each on the GPU. A line in tiles
   already wet always soaks, for free. The other lines soak while the budget has room, the
   nearest the middle of the screen first; the rest stay ink, and a message says how many for
@@ -592,7 +604,7 @@ finger out of the window.
 
 **The center.** The center is cut on its diagonal. The top left half shows
 the color before the hold, and the bottom right half shows the selected
-color. The pen in the center opens the square; a finger there does nothing:
+color. The pen in the center, or the dot of a finger, opens the square:
 see [The center of the ring](#the-center-of-the-ring).
 
 Refused: the forking rings, where each crossing of an edge of the band opened
@@ -890,8 +902,8 @@ under every kind of palette.
   shows the board again, and the tools open from it.
 - **The eraser cleans the board.** Choose the eraser, then drag on the paint
   of the board: the paint in its band goes. A tap removes one spot. The
-  eraser has its own width, which a hold on it sets. A color brings the pen
-  back.
+  eraser has its own width, which the line button sets while it is on. Its opacity
+  does nothing here: it takes all the paint. A color brings the pen back.
 - **The brush has a load.** It is one brush with the wet paper: a color and
   a load, from full to empty. A tap on a well fills it with the well's color.
   A tap lays one dot. So the board holds as many dots of color as you want.
@@ -908,15 +920,14 @@ under every kind of palette.
 - **Undo works on the board.** A stroke, a dot or a rub is one step, in the
   same history as the page. Undo also gives the brush the paint it held,
   unless you filled it since.
-- **The board has a lock** (Anna, 2026-12-24), in its top corner on the side of
-  the hand. It is closed at each start, and a tap opens or closes it.
+- **The paint options decide what a touch on paint does** (Anna, 2026-12-26).
   - Closed, a touch on paint only takes its color, and the brush is full of
     it. It changes no paint, however far it moves, or with the eraser.
-  - Closed, a touch that starts on an empty place opens the lock until the
-    lift: it paints, also over the paint it meets.
+  - Closed, a touch that starts on an empty place paints until the lift, also
+    over the paint it meets.
   - Open, the board is a page in miniature: a stroke paints everywhere. A tap
     on paint, with less than 6 px of move, still takes its color.
-  - The sign is black in a thin white halo. Refused: a disc around it.
+  - Refused: a lock in the top corner of the board, one more sign over the paint.
   - Refused: a tap that picks and a drag that paints, told apart by the way of
     the touch, from 6 to 24 px. It was hard to know when to draw.
 - **A tap on an empty place lays a dot,** of the pen and of a finger. An empty brush that taps
@@ -1010,8 +1021,8 @@ from the prototype below in a few rules:
   way. The color button shows that load. The paper takes the paint rules of
   [Board](#board-b-paint-on-the-page): a load of 0.95 or more lays pure
   paint and takes none (the board: a half), and under it the brush takes more
-  and more of the paint under it. A full brush is empty after 600 pad units. The drop
-  is the refill on wet paper, a toggle (Anna, 2026-12-23). With the smudge, the brush stays dirty.
+  and more of the paint under it. A full brush is empty after 1000 × (width / 100)^0.3 pad units. The drop
+  is the refill on wet paper, a toggle (Anna, 2026-12-23). With the smudge, each lift cleans the brush, and the tip of ink too (Anna, 2026-12-26). Refused: a brush that stays dirty.
   With the refill, each lift fills the brush with the last color set, which the drop shows. A tap
   goes from one to the other, and a hold cleans the brush. A color chosen in the tray, a tap on the
   board and a long press that fills the brush put the refill on. Refused: a lift that empties the
@@ -1057,8 +1068,29 @@ strokes of ink are sharp above it.
 - **The load runs out.** A full brush is empty after 1500 px of strokes. An
   empty brush lays nothing on bare paper. It only mixes the paint that it
   crosses: it is a mixer. A new pick fills it again. On wet paper, the paint that it
-  crosses fills it to 35%, so its line goes on past the paint and ends in a point (Anna,
-  2026-12-26).
+  crosses turns it into the smudge.
+- **The smudge moves the paint** on wet paper (Anna, 2026-12-26). Each lane holds the mean of
+  what lies under it, front to back, bare paper too, and each cell goes toward this mean, up or
+  down. So both sides of an edge get soft, and what some cells lose, the others gain:
+  the total paint stays, to about 2%, since a lane reads 12 places and not each cell. Between two full
+  paints, nothing gets transparent. The lane keeps a part of its paint, 85% after a third of
+  a radius, so the trail goes farther out of a drawing; this only adds paint. A slow finger
+  gives the same trail as a fast one. To tune: `carries` and `reads` in `Tune.res`. The board does not.
+  Refused: a cell that never loses paint, where each shape kept its hard outline under the
+  smudge, as on glass. Refused: a brush that pulls paint down to its own amount, which erased
+  the ink. Refused: a smudge that drags each cell under it.
+- **An almost empty brush is the smudge** (Anna, 2026-12-26), from the first paint that it
+  meets until the lift: a little at a load of 72%, wholly at 35%. An earlier pass of the same stroke counts
+  as paint; the brush knows it by the paper just in front of it. A brush that meets no paint
+  keeps its line, which fades out. Refused: a brush that took a load from the paint and
+  laid it as a hard line, so an edge stayed sharp.
+- **The smudge has 24 lanes** across its way (Anna, 2026-12-26). Each lane holds its own color
+  and amount. So a wide smudge along lines keeps them apart;
+  across them, it gives one grey. The lanes turn with the way over half a radius, and a way
+  back keeps them on their side. A dot has no way, so a tap of the smudge changes nothing. The
+  tray shows the mean color, and the next stroke starts with it. Refused: one color for the
+  whole brush, a round blur. Refused: 8 lanes, where a thin line fell between two. To tune:
+  `lanes` in `Tune.res`.
 - **At 100%, a brush that mixes is wet** on wet paper: it takes the paint and lays it farther
   on. It gets drier with the opacity, down to 50%, where a touch lays 20% at its center and
   nothing at its edge (Anna, 2026-12-26). Refused: a dry brush at each opacity.
@@ -1144,7 +1176,22 @@ it, and moves the color toward its paint by the opacity at most. A tap, or a
 finger at rest, is then as light as the preview of the width; a second
 stroke adds more.
 
+#### The eraser
+
 The eraser takes the paint off its band, and it cuts the ink as before.
+Only the eraser removes paint: the brush never does, and the smudge only moves it (Anna, 2026-12-26). It
+has an opacity, on wet paper:
+
+- **One stroke takes at most the opacity off,** however often it comes back. A second
+  stroke takes more: at 30%, one leaves 70% of the paint, and two leave 49%.
+- **Its edge is hard at 100%,** and softer as the opacity goes down. At 30% and under, it
+  fades from its center to its edge, so a few strokes along the edge of a drawing blur it.
+- **The pictures of soaked ink and the dry pencil lines** fade by the same share.
+- **The vector lines, the paint of the brushes on dry paper and the board** know no opacity:
+  the eraser takes all.
+
+To tune: `softest` and `erases` in `Tune.res`.
+
 Undo and redo bring the paint back, for the last 30 steps. A reload keeps
 the paint.
 
@@ -1308,7 +1355,7 @@ only meaningful on a phone, so the option is named `mobile`. Refused: the
 name `docked`.
 
 **Mobile and the finger.** With `mobile`, the finger mode is always on,
-and the brush options show no finger switch: a phone has no pen, and two
+and the paint options show no finger switch: a phone has no pen, and two
 fingers already pan and zoom. Refused: the switch on a phone, where a tap on
 it left a finger that turned no option, and no pen to turn it back. The
 switch "zoom" (`screenWidth`) is on at the start, as on the croquis: the
@@ -1322,8 +1369,11 @@ in finger mode on the iPad. The lift of the dot and
 the small drop grow with it, and the thin dot just above the finger is the
 point that selects, with the small drop at the ring's top left showing the
 color. The ring of the color button lies so the dot starts on the pen's
-color, halfway out, as the pen on the iPad, inside the window. Near the bottom, it starts higher:
-it keeps 86 units under it, so the finger reaches the square of each hue (Anna, 2026-12-26).
+color, halfway out, as the pen on the iPad, inside the window. The dot always starts in the
+middle of the band: near an edge, the ring moves into the window and the dot goes with it. The dot
+then goes faster than the finger toward that edge, so the finger reaches the square of each hue
+(Anna, 2026-12-26). Refused: a ring that kept 86 units under it, where the dot started at its edge
+and the square opened at once.
 Refused: another design for the finger. Refused: the pen mode at the start
 of a phone, where a finger only moved a tray that cannot move. The phone
 page uses this tray: see [The finger](#the-finger).
@@ -1442,13 +1492,11 @@ well: the pen picks, and the well takes the pen's color.
   While it is on, its edge is the solid dark edge of the line button.
   Refused: a dark fill, much too visible. Undo and the eraser have a light
   background, `#fff6`, so a dark page does not show them much. A
-  tap on a well with a color also brings the pen back. A hold of the pen,
-  or of a finger on a phone, in finger mode or in pen mode, turns its width
-  with the dial of the line button, up and down only: the same round at
-  the top left of the pen or the finger, as wide as it erases, and the same
-  rule, four steps of 28 px an octave, or the same speed with no steps with the switch
-  "zoom". A move to the side changes nothing. Refused: the line of the old
-  dial above the pen for the eraser.
+  tap on a well with a color also brings the pen back. While it is on, the
+  line button is its dial (Anna, 2026-12-26): a drag sets its width and its opacity, with
+  the rules of the pen's dial, and the pen keeps its own. The button and the preview show a
+  white round in a black edge. A tap on the line button, or a touch on the color, brings
+  the pen back. Refused: a hold on the eraser that turned its width, with no opacity.
 
 **The floating bar.** Floating, the bar takes the seven columns of the
 wells (Anna, 2026-12-21): undo over the first, **the fill** over the
@@ -1525,10 +1573,9 @@ press is the help, so redo no longer repeats), **pressure**, **gravity**,
 the **drop** with wet paper (a tap goes from empty to half to full, a hold cleans the brush; the paper stays as
 it is), **zoom** (the setting `screenWidth`), the **finger**,
 a hand that points: the finger mode, and the **hand** at the far end, since it is
-set once (Anna, 2026-12-26). With wet paper they are seven, one line. The width of the eraser is the hold on the eraser of the bar: the
-eraser keeps its own width. Refused: a second eraser in the brush options,
-useless beside the one of the bar. Refused: the line button setting the
-eraser's width.
+set once (Anna, 2026-12-26). With wet paper they are seven, one line. The line button
+sets the width and the opacity of the eraser while the eraser is on. Refused: a second eraser in the brush options,
+useless beside the one of the bar.
 
 **The finger mode.** On, a finger draws as the pen does, as with the host's
 option `finger`, and acts on the tray as the pen. Off, the pen mode: a
@@ -1553,7 +1600,7 @@ rest of the tray. The open row of options and the help mode are not saved.
 
 A host that syncs sends only what stays once the tray is set up: the
 wells, the board, the palette, the hand, the rows, the size of the board,
-the drop, the paper and the width of the eraser. What changes all the time
+the drop, the paper and the width and the opacity of the eraser. What changes all the time
 stays on the device: the pen's color, width, opacity and pressure, its
 tool, the gravity, the finger and zoom switches and the place of the tray.
 A color on the pen sends nothing; a color in a well goes with the well.
@@ -1627,14 +1674,17 @@ canvas itself cannot be read: WebGL clears its buffer after each frame.
 
 ### The center of the ring
 
-The center holds no hexagons and no eyedropper. Under a finger it does
-nothing: the dot there gives back the color before the press, and a lift
-there keeps it. The pen in the center opens the square of lightness and
+The center holds no hexagons and no eyedropper. The pen in the center, or
+the dot of a finger, opens the square of lightness and
 strength, on the hue it had before it entered, or the color before the hold
 when it never left it. A crossing of the outer edge still opens the square
 too. A ring clamped into the window that starts with the pen in its center
 waits until the pen has been on the band. The ring of the paper and the page
 color is the same.
+
+Refused: a center that does nothing under a finger and gives back the color
+before the press. With the tray far down, the finger has little room to leave
+the ring, and the center is near.
 
 Refused: hexagons or an eyedropper in the center of the ring: the palette of
 fixed colors, the picker, the square hexagon, the width, the opacity and the
@@ -1756,8 +1806,8 @@ in the middle, too visible. Refused: a strip across the window for the
 handle. The size is saved and syncs with the tray. It moves and hides with the tray.
 Floating, its bottom corners are round. The paint shows up to its edges:
 no line on top. Refused: a line on top, which hid the first row.
-Its rules are those of [Board](#board-b-paint-on-the-page): a lock in its top
-corner says if a touch on paint takes the color or paints. Under the closed lock, a slide
+Its rules are those of [Board](#board-b-paint-on-the-page): with the paint options
+open, a stroke paints everywhere. With them closed, a touch on paint takes the color, and a slide
 from paint picks a color: a dot shows the place, 44 px above a finger, and a drop the
 color (Anna, 2026-12-26). A brush mixes with the paint ahead of it, and more as its load
 runs out. The lift of a stroke takes no color. Refused: a tap that cycles fixed sizes, and a
@@ -2115,8 +2165,9 @@ a kind that it does not know.
 - **The loss is 1 by default.** Each byte goes to the nearest step of 3, so it moves by 1 of
   255 at most. A second save changes nothing more. `~loss=0` keeps the paint as it is, and a
   larger loss makes a smaller file.
-- **WebP with no loss compresses the layers.** The host gives the encoder and the decoder, as
-  `~webp`, so the pen does not depend on a codec. Without them, the pen uses deflate. The
+- **WebP with no loss compresses the layers.** The pen depends on the
+  codec, `@jsquash/webp`, so each host can open each file; a page loads it at its first use.
+  With `~webp=None`, the pen saves with deflate. The
   decoder must give the exact bytes: a browser's own decoder multiplies the colors by the
   alpha.
 - **A tile that did not change keeps its bytes** from the last save.
@@ -2186,8 +2237,7 @@ of the chat or the list: the desk color does not come, but the pages and a PDF d
 in a JPEG, it takes the color around the drawing. Ink from the dark theme is light, so it is
 hard to see on a white ground.
 
-Safari writes no WebP: give a codec in `~lossy`. Without one, the preview there is a PNG with
-`alpha`, which is larger, and a JPEG without.
+Safari writes no WebP, so the same codec writes a WebP preview.
 
 ### Painting
 
