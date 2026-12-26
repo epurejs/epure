@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>pen · storage</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/src/playground/tabs.css">
+    <link rel="stylesheet" href="/storage/storage.css">
+  </head>
+  <body>
+    <nav class="tabs" aria-label="Pages"><a href="/chat.html">chat</a><a href="/storage.html" aria-current="page">storage</a></nav>
+    <main>
+      <section>
+        <h1>The paint: loss and size</h1>
+        <p>All the paint of your drawings, with each coding. Tap a row to see it below.</p>
+        <div class="scroll"><table id="codings"></table></div>
+        <p class="small"><b>Likeness</b> is the worst zone, by SSIMULACRA 2: 90 is the same to the eye, 70 is high quality, 50 is medium. <b>Visible change</b> is the share of the painted pixels that change enough to see, in the worst zone. <b>10 saves</b> is the likeness of the worst zone after ten saves, each from the one before. Strokes are not counted. The likeness is measured on the three busiest zones of each drawing, the size on all of it.</p>
+        <div class="bar" id="drawings"></div>
+        <div class="bar" id="views"></div>
+        <canvas id="look" width="1024" height="1024"></canvas>
+        <p id="says"></p>
+      </section>
+      <section>
+        <h1>The preview: the frame</h1>
+        <p>Each one is the real preview: JPEG 80, 780 pixels wide.</p>
+        <ul>
+          <li><b>Whole</b>: the tightest frame around all the paint, without the stray dots.</li>
+          <li><b>Fill</b>: cuts the thin ends to remove the empty paper. If the drawing is several small ones, it frames the busiest group.</li>
+          <li><b>Close</b>: the place where the most happens.</li>
+        </ul>
+        <div id="frames"></div>
+      </section>
+    </main>
+    <script type="module" src="/storage/page.mjs"></script>
+  </body>
+</html>

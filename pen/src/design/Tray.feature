@@ -11,13 +11,15 @@ Feature: Tray
   Floating, on the iPad and on the desktop, the tray shows two rows of
   wells, and a handle under it opens the board. With the host's option
   `mobile`, for a phone, the tray is the same, docked at the bottom (Anna,
-  2026-12-22): it takes the width of the window, shows one row of wells,
+  2026-12-22): it takes the width of the window, shows no wells at the start
+  (Anna, 2026-12-26: no wells, the ring and wet paper),
   and the board lies under it, down to the bottom of the window. The
   handle has its strip under the floating tray. Docked, it takes the place
   of the last well that shows, with a pill as wide as the cell: the right
   well of one row, the bottom right well of two (Anna, 2026-12-22). That
   well does not show. With no row of wells, it has its strip between the
-  panel and the board. A drag up on it makes the docked board larger.
+  panel and the board. A drag up on it makes the docked board larger. With no wells, a
+  drag up on the eraser does the same (Anna, 2026-12-26).
   Refused: the strip between the panel and the board under a row of wells. The fill and wet paper lie in the bar,
   docked too: an option shows only once. The handle lies at the right
   edge, inside the side of the panel, and a left hand mirrors it to the
@@ -76,12 +78,13 @@ Feature: Tray
   may blink. The line button beside it shows the pen's line as a dot. A
   drag from it sets the width and the opacity, and a tap opens the brush
   options, or closes them. The paint options and the brush options may show
-  at once, the paint options above. A tap on undo takes the last change
-  back, and a hold repeats it. A tap on the eraser chooses it, and a hold of
+  at once, the brush options above (Anna, 2026-12-26). A tap on undo takes the last change
+  back. A hold shows redo above it: a slide there and a lift, or a tap, does
+  redo. Refused (Anna, 2026-12-26): a hold that repeats undo. A tap on the eraser chooses it, and a hold of
   the pen or of a finger turns its width with the dial of the line button, up and down
   only: the same round at the top left of the pen or the finger, as wide as it erases,
-  and up widens and down thins by the same rule, in four steps of 36 px an
-  octave, or 80 px an octave with the switch zoom. A move to the side
+  and up widens and down thins by the same rule, in four steps of 28 px an
+  octave, and at the same speed with no steps with the switch zoom. A move to the side
   changes nothing: an eraser has no opacity.
   Refused: the line of the old dial above the pen for the eraser.
   Refused: the hold of 150 ms on the color before its ring opened: the press
@@ -124,8 +127,8 @@ Feature: Tray
   pen's color. Refused: a black background for a toggle that is on, much
   too visible.
 
-  The rows of options lie under the wells, the paint options above the
-  brush options, their icons of one size, seven a line, in the style of undo
+  The rows of options lie under the wells, the brush options above the
+  paint options, their icons of one size, seven a line, in the style of undo
   and the eraser. A row of more than seven icons goes on to a second line,
   and each row starts on a line of its own. The paint options, one line of
   seven: the most used first, on the strong side, the pick, the filled
@@ -169,7 +172,7 @@ Feature: Tray
   the pen mode: a finger scrolls and zooms the page, and on the tray it only
   moves the tray: on a well, an option, the handle or the bar, it acts on
   nothing. The four buttons of the bar are the exception: a finger taps
-  undo, and holds it to repeat, taps the color for the paint options and
+  undo, and holds it for redo, taps the color for the paint options and
   presses it for the ring of a phone, 1.8 times larger with its dot and
   drop, dials the line and taps it for the brush options, and taps the
   eraser on and off. The handle of the board answers a finger too: a tap
@@ -269,7 +272,7 @@ Feature: Tray
   The width is the dial of the line button. It starts from the pen's value,
   or with a selection, from the look of the selected lines. A move up
   raises the width, and a move down lowers it. The width moves through four
-  equal steps in each octave from 0.0625, and 36 px make an octave. The dial
+  equal steps in each octave from 0.0625, and 28 px make an octave. The dial
   goes down to 0: one step under the thinnest width. The pen, the selected lines and the eraser need a line, so the 0
   shows in red: the number written, and the line in the box above the pen.
   A lift at that red 0 gives the thinnest width, or 10%, and the selected
@@ -277,13 +280,19 @@ Feature: Tray
   end, the start slides with the pen, so a move back changes the value at
   once. A lift gives the value.
   With the switch zoom, the width is the dial of the line button: it sets
-  the width and the opacity at once. 80 px double the width, with no steps,
+  the width and the opacity at once. 28 px double the width, with no steps,
   and right and left set the opacity, 10% for each 20 px, from 5% to 100%.
   The preview of the line shows at the top left of the pen, at its top
   right for a left hand. Page units keep the steps: a text keeps a few
   widths, so a selection falls back on widths that its lines share.
-  Refused: with the switch zoom, 36 px for each octave in four steps, too
-  fine for a finger. Refused: the steps with the switch zoom, where a width
+  The numbers over the preview give the width and the opacity. With the
+  switch zoom they give the opacity alone: a width on the screen says
+  nothing about the line on the paper (Anna, 2026-12-26).
+  An opacity of 100% does not show. The center of the drag keeps the
+  opacity of the press: the start of the opacity does not slide at an end.
+  Refused: 36 px for an octave of steps, and 80 px with the switch zoom,
+  which were slow.
+  Refused: the steps with the switch zoom, where a width
   on the screen at any zoom has no common widths to fall back on.
   Refused: one fixed step for every width, which is too coarse for thin
   lines and too slow for wide ones.
@@ -332,7 +341,7 @@ Feature: Tray
   colors or the hexagons; a tap goes from one to the next. Under the ring,
   every well is free, and a press on the color button opens the ring. Under
   the Teacher colors, the first row is locked: its first five wells to
-  them, and its last two wells to lines of a fixed width, 1 and 1.75, with
+  them, and its last two wells to lines of a fixed width, 1 and 10, with
   no color. A tap gives them to the pen, and a long press opens the paint
   options, which hold the palette, to change it (Anna, 2026-12-24: a long
   press that did nothing looked broken). The other wells stay free, and the press opens the ring. Under the hexagons, a
@@ -402,7 +411,7 @@ Feature: Tray
   no finger switch: a phone has no pen, and two fingers already pan and
   zoom. The switch "zoom" is on at the start, as on the croquis: a line
   keeps its width on the screen, and the dial of the line is continuous,
-  80 px for each octave. The device keeps the person's later choice of the
+  28 px for each octave. The device keeps the person's later choice of the
   zoom over a reload. So a finger
   draws, and acts on every part of the tray, with the same features and the
   same gestures as on the iPad: a tap on the color or the line opens its
@@ -610,10 +619,26 @@ Feature: Tray
     When the pen taps the color button
     Then no options show
 
-  Scenario: A tap on the line opens the brush options under the paint options
+  Scenario: A tap on the line opens the brush options over the paint options
     Given the pen tapped the color button
     When the pen taps the line button
-    Then the paint options and the brush options are open, the paint options above
+    Then the paint options and the brush options are open, the brush options above
+
+  # A ring around the button, a line and a lane behind its options have one
+  # color: 30% of the contrast color for the ink, 15% for the paint (Anna,
+  # 2026-12-26). Refused: a lane that grows up around its button.
+
+  Scenario: The buttons are linked to the lanes of their options
+    Given the pen tapped the color button
+    When the pen taps the line button
+    Then the lane of the line button holds its options
+    And the lane of the color button holds its options
+
+  Scenario: The paper options lie in the lane of the color button
+    Given the pen tapped the color button
+    When the pen taps the option "paper"
+    Then the lane of the color button holds its options
+    And the lane of the color button has 2 lines
 
   Scenario: A tap on the color closes the paint options and keeps the brush options
     Given the pen tapped the color button
@@ -951,21 +976,21 @@ Feature: Tray
 
   # The brush options
 
-  Scenario: The brush options hold redo, the pressure, the gravity, the zoom, the hand and the finger
+  Scenario: The brush options hold redo, the pressure, the gravity, the zoom, the finger and the hand
     When the pen taps the line button
-    Then the brush options hold "redo, pressure, gravity, zoom, hand, finger"
+    Then the brush options hold "redo, pressure, gravity, zoom, finger, hand"
 
   Scenario: With wet paper, the brush options hold the drop
     Given the host allows wet paper
     When the pen taps the line button
-    Then the brush options hold "redo, pressure, gravity, drop, zoom, hand, finger"
+    Then the brush options hold "redo, pressure, gravity, drop, zoom, finger, hand"
 
   Scenario: On wet paper, the drop lies in the bar and the fill in the brush options
     Given the host allows wet paper
     And the pen paints on wet paper
     When the pen taps the line button
     Then the bar holds "undo, drop, color, line, wet, eraser"
-    And the brush options hold "redo, pressure, gravity, fill, zoom, hand, finger"
+    And the brush options hold "redo, pressure, gravity, fill, zoom, finger, hand"
 
   Scenario: The switch to wet paper gives the drop half
     Given the host allows wet paper
@@ -1026,12 +1051,16 @@ Feature: Tray
   Scenario: With wet paper, the brush options fit one line of seven
     Given the host allows wet paper
     When the pen taps the line button
-    Then the option "finger" is in column 7 of line 1 of the options
+    Then the option "hand" is in column 7 of line 1 of the options
 
-  Scenario: The brush options start on a line of their own under the paint options
+  Scenario: The hand lies at the far end of the brush options
+    When the pen taps the line button
+    Then the option "hand" is in column 7 of line 1 of the options
+
+  Scenario: The brush options start on a line of their own over the paint options
     Given the pen tapped the color button
     When the pen taps the line button
-    Then the option "redo" is in column 1 of line 2 of the options
+    Then the option "redo" is in column 1 of line 1 of the options
 
   # The finger mode
 
@@ -1108,7 +1137,7 @@ Feature: Tray
   Scenario: While a well is selected, the line button's width and opacity go into it and turn on
     Given the pen is set to the width 4 at 50%
     And the pen held the "red" well
-    When the pen drags the line button by (40,-36) past the safe zone
+    When the pen drags the line button by (40,-28) past the safe zone
     Then the "red" well holds the width 8 at 70%
     And the option "line" is on
     And the option "opacity" is on
@@ -1184,7 +1213,7 @@ Feature: Tray
     And the pen tapped the line button
     And the pen held the "red" well
     When the pen taps the "blue" well
-    Then the paint options and the brush options are open, the paint options above
+    Then the paint options and the brush options are open, the brush options above
 
   Scenario: In finger mode, a finger hold on a well opens its options
     Given the finger mode is turned on
@@ -1522,7 +1551,7 @@ Feature: Tray
   # The brushes of the host
   #
   # A host can give brushes, by name: gouache, which is the wet paper of the
-  # pad, oil and ink on the phone page. A long press on the drop opens their
+  # pad, ink and the pencil on the phone page. A long press on the drop opens their
   # list: a slide onto a brush and a lift, or a tap on it, gives it to the pen,
   # which then paints. The tap on wet paper goes from the brush to vector lines
   # and back. With no brushes, a long press on the drop cleans the brush.
@@ -1534,21 +1563,21 @@ Feature: Tray
   # take it back.
 
   Scenario: A long press on the drop opens the brushes
-    Given the host gives the brushes "gouache, oil, ink"
+    Given the host gives the brushes "gouache, ink, pencil"
     And the pen paints on wet paper
     When the pen holds the option "drop"
     Then the list of the brushes is open
 
   Scenario: A slide onto a brush and a lift give it to the pen
-    Given the host gives the brushes "gouache, oil, ink"
+    Given the host gives the brushes "gouache, ink, pencil"
     And the pen paints on wet paper
     And the pen held the option "drop"
-    When the pen slides to the brush "oil" and lifts
-    Then the host heard the brush "oil", to paint
+    When the pen slides to the brush "pencil" and lifts
+    Then the host heard the brush "pencil", to paint
     And the list of the brushes is closed
 
   Scenario: A lift keeps the list open, and a tap on a brush gives it
-    Given the host gives the brushes "gouache, oil, ink"
+    Given the host gives the brushes "gouache, ink, pencil"
     And the pen paints on wet paper
     And the pen held the option "drop"
     And the pen lifted
@@ -1557,7 +1586,7 @@ Feature: Tray
     And the list of the brushes is closed
 
   Scenario: A touch out of the list closes it and keeps the brush
-    Given the host gives the brushes "gouache, oil, ink"
+    Given the host gives the brushes "gouache, ink, pencil"
     And the pen paints on wet paper
     And the pen held the option "drop"
     And the pen lifted
@@ -1566,7 +1595,7 @@ Feature: Tray
     And the host heard no brush
 
   Scenario: The brush of a well holds its mixing mode too
-    Given the host gives the brushes "gouache, oil, ink"
+    Given the host gives the brushes "gouache, ink, pencil"
     And the brush of the pen is "ink" with the mode "multiply"
     And the pen held the "red" well
     When the pen taps the option "brush"
@@ -1574,7 +1603,7 @@ Feature: Tray
     And the option "brush" is on
 
   Scenario: A second tap takes the brush of the well away
-    Given the host gives the brushes "gouache, oil, ink"
+    Given the host gives the brushes "gouache, ink, pencil"
     And the pen held the "red" well
     And the pen tapped the option "brush"
     When the pen taps the option "brush"
@@ -1588,7 +1617,7 @@ Feature: Tray
     Then the "red" well holds the mode "pigment"
 
   Scenario: A tap on a well gives the pen its brush and its mode
-    Given the host gives the brushes "gouache, oil, ink"
+    Given the host gives the brushes "gouache, ink, pencil"
     And the pen paints on wet paper
     And the "blue" well is given the brush "ink" with the mode "add"
     When the pen taps the "blue" well
@@ -1596,21 +1625,21 @@ Feature: Tray
     And the mixing mode of the pen is "add"
 
   Scenario: On vector lines, the brush of a well waits
-    Given the host gives the brushes "gouache, oil, ink"
+    Given the host gives the brushes "gouache, ink, pencil"
     And the "blue" well is given the brush "ink" with the mode "add"
     When the pen taps the "blue" well
     Then the host heard the brush "ink", not to paint
     And the mixing mode of the pen is "add"
 
   Scenario: After the change to pixels, the pen paints with its last brush
-    Given the host gives the brushes "gouache, oil, ink"
+    Given the host gives the brushes "gouache, ink, pencil"
     And the brush of the pen is "ink" with the mode "over"
     And the pen drew 1 lines on the page
     When the pen turns all the lines into pixels
     Then the host heard the brush "ink", to paint
 
   Scenario: A hold on a well changes no brush and no mode
-    Given the host gives the brushes "gouache, oil, ink"
+    Given the host gives the brushes "gouache, ink, pencil"
     And the pen paints on wet paper
     And the "blue" well is given the brush "ink" with the mode "add"
     When the pen holds the "blue" well
@@ -1624,7 +1653,7 @@ Feature: Tray
     Then the mixing mode of the pen is "multiply"
 
   Scenario: The brush of a well comes back with the saved settings
-    Given the host gives the brushes "gouache, oil, ink"
+    Given the host gives the brushes "gouache, ink, pencil"
     And the brush of the pen is "ink" with the mode "multiply"
     And the pen held the "red" well
     And the pen tapped the option "brush"
@@ -1645,6 +1674,7 @@ Feature: Tray
 
   Scenario: Mobile, a left hand has the handle in the left well
     Given a mobile pad in a window of 390 by 844
+    And the person chose 1 rows of wells
     And a left hand
     Then the handle takes the cell of well 7
     And the handle lies left of well 1
@@ -1664,12 +1694,34 @@ Feature: Tray
     Given a mobile pad in a window of 390 by 844
     Then the tray lies at the bottom of the window, across its width
 
-  Scenario: Mobile, the tray shows one row of wells
+  Scenario: Mobile, the tray starts with no wells, the ring and the open board
     Given a mobile pad in a window of 390 by 844
-    Then the tray shows 1 rows of wells
+    Then the tray shows 0 rows of wells
+    And the picker is "R"
+    And the handle lies over the board
+
+  Scenario: Mobile starts on wet paper, where the host allows it
+    Given the host allows wet paper
+    And a mobile pad in a window of 390 by 844
+    Then the paper is "wet"
+
+  Scenario: Mobile, with no wells, a drag up on the eraser opens the board
+    Given a mobile pad in a window of 390 by 844
+    And a finger tapped the handle
+    When a finger drags from the eraser by (0,-200)
+    Then the board shows some rows
+    And the tool is "ink"
+
+  Scenario: Mobile, with wells, a drag up on the eraser does nothing
+    Given a mobile pad in a window of 390 by 844
+    And the person chose 1 rows of wells
+    And a finger tapped the handle
+    When a finger drags from the eraser by (0,-200)
+    Then the board shows 0 rows
 
   Scenario: Mobile, the handle takes the place of the right well
     Given a mobile pad in a window of 390 by 844
+    And the person chose 1 rows of wells
     Then the board shows under the wells
     And the handle takes the cell of well 7
     And well 7 does not show
@@ -1678,12 +1730,12 @@ Feature: Tray
     Given a mobile pad in a window of 390 by 844
     And the pen opened the paint options
     And the pen tapped the option "rows"
-    And the pen tapped the option "rows"
     Then the tray shows 2 rows of wells
     And the handle takes the cell of well 14
 
   Scenario: Mobile, with no row of wells, the handle lies over the board
     Given a mobile pad in a window of 390 by 844
+    And the person chose 1 rows of wells
     And the pen opened the paint options
     When the pen taps the option "rows"
     Then the tray shows 0 rows of wells
@@ -1780,7 +1832,7 @@ Feature: Tray
     Given a mobile pad in a window of 390 by 844
     When a finger taps the color button
     And a finger taps the line button
-    Then the paint options and the brush options are open, the paint options above
+    Then the paint options and the brush options are open, the brush options above
     And the tray lies at the bottom of the window, across its width
 
   Scenario: Mobile, a finger press on the color opens the ring above the finger, with the dot on its color
@@ -1791,6 +1843,19 @@ Feature: Tray
     And the band shows the color of the "blue" well at the dot
     And the dot is halfway between the center and the outer edge
     And the ring is inside the window
+
+  # With no wells and no board, the bar lies at the bottom of the phone. The
+  # ring keeps 86 units under it, 46 for the finger under its dot and 40 for its
+  # way on the square, and starts higher (Anna, 2026-12-26): else the finger
+  # could not leave the ring on the side of the blue.
+
+  Scenario: On mobile, with no wells and no board, the finger reaches the square of blue
+    Given a mobile pad in a window of 390 by 844
+    And a finger tapped the handle
+    When a finger presses the color button and slides out over the hue of the "blue" well
+    Then the square is open on the hue of the "blue" well
+    And the finger has at least 60 px under it
+    And the square lies whole in the window
 
   Scenario: On mobile, a square that would cross the edge lies whole in the window
     Given a mobile pad in a window of 390 by 844
@@ -1839,7 +1904,7 @@ Feature: Tray
   Scenario: Mobile, a finger drag on the line sets the width
     Given a mobile pad in a window of 390 by 844
     And the pen is set to the width 4 at 100%
-    When a finger drags the line button by (0,-80)
+    When a finger drags the line button by (0,-28)
     Then the pen has the width 8 at 100%
 
   Scenario: Mobile, a finger hold on a well opens its options, and they change only the well
@@ -1876,6 +1941,7 @@ Feature: Tray
 
   Scenario: Mobile, the rows show none after one, then two
     Given a mobile pad in a window of 390 by 844
+    And the person chose 1 rows of wells
     And the pen opened the paint options
     When the pen taps the option "rows"
     Then the tray shows 0 rows of wells
@@ -2275,21 +2341,21 @@ Feature: Tray
   Scenario: Four steps up double the width
     Given the pen tapped the "brush 8" well
     And the pen opened the width of the pen
-    When the pen moves up 36 px
+    When the pen moves up 28 px
     And the pen lifts
     Then the pen has the width 16 at 100%
 
   Scenario: Four steps down halve the width
     Given the pen tapped the "brush 8" well
     And the pen opened the width of the pen
-    When the pen moves down 36 px
+    When the pen moves down 28 px
     And the pen lifts
     Then the pen has the width 4 at 100%
 
   Scenario: Down and right, only the height counts
     Given the pen tapped the "brush 8" well
     And the pen opened the width of the pen
-    When the pen moves down 36 px
+    When the pen moves down 28 px
     And the pen moves right 30 px
     And the pen lifts
     Then the pen has the width 4 at 100%
@@ -2297,7 +2363,7 @@ Feature: Tray
   Scenario: The width has no upper limit
     Given the pen tapped the "brush 8" well
     And the pen opened the width of the pen
-    When the pen moves up 324 px
+    When the pen moves up 252 px
     And the pen lifts
     Then the pen has the width 4096 at 100%
 
@@ -2311,14 +2377,14 @@ Feature: Tray
   Scenario: A move in the width keeps the opacity
     Given the pen tapped the "highlighter" well
     And the pen opened the width of the pen
-    When the pen moves up 36 px
+    When the pen moves up 28 px
     And the pen lifts
     Then the pen has the width 32 at 35%
 
   # With the switch zoom, the width of a ring has no steps
   #
   # With the switch zoom, the width of a ring is the dial of the line
-  # button: 80 px double the width with no steps, and right and left set
+  # button: 28 px double the width with no steps, and right and left set
   # the opacity at once.
 
   Scenario: With the switch zoom, the preview of the width shows at the top left of the pen
@@ -2351,19 +2417,19 @@ Feature: Tray
     When the pen opens the width of the pen
     Then the preview of the line shows at the top right of the pen
 
-  Scenario: With the switch zoom, 80 px up double the width
+  Scenario: With the switch zoom, 28 px up double the width
     Given the width stays on the screen at any zoom
     And the pen tapped the "brush 8" well
     And the pen opened the width of the pen
-    When the pen moves up 80 px
+    When the pen moves up 28 px
     And the pen lifts
     Then the pen has the width 16 at 100%
 
-  Scenario: With the switch zoom, 80 px down halve the width
+  Scenario: With the switch zoom, 28 px down halve the width
     Given the width stays on the screen at any zoom
     And the pen tapped the "brush 8" well
     And the pen opened the width of the pen
-    When the pen moves down 80 px
+    When the pen moves down 28 px
     And the pen lifts
     Then the pen has the width 4 at 100%
 
@@ -2387,7 +2453,7 @@ Feature: Tray
     Given the width stays on the screen at any zoom
     And the pen tapped the "highlighter" well
     And the pen opened the width of the pen
-    When the pen moves up 80 px
+    When the pen moves up 28 px
     And the pen moves right 20 px past the safe zone
     And the pen lifts
     Then the pen has the width 32 at 45%
@@ -2396,7 +2462,7 @@ Feature: Tray
     Given the width stays on the screen at any zoom
     And the pen tapped the "brush 8" well
     And the pen opened the width of the pen
-    When the pen moves up 80 px
+    When the pen moves up 28 px
     And the pen moves left 30 px past the safe zone
     And the pen lifts
     Then the pen has the width 16 at 85%
@@ -2405,7 +2471,7 @@ Feature: Tray
     Given the width stays on the screen at any zoom
     And the pen tapped the "brush 8" well
     And the pen opened the width of the pen
-    When the pen moves down 80 px
+    When the pen moves down 28 px
     And the pen moves right 30 px
     And the pen lifts
     Then the pen has the width 4 at 100%
@@ -2415,7 +2481,7 @@ Feature: Tray
     And a left hand
     And the pen tapped the "brush 8" well
     And the pen opened the width of the pen
-    When the pen moves up 80 px
+    When the pen moves up 28 px
     And the pen lifts
     Then the pen has the width 16 at 100%
 
@@ -2423,7 +2489,7 @@ Feature: Tray
     Given the width stays on the screen at any zoom
     And the pen tapped the "brush 8" well
     And the pen opened the width of the pen
-    When the pen moves up 720 px
+    When the pen moves up 252 px
     And the pen lifts
     Then the pen has the width 4096 at 100%
 
@@ -2435,21 +2501,21 @@ Feature: Tray
     And the pen lifts
     Then the pen has the width 0.0625 at 100%
 
-  Scenario: With the switch zoom, 20 px up from 1 give about 1.189
+  Scenario: With the switch zoom, 7 px up from 1 give about 1.189
     Given the width stays on the screen at any zoom
     And the pen is set to the width 1 at 100%
     And the pen tapped the "red" well
     And the pen opened the width of the pen
-    When the pen moves up 20 px
+    When the pen moves up 7 px
     And the pen lifts
     Then the pen has a width of about 1.189
 
-  Scenario: With the switch zoom, 20 px down from 1 give about 0.841
+  Scenario: With the switch zoom, 7 px down from 1 give about 0.841
     Given the width stays on the screen at any zoom
     And the pen is set to the width 1 at 100%
     And the pen tapped the "red" well
     And the pen opened the width of the pen
-    When the pen moves down 20 px
+    When the pen moves down 7 px
     And the pen lifts
     Then the pen has a width of about 0.841
 
@@ -2458,7 +2524,7 @@ Feature: Tray
     And the pen is set to the width 1.1 at 100%
     And the pen tapped the "red" well
     And the pen opened the width of the pen
-    When the pen moves up 80 px
+    When the pen moves up 28 px
     And the pen lifts
     Then the pen has a width of about 2.2
 
@@ -2469,7 +2535,7 @@ Feature: Tray
     And the pen moved down 800 px
     When the pen moves up 1 px
     And the pen lifts
-    Then the pen has a width of about 0.063
+    Then the pen has a width of about 0.064
 
   # The line above the pen writes its width in few characters
 
@@ -2504,7 +2570,7 @@ Feature: Tray
   Scenario: The line button follows a move in the width
     Given the pen tapped the "brush 8" well
     And the pen opened the width of the pen
-    When the pen moves up 36 px
+    When the pen moves up 28 px
     And the pen lifts
     Then the line button shows the width 16 at 100%
 
@@ -2562,7 +2628,7 @@ Feature: Tray
   Scenario: A width set on the ring of the pen goes to the pen
     Given the pen tapped the "brush 8" well
     And the pen opened the width of the pen
-    When the pen moves up 36 px
+    When the pen moves up 28 px
     And the pen lifts
     Then the pen has the width 16 at 100%
 
@@ -2595,7 +2661,7 @@ Feature: Tray
   Scenario: One step down from 0.0625 gives the pen the width 0
     Given the pen is set to the width 0.0625 at 100%
     And the pen opened the width of the pen
-    When the pen moves down 9 px
+    When the pen moves down 7 px
     Then the line shows the width 0
 
   Scenario: After the width of the pen reaches 0, a move up gives 0.0625 at once
@@ -2864,7 +2930,7 @@ Feature: Tray
   Scenario: On mobile, a finger's long press on the eraser sets its width
     Given a mobile pad in a window of 390 by 844
     When a finger holds the tool "eraser"
-    And the finger moves up 80 px
+    And the finger moves up 28 px
     And the finger lifts
     Then the eraser has the width 24
     And the tool is "eraser"
@@ -2877,7 +2943,7 @@ Feature: Tray
   Scenario: In pen mode, a finger's long press on the eraser sets its width too
     Given the width stays on the screen at any zoom
     When a finger holds the tool "eraser"
-    And the finger moves up 80 px
+    And the finger moves up 28 px
     And the finger lifts
     Then the eraser has the width 24
 
@@ -2887,22 +2953,22 @@ Feature: Tray
     And the pen lifts
     Then the eraser has the width 12
 
-  Scenario: With the switch zoom, 80 px up from a hold on the eraser double its width
+  Scenario: With the switch zoom, 28 px up from a hold on the eraser double its width
     Given the width stays on the screen at any zoom
     And the pen held the tool "eraser"
-    When the pen moves up 80 px
+    When the pen moves up 28 px
     And the pen lifts
     Then the eraser has the width 24
 
   Scenario: A move up from a hold on the eraser widens it
     Given the pen held the tool "eraser"
-    When the pen moves up 36 px
+    When the pen moves up 28 px
     And the pen lifts
     Then the eraser has the width 24
 
   Scenario: A move down from a hold on the eraser thins it
     Given the pen held the tool "eraser"
-    When the pen moves down 36 px
+    When the pen moves down 28 px
     And the pen lifts
     Then the eraser has the width 6
 
@@ -2955,9 +3021,45 @@ Feature: Tray
     When the pen taps the tool "undo"
     Then the page is blank
 
-  Scenario: A hold on undo repeats it
-    Given the pen drew 3 lines on the page
-    When the pen stays 700 ms on the tool "undo"
+  Scenario: A hold on undo shows redo above it, and takes nothing back
+    Given the pen drew 1 lines on the page
+    And the tray is at (700,300) in a window of 1024 by 768
+    When the pen holds the tool "undo"
+    Then redo shows above undo
+    When the pen slides to redo and lifts
+    Then the page has 1 lines
+
+  Scenario: A hold on undo, a slide to redo and a lift bring the change back
+    Given the pen drew 1 lines on the page
+    And the pen tapped the tool "undo"
+    And the pen holds the tool "undo"
+    When the pen slides to redo and lifts
+    Then the page has 1 lines
+    And redo is hidden
+
+  Scenario: After the lift, redo stays for a tap
+    Given the pen drew 1 lines on the page
+    And the pen tapped the tool "undo"
+    And the pen stays 700 ms on the tool "undo"
+    When the pen taps redo above undo
+    Then the page has 1 lines
+    And redo is hidden
+
+  Scenario: A touch on the tray closes redo
+    Given the pen stays 700 ms on the tool "undo"
+    When the pen taps the "red" well
+    Then redo is hidden
+
+  Scenario: While a view follows the selection, each undo takes one line back
+    Given the box of the selection is watched
+    And the pen drew 4 lines on the page
+    When the pen taps the tool "undo"
+    Then the page has 3 lines
+    When the pen taps the tool "undo"
+    Then the page has 2 lines
+    When the pen taps the tool "undo"
+    Then the page has 1 lines
+    When the pen taps the tool "undo"
     Then the page is blank
 
   # The options at the start
@@ -3208,12 +3310,12 @@ Feature: Tray
     When the pen taps the "brush 8" well
     Then the pen has the width 8 at 100%
 
-  Scenario: Under Teacher, the last two wells of the first row are lines of 1 and 1.75
+  Scenario: Under Teacher, the last two wells of the first row are lines of 1 and 10
     Given the picker shows the Teacher colors
     When the pen taps the well 5
     Then the pen has the width 1 at 100%
     And the pen taps the well 6
-    And the pen has the width 1.75 at 100%
+    And the pen has the width 10 at 100%
 
   Scenario: Under Teacher, a hold on a fixed line opens the paint options
     Given the picker shows the Teacher colors
@@ -3621,7 +3723,7 @@ Feature: Tray
     And the pen drew 2 lines on the page
     And a finger circled the first line
     And the pen opened the width of the pen
-    When the pen moves up 36 px
+    When the pen moves up 28 px
     And the pen lifts
     Then the first line has the width 6 at 100%
 
@@ -3669,7 +3771,7 @@ Feature: Tray
     And the pen drew 2 lines on the page
     And a finger circled the first line
     And the pen opened the width of the pen
-    When the pen moves up 36 px
+    When the pen moves up 28 px
     Then the first line has the width 6 at 100%
 
   Scenario: At the width 0, the selected line shows the width 0.0625
@@ -3806,7 +3908,7 @@ Feature: Tray
     And the pen tapped the "brush 1.5" well
     And a finger circled the first two lines
     And the pen opened the width of the pen
-    When the pen moves up 36 px
+    When the pen moves up 28 px
     And the pen lifts
     Then the second line has the width 3 at 100%
 
@@ -3833,7 +3935,7 @@ Feature: Tray
     Given the page is zoomed to 2
     And the pen tapped the "brush 3" well
     And the pen opened the width of the pen
-    When the pen moves up 36 px
+    When the pen moves up 28 px
     And the pen lifts
     Then the pen has the width 6 at 100%
 
@@ -3864,7 +3966,7 @@ Feature: Tray
     And the page is zoomed to 2
     And the pen tapped the "brush 3" well
     And the pen opened the width of the pen
-    When the pen moves up 80 px
+    When the pen moves up 28 px
     And the pen lifts
     Then the pen has the width 6 at 100%
 
@@ -3872,7 +3974,7 @@ Feature: Tray
     Given the host allows wet paper
     And the pen paints on wet paper
     And the pen opened the width of the pen
-    When the pen moves up 400 px
+    When the pen moves up 310 px
     Then the line shows the width 2560
 
   # One size unit keeps the size on the glass
@@ -3946,7 +4048,7 @@ Feature: Tray
 
   Scenario: A reload keeps the width of the eraser
     Given the pen held the tool "eraser"
-    And the pen moved up 36 px
+    And the pen moved up 28 px
     And the pen lifted
     When the host loads the pad again from its settings
     Then the eraser has the width 24
@@ -4007,7 +4109,7 @@ Feature: Tray
   # widens the line and down thins it, with no upper limit, down to 0.0625.
   # In page units, the width moves in the steps of the width of the ring: 36
   # px double it, in four steps, so lines fall back on a few widths. With the
-  # switch zoom, 80 px double it, with no steps. On wet paper, the width
+  # switch zoom, 28 px double it, with no steps. On wet paper, the width
   # keeps no limit. Right raises the opacity and left lowers it:
   # 10% for each 20 px, from 5% to 100%. A left hand keeps right for more.
   # The preview of the line moves with the pointer, at its top left, as wide
@@ -4039,31 +4141,31 @@ Feature: Tray
     And the pen has the color of the "red" well
     And the page is blank
 
-  Scenario: A drag of 36 px up doubles the width of the pen
+  Scenario: A drag of 28 px up doubles the width of the pen
     Given the pen is set to the width 4 at 100%
-    When the pen drags the line button by (0,-36)
+    When the pen drags the line button by (0,-28)
     Then the pen has the width 8 at 100%
 
-  Scenario: A drag of 9 px up gives the next step of the width
+  Scenario: A drag of 7 px up gives the next step of the width
     Given the pen is set to the width 4 at 100%
-    When the pen drags the line button by (0,-9)
+    When the pen drags the line button by (0,-7)
     Then the pen has the width 5 at 100%
 
-  Scenario: With the switch zoom, a drag of 80 px up doubles the width of the pen
+  Scenario: With the switch zoom, a drag of 28 px up doubles the width of the pen
     Given the width stays on the screen at any zoom
     And the pen is set to the width 4 at 100%
-    When the pen drags the line button by (0,-80)
+    When the pen drags the line button by (0,-28)
     Then the pen has the width 8 at 100%
 
-  Scenario: With the switch zoom, a drag of 40 px up widens the line with no step
+  Scenario: With the switch zoom, a drag of 14 px up widens the line with no step
     Given the width stays on the screen at any zoom
     And the pen is set to the width 4 at 100%
-    When the pen drags the line button by (0,-40)
+    When the pen drags the line button by (0,-14)
     Then the pen has a width of about 5.657
 
-  Scenario: A drag of 36 px down halves the width of the pen
+  Scenario: A drag of 28 px down halves the width of the pen
     Given the pen is set to the width 4 at 100%
-    When the pen drags the line button by (0,36)
+    When the pen drags the line button by (0,28)
     Then the pen has the width 2 at 100%
 
   Scenario: The width of the line button stops at the thinnest
@@ -4073,14 +4175,14 @@ Feature: Tray
 
   Scenario: The width of the line button has no upper limit
     Given the pen is set to the width 4 at 100%
-    When the pen drags the line button by (0,-360)
+    When the pen drags the line button by (0,-280)
     Then the pen has the width 4096 at 100%
 
   Scenario: On wet paper, the line button keeps no limit
     Given the host allows wet paper
     And the pen paints on wet paper
     And the pen is set to the width 64 at 100%
-    When the pen drags the line button by (0,-80)
+    When the pen drags the line button by (0,-60)
     Then the pen has the width 256 at 100%
 
   Scenario: A drag of 20 px right past the safe zone adds 10% of opacity
@@ -4095,7 +4197,7 @@ Feature: Tray
 
   Scenario: A drag up and right sets the width and the opacity at once
     Given the pen is set to the width 4 at 50%
-    When the pen drags the line button by (40,-36) past the safe zone
+    When the pen drags the line button by (40,-28) past the safe zone
     Then the pen has the width 8 at 70%
 
   Scenario: A left hand keeps right for more opacity
@@ -4106,7 +4208,7 @@ Feature: Tray
 
   Scenario: The line button fills no well
     Given the pen is set to the width 4 at 100%
-    When the pen drags the line button by (0,-80)
+    When the pen drags the line button by (0,-28)
     Then the "text" well keeps what it held
     And the "brush 1.5" well keeps what it held
 
@@ -4114,7 +4216,7 @@ Feature: Tray
     Given the finger mode is turned on
     And the tray is at (100,100) in a window of 1000 by 800
     And the pen is set to the width 4 at 100%
-    When a finger drags the line button by (0,-36)
+    When a finger drags the line button by (0,-28)
     Then the pen has the width 8 at 100%
     And the tray is at (100,100)
 
@@ -4122,7 +4224,7 @@ Feature: Tray
     Given the pen is set to the width 3 at 100%
     And the pen drew 2 lines on the page
     And a finger circled the first line
-    When the pen drags the line button by (0,-36)
+    When the pen drags the line button by (0,-28)
     Then the first line has the width 6 at 100%
     And the second line has the width 3 at 100%
     And the pen has the width 3 at 100%
@@ -4136,11 +4238,73 @@ Feature: Tray
     When a finger taps the line button
     Then the brush options are open
 
+  Scenario: The dial shows its width and its opacity in small numbers
+    Given the tray is at (700,300) in a window of 1024 by 768
+    And the pen is set to the width 4 at 50%
+    When the pen touches the line button
+    Then the numbers of the dial are "4 · 50%", over the preview
+
+  Scenario: An opacity of 100% does not show
+    Given the tray is at (700,300) in a window of 1024 by 768
+    And the pen is set to the width 4 at 100%
+    When the pen touches the line button
+    Then the numbers of the dial are "4", over the preview
+
+  Scenario: With the switch zoom, the dial shows no number at 100%
+    Given the width stays on the screen at any zoom
+    And the pen is set to the width 4 at 100%
+    When the pen touches the line button
+    Then the dial shows no number
+
+  Scenario: From 100%, a move right and a little back left keep 100%
+    Given the pen is set to the width 4 at 100%
+    When the pen touches the line button
+    And the pen moves by (200,0)
+    And the pen moves by (-10,0)
+    Then the dial is at 100%
+
+  Scenario: From 100%, a move right then left of the center lowers the opacity
+    Given the pen is set to the width 4 at 100%
+    When the pen touches the line button
+    And the pen moves by (200,0)
+    And the pen moves by (-200,0)
+    And the pen moves left 20 px past the safe zone
+    Then the dial is at 90%
+
+  Scenario: The center of the dial gives back the opacity of the press
+    Given the pen is set to the width 4 at 50%
+    When the pen touches the line button
+    And the pen moves by (400,0)
+    And the pen moves by (-400,0)
+    Then the dial is at 50%
+
+  Scenario: The width of the eraser shows its number alone
+    When the pen holds the tool "eraser"
+    Then the numbers of the eraser hold no opacity
+
+  Scenario: With the switch zoom, the dial shows its opacity alone
+    Given the tray is at (700,300) in a window of 1024 by 768
+    And the width stays on the screen at any zoom
+    And the pen is set to the width 4 at 50%
+    When the pen touches the line button
+    Then the numbers of the dial are "50%", over the preview
+
+  Scenario: At the width 0, a slow move down keeps the eraser at 0
+    Given the pen held the tool "eraser"
+    And the pen moves down 400 px
+    When the pen moves down 2 px
+    Then the line shows in red
+
+  Scenario: With the switch zoom, the eraser shows no number
+    Given the width stays on the screen at any zoom
+    When the pen holds the tool "eraser"
+    Then the eraser shows no number
+
   Scenario: The preview of the line shows at the top left of the pen
     Given the tray is at (100,400) in a window of 1000 by 800
     And the pen is set to the width 4 at 100%
     When the pen touches the line button
-    And the pen moves by (0,-36)
+    And the pen moves by (0,-28)
     Then the preview of the line is 8 px wide, at the top left of the pen
 
   Scenario: At zoom 2, the preview of a width 3 is 6 px wide
@@ -4151,7 +4315,7 @@ Feature: Tray
     Then the preview of the line is 6 px wide, at the top left of the pen
 
   Scenario: The lift hides the preview
-    When the pen drags the line button by (0,-80)
+    When the pen drags the line button by (0,-28)
     Then no preview shows
 
   Scenario: At zoom 2, the dot of the line button shows a width of 3 as 6 px

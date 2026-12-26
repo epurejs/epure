@@ -5,14 +5,14 @@
 - All the finger features are built in the pen, and the fixed ring. The pen passes 911 of 911 scenarios, the surface 92 of 92, and lea is built.
 - Not committed yet: the phone view with the croquis palette (`Dock.res`, `PhoneView.res`, `Phone.feature`, `pen/phone.html`, `pen.css`), the Tray prose of the pen cell, the fixed ring, `pen/croquis/`, and PEN.md.
 - To try: the phone https://ma.tail8e99c9.ts.net:8444/phone.html, the iPad https://ma.tail8e99c9.ts.net:8444/play.html.
-- The croquis `finger/` is the reference until it is erased: read-only, committed (1867f91), with a copy in `~/git/epure-finger-croquis-2026-12-20/`. Do not rewrite it.
+- The croquis is erased from `finger/` (Anna, 2026-12-26). It stays in git (1867f91), and as a copy in `~/git/epure-finger-croquis-2026-12-20/`. `pnpm dev` in `finger/` now shows the chat of the pen.
 
 ## Plan
 
 - [ ] Anna tries the phone page and the iPad
 - [ ] Commit the phone view and PEN.md (on Anna's word)
 - [ ] Check the back swipe guard by hand on Android
-- [ ] Erase `finger/`, and its line in `pnpm-workspace.yaml` (on Anna's word)
+- [x] Erase the croquis in `finger/`; the folder stays, to serve the chat
 - [x] Find why the tray does not show in maia's "look": maia's build was stale; a rebuild of maia made it work
 - [x] A fixed ring: red always at 3 o'clock; the ring moves, not the hues
 - [x] Phone color selection: the ring opens so the selector lies on the current hue, at the drop

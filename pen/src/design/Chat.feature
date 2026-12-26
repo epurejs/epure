@@ -1,15 +1,13 @@
 Feature: Chat
 
   The chat of the playground tries the pen as a host uses it. [+] opens the
-  pen, its check asks for a name, and a send keeps the drawing on the server
-  as a sample. A tap on a picture opens the drawing itself, not its picture,
-  to move it and zoom it. The samples test the storage and the preview of the
-  pen file.
+  pen, its check asks for the region of the preview, on the drawing, then for a
+  name, and a send keeps the drawing on the server as a pen file. The chat shows the preview in that file. A tap on
+  it opens the drawing itself, not its picture, to move it and zoom it.
 
-  A sample is the state of the drawing: its strokes and the raw bytes of its
-  tiles. Refused: the pointer events, as the cases keep them, since a change
-  of a brush would change the drawing. Refused: a pen file, since an error of
-  the format would hide in it.
+  The server also keeps a sample, to test the pen file with: the strokes and
+  the raw bytes of the tiles. Refused: the pointer events, as the cases keep
+  them, since a change of a brush would change the drawing.
 
   Background:
     Given an empty chat
@@ -54,12 +52,28 @@ Feature: Chat
     Then the chat says why
     And the pen still has the line
 
+  Scenario: The preview takes the region that I chose
+    When I tap [+] and draw a line
+    And I tap the check and take the region "(20,30) (220,180)"
+    And I send the drawing with the name "Leaf"
+    Then its preview has the region "(20,30) (220,180)"
+
+  Scenario: From the region, I go back to the drawing
+    When I tap [+] and draw a line
+    And I go back from the region of the preview
+    Then the chat still shows the pen
+    And the pen still has the line
+
   Scenario: The same drawing on another device
     Given a drawing "Leaf" with a line, paint and a picture of ink, sent from the iPad
     When I open the chat on the iPhone and tap "Leaf"
     Then the drawing has the same line
-    And each cell and each pixel of its tiles is the same
-    And the middle of the iPad's screen is in the middle of the iPhone's
+    And no byte of its paint moved by more than 1
+    And the frame of the preview fills the iPhone's screen, in the middle
+
+  Scenario: A raw sample is exact
+    Given a drawing "Leaf" with a line, paint and a picture of ink, sent from the iPad
+    Then each cell and each pixel of its raw sample is the same
 
   Scenario: One finger moves the drawing
     Given the drawing shows (0,0) at zoom 1

@@ -1,8 +1,8 @@
 // chat.html: a small chat, to try the pen as a host uses it. [+] opens the
-// pen of the phone page, its check asks for a name, and a send keeps the
-// drawing as a sample on the dev server. A tap on a picture opens the drawing
-// itself in full screen, to move it and zoom it. The samples test the storage
-// and the preview of the pen file.
+// pen, its check asks for a name, and a send keeps the
+// drawing on the dev server: as a pen file, and as a raw sample to test the
+// format with. A picture in the chat is the preview in the pen file, and a tap
+// on it opens the drawing from the same file, to move it and zoom it.
 
 open TiliaReact
 
@@ -17,40 +17,92 @@ let lists: unit => promise<JSON.t> = %raw(`async () => {
   return await response.json()
 }`)
 
-let posts: (string, string, Sample.blob) => promise<JSON.t> = %raw(`async (name, image, drawing) => {
+let posts: (string, string, Sample.blob, File.bytes) => promise<JSON.t> = %raw(`async (name, image, drawing, pen) => {
   const form = new FormData()
   form.set("name", name)
   form.set("image", new Blob([Uint8Array.from(atob(image), one => one.charCodeAt(0))], {type: "image/png"}))
   form.set("drawing", drawing)
+  form.set("pen", new Blob([pen]))
   const response = await fetch("/__samples", {method: "POST", body: form})
   if (!response.ok) throw new Error("the server answered " + response.status)
   return await response.json()
 }`)
 
-let gets: string => promise<Sample.blob> = %raw(`async id => {
-  const response = await fetch("/__samples/" + id + "/drawing.gz")
+/** A pen file, or only its first bytes. */
+let gets: (string, option<int>) => promise<File.bytes> = %raw(`async (id, first) => {
+  const headers = first ? {range: "bytes=0-" + (first - 1)} : {}
+  const response = await fetch("/__samples/" + id + "/drawing.pen", {headers})
   if (!response.ok) throw new Error("the server answered " + response.status)
-  return await response.blob()
+  return new Uint8Array(await response.arrayBuffer())
 }`)
 
-let pad = Phone.pad
+/** The preview of a drawing on the server, from the start of its file. */
+let previewOf = async id =>
+  switch File.previewOf(await gets(id, Some(262144))) {
+  | Some(preview) => Some(preview)
+  // The preview is longer than that.
+  | None => File.previewOf(await gets(id, None))
+  }
+
+let urlOf: (File.bytes, string) => string = %raw(`(data, type) => URL.createObjectURL(new Blob([data], {type}))`)
+let revokes: string => unit = %raw(`url => URL.revokeObjectURL(url)`)
+
+/** The picture of a preview. */
+module Picture = {
+  @react.component
+  let make = (~preview: File.preview, ~alt) => {
+    let (url, setUrl) = React.useState(() => None)
+    React.useEffect(() => {
+      let url = urlOf(
+        preview.data,
+        switch preview.image {
+        | Jpeg => "image/jpeg"
+        | Png => "image/png"
+        | Webp => "image/webp"
+        },
+      )
+      setUrl(_ => Some(url))
+      Some(() => revokes(url))
+    }, [preview])
+    <img src=?url alt width={preview.width->Int.toString} height={preview.height->Int.toString} />
+  }
+}
+
+let pad = ChatPen.pad
+
+/** The lines of a brush of the page become paint, as at a switch: the file and
+ * the preview read the paper. */
+let flattens = () =>
+  Promise.make((resolve, reject) =>
+    ChatPen.flattens(() =>
+      if Pad.freshly(pad) {
+        reject(JsError.make("The drawing is too large for the wet paper."))
+      } else {
+        resolve()
+      }
+    )
+  )
+
+/** The preview takes the ground of the chat. */
+let clear = {...Saving.usual, format: Webp({quality: 0.8, alpha: true})}
 
 let chat = Chat.make({
   lists: async () => answers(await lists()),
-  keeps: async (~name, ~image, sample) =>
-    answer(await posts(name, image, await Sample.write(sample))),
-  opens: async id => await Sample.read(await gets(id)),
-  samples: () =>
-    Promise.make((resolve, reject) =>
-      // The lines of a brush of the page become paint, as at a switch.
-      Phone.flattens(() =>
-        if Pad.freshly(pad) {
-          reject(JsError.make("The drawing is too large for the wet paper."))
-        } else {
-          resolve(Sample.of_(pad))
-        }
-      )
-    ),
+  keeps: async (~name, ~image, sample, pen) =>
+    answer(await posts(name, image, await Sample.write(sample), pen)),
+  opens: async id => await Chat.drawingOf(await gets(id, None), ~webp=Webp.decode),
+  samples: async () => {
+    await flattens()
+    Sample.of_(pad)
+  },
+  region: async () => {
+    await flattens()
+    await Saving.region(pad, ~look=clear)
+  },
+  pens: async frame => {
+    await flattens()
+    await Saving.encode(pad, ~look=Some({...clear, frame}), ~webp=Webp.encode, ~lossy=Webp.lossy)
+  },
   clears: () => {
     pad.clears()
     Check.goesHome(pad)
@@ -102,14 +154,14 @@ let sizeOf = bytes =>
     ? `${(bytes /. 1024.)->Float.toFixed} KiB`
     : `${(bytes /. 1048576.)->Float.toFixed(~digits=1)} MiB`
 
-/** The drawing in full screen: the real one, not its picture. A sheet over
- * the pad takes the fingers, so nothing draws on it. */
+/** The drawing in full screen: the real one, not its picture. It starts in the
+ * frame of the preview. A sheet over the pad takes the fingers, so nothing draws on it. */
 module Viewer = {
   @react.component
-  let make = (~name, ~sample: Sample.t) => {
+  let make = (~name, ~drawing: Chat.drawing) => {
     let (pad, _) = React.useState(() => {
       let {width, height} = Browser.windowSize()
-      Sample.shows(sample, ~window={width, height})
+      Chat.shows(drawing, ~window={width, height})
     })
     let sheet = React.useRef(Nullable.null)
     React.useEffect(() =>
@@ -135,6 +187,44 @@ module Viewer = {
         {text("×")}
       </button>
     </div>
+  }
+}
+
+/** The preview of a drawing in the chat. */
+module Bubble = {
+  @react.component
+  let make = (~message: Chat.message) => {
+    let (preview, setPreview) = React.useState(() => None)
+    let (failed, setFailed) = React.useState(() => "")
+    React.useEffect(() => {
+      previewOf(message.id)
+      ->Promise.thenResolve(preview =>
+        switch preview {
+        | Some(preview) => setPreview(_ => Some(preview))
+        | None => setFailed(_ => "no preview")
+        }
+      )
+      ->Promise.catch(async error =>
+        switch error {
+        | JsExn(error) => setFailed(_ => Chat.why(error))
+        | _ => ()
+        }
+      )
+      ->ignore
+      None
+    }, [message.id])
+    <figure>
+      <button ariaLabel={`Open ${message.name}`} onClick={_ => chat.looks(message)->ignore}>
+        {switch preview {
+        | Some(preview) => <Picture preview alt=message.name />
+        | None => <div className="chat__blank"> {text(failed)} </div>
+        }}
+      </button>
+      <figcaption>
+        <b> {text(message.name)} </b>
+        <span> {text(sizeOf(message.bytes))} </span>
+      </figcaption>
+    </figure>
   }
 }
 
@@ -187,17 +277,7 @@ module Messages = {
     }, [count])
     <div className="chat__messages">
       {chat.messages.value
-      ->Array.map(message =>
-        <figure key=message.id>
-          <button ariaLabel={`Open ${message.name}`} onClick={_ => chat.looks(message)->ignore}>
-            <img src=message.image alt=message.name />
-          </button>
-          <figcaption>
-            <b> {text(message.name)} </b>
-            <span> {text(sizeOf(message.bytes))} </span>
-          </figcaption>
-        </figure>
-      )
+      ->Array.map(message => <Bubble key=message.id message />)
       ->React.array}
       <div ref={ReactDOM.Ref.domRef(end)} />
     </div>
@@ -215,7 +295,7 @@ module Page = {
     // The pen stays under the chat: its view turns the lines into paint at the
     // send, and the drawing is still there on the way back.
     <>
-      <Phone.Page onDone={chat.ends} />
+      <ChatPen.Page onDone={image => chat.ends(image)->ignore} />
       {stage == Drawing
         ? React.null
         : <main className="chat">
@@ -237,7 +317,7 @@ module Page = {
           </main>}
       {switch stage {
       | Opening({name}) => <div className="chat-viewer chat-viewer--opening"> {text(`Opening ${name}`)} </div>
-      | Looking({id, name}, sample) => <Viewer key=id name sample />
+      | Looking({id, name}, drawing) => <Viewer key=id name drawing />
       | _ => React.null
       }}
     </>

@@ -1,11 +1,11 @@
-// The phone page: the pen with the host option `finger`, so one finger
+// The pen of the chat page: the pen with the host option `finger`, so one finger
 // draws, and on a phone `mobile`, so the tray is docked at the bottom with the
-// board under it. On an iPad, the tray floats. The page has wet paper, the gravity and the back guard. The check gives the image of
-// what the screen shows: the page shows it at the top left, as a chat would, and a tap on
-// it drops it. It keeps its settings in the browser.
+// board under it. On an iPad, the tray floats. It has wet paper, the gravity and the back guard. The check gives the image of
+// what the screen shows to the chat. It keeps its settings in the browser, under
+// the name of the phone page that it was.
 //
 // A long press on the drop opens the brushes: gouache, the wet paper of the
-// pad, or a brush that paints, oil, ink or pencil (`Tip`). A first try (Anna, 2026-12-23).
+// pad, or a brush that paints, ink or pencil (`Tip`). A first try (Anna, 2026-12-23).
 
 open TiliaReact
 
@@ -119,18 +119,16 @@ let traces: string => unit = %raw(`(() => {
 /** The brushes of the page. The first one is the pad alone. */
 let brushKey = "pen.phone.brush"
 let paintsKey = "pen.phone.paints"
-let brushes = ["gouache", "oil", "ink", "pencil"]
+let brushes = ["gouache", "ink", "pencil"]
 let kindOf = name =>
   switch name {
-  | "oil" => Some(Tip.Oil)
   | "ink" => Some(Tip.Ink)
   | "pencil" => Some(Tip.Pencil)
   | _ => None
   }
 
-/** The brush that the page kept, also under its name of before. */
+/** The brush that the page kept. */
 let keptBrush = switch Browser.stored(brushKey) {
-| Some("oil 2") => "oil"
 | Some(name) if brushes->Array.includes(name) => name
 | _ => "gouache"
 }
@@ -224,7 +222,7 @@ module Record = {
   @react.component
   let make = leaf(() => {
     let recording = Recorder.current.value->Option.isSome
-    <div className="recorder phone-recorder">
+    <div className="recorder chat-recorder">
       <button
         className={recording ? "sign sign--record on" : "sign sign--record"}
         ariaLabel={recording ? "Stop and keep the recording" : "Record a drawing"}
@@ -259,7 +257,7 @@ module Home = {
   let make = leaf(() =>
     Check.homeShows(pad)
       ? <button
-          className="phone-home"
+          className="chat-home"
           ariaLabel="Back to the first view"
           onClick={_ => Check.goesHome(pad)}
         >
@@ -269,10 +267,16 @@ module Home = {
   )
 }
 
+/** The buttons of the page go while the person chooses the region of the
+ * preview. */
+module Buttons = {
+  @react.component
+  let make = leaf((~children) => pad.region == None ? children : React.null)
+}
+
 module Page = {
   @react.component
-  let make = (~onDone: option<option<string> => unit>=?) => {
-    let (image, setImage) = React.useState(() => None)
+  let make = (~onDone: option<string> => unit) =>
     <div
       style={{display: "contents"}}
       onPointerUp={_ => {
@@ -288,36 +292,23 @@ module Page = {
       <ScribbleView
         pad
         onPoint={(kind, event, at) => Recorder.keeps(pad, kind, event, at)}
-        tools={<>
+        tools={<Buttons>
           <Record />
           <Cases />
-        </>}
+        </Buttons>}
       />
+      <Buttons>
       <button
-        className="phone-done"
+        className="chat-done"
         ariaLabel="Done"
         onClick={_ => {
           Browser.freesBack()
-          ignore(Check.ends(pad, ~ratio=ratio(), ~onDone=onDone->Option.getOr(given => setImage(_ => given))))
+          ignore(Check.ends(pad, ~ratio=ratio(), ~onDone))
         }}
       >
         {sign("M5 12.5L10 17.5L19 7")}
       </button>
       <Home />
-      {switch image {
-      | Some(png) =>
-        <img
-          className="phone-image"
-          src={`data:image/png;base64,${png}`}
-          onClick={_ => setImage(_ => None)}
-        />
-      | None => React.null
-      }}
+      </Buttons>
     </div>
-  }
-}
-
-switch ReactDOM.querySelector("#root") {
-| Some(root) => ReactDOM.Client.createRoot(root)->ReactDOM.Client.Root.render(<Page />)
-| None => ()
 }

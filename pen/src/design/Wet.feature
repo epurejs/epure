@@ -22,15 +22,17 @@ Feature: Wet paper
   2026-12-22): a touch that laid at most 70% over paint, so the paint under
   it showed through each new stroke, as layers. A brush with a load of
   0.95 or more keeps its pure color: it takes none of the paint under it.
-  Under 0.95, it takes more and more of that paint, the most from 0.6, so a
-  full brush mixes from 30 pad units, the most from 240 (Anna, 2026-12-23: after 300, as the board, it was
-  unusable). A full brush is empty after 600 pad units of strokes, as
+  Under 0.95, it takes more and more of that paint, the most from 0.72, so a
+  full brush mixes from 30 pad units, the most from 170 (Anna, 2026-12-23: after 300, as the board, it was
+  unusable; 2026-12-25: from 240, the mix showed too late and ended too fast). A full brush is empty after 600 pad units of strokes, as
   the board (Anna, 2026-12-22; 1500 before). At its end, a line
   on bare paper runs out in a point, 10 radii of the brush long, from 120 to
   360 units: it gets narrow slowly, then fast, then gently (Anna drew it,
   2026-12-24). Refused: a straight point of 120 units for every brush: a wide
   line under pressure ended round. An empty brush lays nothing on
-  bare paper and only mixes the paint that it crosses. The pressure sets
+  bare paper and only mixes the paint that it crosses. The paint that it
+  crosses fills it to 35%, so its line goes on past the paint, and ends in a
+  point (Anna, 2026-12-26). Refused: 12%, which ended at once. The pressure sets
   the width of the brush, as it sets the width of the ink, with the same
   rule for the start of a contact: the brush lays nothing until the pen
   moves 3 units or stays 150 ms, and the start takes the pressure of that
@@ -61,7 +63,7 @@ Feature: Wet paper
   2026-12-23). With the eraser on, a touch on the color or the line button
   turns it off, then opens the ring or dials the line. Undo and redo bring the paint
   back. When the paper dries, the paint stays, and new ink lies above it.
-  The play page allows wet paper, and keeps the paint in the browser.
+  The play page allows wet paper, and keeps the paint in the pen file.
 
   The view runs these rules on the GPU when it can draw into float
   textures (`EXT_color_buffer_float`): each tile is a texture, and the brush
@@ -82,18 +84,17 @@ Feature: Wet paper
 
   With the pencil, the switch to wet keeps the strokes as ink.
   Refused for the pencil: a switch to wet that turns every stroke into
-  paint, since a pen file keeps strokes and cannot keep paint, and one
-  switch would lose them. Refused for now: the paint in the pen file,
-  since the format would need a section of tiles. A pen file saved from
-  the play page has no paint.
+  paint, since one switch would lose the strokes.
 
   With the option `finger`, vector lines become pixels only when the person
   asks (Anna, 2026-12-24): the switch to wet converts nothing, and the
   vector lines stay above the paint. While lines are selected, the wet button
   shows the squares of a line, and a tap turns these lines alone into
   pixels. On a phone, the finger always draws and selects nothing: there, a
-  hold on the button turns all the lines into pixels, while the pen draws
-  vector lines. The pen then paints, with its last brush. Refused: a pen that
+  hold on the button offers to turn all the lines into pixels, while the pen draws
+  vector lines: the option shows above the button, and a slide there and a
+  lift, or a tap, does it. Refused (Anna, 2026-12-26): a hold that did it at
+  once, which nothing showed. The pen then paints, with its last brush. Refused: a pen that
   still drew vector lines after it. Refused: a switch to wet that turned
   all the ink into paint. The ink becomes
   pixels in the tiles that it meets, and only there, at the sharpness of
@@ -347,6 +348,28 @@ Feature: Wet paper
     And the paper holds the color of the "red" well at (60,40)
     And the paper holds the color of the "red" well at (75,40)
 
+  Scenario: An empty brush carries the paint far out on bare paper
+    Given the drop is "half"
+    And the pen tapped the "red" well
+    And the pen drew through "(10,60) (60,60)"
+    And the brush holds the color of the "blue" well with a load of 0
+    When the pen draws through "(20,60) (180,60)"
+    Then the paper holds paint at (150,60)
+
+  # Over paint, a brush that mixes is wet at 100%: it takes the paint and lays it
+  # farther on. It gets drier with the opacity, down to 50% (Anna, 2026-12-26).
+  # Refused: a dry brush at each opacity.
+
+  Scenario: Over paint, an empty brush is wet at 100%
+    Then a touch of an empty brush at 100% lays 0.5 of its paint at its center and 0.375 halfway to its edge
+
+  Scenario: Over paint, an empty brush is dry at 50% and under
+    Then a touch of an empty brush at 50% lays 0.2 of its paint at its center and 0.1 halfway to its edge
+    And a touch of an empty brush at 30% lays 0.2 of its paint at its center and 0.1 halfway to its edge
+
+  Scenario: A full brush covers the paint at each opacity
+    Then a touch of a full brush lays all its paint at 100% and at 50%
+
   Scenario: An empty brush lays nothing on bare paper
     Given the pen tapped the "red" well
     And the drop is "empty"
@@ -492,6 +515,15 @@ Feature: Wet paper
 
   # What a reload keeps
 
+  Scenario: Undo of paint on a cleared page gives no old stroke back
+    Given the paper is dry
+    And the pen drew through "(10,30) (60,30)"
+    When the host clears the pad
+    And the pen makes the paper wet with the drop "half"
+    And the pen draws through "(10,10) (60,10)"
+    And the pen taps the tool "undo"
+    Then the pad has 0 strokes
+
   Scenario: A reload keeps the paint
     Given the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
@@ -533,17 +565,33 @@ Feature: Wet paper
     Then the pad has 0 strokes
     And the paper is "wet"
 
-  Scenario: On the phone, a hold on the wet button turns all the lines into paint
+  Scenario: On the phone, a hold on the wet button and a slide up turn all the lines into paint
     Given a phone's pad
     And the paper is dry
     And the pen tapped the "red" well
     And the pen drew through "(10,30) (60,30)"
     And the pen drew through "(10,60) (60,60)"
-    When the pen holds the wet button
+    When the pen holds the wet button, slides to the pixels above it and lifts
     Then the pad has 0 strokes
     And the paper is "wet"
     And the paper holds the color of the "red" well at (35,30)
     And the paper holds the color of the "red" well at (35,60)
+
+  Scenario: On the phone, a hold on the wet button alone changes no line
+    Given a phone's pad
+    And the paper is dry
+    And the pen drew through "(10,30) (60,30)"
+    When the pen holds the wet button
+    Then the pixels show above the wet button
+    And the pad has 1 stroke
+    And the paper is "strokes"
+
+  Scenario: On the phone, a slide beside the pixels changes no line
+    Given a phone's pad
+    And the paper is dry
+    And the pen drew through "(10,30) (60,30)"
+    When the pen holds the wet button, slides beside the pixels and lifts
+    Then the pad has 1 stroke
 
   Scenario: On the phone, a hold on the wet button of wet paper opens the mixing modes
     Given a phone's pad
@@ -594,7 +642,7 @@ Feature: Wet paper
     And the paper holds the color of the "red" well at (3025,30)
     And the paper is bare at (1500,30)
 
-  # The brushes that paint: oil, ink and the pencil
+  # The brushes that paint: ink and the pencil
   #
   # Their paint lies in tiles, over the wet paper and under the vector lines. A
   # line is paint from its lift: the pad keeps no stroke of it, so the eraser
@@ -615,10 +663,10 @@ Feature: Wet paper
 
   Scenario: The line of a brush is paint, not a stroke
     Given a pad where the finger draws
-    And the pen took the brush "oil"
+    And the pen took the brush "pencil"
     When the pen draws through "(10,60) (60,60)"
     Then the pad has 0 strokes
-    And the brush holds 1 line of "oil"
+    And the brush holds 1 line of "pencil"
     And the paint of the brush shows at (35,60)
 
   Scenario: Undo and redo of a brush paint no line again
@@ -650,13 +698,13 @@ Feature: Wet paper
     Given a pad where the finger draws
     And the pen took the brush "ink"
     And the pen drew through "(10,40) (110,40)"
-    And the pen took the brush "oil"
+    And the pen took the brush "pencil"
     When the pen taps the tool "undo"
     Then the brush holds 1 line of "ink"
     And the paper is bare at (60,40)
     # The tiles hold the paint of one brush: the ink goes into the paper.
     When the pen draws through "(10,60) (60,60)"
-    Then the brush holds 1 line of "oil"
+    Then the brush holds 1 line of "pencil"
     And the paper holds paint at (60,40)
 
   Scenario: A line that a second finger takes back leaves no paint

@@ -96,28 +96,53 @@ let mix = (a, b, t) => a +. (b -. a) *. t
 /** The load from which the brush on wet paper keeps its pure color, and the
  * load under which it mixes the most, with a straight line between. A full
  * brush is empty after 600 px, so it mixes from 30 px, and the most from
- * 240 px. Anna, 2026-12-23: with 0.9 and 0, the mix showed twice too
- * late, and with 0.5 and 0, as on the board, the brush was unusable. */
+ * 170 px. Anna, 2026-12-23: with 0.9 and 0, the mix showed twice too
+ * late, and with 0.5 and 0, as on the board, the brush was unusable.
+ * Anna, 2026-12-25: with 0.6 and `takes` 0.3, the mix showed too
+ * late and then ended too fast. On a line 42 px wide, it now shows from about
+ * 105 px and ends at about 300; it was 127 and 290. */
 let pure = 0.95
-let mixed = 0.6
+let mixed = 0.72
+
+/** The most paint that the brush takes at one touch, by the board's rule. */
+let takes = 0.15
 
 /** The share of the board's rule that a load keeps pure. */
 let cover = load => Math.max(0., Math.min(1., (load -. mixed) /. (pure -. mixed)))
 
+/** How wet a brush that mixes is, from 0 to 1: it takes the paint and lays it
+ * farther on. Over an opacity of 50%, it gets wetter up to 100%, and as its load
+ * goes from `mixed` down to `wetFrom`, so a full brush starts to mix as before
+ * (Anna, 2026-12-26). Refused: a dry brush at each opacity, whose touch laid 20%
+ * at its center and nothing at its edge. */
+let wetFrom = 0.35
+let wetness = (~load, ~opacity) => {
+  let clamp = value => Math.max(0., Math.min(1., value))
+  clamp((opacity -. 0.5) /. 0.5) *. clamp((mixed -. load) /. (mixed -. wetFrom))
+}
+
+/** The weight of a wet touch at its center, and the most paint that a wet brush
+ * takes at one touch: what lies under its center is mostly its own paint. A
+ * brush 40 px wide carries a red over a yellow for about 100 px, and turns to
+ * orange. With a touch of 0.7, the red hardly mixed. */
+let wetLays = 0.5
+let wetTakes = 0.5
+
 /** The weight of a touch over paint, at the distance `d` from the center
  * (0 at the center, 1 at the edge), with this load: the cell goes toward
  * the paint by it, and keeps the rest of its own. */
-let lays = (~shape, ~fill, ~load, ~d) =>
+let lays = (~shape, ~fill, ~load, ~d, ~opacity=0.) =>
   if fill == 0. {
     let pure = cover(load)
-    mix(0.2, 1., pure) *. mix(1. -. d, 1., pure)
+    let wet = wetness(~load, ~opacity)
+    mix(mix(0.2, wetLays, wet), 1., pure) *. mix(mix(1. -. d, 1. -. d *. d, wet), 1., pure)
   } else {
     Math.pow(Math.max(load, 0.), ~exp=fill) *. (1. -. Math.pow(Math.min(d, 1.), ~exp=shape))
   }
 
 /** How much of the paint under its tip the brush takes, with this load. */
-let picks = (~fill, ~pick, ~load) =>
-  fill == 0. ? mix(0.3, 0., cover(load)) : pick *. (1. -. Math.pow(Math.max(load, 0.), ~exp=fill))
+let picks = (~fill, ~pick, ~load, ~opacity=0.) =>
+  fill == 0. ? mix(mix(takes, wetTakes, wetness(~load, ~opacity)), 0., cover(load)) : pick *. (1. -. Math.pow(Math.max(load, 0.), ~exp=fill))
 
 /** Every setting of the brush on wet paper, for the bench (`brush.html`,
  * Anna, 2026-12-22). The defaults are the brush as it is: the GPU follows
@@ -181,8 +206,11 @@ let model = {
   point: 10.,
   pickEdge: 0.,
   wetRate: 0.03,
-  // Board.wet.
-  wetCap: 0.12,
+  // The paint under the brush goes out with it on bare paper: 210 units of line,
+  // or 420 with the smudge, whose first part keeps its width. It mixes as before,
+  // since a load under `mixed` mixes the most. Refused (Anna, 2026-12-26): 0.12,
+  // as on the board: the line got a fifth of its width at once, and ended.
+  wetCap: 0.35,
   spacing: 1. /. 3.,
   rim: 1.5,
   cell: 1.,
@@ -241,10 +269,14 @@ let glsl = `
 float tunePure(float load) {
   return clamp((load - ${mixed->Float.toString}) / ${(pure -. mixed)->Float.toString}, 0.0, 1.0);
 }
-float tuneLays(float shape, float fill, float load, float d) {
+float tuneWet(float load, float opacity) {
+  return clamp((opacity - 0.5) / 0.5, 0.0, 1.0) * clamp((${mixed->Float.toString} - load) / ${(mixed -. wetFrom)->Float.toString}, 0.0, 1.0);
+}
+float tuneLays(float shape, float fill, float load, float d, float opacity) {
   if (fill == 0.0) {
     float pure = tunePure(load);
-    return mix(0.2, 1.0, pure) * mix(1.0 - d, 1.0, pure);
+    float wet = tuneWet(load, opacity);
+    return mix(mix(0.2, ${wetLays->Float.toString}, wet), 1.0, pure) * mix(mix(1.0 - d, 1.0 - d * d, wet), 1.0, pure);
   }
   return pow(max(load, 0.0), fill) * (1.0 - pow(min(d, 1.0), shape));
 }
@@ -254,7 +286,7 @@ float tunePointed(float perRadius, float load, float radius) {
   float left = 1.0 - pow(1.0 - clamp(load / len, 0.0, 1.0), 1.5);
   return left * left;
 }
-float tunePicks(float fill, float pick, float load) {
-  return fill == 0.0 ? mix(0.3, 0.0, tunePure(load)) : pick * (1.0 - pow(max(load, 0.0), fill));
+float tunePicks(float fill, float pick, float load, float opacity) {
+  return fill == 0.0 ? mix(mix(${takes->Float.toString}, ${wetTakes->Float.toString}, tuneWet(load, opacity)), 0.0, tunePure(load)) : pick * (1.0 - pow(max(load, 0.0), fill));
 }
 `

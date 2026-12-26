@@ -14,7 +14,12 @@ let stored = (key: string) =>
   | _ => None
   }
 
-let stores = (key: string, bytes: File.bytes) => Browser.stores(key, File.toBase64(bytes))
+let tries: (string, string) => bool = %raw(`(key, value) => {
+  try { localStorage.setItem(key, value); return true } catch { return false }
+}`)
+
+/** False when the browser has no place for the file. */
+let stores = (key: string, bytes: File.bytes) => tries(key, File.toBase64(bytes))
 
 /** Calls `saves` 2 s after the last change of the values that `changes`
  * reads, compared one by one by identity, and never while a pen or a finger

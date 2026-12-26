@@ -1,8 +1,7 @@
 // The play page: the pen on the whole page, and a bar to choose the
 // background, open and save the drawing as a pen file, and export it as a
-// picture. The page allows wet paper. It keeps its last drawing, with its
-// page settings, in the browser, and the paint of the paper beside it: a pen
-// file holds no paint.
+// picture. The page allows wet paper. It keeps its last drawing in the browser
+// as a pen file, with its page settings and its paint.
 
 open TiliaReact
 
@@ -41,6 +40,7 @@ let swatches = ["#ffffffff", "#f6f1e3ff", "#e4e4e1ff", "#2f353dff"]
 
 let drawingKey = "pen.play.drawing"
 
+/** Where the page kept the paint before the pen file held it. */
 let paintKey = "pen.play.paint"
 
 /** Sets the color under the pages: the pen's desk. */
@@ -108,38 +108,51 @@ let stem: unit => string = %raw(`() => {
   return "drawing-" + now.getFullYear() + "-" + two(now.getMonth() + 1) + "-" + two(now.getDate()) + "-" + two(now.getHours()) + two(now.getMinutes())
 }`)
 
-let fileOf = () => File.encode(pad.strokes, pad.settings, ~withPressure=true, ~page=pad.page)
+/** The pen file, with the paint. The one that the browser keeps has no
+ * preview. */
+let fileOf = (~look=?) => Saving.encode(pad, ~look, ~webp=Webp.encode, ~lossy=Webp.lossy)
 
-/** A pen file's drawing and page settings, or nothing when it does not
- * read. */
-let reads = (bytes: File.bytes) =>
-  switch (File.decode(bytes), File.pageOf(bytes)) {
-  | (strokes, page) => {
-      pad.loads(strokes)
-      page->Option.forEach(pad.setsPage)
-      true
-    }
-  | exception _ => false
+/** A pen file's drawing, its paint and its page settings, or nothing when it
+ * does not read. */
+let reads = async (bytes: File.bytes) =>
+  try {
+    let strokes = File.decode(bytes)
+    let page = File.pageOf(bytes)
+    let paper = await File.paperOf(bytes, ~webp=Webp.decode)
+    pad.loads(strokes, ~paper)
+    page->Option.forEach(pad.setsPage)
+    true
+  } catch {
+  | _ => false
   }
 
-/** Keeps the drawing in the browser as the last pen. */
-let keeps = async () => Keeping.stores(drawingKey, await fileOf())
+/** Keeps the drawing in the browser as the last pen. When the paint is too
+ * large for the browser, it keeps the rest. */
+let keeps = async () =>
+  if Keeping.stores(drawingKey, await fileOf()) {
+    Browser.stores(paintKey, "")
+  } else {
+    let strokes = await File.encode(pad.strokes, pad.settings, ~withPressure=true, ~page=pad.page)
+    Keeping.stores(drawingKey, strokes)->ignore
+  }
 
-Keeping.stored(drawingKey)->Option.forEach(bytes => reads(bytes)->ignore)
-
-Keeping.watches(
-  pad,
-  ~changes=() => [Keeping.any(pad.strokes), Keeping.any(pad.page)],
-  ~saves=() => keeps()->ignore,
-)
-
-Browser.stored(paintKey)->Option.forEach(pad.soaks)
-
-Keeping.watches(
-  pad,
-  ~changes=() => [Keeping.any(pad.wetted)],
-  ~saves=() => Browser.stores(paintKey, Pad.paint(pad)),
-)
+/** The last drawing. Its paint takes a moment to read, so the page shows
+ * after it. */
+let comesBack = async () => {
+  switch Keeping.stored(drawingKey) {
+  | Some(bytes) => (await reads(bytes))->ignore
+  | None => ()
+  }
+  switch Browser.stored(paintKey) {
+  | Some(text) if text != "" => pad.soaks(text)
+  | _ => ()
+  }
+  Keeping.watches(
+    pad,
+    ~changes=() => [Keeping.any(pad.strokes), Keeping.any(pad.page), Keeping.any(pad.wetted)],
+    ~saves=() => keeps()->ignore,
+  )
+}
 
 /** The paper holds paint. The paint changes in place: the count of its
  * changes tells a view to read it again. */
@@ -149,7 +162,7 @@ let painted = () => {
 }
 
 /** The pen file, as lea names it: ".pen". */
-let saves = async () => downloadsBlob(`${stem()}.pen`, await fileOf(), "application/octet-stream")
+let saves = async () => downloadsBlob(`${stem()}.pen`, await fileOf(~look=Saving.usual), "application/octet-stream")
 
 /** The bytes of the file the input chose, or none. The input forgets it, so
  * the same file opens again. */
@@ -160,12 +173,15 @@ let chosen: ReactEvent.Form.t => promise<option<File.bytes>> = %raw(`async event
   return file ? new Uint8Array(await file.arrayBuffer()) : undefined
 }`)
 
-/** A pen file replaces the drawing and its page settings, and becomes the
+/** A pen file replaces the drawing, its paint and its page settings, and becomes the
  * last pen. A file that does not read leaves the drawing as it is. */
 let opens = async event =>
   switch await chosen(event) {
-  | Some(bytes) if reads(bytes) => await keeps()
-  | _ => ()
+  | Some(bytes) =>
+    if await reads(bytes) {
+      await keeps()
+    }
+  | None => ()
   }
 
 @send external clicks: Dom.element => unit = "click"
@@ -317,7 +333,7 @@ module Clear = {
 
 /** Raised at each change that the page serves, so a reload shows that it
  * took. */
-let version = "v15"
+let version = "v16"
 
 /** The bar: the background swatches, Open, Save, Export, Clear and the
  * version. */
@@ -352,7 +368,7 @@ module Bar = {
       <button className="word" onClick={_ => input.current->Nullable.forEach(clicks)}>
         {React.string("open")}
       </button>
-      <button className="word" disabled=blank onClick={_ => saves()->ignore}>
+      <button className="word" disabled={blank && !painted()} onClick={_ => saves()->ignore}>
         {React.string("save")}
       </button>
       <span className="play__export">
@@ -391,7 +407,11 @@ module Page = {
   )
 }
 
-switch ReactDOM.querySelector("#root") {
-| Some(root) => ReactDOM.Client.createRoot(root)->ReactDOM.Client.Root.render(<Page />)
-| None => ()
-}
+comesBack()
+->Promise.thenResolve(() =>
+  switch ReactDOM.querySelector("#root") {
+  | Some(root) => ReactDOM.Client.createRoot(root)->ReactDOM.Client.Root.render(<Page />)
+  | None => ()
+  }
+)
+->ignore

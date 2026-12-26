@@ -473,6 +473,7 @@ let make = leaf((
       </Paper>
     </div>
     {tray->Option.getOr(<TrayView pad />)}
+    <ZoneView pad below />
     tools
   </main>
 })

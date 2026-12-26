@@ -166,6 +166,17 @@ given("a blank pad with a board of paint", ({step}) => {
     down(Board, onBoard(x0, y0))
     moves(onBoard(x1, y1))
   })
+  step("the pen slides on the board from ({number},{number}) to ({number},{number}) and stays down", (x0, y0, x1, y1) => {
+    down(Board, onBoard(x0, y0))
+    for step in 1 to 20 {
+      let k = Int.toFloat(step) /. 20.
+      moves(onBoard(x0 +. (x1 -. x0) *. k, y0 +. (y1 -. y0) *. k))
+    }
+  })
+  step("a dot and a drop show the color of the {string} well", name => {
+    expect(Tray.fingerMarks(pad.contents.tray) != None).toBe(true)
+    expect(pad.contents.fingerDrop->Option.map(drop => Ink.opaque(drop.color))).toEqual(Some(shownOf(name)))
+  })
   step("the pen lifts", () => lifts())
   step("the brush was emptied", () => pad.contents.brush = Some({color: None, load: 0.}))
   step("the drop is {string}", drop => pad.contents.sets({...pad.contents.settings, drop}))

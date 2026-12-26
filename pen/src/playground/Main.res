@@ -48,7 +48,7 @@ let original: ref<option<array<Pad.stroke>>> = ref(None)
  * the meter shows the ink several times. */
 let saves = async () => if original.contents == None {
   let bytes = await File.encode(pad.strokes, pad.settings, ~page=pad.page)
-  Keeping.stores(drawingKey, bytes)
+  Keeping.stores(drawingKey, bytes)->ignore
   let kib = Int.toFloat(bytes->File.byteCount) /. 1024.
   says(`${pad.strokes->Array.length->Int.toString} strokes · ${kib->Float.toFixed(~digits=1)} KiB`)
 }

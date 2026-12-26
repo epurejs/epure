@@ -81,6 +81,8 @@ const still = {
 export default defineConfig({
   plugins: [cases, samples, tunes, trace, still],
   publicDir: maiaPublic,
+  // It finds its WebAssembly beside its own files.
+  optimizeDeps: { exclude: ['@jsquash/webp'] },
   server: {
     // In a container, maia gives HOST and PORT.
     host: process.env.HOST ?? '127.0.0.1',
@@ -88,7 +90,7 @@ export default defineConfig({
     strictPort: true,
     allowedHosts: ['ma.tail8e99c9.ts.net'],
     // maia's themes are read from the maia repository, beside this one.
-    fs: { allow: ['.', '../../maia/app/src/view'] },
+    fs: { allow: ['.', '../node_modules', '../../maia/app/src/view'] },
     // A new case must not reload the pages.
     watch: { ignored: ['**/cases/**', '**/samples/**'] },
   },

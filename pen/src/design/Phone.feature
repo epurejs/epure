@@ -6,7 +6,7 @@ Feature: Phone
   option `finger` holds the rules of a finger on a phone: a finger draws,
   two fingers pan and zoom, a still finger picks a color, a rest on wet
   paper or on the board loads the brush, a hold on the wet button
-  turns the vector lines into pixels, and the canvas has no page. The gravity and the back
+  offers to turn the vector lines into pixels, and the canvas has no page. The gravity and the back
   guard are options of their own.
   Refused: one option for each finger rule.
   Refused: a second palette for the phone, the croquis's, with its tubes,
@@ -28,14 +28,14 @@ Feature: Phone
   above it.
 
   The line button sets the width and the opacity of the pen. A drag up
-  widens the line and a drag down thins it: 80 px double the width, with
+  widens the line and a drag down thins it: 28 px double the width, with
   no steps, since the phone starts with the width on the screen. The width
   has no upper limit, on wet paper too, and goes down to 0.0625. Refused: a
   wet brush that stopped at 96, which the CPU needed. A drag right raises the opacity and a drag left lowers
   it: 10% for each 20 px, from 5% to 100%. The preview of the line moves
   with the finger, at its top left. It has the real width of a line drawn
   now, with the gravity, and the color and the opacity of the line.
-  Refused: 36 px for each octave, too fine for a finger. Refused: a width
+  Refused: 80 px for each octave, which was slow. Refused: a width
   from 1 to 40 px, and a slider.
 
   The page starts with the seven colors of the croquis in its first row of
@@ -54,6 +54,7 @@ Feature: Phone
 
   Background:
     Given the phone page
+    And the person chose dry paper and one row of wells
 
   # The tray
 
@@ -68,30 +69,30 @@ Feature: Phone
 
   # The line button
 
-  Scenario: A drag of 80 px up doubles the width
+  Scenario: A drag of 28 px up doubles the width
     Given the pen is set to the width 4 at 100%
-    When a finger drags the line button by (0,-80)
+    When a finger drags the line button by (0,-28)
     Then the pen has the width 8 at 100%
 
-  Scenario: A drag of 40 px up widens the line with no step
+  Scenario: A drag of 14 px up widens the line with no step
     Given the pen is set to the width 4 at 100%
-    When a finger drags the line button by (0,-40)
+    When a finger drags the line button by (0,-14)
     Then the pen has a width of about 5.657
 
   Scenario: The width has no upper limit
     Given the pen is set to the width 4 at 100%
-    When a finger drags the line button by (0,-800)
+    When a finger drags the line button by (0,-280)
     Then the pen has the width 4096 at 100%
 
   Scenario: On wet paper, the width keeps no limit
     Given the paper became wet
     And the pen is set to the width 64 at 100%
-    When a finger drags the line button by (0,-80)
+    When a finger drags the line button by (0,-28)
     Then the pen has the width 128 at 100%
 
   Scenario: A drag up within a sixth of the tray to the side keeps the opacity: the safe zone
     Given the pen is set to the width 4 at 50%
-    When a finger drags the line button by (60,-80)
+    When a finger drags the line button by (60,-28)
     Then the pen has the width 8 at 50%
 
   Scenario: A drag right past the safe zone adds 10% of opacity for each 20 px

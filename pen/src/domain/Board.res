@@ -1,8 +1,8 @@
 // The board of paint: a grid of cells, each empty or holding a color. The
 // pen lays paint with a round brush that has a color and a load, from full to
-// empty. A brush with a load of a half or more lays its pure paint: it covers
-// the paint under it, and takes none. Under a half, it lays less and takes
-// more of the paint under its center, so it mixes more and more. At its end,
+// empty. A brush that moves takes the paint ahead of it, before it covers it, so
+// a color mixes with its neighbor from the first pixels (Anna, 2026-12-26). Under
+// a half load, it also takes the paint under its center, and lays less. At its end,
 // the paint gets narrow on an empty place, and an empty brush only moves and
 // mixes the paint under it. The eraser empties the cells in its band. The
 // board keeps the sRGB bytes of each cell beside its color: the view draws
@@ -35,6 +35,11 @@ let reach = 240.
 /** The most load that an empty brush takes from the paint ahead of it: it
  * is wet with that paint, and moves it. */
 let wet = 0.12
+
+/** The share of the paint ahead that a full brush takes at each touch: half of
+ * its color changes in 22 px. Refused (Anna, 2026-12-26): a full brush that took
+ * none, and covered the neighbor before it mixed. */
+let picks = 0.06
 
 /** A brush: its color, none on a clean brush, and its load from 1 to 0. One
  * brush paints the board and the wet paper. */
@@ -191,6 +196,12 @@ let dab = (board: t, held: brush, p: spot, ~ahead=p) => {
   | (Some(under), Some(color)) if load > 0. => Some(blend(color, under, mix(0.3, 0., pure)))
   | (Some(under), _) => Some(under)
   | (None, color) => color
+  }
+  // The paint under the center is the brush's own: the front has already covered
+  // the neighbor.
+  let color = switch (ahead == p ? None : at(board, ahead), color) {
+  | (Some(near), Some(color)) if load > 0. => Some(blend(color, near, picks))
+  | _ => color
   }
   switch color {
   | None => held

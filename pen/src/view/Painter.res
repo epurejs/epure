@@ -1464,8 +1464,8 @@ let backdropOf = (ground: Pages.ground): Backdrop.t => {
 /** The paper, then the backdrop: its ground, then its tiles. When the host
  * lays no image, the pad lays its own: the desk, or a clear ground on the
  * theme's ground, then the pages. A game shows `between` the ground and the
- * tiles. */
-let drawsGround = (painter: t, context: context, ~between=() => (), ~frame, ~w, ~h) => {
+ * tiles. With `clear`, the desk color does not come. */
+let drawsGround = (painter: t, context: context, ~between=() => (), ~clear=false, ~frame, ~w, ~h) => {
   let gl = painter.gl
   let pad = painter.pad
   let view: Ink.bounds = {
@@ -1476,7 +1476,7 @@ let drawsGround = (painter: t, context: context, ~between=() => (), ~frame, ~w, 
   }
   let backdrop = Pad.holdsPdf(pad) ? pad.backdrop : Pad.groundOf(pad, ~view)->Option.map(backdropOf)
   let ground = switch backdrop {
-  | Some({paper}) if paper != "" =>
+  | Some({paper}) if paper != "" && !clear =>
     switch paperOf(context.back, paper) {
     | [r, g, b] => (r, g, b, 1.)
     | _ => (1., 1., 1., 1.)
@@ -1678,7 +1678,7 @@ let shoots = (painter: t, shot: Pad.shot): option<string> =>
       let frame = {x: shot.x, y: shot.y, k: shot.k}
       off.binds()
       prepares(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
-      drawsGround(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
+      drawsGround(painter, context, ~clear=shot.clear, ~frame, ~w=shot.w, ~h=shot.h)
       drawsPaint(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
       inks(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
       let picture = off.reads()

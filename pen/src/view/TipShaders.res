@@ -1,6 +1,6 @@
 // The shaders of the brushes that paint: see `Tip` for what they do.
 
-/** The noise, and the bristles of a tip, at a place in pad units. */
+/** The noise at a place in pad units. */
 let common = `#version 300 es
 precision highp float;
 precision highp int;
@@ -14,26 +14,7 @@ float noise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
-// The place of a bristle: c is the center, the radius and the arc, from -1,
-// the back of the tip, to 1, its front.
-vec2 combAt(float u, vec4 c, vec2 dir) {
-  return c.xy + (vec2(-dir.y, dir.x) * u + dir * c.w * sqrt(max(0.0, 1.0 - u * u))) * c.z;
-}
 `
-
-let combVertex = `${common}
-uniform vec4 u_from;
-uniform vec4 u_to;
-uniform vec4 u_dirs;
-out float v_u;
-out vec2 v_at;
-void main() {
-  float u = sin((float(gl_VertexID >> 1) / 24.0 - 0.5) * 3.14159265);
-  bool ahead = (gl_VertexID & 1) == 1;
-  v_u = u;
-  v_at = combAt(u, ahead ? u_to : u_from, ahead ? u_dirs.zw : u_dirs.xy);
-  gl_Position = vec4((v_at - u_box.xy) / u_box.zw * 2.0 - 1.0, 0.0, 1.0);
-}`
 
 let wholeVertex = `#version 300 es
 void main() { gl_Position = vec4(vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0, 0.0, 1.0); }`
@@ -62,114 +43,6 @@ float modeShare() {
   return u_mode == 9 ? mixShare(9, at.x, at.y) : 1.0;
 }
 `
-
-/** Oil. `u_oil` holds the share of the paint that the tip and the paper
- * exchange, the paint of a full bristle in the middle, the share of a part
- * under which the tip lays less, and the share that a dry tip takes. */
-let oilCommon = `${common}
-uniform vec4 u_oil;
-uniform float u_thick; // the layer that a full tip leaves on bare paper: the opacity
-uniform vec3 u_shape;  // the paint of a side bristle, and the two powers of the shape across the brush
-// The paint of one of the three parts of a full bristle, at u across the
-// brush: more in the middle. With the powers 2 and 0.5, it is the chord of a
-// round brush; with 1 and 1, it goes down in a straight line to the sides.
-float partAt(float u) {
-  return u_oil.y / 3.0 * mix(u_shape.x, 1.0, pow(max(0.0, 1.0 - pow(abs(u), u_shape.y)), u_shape.z));
-}
-// How wet the tip is, from 0 to 1.
-float wetAt(float amount, float u) { return clamp(amount / (u_oil.z * partAt(u)), 0.0, 1.0); }
-// The share of the paint under it that a bristle takes.
-float takesAt(float wet) { return u_oil.x * mix(u_oil.w, 1.0, wet); }
-// How much a bristle touches the paper, from the share of its belly that is
-// left: with a reach, a bristle with no belly left does nothing.
-uniform float u_spends;
-float touchAt(float belly) { return u_spends > 0.5 ? clamp(belly / u_oil.z, 0.0, 1.0) : 1.0; }
-`
-
-/** The bristles after a step, in four rows: three parts, from the tip up,
- * then the belly, as the share of it that is left. The paint that a bristle
- * takes goes to its upper part, and comes down to the tip as the tip lays its
- * own: so the tip keeps its color for a while, then loses it gently. Each
- * part gives the one under it what that one lost, and the belly, with the
- * color of the pen, gives the upper part. */
-let oilHoldFragment = `${oilCommon}
-uniform highp sampler2D u_held;
-uniform highp sampler2D u_paper;
-uniform vec4 u_to;
-uniform vec2 u_dir;
-uniform vec4 u_own;    // the density of the pen's paint, and 1 for a belly that never ends
-uniform float u_belly; // the paint of a full belly, in the middle
-uniform float u_step;  // the way of the tip, pad units
-uniform float u_lands; // the share of its chord that a bristle exchanges while the tip comes down, or 0
-uniform float u_load;  // the brush at the start of a line; under 0 after it
-out vec4 o;
-void main() {
-  ivec2 i = ivec2(gl_FragCoord.xy);
-  float u = gl_FragCoord.x / float(textureSize(u_held, 0).x) * 2.0 - 1.0;
-  float part = partAt(u);
-  if (u_load >= 0.0) {
-    o = i.y == 3 ? vec4(0.0, 0.0, 0.0, u_load) : vec4(u_own.rgb, 1.0) * part * min(1.0, 4.0 * u_load);
-    return;
-  }
-  vec4 low = texelFetch(u_held, ivec2(i.x, 0), 0);
-  vec4 mid = texelFetch(u_held, ivec2(i.x, 1), 0);
-  vec4 top = texelFetch(u_held, ivec2(i.x, 2), 0);
-  // No amount goes under 0: a part with less than no paint gave a black line
-  // where a bristle ran out.
-  float belly = max(0.0, texelFetch(u_held, ivec2(i.x, 3), 0).a);
-  vec2 uv = (combAt(u, u_to, u_dir) - u_box.xy) / u_box.zw;
-  bool inside = all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)));
-  vec4 paper = inside ? texture(u_paper, uv) : vec4(0.0);
-  float way = u_step * (u_lands > 0.0 ? u_lands * sqrt(max(0.0, 1.0 - u * u)) : 1.0);
-  float wet = wetAt(low.a, u);
-  float touch = touchAt(belly);
-  float takes = takesAt(wet) * touch;
-  // As the three passes of the paper: the tip fills the bare part, then
-  // changes a share of the layer for its own paint.
-  float there = clamp(paper.a, 0.0, 1.0);
-  float fills = (1.0 - there) * wet * touch * u_thick;
-  float gives = min(low.a, (fills * (1.0 - takes) + takes * (there + fills) * wet) * way);
-  low *= 1.0 - gives / max(low.a, 1e-6);
-  vec4 taken = paper * takes * way;
-  float down = clamp(part - low.a, 0.0, max(0.0, mid.a));
-  float down2 = clamp(part - mid.a + down, 0.0, max(0.0, top.a));
-  float whole = max(1e-6, u_belly * part * 3.0 / u_oil.y);
-  // With a reach, the belly is a length of line: it goes down on paint too,
-  // and it fills the bristle as long as some is left.
-  float lacks = max(0.0, part - top.a + down2 - taken.a);
-  float fed = u_spends > 0.5 ? (belly > 0.0 ? lacks : 0.0) : min(lacks, belly * whole);
-  float spent = u_spends > 0.5 ? way : fed;
-  vec4 fromMid = mid * (down / max(mid.a, 1e-6));
-  vec4 fromTop = top * (down2 / max(top.a, 1e-6));
-  o = i.y == 0 ? low + fromMid
-    : i.y == 1 ? mid - fromMid + fromTop
-    : i.y == 2 ? top - fromTop + taken + vec4(u_own.rgb, 1.0) * fed
-    : vec4(0.0, 0.0, 0.0, belly - spent / whole * (1.0 - u_own.a));
-  o = max(o, 0.0);
-}`
-
-/** The paper behind the bristles, in three passes: the tip fills the bare
- * part of a cell, then the cell gives a share of its paint, and takes as much
- * of the tip's. Each pass is right at a cell that the edge of the line covers
- * in part: with two passes, such a cell lost paint, and the edge of a line
- * over paint showed white dots. */
-let oilLayFragment = `${oilCommon}
-${modes}
-in float v_u;
-uniform highp sampler2D u_held;
-uniform int u_pass;
-out vec4 o;
-void main() {
-  vec4 tip = texture(u_held, vec2(v_u * 0.5 + 0.5, 0.125));
-  float edge = clamp((1.0 - abs(v_u)) / max(fwidth(v_u), 1e-4), 0.0, 1.0) * modeShare();
-  float wet = wetAt(tip.a, v_u);
-  float touch = touchAt(texture(u_held, vec2(v_u * 0.5 + 0.5, 0.875)).a);
-  float share = takesAt(wet) * touch * edge;
-  vec4 paint = vec4(modeOf(tip.rgb / max(tip.a, 1e-6)), 1.0) * wet;
-  o = u_pass == 0 ? paint * (u_thick * edge * touch)
-    : u_pass == 1 ? vec4(0.0, 0.0, 0.0, share)
-    : paint * (share / (1.0 - share));
-}`
 
 /** The exchange of a place of the tip with the paper under it. `q` is the
  * place on the disc, from -1 to 1 across it. */
@@ -268,6 +141,7 @@ flat in vec4 v_to;
 uniform float u_cells;
 uniform vec3 u_look; // the hardness, the grain and the chance of the pen
 uniform vec2 u_seed; // the place of the chance of this line
+uniform vec2 u_bump; // the noise of the pressure, and its length
 out vec4 o;
 float away() {
   vec2 along = v_to.xy - v_from.xy;
@@ -297,11 +171,17 @@ void main() {
   // Two textures mixed are flatter than one: the last factor gives the
   // contrast back.
   float rough = 0.5 + (mix(paper, pen, u_look.z) - 0.5) * (1.0 + 0.8 * u_look.z);
+  // The pressure of the hand moves slowly up and down: three noises make about
+  // a normal law, with a deviation of 1.
+  vec2 far = v_at / u_bump.y;
+  float hand = (noise(far + u_seed.yx) + noise(far / 1.7 + u_seed * 2.0) + noise(far / 0.6 + u_seed.yx * 3.0)) / 3.0;
+  // It never falls far: else one line breaks into dashes.
+  float bump = max(0.75, 1.0 + u_bump.x * (hand - 0.5) / 0.13);
   // The hardest pressure stops under the deepest hollows.
-  float press = tip.y * side;
+  float press = min(1.35, tip.y * side * bump);
   float filled = smoothstep(0.0, 1.0, (press * (1.35 - 0.5 * press) - rough) / 0.3 + 0.35);
   // A light flow is also paler on the tops of the grain.
-  o = vec4(cover * mix(press, filled * mix(0.4, 1.0, tip.y), u_look.y));
+  o = vec4(cover * mix(min(1.0, press), filled * mix(0.4, 1.0, tip.y), u_look.y));
 }`
 
 /** The paper as it was before the stroke, with the stroke over it once. The

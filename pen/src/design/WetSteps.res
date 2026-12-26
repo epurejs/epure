@@ -334,7 +334,34 @@ given("a blank pad with wet paper", ({step}) => {
     pad.contents.trays(Up(at))
   }
   step("the pen taps the wet button", () => taps(Extra(WetPaper), place()))
+  let laysAt = (~load, ~d, percent) => Tune.lays(~shape=Tune.shape, ~fill=0., ~load, ~d, ~opacity=percent /. 100.)
+  step("a touch of an empty brush at {number}% lays {number} of its paint at its center and {number} halfway to its edge", (
+    percent: float,
+    center: float,
+    side: float,
+  ) => {
+    expect(laysAt(~load=0.2, ~d=0., percent)).toBeCloseTo(center, ~digits=6)
+    expect(laysAt(~load=0.2, ~d=0.5, percent)).toBeCloseTo(side, ~digits=6)
+  })
+  step("a touch of a full brush lays all its paint at {number}% and at {number}%", (one: float, other: float) =>
+    expect((laysAt(~load=1., ~d=0.5, one), laysAt(~load=1., ~d=0.5, other))).toEqual((1., 1.))
+  )
   step("the pen holds the wet button", holdsWet)
+  // A hold, a slide to the option above the button, or beside it, and a lift.
+  let holdsAndSlides = far => {
+    let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: place().x, y: place().y}
+    let above = Tray.offerPlace(Pad.trayLayout(pad.contents), PixelsOffer)
+    pad.contents.trays(Down(at, Extra(WetPaper)))
+    pad.contents.trays(Held(Fixture.pen))
+    let to = {...at, x: above.x +. far, y: above.y}
+    pad.contents.trays(Move(to))
+    pad.contents.trays(Up(to))
+  }
+  step("the pen holds the wet button, slides to the pixels above it and lifts", () => holdsAndSlides(0.))
+  step("the pen holds the wet button, slides beside the pixels and lifts", () => holdsAndSlides(-120.))
+  step("the pixels show above the wet button", () =>
+    expect(Tray.offering(pad.contents.tray)->Option.map(Pair.first)).toEqual(Some(PixelsOffer))
+  )
   step("the grid of the mixing modes is open", () =>
     expect(Tray.mixingOf(pad.contents.tray) != None).toBe(true)
   )
@@ -350,7 +377,6 @@ given("a blank pad with wet paper", ({step}) => {
   let kindOf = name =>
     switch name {
     | "ink" => Some(Tip.Ink)
-    | "oil" => Some(Tip.Oil)
     | "pencil" => Some(Tip.Pencil)
     | "gouache" => None
     | name => throw(Failure(`no brush ${name}`))
@@ -489,6 +515,7 @@ given("a blank pad with wet paper", ({step}) => {
   step("the drop is {string}", drop => pad.contents.sets({...pad.contents.settings, drop}))
   step("the paper is {string}", paper => expect(pad.contents.settings.paper).toBe(paper))
   step("the brush drops {string} after a stroke", drop => expect(pad.contents.settings.drop).toBe(drop))
+  step("the host clears the pad", () => pad.contents.clears())
   step("the host loads the pad again with its paint", () => pad := make(~paint=Pad.paint(pad.contents)))
 
   step("the paper has no tile", () => expect(pad.contents.paper.tiles->Dict.keysToArray).toEqual([]))

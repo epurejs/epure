@@ -1,0 +1,49 @@
+<!doctype html><html><head><meta charset="utf-8"><title>The Procreate brush: three targets</title><style>
+body{margin:0;padding:20px;width:1080px;font:14px system-ui;color:#333;background:#e9e9e9}
+table{border-collapse:collapse;background:#fff}td,th{padding:8px 10px;text-align:left;border-bottom:1px solid #eee}
+th{color:#666}canvas{display:block;border-radius:4px;box-shadow:0 0 0 1px #ddd}b{font-size:16px}
+</style></head><body><table id="t"><tr><th></th><th>Light to hard pressure</th><th>Crosses itself, 50%</th><th>Details</th><th>Over paint</th></tr></table>
+<script>
+// Each cell of a stroke keeps its largest cover, then the stroke goes over the paper once.
+const D = 2, H = 130
+const brushes = [
+  { name: "Pencil", hard: .75, grain: .9, thin: .45, fade: .55 },
+  { name: "Inker", hard: 1, grain: 0, thin: .1, fade: 0 },
+  { name: "Airbrush", hard: 0, grain: 0, thin: .8, fade: .75 },
+]
+const hash = (x, y) => { let q = Math.imul(x + 32768, 1597334673) ^ Math.imul(y + 32768, 3812015801); q = Math.imul(q ^ (q >>> 15), 1597334673); return ((q ^ (q >>> 13)) >>> 0) / 4294967295 }
+const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), s = t => t * t * (3 - 2 * t), f = s(x - i), g = s(y - j)
+  return (hash(i, j) * (1 - f) + hash(i + 1, j) * f) * (1 - g) + (hash(i, j + 1) * (1 - f) + hash(i + 1, j + 1) * f) * g }
+const grain = (x, y) => .65 * noise(x / 1.1, y / 1.1) + .35 * noise(x / 3, y / 3 + 17)
+const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t) }
+function stroke(c, b, points, radius, color, opacity) {
+  const g = c.getContext("2d"), w = c.width, h = c.height, mask = new Float32Array(w * h)
+  for (let n = 0; n < points.length; n++) {
+    const [x, y, p] = points[n], r = Math.max(.5, radius * (b.thin + (1 - b.thin) * p)), flow = 1 - b.fade * (1 - p)
+    const R = Math.ceil((r + 1) * D)
+    for (let j = Math.max(0, Math.floor(y * D) - R); j < Math.min(h, y * D + R); j++) for (let i = Math.max(0, Math.floor(x * D) - R); i < Math.min(w, x * D + R); i++) {
+      const d = Math.hypot((i + .5) / D - x, (j + .5) / D - y)
+      const edge = Math.max(0, Math.min(1, (r - d) * D + .5))
+      let a = edge * (b.hard >= 1 ? 1 : smooth((1 - d / r) / (1 - b.hard))) 
+      if (b.grain) a *= 1 - b.grain + b.grain * smooth((flow * 1.15 - grain(i / D, j / D)) / .3 + .35)
+      else a *= flow
+      if (a > mask[j * w + i]) mask[j * w + i] = a
+    }
+  }
+  const im = g.getImageData(0, 0, w, h)
+  for (let k = 0; k < w * h; k++) for (let q = 0; q < 3; q++) im.data[4 * k + q] += (color[q] - im.data[4 * k + q]) * mask[k] * opacity
+  g.putImageData(im, 0, 0)
+}
+const path = (f, n = 900) => Array.from({ length: n + 1 }, (_, i) => f(i / n))
+const ink = [38, 52, 92], red = [205, 62, 50]
+for (const b of brushes) {
+  const row = document.getElementById("t").insertRow(); row.insertCell().innerHTML = `<b>${b.name}</b>`
+  const cell = (w, draw) => { const c = document.createElement("canvas"); c.width = w * D; c.height = H * D; c.style.width = w + "px"; c.style.height = H + "px"
+    const g = c.getContext("2d", { willReadFrequently: true }); g.fillStyle = "#fffdf7"; g.fillRect(0, 0, c.width, c.height); draw(c, g); row.insertCell().append(c) }
+  cell(280, c => stroke(c, b, path(t => [20 + 240 * t, 65 + 32 * Math.sin(t * 7), t]), 13, ink, 1))
+  cell(190, c => stroke(c, b, path(t => [25 + 140 * t + 34 * Math.sin(t * 12.6), 65 - 36 * Math.cos(t * 12.6), .9]), 9, ink, .5))
+  cell(200, c => { for (let k = 0; k < 9; k++) stroke(c, b, path(t => [15 + 80 * t, 20 + k * (4 + k * .9), .8], 300), 1, ink, 1)
+    for (let k = 0; k < 16; k++) stroke(c, b, path(t => [115 + k * 4.5, 20 + 90 * t, 1 - t], 300), 2, ink, 1) })
+  cell(200, (c, g) => { g.fillStyle = "#f2c230"; g.fillRect(0, 35 * D, c.width, 60 * D); stroke(c, b, path(t => [20 + 160 * t, 110 - 90 * t, .75]), 13, red, 1) })
+}
+</script></body></html>

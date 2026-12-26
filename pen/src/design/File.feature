@@ -1,0 +1,104 @@
+Feature: File
+
+  The pen file keeps the whole drawing: its strokes, the paint of wet paper,
+  and a small preview, which a chat or a list shows with no reading of the
+  drawing. The paint loses 1 of 255 at most, by default (Anna, 2026-12-25), so
+  it takes a third of the place, and a second save loses nothing more.
+
+  Its format number is 3 (Anna, 2026-12-25). Refused: the number 2 of before,
+  since an older pen would open the file with no paint, and lose the paint at
+  its next save.
+
+  Refused: a WebP with loss. It blurs the edge between two strong colors, and
+  each save loses more.
+
+  Background:
+    Given a drawing with a stroke, paint, a picture of ink and pencil lines
+
+  Scenario: The paint comes back
+    When I save it with a loss of 0 and open the file
+    Then no byte of the pictures moved
+    And the cells are the same to the precision of the GPU
+    And the file gives the stroke
+
+  Scenario: A loss stays under its limit
+    When I save it with a loss of 1 and open the file
+    Then no byte of the paint moved by more than 1
+
+  Scenario: A host can ask for a larger loss
+    When I save it with a loss of 4 and open the file
+    Then no byte of the paint moved by more than 4
+
+  Scenario: A second save loses nothing more
+    When I save it with a loss of 1 and open the file
+    And I save again what I opened
+    Then the two files have the same paint
+
+  Scenario: The paint comes back with no WebP
+    When I save it with no WebP and open the file
+    Then no byte of the paint moved by more than 1
+
+  Scenario: A brush can mix the ink of a picture again
+    When I save it with a loss of 1 and open the file
+    Then a cell under the picture has the mean color of its pixels
+
+  Scenario: Only a tile that changed is compressed again
+    When I save it twice
+    Then the second save compresses 0 layers
+    When I paint one more cell and save it
+    Then the last save compresses 1 layer
+
+  Scenario: Bare paper takes no place
+    Given a drawing with a stroke, and tiles with no paint
+    When I save it with a loss of 1
+    Then the file has 0 tiles
+
+  Scenario: The preview needs no reading of the drawing
+    When I save it with a preview 780 pixels wide
+    Then the first bytes of the file give the preview, with its size and its frame
+    And fewer bytes give no preview
+
+  Scenario: A file with no preview
+    When I save it with a loss of 1 and open the file
+    Then the file has no preview
+
+  Scenario: Only the tiles in view are read
+    When I save it with a loss of 1
+    Then the view from (0,0) to (200,200) has the tile "0,0" alone
+    And that tile reads with no other tile
+
+  Scenario: An older pen refuses the file
+    When I save it with a loss of 1
+    Then the file has the format 3
+
+  Scenario: A reader skips the parts that it does not know
+    When I save it with a preview 780 pixels wide
+    And a pen that knows no paint and no preview opens it
+    Then it shows the stroke on bare paper
+
+  Scenario: A file of format 2 opens, with its paint
+    When I save it with a preview 780 pixels wide
+    And the file says the format 2
+    Then it opens with its stroke, its paint and its preview
+
+  Scenario: A file with the strokes alone
+    When I save its strokes alone
+    Then the file has 0 tiles
+    And the file has no preview
+
+  Scenario: An unknown format does not open
+    When I save it with a loss of 1
+    And the file says the format 4
+    Then the file does not open
+
+  Scenario: The pad takes the paint of a file
+    When I save it with a loss of 1 and open the file
+    And another pad, with paint of its own, loads the file
+    Then that pad shows the stroke and the paint of the file alone
+    And there is nothing to undo
+
+  Scenario: Undo keeps the paint of a file
+    When I save it with a loss of 1 and open the file
+    And another pad, with paint of its own, loads the file
+    And that pad paints past the budget of undo, then undoes it all
+    Then that pad shows the stroke and the paint of the file alone

@@ -204,6 +204,32 @@
 /* Docked, the tray is the floating one, 1.4 times larger: its ring too. */
 .scribble .tray--docked .on::after, .scribble .tray--docked .selected::after { inset: -4px; border-width: 2px; }
 .scribble .tray .asked::after { display: none; }
+/* The links from the color and the line buttons to their options: a ring, a
+ * line and a lane of one color, 30% of the contrast color for the ink and 15%
+ * for the paint. The order of the links is in `TrayView.Links`. */
+.scribble .tray__link { position: absolute; pointer-events: none; }
+.scribble .tray__link--ink { background: color-mix(in srgb, var(--pen-tray-contrast) 30%, var(--pen-tray-panel)); }
+.scribble .tray__link--paint { background: color-mix(in srgb, var(--pen-tray-contrast) 15%, var(--pen-tray-panel)); }
+.scribble .tray__lane { border-radius: 10px; }
+.scribble .tray--docked .tray__lane { border-radius: 14px; }
+.scribble .tray__halo { border-radius: 50%; }
+.scribble .tray .tray__color.on::after, .scribble .tray .tray__line.on::after { display: none; }
+/* The region of the preview: dark outside, a thin line around it, and no dots,
+ * which distract (Anna, 2026-12-26). Its bar is the tray, with two lanes. */
+.scribble .zone { position: absolute; inset: 0; z-index: 4; overflow: hidden; touch-action: none; }
+.scribble .zone__box { position: absolute; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .5); outline: 1px solid rgba(255, 255, 255, .85); pointer-events: none; }
+.scribble .zone__bar { pointer-events: auto; }
+.scribble .zone__bar button { position: absolute; margin: 0; padding: 0; color: var(--tray-ink); touch-action: none; cursor: pointer; }
+.scribble .zone__bar .zone__keeps { background: var(--pen-tray-contrast); border: 1.5px solid var(--pen-tray-panel); color: var(--pen-tray-panel); }
+.scribble .zone__bar .zone__drops { background: var(--pen-tray-panel); }
+.scribble .zone__bar button:disabled { color: var(--tray-idle); }
+.scribble .zone__text { position: absolute; display: grid; place-items: center; font-size: 12px; white-space: nowrap; pointer-events: none; }
+.scribble .zone__bar .zone__option { display: flex; align-items: center; justify-content: center; gap: 5px; border: 1.5px solid transparent; border-radius: 999px; background: none; font: 12px system-ui, sans-serif; }
+.scribble .zone__bar .zone__option.on { border-color: var(--pen-tray-contrast); }
+.scribble .zone__bar .zone__option.on::after { display: none; }
+.scribble .zone__option .tray__icon { flex: none; width: 17px; height: 17px; }
+.scribble .tray--docked .zone__text, .scribble .tray--docked .zone__option { font-size: clamp(12px, 3.8vw, 15px); }
+.scribble .tray--docked .zone__option .tray__icon { width: 20px; height: 20px; }
 /* The icons of the croquis: thin lines in the current color. */
 .scribble .tray__icon { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* Undo, the color, the line and the eraser: round, over the page. */
@@ -268,6 +294,7 @@
   color: var(--tray-ink); font: 500 17px "Times New Roman", Times, serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
 }
 .scribble .tray__mixer.at { background: var(--pen-tray-contrast); color: var(--pen-tray-panel); }
+.scribble .tray__offer.idle .tray__icon { opacity: .25; }
 /* The list of the brushes: their names, over the page. */
 .scribble .tray__brush {
   position: absolute; z-index: 3; pointer-events: auto; display: grid; place-items: center;
@@ -347,6 +374,12 @@
 .scribble .tray__preview { stroke: var(--pen-tray-bg); stroke-width: 1; }
 /* The round of the eraser: white, as the paper it gives back, in a thin
  * black edge. */
+/* The width and the opacity of the dial: small, with an edge of the panel so
+ * they read over a drawing. */
+.scribble .tray__values {
+  fill: var(--pen-tray-text); stroke: var(--pen-tray-panel); stroke-width: 3px; paint-order: stroke;
+  stroke-linejoin: round; font: 500 11px system-ui, sans-serif; font-variant-numeric: tabular-nums;
+}
 .scribble .tray__preview.eraser { fill: #fff; stroke: #111; }
 .scribble .tray__palettes { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .scribble .tray__palettes [data-testid] { pointer-events: auto; cursor: pointer; }

@@ -1,9 +1,9 @@
-// The check of the brushes: it draws on the phone page in Chrome with each
+// The check of the brushes: it draws on the chat page in Chrome with each
 // brush, keeps a picture of each scene, and measures undo and a pan.
 //
 //   node check/check.mjs <folder>             draws the scenes into the folder
 //   node check/check.mjs <folder> <reference> also compares them
-//   ONLY=ink,oil-cross draws only these scenes; SPEED=no measures no time
+//   ONLY=pencil,ink-cross draws only these scenes; SPEED=no measures no time
 //
 // A pixel that differs by more than 2 of 255 is counted. It needs a real GPU,
 // so it is not a part of `pnpm test`.
@@ -19,7 +19,8 @@ const only = process.env.ONLY?.split(',')
 mkdirSync(out, { recursive: true })
 
 const server = await createServer({
-  // ROOT is another copy of `pen/`, to draw the reference of an older version.
+  // ROOT is another copy of `pen/`, to draw the reference of an older
+  // version, from the time of the chat page: an older one has its own check.
   root: process.env.ROOT ?? join(import.meta.dirname, '..'),
   server: { port: Number(process.env.PORT ?? 8197), strictPort: true, hmr: false, watch: null },
   logLevel: 'error',
@@ -37,7 +38,7 @@ const pageOf = async () => {
   // the page do not show: the paper under them does.
   await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style')
-    style.textContent = '*, *::before, *::after { transition: none !important; animation: none !important } nav.tabs, .phone-done, .phone-home, .phone-recorder { visibility: hidden }'
+    style.textContent = '*, *::before, *::after { transition: none !important; animation: none !important } nav.tabs, .chat, .chat-done, .chat-home, .chat-recorder { visibility: hidden }'
     document.head.append(style)
   }))
   page.on('pageerror', (error) => errors.push(String(error)))
@@ -46,12 +47,12 @@ const pageOf = async () => {
 }
 
 const opens = async (page, brush, view = { x: 0, y: 0, zoom: 1 }) => {
-  await page.goto(`http://127.0.0.1:${process.env.PORT ?? 8197}/phone.html`)
+  await page.goto(`http://127.0.0.1:${process.env.PORT ?? 8197}/chat.html`)
   await page.evaluate(() => localStorage.clear())
   await page.reload()
   await page.waitForFunction(() => document.querySelector('.scribble__surface canvas'), null, { timeout: 8000 })
   await page.evaluate(async ({ brush, view }) => {
-    const { pad, takesBrush } = await import('/src/playground/Phone.mjs')
+    const { pad, takesBrush } = await import('/src/playground/ChatPen.mjs')
     const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()))
     const frames = async (n = 3) => { for (let i = 0; i < n; i++) await frame() }
     let clock = 0
@@ -108,7 +109,7 @@ const cross = async (page) => page.evaluate(async ([RED, YELLOW, BLUE]) => {
   await line([[120, 330, 0.2]])
 }, [RED, YELLOW, BLUE])
 
-const brushes = ['gouache', 'oil', 'ink', 'pencil']
+const brushes = ['gouache', 'ink', 'pencil']
 const scenes = {}
 for (const brush of brushes) {
   scenes[`${brush}-cross`] = async (page) => { await opens(page, brush); await cross(page) }
@@ -134,7 +135,7 @@ for (const brush of brushes) {
   }
 }
 for (const mode of ['multiply', 'lighten', 'difference', 'pigment', 'grain'])
-  for (const brush of ['oil', 'ink', 'pencil'])
+  for (const brush of ['ink', 'pencil'])
     scenes[`${brush}-${mode}`] = async (page) => {
       await opens(page, brush)
       await page.evaluate(async ([RED, BLUE]) => {
@@ -185,7 +186,7 @@ const returns = async (page, brush) => {
 }
 
 // Scenes with no old picture: a person looks at them.
-for (const brush of ['oil', 'ink', 'pencil']) {
+for (const brush of ['ink', 'pencil']) {
   scenes[`${brush}-zoomed`] = async (page) => {
     await opens(page, brush)
     await cross(page)
@@ -223,7 +224,7 @@ for (const brush of ['oil', 'ink', 'pencil']) {
       await the.frames(4)
       the.sets({ color: GREEN, width: 30 }); the.pad.brush = undefined
       await the.line(the.wave(30, 380, 390, 90))
-    }, [brush === 'oil' ? 'ink' : 'oil', GREEN])
+    }, [brush === 'ink' ? 'pencil' : 'ink', GREEN])
   }
 }
 

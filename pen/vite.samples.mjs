@@ -4,7 +4,7 @@ import { Readable } from 'node:stream'
 
 const samplesDir = join(import.meta.dirname, 'samples')
 const known = /^sample-(\d+)$/
-const types = { 'image.png': 'image/png', 'drawing.gz': 'application/octet-stream' }
+const types = { 'image.png': 'image/png', 'drawing.gz': 'application/octet-stream', 'drawing.pen': 'application/octet-stream' }
 const number = (id) => Number(id.match(known)[1])
 
 const ids = () => readdirSync(samplesDir).filter((id) => known.test(id)).sort((a, b) => number(a) - number(b))
@@ -12,8 +12,7 @@ const ids = () => readdirSync(samplesDir).filter((id) => known.test(id)).sort((a
 const messageOf = (id) => ({
   id,
   name: JSON.parse(readFileSync(join(samplesDir, id, 'sample.json'), 'utf8')).name,
-  image: `/__samples/${id}/image.png`,
-  bytes: statSync(join(samplesDir, id, 'drawing.gz')).size,
+  bytes: statSync(join(samplesDir, id, 'drawing.pen'), { throwIfNoEntry: false })?.size ?? 0,
 })
 
 const formOf = (request) =>
@@ -25,8 +24,10 @@ const formOf = (request) =>
   }).formData()
 
 /** The drawings of the chat, the test data of the pen file, not kept in git:
- * - GET gives the list, and `/sample-3/image.png` or `/drawing.gz` a file;
- * - POST writes a new one from a form: its name, its image and its drawing. */
+ * - GET gives the list, and `/sample-3/image.png`, `/drawing.gz` (the raw
+ *   sample) or `/drawing.pen` a file, or its first bytes with a range;
+ * - POST writes a new one from a form: its name, its image, its raw drawing
+ *   and its pen file. */
 export const samples = {
   name: 'pen-samples',
   configureServer(server) {
@@ -44,15 +45,21 @@ export const samples = {
           const path = join(samplesDir, id, file ?? '')
           if (!known.test(id) || !Object.hasOwn(types, file ?? '') || !existsSync(path)) return answers({ error: 'no such sample' }, 404)
           response.setHeader('content-type', types[file])
-          response.setHeader('content-length', statSync(path).size)
-          return createReadStream(path).pipe(response)
+          const { size } = statSync(path)
+          const end = Math.min(size, Number(/^bytes=0-(\d+)$/.exec(request.headers.range ?? '')?.[1] ?? size - 1) + 1)
+          if (end < size) {
+            response.statusCode = 206
+            response.setHeader('content-range', `bytes 0-${end - 1}/${size}`)
+          }
+          response.setHeader('content-length', end)
+          return createReadStream(path, { end: end - 1 }).pipe(response)
         }
         if (request.method !== 'POST') return answers({ error: 'unknown method' }, 405)
         const form = await formOf(request)
         const name = String(form.get('name') ?? '').trim().slice(0, 80)
-        const [image, drawing] = [form.get('image'), form.get('drawing')]
-        if (!name || !(image instanceof Blob) || !(drawing instanceof Blob)) return answers({ error: 'a sample needs a name, an image and a drawing' }, 400)
-        const bytes = [Buffer.from(await image.arrayBuffer()), Buffer.from(await drawing.arrayBuffer())]
+        const files = ['image', 'drawing', 'pen'].map((key) => form.get(key))
+        if (!name || !files.every((file) => file instanceof Blob)) return answers({ error: 'a sample needs a name, an image, a drawing and a pen file' }, 400)
+        const bytes = await Promise.all(files.map(async (file) => Buffer.from(await file.arrayBuffer())))
         // No wait from here: two sends at once get two numbers. The folder
         // takes its name when it is whole.
         const next = `sample-${ids().reduce((most, one) => Math.max(most, number(one)), 0) + 1}`
@@ -62,6 +69,7 @@ export const samples = {
         writeFileSync(join(draft, 'sample.json'), JSON.stringify({ name, date: new Date().toISOString() }))
         writeFileSync(join(draft, 'image.png'), bytes[0])
         writeFileSync(join(draft, 'drawing.gz'), bytes[1])
+        writeFileSync(join(draft, 'drawing.pen'), bytes[2])
         renameSync(draft, join(samplesDir, next))
         answers(messageOf(next))
       } catch (error) {

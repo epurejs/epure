@@ -1,6 +1,6 @@
 // replay.html?case=case-7: one recorded case, drawn by the pen at its real
 // speed, with the settings it was recorded with. `&end` draws it at once.
-// The phone page shows it in a frame of the size of the recording's screen.
+// The chat page shows it in a frame of the size of the recording's screen.
 
 let query: string => option<string> = %raw(`name => new URLSearchParams(location.search).get(name) ?? undefined`)
 

@@ -3,16 +3,25 @@
 // Coordinates are in quarters of a pad unit. Each band is compressed alone,
 // so an app can decompress only the bands it shows. Tagged parts, channels and
 // ink kinds carry a byte length, so a reader skips what it does not know.
+//
+// The paint of wet paper comes after the bands, each layer of each tile
+// compressed alone. A preview is the first part, so a list of files reads only
+// the start of each file.
 
 type bytes = Uint8Array.t
 
 @get external byteCount: bytes => int = "length"
 @get_index external byteAt: (bytes, int) => int = ""
 @send external sliceBytes: (bytes, int, int) => bytes = "slice"
-external toInts: bytes => array<int> = "Array.from"
 @val external ofInts: array<int> => bytes = "Uint8Array.from"
 
-let format = 2
+/** An older pen refuses the number 3: it would save the drawing again with no
+ * paint (Anna, 2026-12-25). */
+let format = 3
+
+/** The formats that this pen reads. A file of format 2 may hold paint and a
+ * preview too: the parts are the same. */
+let reads = number => number == 2 || number == format
 
 /** A band is this many pad units high, and holds the strokes that start in it. */
 let bandHeight = 2000.
@@ -424,6 +433,122 @@ let writesBox = (out: writer, box: Ink.bounds) =>
     [0, 0, 0, 0]->Array.forEach(value => zigzag(out, value))
   }
 
+let joined: array<bytes> => bytes = %raw(`parts => {
+  const all = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0))
+  let at = 0
+  for (const part of parts) { all.set(part, at); at += part.length }
+  return all
+}`)
+
+/** The type of the picture of a preview. */
+type image = Jpeg | Png | Webp
+
+/** A small picture of the drawing, ready to show: its bytes, its size in
+ * pixels, and the frame of the drawing that it shows, in pad units. */
+type preview = {image: image, width: int, height: int, frame: Ink.bounds, data: bytes}
+
+/** The host gives WebP, since not every browser writes it: RGBA bytes of a
+ * square with this side become a WebP file with no loss, which keeps the
+ * color of a clear pixel too. */
+type encoder = (bytes, int) => promise<bytes>
+
+/** The exact RGBA bytes of such a file. */
+type decoder = bytes => promise<bytes>
+
+let imageCode = image =>
+  switch image {
+  | Jpeg => 0
+  | Png => 1
+  | Webp => 2
+  }
+
+let writesPreview = ({image, width, height, frame, data}: preview) => {
+  let start: writer = []
+  varint(start, imageCode(image))
+  varint(start, width)
+  varint(start, height)
+  writesBox(start, frame)
+  joined([ofInts(start), data])
+}
+
+let kindCode = (kind: Layers.kind) =>
+  switch kind {
+  | Halves => 1
+  | Cells => 2
+  | Crisp => 3
+  | Dry => 4
+  }
+
+/** A layer as the file holds it: its kind, its scale, how it is compressed
+ * (0 raw, 1 deflate, 2 WebP) and its bytes. */
+type coded = {kind: int, scale: int, coding: int, data: bytes}
+
+let codes = async (layer: Layers.t, ~webp: option<encoder>): coded => {
+  let (coding, data) = switch (webp, layer.kind) {
+  | (Some(encode), Cells | Crisp | Dry) => (2, await encode(layer.bytes, Layers.sideOf(layer.scale)))
+  | _ =>
+    switch await deflates(layer.bytes) {
+    | Some(data) => (1, data)
+    | None => (0, layer.bytes)
+    }
+  }
+  {kind: kindCode(layer.kind), scale: layer.scale, coding, data}
+}
+
+type memory
+type saved = {version: int, loss: int, webp: option<encoder>, layers: array<coded>}
+let saves: memory = %raw(`new WeakMap()`)
+@send external savedOf: (memory, Wet.tile) => option<saved> = "get"
+@send external remembers: (memory, Wet.tile, saved) => unit = "set"
+
+/** The layers of a tile. A tile that did not change since the last save keeps
+ * its bytes. */
+let layersOf = async (tile: Wet.tile, ~loss, ~webp) =>
+  switch saves->savedOf(tile) {
+  | Some(last) if last.version == tile.version && last.loss == loss && last.webp === webp => last.layers
+  | _ => {
+      let version = tile.version
+      let layers = []
+      let raw = Layers.of_(tile, ~loss)
+      for index in 0 to raw->Array.length - 1 {
+        layers->Array.push(await codes(raw->Array.getUnsafe(index), ~webp))
+      }
+      saves->remembers(tile, {version, loss, webp, layers})
+      layers
+    }
+  }
+
+/** The table of the tiles, and their bytes. A bare tile is in neither. */
+let writesTiles = async (paper: Wet.t, ~loss, ~webp) => {
+  let tiles =
+    paper.tiles
+    ->Dict.valuesToArray
+    ->Array.toSorted((a, b) => Int.toFloat(a.row == b.row ? a.column - b.column : a.row - b.row))
+  let rows: writer = []
+  let data = []
+  let count = ref(0)
+  for index in 0 to tiles->Array.length - 1 {
+    let tile = tiles->Array.getUnsafe(index)
+    let layers = await layersOf(tile, ~loss, ~webp)
+    if layers != [] {
+      count := count.contents + 1
+      zigzag(rows, tile.column)
+      zigzag(rows, tile.row)
+      varint(rows, layers->Array.length)
+      layers->Array.forEach(layer => {
+        varint(rows, layer.kind)
+        varint(rows, layer.scale)
+        varint(rows, layer.coding)
+        varint(rows, layer.data->byteCount)
+        data->Array.push(layer.data)
+      })
+    }
+  }
+  let table: writer = []
+  varint(table, count.contents)
+  (joined([ofInts(table), ofInts(rows)]), data)
+}
+
 let index = (all: array<string>, value) => Math.Int.max(0, all->Array.indexOf(value))
 
 /** The page settings: the switches, the page color, the desk color when it
@@ -443,7 +568,12 @@ let writesPage = (out: writer, page: Pages.t) => {
 /** The file of these strokes, with pressure and time only if asked, the
  * box of each band unless asked not to, as an older pen wrote it, and the
  * page settings when they are given: a band is stored raw if the browser
- * cannot deflate it. */
+ * cannot deflate it.
+ *
+ * `paper` is the paint of wet paper. No byte of it changes by more than
+ * `loss`, of 255: 1 by default, and 0 keeps the paint as it is. `webp`
+ * compresses it, and with none, deflate: the file is then about 1.6 times
+ * larger. Do not paint while it runs. `Saving.preview` makes the `preview`. */
 let encode = async (
   strokes: array<Pad.stroke>,
   settings: Ink.settings,
@@ -451,6 +581,10 @@ let encode = async (
   ~withTime=false,
   ~withBoxes=true,
   ~page: option<Pages.t>=?,
+  ~paper: option<Wet.t>=?,
+  ~loss=1,
+  ~webp: option<encoder>=?,
+  ~preview: option<preview>=?,
 ): bytes => {
   let prepared = prepares(strokes, settings)
   let (inkTable, inks) = tableOf(prepared->Array.map(one => one.ink), inkKey)
@@ -515,23 +649,34 @@ let encode = async (
   varint(header, format)
   let boxPart: writer = []
   bands->Array.forEach(((_, _, _, _, _, box)) => writesBox(boxPart, box))
-  let parts = [(1, inkPart), (2, brushPart), (3, widthPart), (4, bandPart)]
+  let parts = preview->Option.mapOr([], preview => [(7, writesPreview(preview))])
+  parts->Array.pushMany([(1, inkPart), (2, brushPart), (3, widthPart), (4, bandPart)]->Array.map(((tag, part)) => (tag, ofInts(part))))
   if withBoxes {
-    parts->Array.push((5, boxPart))
+    parts->Array.push((5, ofInts(boxPart)))
   }
   page->Option.forEach(page => {
     let pagePart: writer = []
     writesPage(pagePart, page)
-    parts->Array.push((6, pagePart))
+    parts->Array.push((6, ofInts(pagePart)))
   })
+  let paint = switch paper {
+  | Some(paper) => {
+      let (table, data) = await writesTiles(paper, ~loss, ~webp)
+      if data != [] {
+        parts->Array.push((8, table))
+      }
+      data
+    }
+  | None => []
+  }
   varint(header, parts->Array.length)
-  parts->Array.forEach(((tag, part)) => {
-    varint(header, tag)
-    varint(header, part->Array.length)
-    appends(header, part)
+  let tagged = parts->Array.flatMap(((tag, part)) => {
+    let start: writer = []
+    varint(start, tag)
+    varint(start, part->byteCount)
+    [ofInts(start), part]
   })
-  let body = bands->Array.flatMap(((_, _, _, data, _, _)) => toInts(data))
-  ofInts([...header, ...body])
+  joined([ofInts(header), ...tagged, ...bands->Array.map(((_, _, _, data, _, _)) => data), ...paint])
 }
 
 // Reading.
@@ -606,13 +751,21 @@ type band = {
   box: option<Ink.bounds>,
 }
 
-/** The page settings are none in a file from an older pen. */
+/** A layer of a tile in the file, and where its bytes are. */
+type layer = {kind: int, scale: int, coding: int, length: int, offset: int}
+
+/** A tile of paint, by its place among the tiles of 256 pad units. */
+type tile = {column: int, row: int, layers: array<layer>}
+
+/** The page settings are none in a file from an older pen, and so are the
+ * tiles. */
 type table = {
   inks: array<Ink.ink>,
   brushes: array<Brush.t>,
   widths: array<float>,
   bands: array<band>,
   page: option<Pages.t>,
+  tiles: array<tile>,
   data: bytes,
 }
 
@@ -631,12 +784,19 @@ let readsPage = (r: reader): Pages.t => {
   {desk, on: Int.bitwiseAnd(flags, 1) != 0, color, guides, spacing, margin: Int.bitwiseAnd(flags, 2) != 0, marginWidth}
 }
 
-/** Reads the header and the table of bands, without decompressing a band. */
+let readsBox = (r: reader): Ink.bounds => {
+  let left = ofQuarter(readsZigzag(r))
+  let top = ofQuarter(readsZigzag(r))
+  let right = ofQuarter(readsZigzag(r))
+  let bottom = ofQuarter(readsZigzag(r))
+  {left, top, right, bottom}
+}
+
+/** Reads the header, the table of bands and the table of tiles, without decompressing a band. */
 let table = (data: bytes): table => {
   let r = {data, at: 0}
-  let read = readsVarint(r)
-  if read != format {
-    JsError.throwWithMessage(`not a pen file of format ${format->Int.toString}`)
+  if !reads(readsVarint(r)) {
+    JsError.throwWithMessage(`not a pen file of format 2 or ${format->Int.toString}`)
   }
   let inks = ref([])
   let brushes: ref<array<Brush.t>> = ref([])
@@ -644,6 +804,7 @@ let table = (data: bytes): table => {
   let entries = ref([])
   let boxes = ref([])
   let page = ref(None)
+  let placed: ref<array<tile>> = ref([])
   let parts = readsVarint(r)
   for _ in 1 to parts {
     let tag = readsVarint(r)
@@ -670,13 +831,22 @@ let table = (data: bytes): table => {
         })
     | 5 =>
       while r.at < finish {
-        let left = ofQuarter(readsZigzag(r))
-        let top = ofQuarter(readsZigzag(r))
-        let right = ofQuarter(readsZigzag(r))
-        let bottom = ofQuarter(readsZigzag(r))
-        boxes.contents->Array.push(({left, top, right, bottom}: Ink.bounds))
+        boxes.contents->Array.push(readsBox(r))
       }
     | 6 => page := Some(readsPage(r))
+    | 8 =>
+      placed :=
+        Array.fromInitializer(~length=readsVarint(r), _ => {
+          let column = readsZigzag(r)
+          let row = readsZigzag(r)
+          let layers = Array.fromInitializer(~length=readsVarint(r), _ => {
+            let kind = readsVarint(r)
+            let scale = readsVarint(r)
+            let coding = readsVarint(r)
+            {kind, scale, coding, length: readsVarint(r), offset: 0}
+          })
+          {column, row, layers}
+        })
     | _ => ()
     }
     r.at = finish
@@ -688,12 +858,103 @@ let table = (data: bytes): table => {
     bands->Array.push({number, lowest, strokes, length, deflated, offset: offset.contents, box})
     offset := offset.contents + length
   })
-  {inks: inks.contents, brushes: brushes.contents, widths: widths.contents, bands, page: page.contents, data}
+  // The bytes of the tiles come after the bands, in the order of their table.
+  let tiles = placed.contents->Array.map(tile => {
+    ...tile,
+    layers: tile.layers->Array.map(layer => {
+      let start = offset.contents
+      offset := start + layer.length
+      {...layer, offset: start}
+    }),
+  })
+  {inks: inks.contents, brushes: brushes.contents, widths: widths.contents, bands, page: page.contents, tiles, data}
 }
 
 /** The bands that meet a view. A band with no box may meet any view. */
 let bandsIn = (file: table, view: Ink.bounds) =>
   file.bands->Array.filter(band => band.box->Option.mapOr(true, box => Ink.near(box, view, 0.)))
+
+/** The tiles of paint that meet a view. */
+let tilesIn = (file: table, view: Ink.bounds) =>
+  file.tiles->Array.filter(({column, row}) => {
+    let (left, top) = (Int.toFloat(column) *. Wet.side, Int.toFloat(row) *. Wet.side)
+    Ink.near({left, top, right: left +. Wet.side, bottom: top +. Wet.side}, view, 0.)
+  })
+
+/** One tile of paint, decompressed. `webp` reads the layers in WebP: the file
+ * does not open with no reader for them. A layer of a kind that this pen does
+ * not know is not shown. */
+let readsTile = async (file: table, tile: tile, ~webp: option<decoder>=?): Wet.tile => {
+  let layers = []
+  for index in 0 to tile.layers->Array.length - 1 {
+    let {kind, scale, coding, length, offset} = tile.layers->Array.getUnsafe(index)
+    let known: option<Layers.kind> = switch kind {
+    | 1 => Some(Halves)
+    | 2 => Some(Cells)
+    | 3 => Some(Crisp)
+    | 4 => Some(Dry)
+    | _ => None
+    }
+    switch known {
+    | Some(kind) => {
+        let slice = file.data->sliceBytes(offset, offset + length)
+        let bytes = switch (coding, webp) {
+        | (0, _) => slice
+        | (1, _) => inflate(slice)
+        | (2, Some(decode)) => await decode(slice)
+        | (2, None) => JsError.throwWithMessage("the paint of this pen file needs a reader of WebP")
+        | _ => JsError.throwWithMessage("the paint of this pen file needs a newer pen")
+        }
+        let side = Layers.sideOf(scale)
+        if bytes->byteCount != side * side * (kind == Halves ? 8 : 4) {
+          JsError.throwWithMessage("a tile of this pen file is damaged")
+        }
+        layers->Array.push(({kind, scale, bytes}: Layers.t))
+      }
+    | None => ()
+    }
+  }
+  Layers.tileOf(~column=tile.column, ~row=tile.row, layers)
+}
+
+/** All the paint of a file: bare paper from an older pen. */
+let paperOf = async (data: bytes, ~webp: option<decoder>=?): Wet.t => {
+  let file = table(data)
+  let paper = Wet.make()
+  for index in 0 to file.tiles->Array.length - 1 {
+    let tile = await readsTile(file, file.tiles->Array.getUnsafe(index), ~webp?)
+    paper.tiles->Dict.set(Wet.keyOf(tile.column, tile.row), tile)
+  }
+  paper
+}
+
+/** The preview of a file, read with nothing else. The start of the file is
+ * enough. None when the file has no preview, or when `data` ends before the
+ * preview does. */
+let previewOf = (data: bytes): option<preview> => {
+  let r = {data, at: 0}
+  if data->byteCount < 12 || !reads(readsVarint(r)) || readsVarint(r) == 0 || readsVarint(r) != 7 {
+    None
+  } else {
+    let length = readsVarint(r)
+    let finish = r.at + length
+    if finish > data->byteCount {
+      None
+    } else {
+      let code = readsVarint(r)
+      let width = readsVarint(r)
+      let height = readsVarint(r)
+      let frame = readsBox(r)
+      let known = switch code {
+      | 0 => Some(Jpeg)
+      | 1 => Some(Png)
+      | 2 => Some(Webp)
+      | _ => None
+      }
+      known->Option.map(image => {image, width, height, frame, data: data->sliceBytes(r.at, finish)})
+    }
+  }
+}
 
 let readsPoint = (r: reader, last: ref<(int, int)>): Ink.point => {
   let (lx, ly) = last.contents

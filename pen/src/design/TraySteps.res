@@ -6,8 +6,7 @@ let cssUrl: 'url = %raw(`new URL("../view/pen.css", import.meta.url)`)
 // Steps for Tray.feature. The tray takes its own pointer events, in window
 // pixels, with the cell they started on, at the middle that `Tray` gives
 // the cell. An option is touched only while its row shows. The timers of
-// the view are counted here: a hold comes after `Tray.holdOf` ms, and undo
-// repeats each `Tray.again` ms.
+// the view are counted here: a hold comes after `Tray.holdOf` ms.
 
 let names = [
   ("text", 0),
@@ -85,6 +84,8 @@ let cellName = (cell: Tray.cell) =>
   | Tuner(knob) => Tune.nameOf(knob)
   | Palette(_) | Page => "other"
   | Gap => "gap"
+  | Lock => "lock"
+  | AllPixels => "all pixels"
   }
 
 let choiceName = (choice: Tray.choice) =>
@@ -218,11 +219,6 @@ given("a blank pad with its first tray", ({step}) => {
     let hold = Int.toFloat(Tray.holdOf(cell, kind))
     if ms >= hold {
       pad.contents.trays(Held(id))
-      let left = ref(ms -. hold)
-      while left.contents >= Int.toFloat(Tray.again) {
-        pad.contents.trays(Again(id))
-        left := left.contents -. Int.toFloat(Tray.again)
-      }
     }
     if lift {
       lifts(~id, ~kind)
@@ -734,6 +730,60 @@ given("a blank pad with its first tray", ({step}) => {
   step("the list of the brushes is closed", () =>
     expect(Tray.brushingOf(pad.contents.tray)).toEqual(None)
   )
+  let laneOf = button => {
+    let (_, first, last) =
+      Pad.linkedOptions(pad.contents)
+      ->Array.find(((one, _, _)) => one == button)
+      ->Option.getOrThrow(~message="no link")
+    let layout = Pad.trayLayout(pad.contents)
+    let link = Tray.linkOf(layout, button, ~first, ~last)->Option.getOrThrow(~message="no lane")
+    (link, Array.fromInitializer(~length=last - first + 1, k => Tray.optionMiddle(layout, first + k)))
+  }
+  let holdsOptions = button => {
+    let ({Tray.ring: ring, line, lane}, options) = laneOf(button)
+    options->Array.forEach(at => {
+      let {x, y} = at->Option.getOrThrow
+      expect((x > lane.x, x < lane.x +. lane.w, y > lane.y, y < lane.y +. lane.h)).toEqual((true, true, true, true))
+    })
+    expect((ring, line.y == ring.y, line.y +. line.h > lane.y)).toEqual((
+      Tray.barMiddle(Pad.trayLayout(pad.contents), button),
+      true,
+      true,
+    ))
+  }
+  step("the lane of the line button holds its options", () => holdsOptions(LineButton))
+  step("the lane of the color button holds its options", () => holdsOptions(PenCell))
+  step("the lane of the color button has {number} lines", (count: int) => {
+    let ({Tray.lane: lane}, _) = laneOf(PenCell)
+    expect(Math.round(lane.h /. 36.)->Float.toInt).toBe(count)
+  })
+  step("the person chose {number} rows of wells", (rows: int) =>
+    pad.contents.sets({...pad.contents.settings, rows})
+  )
+  // The box reads the strokes in the middle of their change.
+  step("the box of the selection is watched", () =>
+    ignore(Tilia.watch(() => (pad.contents.selection, pad.contents.selectionBox), _ => ()))
+  )
+  step("the page has {number} lines", (count: int) =>
+    expect(pad.contents.strokes->Array.length).toBe(count)
+  )
+  let redoAt = () => Tray.offerPlace(Pad.trayLayout(pad.contents), RedoOffer)
+  step("the pen slides to redo and lifts", () => {
+    moves(redoAt())
+    lifts()
+  })
+  step("the pen taps redo above undo", () => taps(Tool(Redo), redoAt()))
+  step("redo shows above undo", () => {
+    expect(Tray.offering(pad.contents.tray) != None).toBe(true)
+    expect(redoAt().y).toBeLessThan(Tray.barMiddle(Pad.trayLayout(pad.contents), Tool(Undo)).y)
+  })
+  step("redo is hidden", () => expect(Tray.offering(pad.contents.tray)).toEqual(None))
+  step("a finger drags from the eraser by ({number},{number})", (dx, dy) => {
+    let {x, y} = Tray.barMiddle(Pad.trayLayout(pad.contents), Tool(Eraser))
+    down(~id=7, ~kind=Touch, Tool(Eraser), {x, y})
+    moves(~id=7, ~kind=Touch, {x: x +. dx, y: y +. dy})
+    lifts(~id=7, ~kind=Touch)
+  })
   step("the pen slides to the brush {string} and lifts", name => {
     let (_, place) = brushAt(name)
     moves(place)
@@ -962,6 +1012,34 @@ given("a blank pad with its first tray", ({step}) => {
       true,
       true,
     ))
+  })
+  step("the numbers of the dial are {string}, over the preview", text => {
+    let (line, kind) = Tray.dialOf(pad.contents.tray)->Option.getOrThrow(~message="the line button does not turn")
+    let window = pad.contents.window
+    let shown = Pad.dialShown(pad.contents, line, kind)
+    let box = Tray.previewBox(line, ~shown, ~hand=pad.contents.settings.hand, ~window)
+    let relative = pad.contents.settings.screenWidth
+    expect((Tray.valuesOf(line, ~relative), Tray.valuesAt(box, ~window).y < box.y)).toEqual((Some(text), true))
+  })
+  step("the numbers of the eraser hold no opacity", () => {
+    let line = Tray.lineOf(pad.contents.tray)->Option.getOrThrow(~message="the eraser has no line")
+    expect(Tray.valuesOf(line, ~relative=false, ~opacity=false)).toEqual(
+      Some(Tray.short(pad.contents.settings.eraser)),
+    )
+  })
+  step("the dial shows no number", () => {
+    let (line, _) = Tray.dialOf(pad.contents.tray)->Option.getOrThrow(~message="the line button does not turn")
+    let relative = pad.contents.settings.screenWidth
+    expect(Tray.valuesOf(line, ~relative)).toEqual(None)
+  })
+  step("the dial is at {number}%", (percent: float) => {
+    let (line, _) = Tray.dialOf(pad.contents.tray)->Option.getOrThrow(~message="the line button does not turn")
+    expect(Math.round(line.opacity *. 100.)).toBe(percent)
+  })
+  step("the eraser shows no number", () => {
+    let line = Tray.lineOf(pad.contents.tray)->Option.getOrThrow(~message="the eraser has no line")
+    let relative = pad.contents.settings.screenWidth
+    expect(Tray.valuesOf(line, ~relative, ~opacity=false)).toEqual(None)
   })
   step("no preview shows", () => expect(Tray.dialOf(pad.contents.tray)).toEqual(None))
   // The round of the eraser while its hold turns its width, as the view draws it.
@@ -2084,11 +2162,11 @@ given("a blank pad with its first tray", ({step}) => {
   step("the brush options are closed", () => expect(rows()->Array.includes(BrushRow)).toBe(false))
   step("the paper options are open", () => expect(rows()->Array.includes(PaperRow)).toBe(true))
   step("the paper options are closed", () => expect(rows()->Array.includes(PaperRow)).toBe(false))
-  step("the paint options and the brush options are open, the paint options above", () => {
-    expect(rows()).toEqual([PaintRow, BrushRow])
+  step("the paint options and the brush options are open, the brush options above", () => {
+    expect(rows()).toEqual([BrushRow, PaintRow])
     let paint = Pad.cellMiddle(pad.contents, Extra(Rows))->Option.getOrThrow(~message="no paint options")
     let brush = Pad.cellMiddle(pad.contents, Tool(Redo))->Option.getOrThrow(~message="no brush options")
-    expect(paint.y < brush.y).toBe(true)
+    expect(brush.y < paint.y).toBe(true)
   })
   step("only the well options of the {string} well show", name =>
     expect(rows()).toEqual([WellRow(indexOf(name))])
@@ -2415,6 +2493,27 @@ given("a blank pad with its first tray", ({step}) => {
     slides({x: -2., y: 0.}, ~until=squares)
     expect(squares()).toBe(true)
   })
+  // Along the hue, from the center of the ring, and never under the window.
+  step("a finger presses the color button and slides out over the hue of the {string} well", name => {
+    down(~id=finger, ~kind=Touch, PenCell, penCellMiddle())
+    let ring = current()
+    let scale = Tray.scaleOf(menu())
+    let way = Rings.wayOf(Rings.rooted(Color.ofHex(Pad.shownColor(pad.contents, colorOf(name)))).h)
+    let far = ref(Rings.start)
+    while !squares() && far.contents < 2. *. Rings.outer {
+      let dot = Rings.scale(Rings.add(ring.center, Rings.scale(way, far.contents)), scale)
+      let y = Math.min(dot.y +. Tray.liftOf(scale), pad.contents.window.height -. 1.)
+      moves(~id=finger, ~kind=Touch, {x: dot.x, y})
+      far := far.contents +. 1.
+    }
+  })
+  step("the square is open on the hue of the {string} well", name => {
+    let hue = Rings.rooted(Color.ofHex(Pad.shownColor(pad.contents, colorOf(name)))).h
+    expect(Math.abs(squareOf().h -. hue)).toBeLessThan(6.)
+  })
+  step("the finger has at least {number} px under it", (px: float) =>
+    expect(pad.contents.window.height -. at.contents.y).toBeGreaterThan(px)
+  )
   step("the square lies whole in the window", () => {
     let scale = Tray.scaleOf(menu())
     let {corner} = squareOf()

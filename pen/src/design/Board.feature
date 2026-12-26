@@ -30,9 +30,10 @@ Feature: Board
 
   The board paints with the brush of the pen. It is one brush with the wet
   paper: a color and a load, from full to empty. A tap on a well fills it
-  with the color of the well. A brush with a load of a half or more lays
-  its pure paint: it covers the paint under it, and takes none. Under a
-  half, it lays less and takes more of the paint under it, so it mixes more
+  with the color of the well. A brush that moves takes 6% of
+  the paint ahead of it at each step of 2 px, before it covers it: a color mixes
+  with its neighbor from the first pixels (Anna, 2026-12-26). Under a
+  half load, it lays less and takes more of the paint under it, so it mixes more
   and more. A full brush is empty after 240 px of the board, less than its
   width, so it mixes after 120 px. Refused (Anna, 2026-12-24): 600 px, as on
   wet paper: the board is small, and the brush kept its paint too long to
@@ -40,15 +41,17 @@ Feature: Board
   An empty brush lays nothing on an empty place. It takes the paint under
   it, and only moves and mixes it. This holds for the pencil and the
   finger, on the board and on wet paper.
-  Refused: a full brush that mixes at once. Refused: the rule of the load
+  Refused (Anna, 2026-12-26): a full brush that takes no paint: it covered the
+  neighbor before it mixed. Refused: the rule of the load
   for the finger only.
 
   The board is a page in miniature with a lock (Anna, 2026-12-24). The lock
   lies in the top corner on the side of the hand: right for a right hand,
   left for a left hand. It is closed at each start.
   Closed, a touch on paint only takes its color for the pen, and fills the
-  brush with it. It never changes the paint, however far the pen moves, or
-  with the eraser. A touch that starts on an empty place opens the lock until
+  brush with it. A slide picks another one: a dot shows the place, at the tip of
+  the pencil or 44 px above a finger, and a drop shows the color; the lift takes
+  it (Anna, 2026-12-26). It never changes the paint, or with the eraser. A touch that starts on an empty place opens the lock until
   the lift: it paints, also over the paint that it meets.
   Open, a stroke paints everywhere, as on a page. A tap on paint, with less
   than 6 px of move, still takes its color (Anna, 2026-12-24). Refused: an
@@ -222,11 +225,17 @@ Feature: Board
 
   # The brush has a load
 
-  Scenario: A full brush covers the paint with its pure color
+  Scenario: A full brush mixes with its neighbor from the first pixels
     Given the pen laid the "red" well at (60,72) on the board
     And the pen tapped the "blue" well
     When the pen strokes the board from (20,72) to (100,72)
-    Then the board holds the color of the "blue" well at (60,72)
+    Then the board at (60,72) holds a mix of the "red" and the "blue" wells
+    And the brush holds a mix of the "red" and the "blue" wells
+
+  Scenario: On an empty place, a full brush keeps its pure color
+    Given the pen tapped the "blue" well
+    When the pen strokes the board from (20,72) to (100,72)
+    Then the board holds the color of the "blue" well at (90,72)
 
   Scenario: A brush under half a load takes some of the paint under it
     Given the drop is "empty"
@@ -327,12 +336,28 @@ Feature: Board
     And the board holds the color of the "red" well at (60,60)
     And the board is empty at (100,60)
 
-  Scenario: Under the closed lock, a stroke from an empty place paints over paint
+  Scenario: Under the closed lock, a stroke from an empty place mixes with the paint
     Given the pen laid the "red" well at (100,60) on the board
     And the pen tapped the "blue" well
     When the pen strokes the board from (40,60) to (140,60)
-    Then the board holds the color of the "blue" well at (100,60)
+    Then the board at (100,60) holds a mix of the "red" and the "blue" wells
     And the lock of the board is "closed"
+
+  Scenario: Under the closed lock, a slide from paint picks a color
+    Given the pen laid the "red" well at (60,60) on the board
+    And the pen laid the "blue" well at (140,60) on the board
+    When the pen slides on the board from (60,60) to (140,60) and stays down
+    Then a dot and a drop show the color of the "blue" well
+    When the pen lifts
+    Then the pen has the color of the "blue" well
+    And the board holds the color of the "red" well at (60,60)
+
+  Scenario: Over an empty place, the slide keeps the last color
+    Given the pen laid the "red" well at (60,60) on the board
+    And the pen tapped the "blue" well
+    When the pen slides on the board from (60,60) to (200,120) and stays down
+    And the pen lifts
+    Then the pen has the color of the "red" well
 
   Scenario: The lock shows open while a stroke from an empty place paints
     Given the pen tapped the "blue" well

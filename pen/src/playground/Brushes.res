@@ -35,7 +35,6 @@ let strokes: array<(string, JSON.t)> = [("paper", String("strokes"))]
 /** The brushes of the app. The vector pen shows only with `?pen`. */
 let ways = [
   {name: "gouache", settings: [("paper", String("wet"))], paints: None},
-  {name: "oil", settings: strokes, paints: Some(Oil)},
   {name: "ink", settings: strokes, paints: Some(Ink)},
   {name: "pencil", settings: strokes, paints: Some(Pencil)},
   ...query("pen") == None ? [] : [{name: "vector pen", settings: strokes, paints: None}],
@@ -181,9 +180,9 @@ let readies = (pad: Pad.t, drawing: drawing) => {
   case.settings->Option.forEach(settings => pad.sets(Pad.read(settings)))
   pad.brush = None
   if drawing.ground == Painted {
-    // Oil and ink mix with paint of their own only: their ground is that paint.
+    // Ink mixes with paint of its own only: its ground is that paint.
     switch (drawing.way.paints, Pad.tipsOf(pad)) {
-    | (Some((Oil | Ink) as kind), Some(tips)) => {
+    | (Some(Ink as kind), Some(tips)) => {
         let {y, height} = boxFor(drawing.case)
         tips.floods(
           kind,
@@ -574,7 +573,7 @@ let make = () => {
       </header>
       {switch cases {
       | None => <p> {text("Loading the cases…")} </p>
-      | Some([]) => <p> {text("No case yet: record one on the phone page with +.")} </p>
+      | Some([]) => <p> {text("No case yet: record one on the chat page: tap +, then the red dot.")} </p>
       | Some(cases) =>
         let cases = switch query("case") {
         | Some(part) =>

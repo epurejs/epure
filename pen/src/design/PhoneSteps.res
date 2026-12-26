@@ -64,6 +64,9 @@ given("the phone page", ({step}) => {
   step("the system covers {number} px at the bottom of the window", bottom =>
     pad.insets = {...pad.insets, bottom}
   )
+  step("the person chose dry paper and one row of wells", () =>
+    pad.sets({...pad.settings, paper: "strokes", rows: 1})
+  )
   step("the finger mode is on", () => expect(pad.finger).toBe(true))
   step("the board shows under the tray", () => {
     expect(Pad.boardShows(pad)).toBe(true)

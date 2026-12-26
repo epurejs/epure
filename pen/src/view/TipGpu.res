@@ -1,13 +1,13 @@
-// The brushes that paint, on the GPU of the painter: oil, ink and the pencil.
+// The brushes that paint, on the GPU of the painter: ink and the pencil.
 // `Tip` says what they do, and `TipShaders` holds their rules.
 //
 // The paint lies in tiles, as on wet paper: a tile is a texture of 256 units on
 // a side, with some cells for each unit, and one cell more on each side, the
 // edge of the tile beside it, so the smooth sampling shows no seam.
 //
-// Oil and ink read the paint around the tip, across the tiles. They paint in a
+// Ink reads the paint around the tip, across the tiles. It paints in a
 // window: a texture that holds a copy of the cells around the tip. It goes with
-// the tip, and what they painted there goes back to the tiles at each call. The
+// the tip, and what it painted there goes back to the tiles at each call. The
 // pencil reads only the cell that it paints, so it paints each tile alone.
 //
 // A line keeps a copy of each tile before its first change. At the lift, only
@@ -17,19 +17,16 @@
 
 let keeperOf = GlKeeps.of_
 let wholeVertex = TipShaders.wholeVertex
-let combVertex = TipShaders.combVertex
 let discVertex = TipShaders.discVertex
 let sweepVertex = TipShaders.sweepVertex
 let tipFragment = TipShaders.tipFragment
 let paperFragment = TipShaders.paperFragment
-let oilHoldFragment = TipShaders.oilHoldFragment
-let oilLayFragment = TipShaders.oilLayFragment
 let sweepFragment = TipShaders.sweepFragment
 let coverFragment = TipShaders.coverFragment
 let common = TipShaders.common
 
-/** A tile of paint on the screen, from its corner in pad units. Oil and the
- * pencil cover by their amount. Ink darkens what is under it: a canvas cannot
+/** A tile of paint on the screen, from its corner in pad units. The
+ * pencil covers by its amount. Ink darkens what is under it: a canvas cannot
  * multiply, so this is exact on white only. */
 let showVertex = `#version 300 es
 uniform vec4 u_frame;  // the corner of the view, and its size, in pad units
@@ -45,7 +42,7 @@ void main() {
 let showFragment = `#version 300 es
 precision highp float;
 uniform highp sampler2D u_paper;
-uniform int u_covers; // 0 ink, 1 oil, 2 the pencil
+uniform bool u_covers; // the pencil covers, and ink darkens
 in vec2 v_uv;
 out vec4 o;
 vec3 screenOf(vec3 lin) {
@@ -54,14 +51,13 @@ vec3 screenOf(vec3 lin) {
 void main() {
   vec4 paint = texture(u_paper, v_uv);
   float amount = clamp(paint.a, 0.0, 1.0);
-  if (u_covers == 0) {
+  if (!u_covers) {
     vec3 through = screenOf(clamp(exp(-paint.rgb), 0.0, 1.0));
     float alpha = 1.0 - min(through.r, min(through.g, through.b));
     o = vec4(through - 1.0 + alpha, alpha);
     return;
   }
-  float cover = u_covers == 1 ? 1.0 - pow(1.0 - amount, 1.5) : amount;
-  o = vec4(screenOf(exp(-paint.rgb / max(paint.a, 1e-4))) * cover, cover);
+  o = vec4(screenOf(exp(-paint.rgb / max(paint.a, 1e-4))) * amount, amount);
 }`
 
 /** The eraser: the cells whose center is in its band go bare. */
@@ -102,15 +98,12 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
   const SIDE = 256
   const BLOCK = 32
   const PLACES = 128
-  const HAIRS = 64
   const POINT = 5
 
   // The programs, each made at its first use.
   const sources = {
     tips: [wholeVertex, tipFragment],
     papers: [discVertex, paperFragment],
-    oilHold: [wholeVertex, oilHoldFragment],
-    oilLay: [combVertex, oilLayFragment],
     sweep: [sweepVertex, sweepFragment],
     covers: [wholeVertex, coverFragment],
     wipe: [wholeVertex, wipeFragment],
@@ -253,7 +246,7 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
     }
   }
 
-  // The window of oil and ink: the paper, a second one, and the paper before
+  // The window of ink: the paper, a second one, and the paper before
   // the line, for a mixing mode.
   let view = { side: 0, papers: [], base: undefined, x: 0, y: 0, valid: false, dirty: undefined, reach: new Set() }
   const inTiles = (x0, y0, x1, y1, act) => {
@@ -327,11 +320,9 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
   }
 
   // The tip.
-  const exact = gl.getExtension("OES_texture_float_linear") ? gl.RGBA32F : gl.RGBA16F
-  let disc, hairs, lastDisc
+  let disc
   const tipsMade = () => {
     disc ??= [0, 1].map(() => { const one = target(gl.RGBA16F, PLACES); clears(one); return one })
-    hairs ??= [0, 1].map(() => target(exact, HAIRS, 4))
   }
   const copyOfTip = () => { const one = target(gl.RGBA16F, PLACES); blits(disc[0], one, 0, 0, PLACES, PLACES); return one }
 
@@ -408,69 +399,6 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
     disc.reverse()
   }
 
-  const oilSets = (name) => {
-    const { oils } = rule
-    const one = uses(name)
-    boxed(one)
-    gl.uniform4f(one.at("u_oil"), oils.wets * stroke.opacity, oils.holds * tip.most, oils.thin, oils.takes)
-    gl.uniform1f(one.at("u_thick"), stroke.opacity)
-    gl.uniform3f(one.at("u_shape"), oils.sides, oils.round, oils.slope)
-    gl.uniform1f(one.at("u_spends"), oils.reach > 0 ? 1 : 0)
-    reads(one, "u_held", 0, hairs[0])
-    return one
-  }
-  /** The bristles of oil after a step to a place; a load fills them at the
-   * start of a line. */
-  const oilHolds = (to, step, lands, load) => {
-    const { oils } = rule
-    gl.disable(gl.BLEND)
-    const one = oilSets("oilHold")
-    reads(one, "u_paper", 1, under())
-    gl.uniform4f(one.at("u_to"), to.x, to.y, to.r, to.arc)
-    gl.uniform2f(one.at("u_dir"), to.dx, to.dy)
-    gl.uniform4f(one.at("u_own"), ...stroke.density, 0)
-    gl.uniform1f(one.at("u_belly"), oils.reach > 0 ? oils.reach : oils.carries * tip.most)
-    gl.uniform1f(one.at("u_step"), step)
-    gl.uniform1f(one.at("u_lands"), lands)
-    gl.uniform1f(one.at("u_load"), load)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, hairs[1].frame)
-    gl.viewport(0, 0, HAIRS, 4)
-    quad()
-    hairs.reverse()
-    reads(one, "u_paper", 1, undefined)
-  }
-  /** Room for the tip at two places. */
-  const oilRoom = (from, to) => {
-    const r = Math.max(from.r, to.r) + 2
-    const box = [Math.min(from.x, to.x) - r, Math.min(from.y, to.y) - r, Math.max(from.x, to.x) + r, Math.max(from.y, to.y) + r]
-    holds(...box, stroke.mode)
-    return box
-  }
-  /** The bristles of oil take, then the paper behind them gives its share and
-   * takes theirs. While the tip comes down, a bristle exchanges only a share
-   * of its chord. */
-  const oilSweeps = (from, to, step, lands = 0) => {
-    steps++
-    dirties(...oilRoom(from, to), 0)
-    oilHolds(to, step, lands, -1)
-    const one = oilSets("oilLay")
-    modeSets(one)
-    gl.uniform4f(one.at("u_from"), from.x, from.y, from.r, from.arc)
-    gl.uniform4f(one.at("u_to"), to.x, to.y, to.r, to.arc)
-    gl.uniform4f(one.at("u_dirs"), from.dx, from.dy, to.dx, to.dy)
-    gl.enable(gl.BLEND)
-    gl.blendEquation(gl.FUNC_ADD)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, view.papers[0].frame)
-    gl.viewport(0, 0, view.side * cells, view.side * cells)
-    const passes = [[gl.ONE_MINUS_DST_ALPHA, gl.ONE], [gl.ZERO, gl.ONE_MINUS_SRC_ALPHA], [gl.DST_ALPHA, gl.ONE]]
-    passes.forEach(([mine, theirs], pass) => {
-      gl.uniform1i(one.at("u_pass"), pass)
-      gl.blendFunc(mine, theirs)
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 50)
-    })
-    gl.disable(gl.BLEND)
-  }
-
   const lands = () => {
     const first = pointAt(0)
     // The direction of the start, from the first point far enough.
@@ -480,24 +408,15 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
       const far = Math.hypot(one.x - first.x, one.y - first.y)
       if (far > 0.3 * first.r || (i === stroke.count - 1 && far > 0)) { dx = (one.x - first.x) / far; dy = (one.y - first.y) / far; break }
     }
-    tip = { x: first.x, y: first.y, r: first.r, dx, dy, tail: { x: first.x - dx * first.r * 0.6, y: first.y - dy * first.r * 0.6 }, walked: 0, opened: first.r, most: first.r }
+    tip = { x: first.x, y: first.y, r: first.r, dx, dy, tail: { x: first.x - dx * first.r * 0.6, y: first.y - dy * first.r * 0.6 }, walked: 0 }
     // A mixing mode reads the paper as it is now.
     if (stroke.mode) view.valid = false
-    if (rule.moves) {
-      const full = rule.moves.full * Math.min(1, stroke.load)
-      if (!stroke.keeps) {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, disc[0].frame)
-        gl.clearBufferfv(gl.COLOR, 0, [...stroke.density.map((one) => one * full * stroke.opacity), full])
-      }
-      exchanges(0, 1)
-      return
+    const full = rule.moves.full * Math.min(1, stroke.load)
+    if (!stroke.keeps) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, disc[0].frame)
+      gl.clearBufferfv(gl.COLOR, 0, [...stroke.density.map((one) => one * full * stroke.opacity), full])
     }
-    const PARTS = 8
-    const place = (k) => ({ ...tip, arc: (2 * k) / PARTS - 1 })
-    for (let i = 1; i < stroke.count; i++) tip.most = Math.max(tip.most, pointAt(i).r)
-    oilRoom(tip, tip)
-    oilHolds(place(PARTS), 0, 0, stroke.load)
-    for (let k = 0; k < PARTS; k++) oilSweeps(place(k), place(k + 1), (2 * first.r) / PARTS, 0.25)
+    exchanges(0, 1)
   }
 
   const walks = (to) => {
@@ -516,17 +435,8 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
       let { dx, dy } = tip
       if (away > 1e-3) { dx = (x - tip.tail.x) / away; dy = (y - tip.tail.y) / away }
       const tail = away > lag ? { x: x - dx * lag, y: y - dy * lag } : tip.tail
-      const before = { ...tip, arc: 1 }
-      tip = { x, y, r, dx, dy, tail, walked: tip.walked + far / count, opened: tip.opened, most: Math.max(tip.most, r) }
-      if (rule.moves) { exchanges(far / count, 0); continue }
-      oilSweeps(before, { ...tip, arc: 1 }, far / count)
-      // At its start, a tip that opens faster than it moves leaves a hole
-      // behind its front: its whole disc touches, each time it is a tenth
-      // wider.
-      if (tip.walked < tip.r && tip.r > 1.1 * tip.opened) {
-        tip.opened = tip.r
-        oilSweeps({ ...tip, arc: -1 }, { ...tip, arc: 1 }, 0)
-      }
+      tip = { x, y, r, dx, dy, tail, walked: tip.walked + far / count }
+      exchanges(far / count, 0)
     }
   }
 
@@ -586,6 +496,7 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
         boxes(sweep)
         gl.uniform1f(sweep.at("u_cells"), cells)
         gl.uniform3f(sweep.at("u_look"), tips.hardness, tips.grain, tips.loose)
+        gl.uniform2f(sweep.at("u_bump"), tips.bump, tips.wave)
         // The chance comes from the start of the line, so the same line is
         // the same at each drawing.
         gl.uniform2f(sweep.at("u_seed"), (Math.abs(stroke.points[0]) * 71.3) % 911, (Math.abs(stroke.points[1]) * 57.7) % 787)
@@ -639,7 +550,7 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
       else walks(point)
       next++
     }
-    if (!live && tip) { if (rule.moves) exchanges(0, 2); tip = undefined }
+    if (!live && tip) { exchanges(0, 2); tip = undefined }
     flushes()
     view.reach.forEach(edges)
     view.reach.clear()
@@ -813,7 +724,7 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
     if (tiles.size === 0) return
     const one = uses("show")
     gl.uniform4f(one.at("u_frame"), x, y, w / k, h / k)
-    gl.uniform1i(one.at("u_covers"), kind === "Pencil" ? 2 : kind === "Ink" ? 0 : 1)
+    gl.uniform1i(one.at("u_covers"), kind === "Pencil" ? 1 : 0)
     tiles.forEach((tile, key) => {
       const [column, row] = placeOf(key)
       const left = column * SIDE, top = row * SIDE
@@ -823,7 +734,7 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
       quad()
     })
   }
-  const NEEDS = { Pencil: ["sweep", "covers"], Ink: ["tips", "papers"], Oil: ["oilHold", "oilLay"] }
+  const NEEDS = { Pencil: ["sweep", "covers"], Ink: ["tips", "papers"] }
   const warms = (kind) => keeps(() => ["show", "wipe", ...(NEEDS[kind] ?? [])].forEach(programOf))
   return { engine, draws, warms }
 }`)

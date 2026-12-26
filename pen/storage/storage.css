@@ -1,0 +1,29 @@
+body { margin: 0; background: #efeae0; color: #222; font: 16px/1.4 system-ui, sans-serif; }
+main { box-sizing: border-box; max-width: 1240px; margin: 0 auto; padding: calc(72px + env(safe-area-inset-top)) 16px 48px; }
+h1 { margin: 0 0 4px; font-size: 24px; }
+h2 { margin: 24px 0 8px; font-size: 17px; }
+section + section { margin-top: 48px; }
+p { max-width: 44em; margin: 4px 0 12px; }
+.small { color: #555; font-size: 14px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; background: #fff; border-radius: 12px; }
+th, td { padding: 10px 12px; text-align: right; white-space: nowrap; border-top: 1px solid #0001; font-variant-numeric: tabular-nums; }
+th { border: 0; color: #555; font-size: 13px; }
+th:first-child, td:first-child { text-align: left; }
+tbody tr { cursor: pointer; }
+tr[aria-selected=true] { background: #dbe7f8; }
+.bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.bar button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: #0001; color: inherit; font: inherit; touch-action: manipulation; }
+.bar button[aria-pressed=true] { background: #2f6fd0; color: #fff; }
+.bar .gap { width: 12px; }
+#look { display: block; width: 100%; max-width: 1024px; background: #fff; border-radius: 8px; touch-action: none; cursor: ew-resize; }
+#look.moves { cursor: grab; }
+#frames .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; align-items: start; }
+figure { margin: 0; padding: 4px; border-radius: 16px; background: #fff; }
+figure .in { position: relative; overflow: hidden; border-radius: 12px; }
+figure img { display: block; width: 100%; }
+figure i { position: absolute; border: 2px solid; box-sizing: border-box; }
+figure i.whole { border-color: #1a7f37; } figure i.fill { border-color: #2f6fd0; } figure i.focus { border-color: #c2410c; }
+figcaption { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px 4px; }
+figcaption span { color: #555; font-size: 13px; }
+b.whole { color: #1a7f37; } b.fill { color: #2f6fd0; } b.focus { color: #c2410c; }

@@ -29,7 +29,7 @@ let glsl = (value: float) => {
 let common = `
 const float TRACE = ${glsl(Wet.trace)};
 const float THICK = ${glsl(Wet.thick)};
-const float WET = ${glsl(Board.wet)};
+const float WET = ${glsl(Tune.model.wetCap)};
 
 vec3 toLinear(float l, float c, float h) {
   float r = radians(h);
@@ -231,7 +231,7 @@ vec4 lays(vec4 old, vec4 before, vec2 mid, vec4 dab, vec2 from, vec4 b, inout bo
   if (!touches || !inside) return old;
   touched = true;
   d = min(d, 1.0);
-  float k = disc * (had >= TRACE ? tuneLays(u_tune.x, u_tune.y, load, d) : 1.0) * u_opacity
+  float k = disc * (had >= TRACE ? tuneLays(u_tune.x, u_tune.y, load, d, u_opacity) : 1.0) * u_opacity
     * mixShare(u_mode, floor(mid.x), floor(mid.y));
   // With the rim, as Wet.dab: the fresh paint of the band on what the cell
   // lacks, and the mix of the disc over what it had.
@@ -290,7 +290,7 @@ uniform highp sampler2D u_probeBefore;
 out vec4 o;
 vec4 picks(vec4 b, vec4 under) {
   float load = b.w;
-  if (under.w > THICK && b.x >= 0.0 && load > 0.0) return vec4(blend(b.xyz, under.xyz, tunePicks(u_tune.y, u_tune.z, load) * under.w), load);
+  if (under.w > THICK && b.x >= 0.0 && load > 0.0) return vec4(blend(b.xyz, under.xyz, tunePicks(u_tune.y, u_tune.z, load, u_opacity) * under.w), load);
   if (under.w > THICK) return vec4(under.xyz, load);
   return load > 0.0 ? b : vec4(-1.0, 0.0, 0.0, load);
 }

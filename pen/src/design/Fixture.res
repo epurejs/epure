@@ -308,3 +308,47 @@ module Tips = {
     }
   }
 }
+
+/** The WebP codec, made ready for Node, which does not fetch its files. */
+let readiesWebp: unit => promise<unit> = %raw(`(() => {
+  let ready
+  return () => (ready ??= (async () => {
+    const [{readFileSync}, {createRequire}, encode, decode] = await Promise.all([
+      import("node:fs"), import("node:module"), import("@jsquash/webp/encode.js"), import("@jsquash/webp/decode.js"),
+    ])
+    const {resolve} = createRequire(import.meta.url)
+    const wasm = name => new WebAssembly.Module(readFileSync(resolve("@jsquash/webp/codec/" + name)))
+    globalThis.ImageData ??= class { constructor(data, width, height) { Object.assign(this, {data, width, height}) } }
+    await encode.init(wasm("enc/webp_enc_simd.wasm"))
+    await decode.init(wasm("dec/webp_dec.wasm"))
+  })())
+})()`)
+
+/** The most that a byte of the paint moved between these tiles, of 255: what
+ * the screen shows of each cell, and each pixel of the pictures. */
+let farthest = (before: array<Wet.tile>, after: array<Wet.tile>, ~kinds=[Layers.Cells, Crisp, Dry]) => {
+  let most = ref(0)
+  let bytes = (tiles: array<Wet.tile>, one: Wet.tile, kind) =>
+    tiles
+    ->Array.find(tile => tile.column == one.column && tile.row == one.row)
+    ->Option.flatMap(tile =>
+      switch kind {
+      | Layers.Crisp => tile.crisp->Option.map(crisp => crisp.pixels)
+      | Dry => tile.dry->Option.map(dry => dry.pixels)
+      | _ => Some(Layers.cellsOf(tile))
+      }
+    )
+  let gap: (option<Uint8Array.t>, option<Uint8Array.t>) => int = %raw(`(a, b) => {
+    const one = a ?? new Uint8Array(b?.length ?? 0), two = b ?? new Uint8Array(one.length)
+    if (one.length !== two.length) return 255
+    return one.reduce((most, value, k) => Math.max(most, Math.abs(value - two[k])), 0)
+  }`)
+  before
+  ->Array.concat(after)
+  ->Array.forEach(tile =>
+    kinds->Array.forEach(kind =>
+      most := Math.Int.max(most.contents, gap(bytes(before, tile, kind), bytes(after, tile, kind)))
+    )
+  )
+  most.contents
+}

@@ -583,6 +583,7 @@ let testIdOf = (cell: Tray.cell) =>
   | Brusher(brush) => `b:${brush->Int.toString}`
   | Tuner(knob) => `u:${Tune.nameOf(knob)}`
   | Gap => "gap"
+  | AllPixels => "all-pixels"
   }
 
 /** Undo, or the eraser: a round button of the bar. */
@@ -1070,6 +1071,32 @@ module Handle = {
   })
 }
 
+/** The links from the color and the line buttons to their options, behind the
+ * cells: see `Tray.linkOf`. */
+module Links = {
+  @react.component
+  let make = leaf((~pad: Pad.t) => {
+    let layout = framed(pad)
+    let links =
+      (pad.help ? [] : Pad.linkedOptions(pad))->Array.filterMap(((button, first, last)) =>
+        Tray.linkOf(layout, button, ~first, ~last)->Option.map(link => (
+          button == LineButton ? "ink" : "paint",
+          link,
+        ))
+      )
+    let part = (kind, name, style) =>
+      <i key={`${kind} ${name}`} className={`tray__link tray__link--${name} tray__${kind}`} style />
+    let halos = links->Array.map(((name, {ring, radius})) => part("halo", name, around(ring, 2. *. radius)))
+    // From the last row to the first: the line of the paint goes under the lane
+    // of the ink (Anna, 2026-12-26). Refused: over it, through its options.
+    let parts = links->Array.toReversed->Array.flatMap(((name, {lane, line})) => [
+      part("lane", name, placeOf(lane)),
+      part("stem", name, placeOf(line)),
+    ])
+    [...parts, ...halos]->React.array
+  })
+}
+
 /** The cells of the tray. It reads no place, so a drag does not draw it again. */
 module Body = {
   @react.component
@@ -1090,6 +1117,7 @@ module Body = {
             style={placeOf({x: 0., y: Tray.barHeight(shape), w: layout.width, h: panel})}
           />
         : React.null}
+      <Links pad />
       <Round pad tool=Undo />
       <BarOption key={testIdOf(Tray.barSlot(shape))} pad cell={Tray.barSlot(shape)} />
       <ColorButton pad />
@@ -1124,6 +1152,8 @@ module Body = {
 let cellOf = (name: string): option<Tray.cell> =>
   if name == "grip" {
     Some(Grip)
+  } else if name == "all-pixels" {
+    Some(AllPixels)
   } else if name == "lock" {
     Some(Lock)
   } else if name == "bar" || name == "panel" {
@@ -1228,6 +1258,30 @@ module MixGrid = {
   )
 }
 
+/** The offer above a button, while a hold shows it: filled under the pointer,
+ * and pale when it has nothing to do. */
+module Offer = {
+  @react.component
+  let make = leaf((~pad: Pad.t) =>
+    switch Tray.offering(pad.tray) {
+    | None => React.null
+    | Some((offer, on)) => {
+        let layout = Pad.trayLayout(pad)
+        let corner = frameCorner(pad)
+        let {x, y} = Tray.offerPlace(layout, offer)
+        let idle = offer == RedoOffer ? !pad.redoable : pad.strokes == []
+        <div
+          className={`tray__mixer tray__offer${on ? " at" : ""}${idle ? " idle" : ""}`}
+          dataTestId={testIdOf(offer == RedoOffer ? Tool(Redo) : AllPixels)}
+          style={around({x: x -. corner.x, y: y -. corner.y}, Math.max(Tray.sideButton(layout.shape), 44.))}
+        >
+          {offer == RedoOffer ? redoIcon : pixelsIcon}
+        </div>
+      }
+    }
+  )
+}
+
 /** The list of the brushes, while a long press on the drop holds it open: the
  * brush of the pen with a ring, the one under the pointer filled. */
 module BrushList = {
@@ -1263,7 +1317,7 @@ module BrushList = {
 }
 
 /** The pointers of the tray, on its root: each goes to the pad with the cell
- * it started on, with the timers of the hold, of undo's repeats and of a
+ * it started on, with the timers of the hold and of a
  * finger's rest on the board. `fits` reads the window's size again. Answers
  * a stop. */
 let listens = (pad: Pad.t, element: Dom.element, ~fits: unit => unit) => {
@@ -1292,13 +1346,8 @@ let listens = (pad: Pad.t, element: Dom.element, ~fits: unit => unit) => {
         let id = at.id
         stops(id)
         pad.trays(Down(at, cell))
-        // The hold, then the repeats of undo while its cell is held.
         let held = setTimeout(
-          () => {
-            pad.trays(Held(id))
-            let repeat = setInterval(() => pad.trays(Again(id)), Tray.again)
-            timers->Dict.set(id->Int.toString, () => clearInterval(repeat))
-          },
+          () => pad.trays(Held(id)),
           Tray.holdOf(cell, at.kind),
         )
         // With `finger`, a finger on the board: the view tells the
@@ -1419,6 +1468,7 @@ module Frame = {
       <Palettes pad />
       <MixGrid pad />
       <BrushList pad />
+      <Offer pad />
     </div>
   })
 }
@@ -1447,13 +1497,29 @@ let lining = (pad: Pad.t, {width, opacity} as line: Tray.line, ~stroke) => {
     />
     <text x={number(at.x)} y={number(top +. h -. 10.)} textAnchor="middle">
       {React.string(
-        `width ${Tray.short(width)}${opacity < 1.
-            ? ` · ${Math.round(opacity *. 100.)->Float.toString}%`
-            : ""}`,
+        // On the screen, the number of a width says nothing. 100% does not show.
+        [
+          pad.settings.screenWidth ? None : Some(`width ${Tray.short(width)}`),
+          opacity < 1. ? Some(`${Math.round(opacity *. 100.)->Float.toString}%`) : None,
+        ]
+        ->Array.filterMap(text => text)
+        ->Array.join(" · "),
       )}
     </text>
   </g>
 }
+
+/** The numbers of the dial beside its preview. */
+let values = (pad: Pad.t, line: Tray.line, box: Tray.box, ~opacity) =>
+  switch Tray.valuesOf(line, ~relative=pad.settings.screenWidth, ~opacity) {
+  | None => React.null
+  | Some(text) => {
+      let at = Tray.valuesAt(box, ~window=pad.window)
+      <text className="tray__values" x={number(at.x)} y={number(at.y)} textAnchor="middle" dominantBaseline="central">
+        {React.string(text)}
+      </text>
+    }
+  }
 
 /** The ring of a well, over the window: the ring of hues and its center,
  * the square, the hexagons of the palette or of a choice, and the line of a
@@ -1465,7 +1531,7 @@ module Ring = {
     switch (pad.tray, Tray.menuOf(pad.tray)) {
     | (Sizing({line}), _) => {
         let shown = Pad.dialShown(pad, line, Pen)
-        let {x, y, w} = Tray.previewBox(line, ~shown, ~hand=pad.settings.hand, ~window=pad.window)
+        let {x, y, w} as box = Tray.previewBox(line, ~shown, ~hand=pad.settings.hand, ~window=pad.window)
         <svg className="tray__ring">
           <circle
             className={Tray.refuses(line) ? "tray__preview eraser refused" : "tray__preview eraser"}
@@ -1473,13 +1539,14 @@ module Ring = {
             cy={number(y +. w /. 2.)}
             r={number(Math.max(w, Tray.refuses(line) ? 4. : 1.) /. 2.)}
           />
+          {values(pad, line, box, ~opacity=false)}
         </svg>
       }
     // The preview of the dial, at the top left of the pointer, in the color
     // of the well, or of the pen.
     | (Dialing({line, kind, well}), _) => {
         let shown = Pad.dialShown(pad, line, kind)
-        let {x, y, w} = Tray.previewBox(line, ~shown, ~hand=pad.settings.hand, ~window=pad.window)
+        let {x, y, w} as box = Tray.previewBox(line, ~shown, ~hand=pad.settings.hand, ~window=pad.window)
         let color = Pad.selects(pad)
           ? Pad.trayPen(pad).color
           : Pad.wellOf(pad, well)
@@ -1494,6 +1561,7 @@ module Ring = {
             fill={cssOf(pad, color)}
             fillOpacity={number(line.opacity)}
           />
+          {values(pad, line, box, ~opacity=true)}
         </svg>
       }
     | (_, None) => React.null
@@ -1629,7 +1697,7 @@ let fingerMarks = (~dot: Rings.spot, ~chosen: Rings.spot, ~radius: float, ~color
 module Drop = {
   @react.component
   let make = leaf((~pad: Pad.t) =>
-    switch (pad.fingerDrop, Tray.fingerMarks(pad.tray)) {
+    switch (pad.fingerDrop, Tray.fingerMarks(pad.tray, ~window=pad.window)) {
     | (None, _) => React.null
     | (Some({at, color}), Some((dot, chosen, radius))) =>
       <svg className="tray__ring">

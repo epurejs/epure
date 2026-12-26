@@ -351,9 +351,9 @@ Feature: Page
     When the pad saves its file with no page settings and opens it again
     Then the page settings read "pages on, page #ffffffff, desk of the theme, no guides, margin at 10 %"
 
-  Scenario: A file with page settings keeps format 2
+  Scenario: The page settings are a part of the file
     When the pad saves its file
-    Then the file has the format 2 and a part with the tag 6
+    Then the file has the format 3 and a part with the tag 6
 
   # With the finger, the canvas has no page
 

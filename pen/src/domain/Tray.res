@@ -22,7 +22,7 @@
 // open until the next touch. Every choice but the ring and the square has
 // the one form of `Around`. The paper and the page color are swatches: a tap
 // gives them the pen's color, and a hold opens the ring of their own color.
-// The view's timers send `Held` and `Again`, so the machine needs no clock.
+// The view's timers send `Held`, so the machine needs no clock.
 // The phone uses the same tray, docked: there is no second palette.
 
 type spot = Gesture.spot
@@ -77,6 +77,10 @@ type extra =
  * are selected; by a hold; or not. */
 type pixels = Never | OnTap | OnHold
 
+/** What a hold on a button of the bar shows above it: redo over undo, and on
+ * a phone the change of all the lines into pixels over the wet button. */
+type offer = RedoOffer | PixelsOffer
+
 /** The toggles of the well options: what the well keeps, and the clearing
  * of the well. */
 type keep = KeepColor | KeepLine | KeepOpacity | KeepPressure | KeepBrush | Clears
@@ -103,6 +107,8 @@ type cell =
   | LineButton
   /** An empty place in a row of options, which sets two groups apart. */
   | Gap
+  /** The option above the wet button that turns all the lines into pixels. */
+  | AllPixels
   /** A mixing mode of the grid that a long press on wet paper opens: its
    * index in `Mix.modes`. */
   | Mixer(int)
@@ -164,13 +170,12 @@ let holdOf = (cell: cell, kind: Gesture.kind) =>
   | _ => Rings.hold
   }
 
-/** The ms between two steps of undo or redo while its cell is held. */
-let again = 170
-
 /** A move changes the width or the opacity one step for this many pixels. */
 let opacityStep = 9.
 let opacityBy = 0.1
-let widthStep = Rings.double /. 4.
+
+/** 28 px double the width, in four steps (Anna, 2026-12-26: 36 px was slow). */
+let widthStep = 7.
 
 /** A move of the pen on the spacing changes it one step for this many
  * pixels: up widens it. */
@@ -225,8 +230,9 @@ let palettes = [
 ]
 
 /** Under the Teacher palette, the last two wells of the first row are
- * lines of a fixed width, with no color. */
-let fixedLines = [(5, 1.), (6, 1.75)]
+ * lines of a fixed width, with no color. The last one is a wide one, on a step
+ * of the dial: 1.75 before, and 6 times that is 10.5 (Anna, 2026-12-26). */
+let fixedLines = [(5, 1.), (6, 10.)]
 
 let pickers = palettes->Array.map(palette => palette.picker)
 
@@ -290,21 +296,23 @@ let paperCells = (~pages): array<cell> => [
 
 
 /** The brush options: redo, the pressure, the gravity, the drop when the host
- * allows wet paper, the width on the screen, the hand and the finger: one
- * line of seven at most. The width of the eraser is the hold on the eraser
- * of the bar. */
-let brushCells = (~wet, ~mobile=false, ~soaked=false): array<cell> => [
-  Tool(Redo),
-  Tool(PressureTool),
-  Extra(Gravity),
-  // On wet paper, the drop lies in the bar, and the fill here.
-  ...wet ? [soaked ? Tool(Paint) : Extra(Drop)] : [],
-  Extra(Zoom),
-  Extra(Hand),
-  // A phone has no pen: the finger mode is always on, with no switch.
-  ...mobile ? [] : [Extra(Fingers)],
-]
-
+ * allows wet paper, the width on the screen and the finger, then the hand at the
+ * far end, since it is set once (Anna, 2026-12-26): one line of seven. The width
+ * of the eraser is the hold on the eraser of the bar. */
+let brushCells = (~wet, ~mobile=false, ~soaked=false): array<cell> => {
+  let most = [
+    Tool(Redo),
+    Tool(PressureTool),
+    Extra(Gravity),
+    // On wet paper, the drop lies in the bar, and the fill here.
+    ...wet ? [soaked ? Tool(Paint) : Extra(Drop)] : [],
+    Extra(Zoom),
+    // A phone has no pen: the finger mode is always on, with no switch.
+    ...mobile ? [] : [Extra(Fingers)],
+  ]
+  let free = perRow - 1 - Array.length(most)
+  [...most, ...Array.make(~length=Math.Int.max(free, 0), Gap), Extra(Hand)]
+}
 
 /** The well options: what the well keeps, and the clearing of the well. A
  * well keeps no drop: wet paper is the whole page's, or none. It keeps the
@@ -601,6 +609,20 @@ let barMiddle = (layout: layout, cell: cell): spot => {
   {x: mirrors(layout, x), y}
 }
 
+/** Where a hold on a button shows its offer: above it, or under it with no
+ * room. */
+let offerPlace = (layout: layout, offer: offer): spot => {
+  let {x, y} = barMiddle(
+    layout,
+    switch offer {
+    | RedoOffer => Tool(Undo)
+    | PixelsOffer => Extra(WetPaper)
+    },
+  )
+  let far = Math.max(1.5 *. sideButton(layout.shape), 52.)
+  {x, y: y -. far < sideButton(layout.shape) /. 2. ? y +. far : y -. far}
+}
+
 /** The grid of the mixing modes, which a long press on the wet button
  * opens: rows of 4 rounds, the wet button in its corner, toward the middle
  * of the window (Anna, 2026-12-22: a grid that takes the room). `dx` and
@@ -719,6 +741,40 @@ let optionMiddle = (layout: layout, index: int): option<spot> => {
   }
 }
 
+/** The link from a button of the bar to its options: a ring around the button,
+ * a line down from it, and a lane behind the options, all of one color (Anna,
+ * 2026-12-26). Refused: a lane that grows up around its button: with both
+ * open, the two buttons became one shape. */
+type link = {ring: spot, radius: float, line: box, lane: box}
+
+/** The link of a button to its options, from the index of the first one to the
+ * index of the last. None when they do not show. */
+let linkOf = (layout: layout, button: cell, ~first: int, ~last: int): option<link> => {
+  let m = metricsOf(layout.shape)
+  // Two lanes leave a third of the space between two rows.
+  let out = m.space /. 3.
+  switch (optionMiddle(layout, first), optionMiddle(layout, last)) {
+  | (Some(from), Some(to_)) => {
+      let ring = barMiddle(layout, button)
+      let size = button == LineButton ? m.line : m.button
+      let top = from.y -. m.well /. 2. -. out
+      let wide = m.well /. 6.
+      Some({
+        ring,
+        radius: size /. 2. +. m.gap *. 0.45,
+        line: {x: ring.x -. wide /. 2., y: ring.y, w: wide, h: top -. ring.y +. out},
+        lane: {
+          x: layout.place.x +. m.side /. 2.,
+          y: top,
+          w: layout.width -. m.side,
+          h: to_.y +. m.well /. 2. +. out -. top,
+        },
+      })
+    }
+  | _ => None
+  }
+}
+
 /** The slider of a row of the curves of the brush: across the six columns
  * after the first, from the left edge of the first to the right edge of the
  * last, left to right with either hand. */
@@ -832,7 +888,7 @@ let boardRowsAt = (from: int, dy: float, ~cell: float, ~docked: bool) => {
  * it does, in plain words for someone new. */
 let helpOf = (cell: cell) =>
   switch cell {
-  | Tool(Undo) => ("Undo", "Tap to take back your last change. Hold to keep taking changes back.")
+  | Tool(Undo) => ("Undo", "Tap to take back your last change. Hold, slide to redo above it, and lift to bring the change back.")
   | PenCell => (
       "Color",
       "Press and slide onto the ring to choose the pen's color. Tap to show or hide the paint options.",
@@ -952,6 +1008,7 @@ let helpOf = (cell: cell) =>
       "How much of the paper's color enters the brush at each touch along a stroke: the more as it empties.",
     )
   | Brusher(_) => ("Brush", "Tap to paint with this brush.")
+  | AllPixels => ("Lines to pixels", "Tap to turn all your lines into paint.")
   | Palette(_) | Page | Gap => ("", "")
   }
 
@@ -1177,8 +1234,9 @@ let dials = (line: line, p: spot) => {
 
 // The line button.
 
-/** A move of the line button doubles the width for this many pixels up. */
-let fingerOctave = 80.
+/** A move of the line button doubles the width for this many pixels up: the
+ * speed of the steps (Anna, 2026-12-26; 80 px was slow on the iPad). */
+let fingerOctave = 4. *. widthStep
 
 /** A move of the line button changes the opacity 10% for this many pixels
  * to the right. */
@@ -1217,17 +1275,23 @@ let fingerOpacity = (opacity, dx) =>
 /** The dial of the line button and of the width of a ring: each axis from
  * the start, the width and the opacity at once. On wet paper the width
  * stops at `line.top`. Under the thinnest, the width is 0: the lift then
- * clears the line of a well, and gives the floor to the pen. At an end, the
- * start slides with the pointer, so a move back changes the value at once.
+ * clears the line of a well, and gives the floor to the pen. At an end of the
+ * width, the start slides with the pointer, so a move back changes it at once.
+ * The start of the opacity never slides: the center keeps the opacity of the
+ * press, right of it raises that and left of it lowers it (Anna, 2026-12-26).
  * With `stepped`, in page units, the width keeps the four steps in each
- * octave of 36 px, so lines fall back on a few widths. */
+ * octave of 28 px, so lines fall back on a few widths. */
 let rec fingerDials = (line: line, ~opacity, ~stepped=false, ~safe=0., p: spot) =>
   if stepped {
     // In page units, the width keeps the steps of the dial of the ring, up
     // only, and the opacity moves as without them.
     let stepped = dials({...line, sets: Width}, {x: line.from.x, y: p.y})
     let free = fingerDials(line, ~opacity, ~safe, p)
-    {...free, width: stepped.width, base: stepped.base, from: {x: free.from.x, y: stepped.from.y}}
+    // At an end, the dial of the ring slides its start half up and half to the
+    // side. Here only the height counts, so the height takes both halves.
+    let slid = stepped.from.x != line.from.x
+    let y = slid ? 2. *. stepped.from.y -. p.y : stepped.from.y
+    {...free, width: stepped.width, base: stepped.base, from: {x: free.from.x, y}}
   } else {
     let raw = line.base *. Math.pow(2., ~exp=-.(p.y -. line.from.y) /. fingerOctave)
     // The start where the pointer gives this width.
@@ -1239,18 +1303,10 @@ let rec fingerDials = (line: line, ~opacity, ~stepped=false, ~safe=0., p: spot) 
     } else {
       (sixDigits(raw), line.from.y)
     }
-    let shade = opacity +. sideways(p.x -. line.from.x, ~safe) /. fingerStep *. opacityBy
-    let x = if shade > 1. {
-      p.x -. ((1. -. opacity) /. opacityBy *. fingerStep +. safe)
-    } else if shade < leastFingerOpacity {
-      p.x -. ((leastFingerOpacity -. opacity) /. opacityBy *. fingerStep -. safe)
-    } else {
-      line.from.x
-    }
     {
       ...line,
       pen: p,
-      from: {x, y},
+      from: {x: line.from.x, y},
       width,
       opacity: fingerOpacity(opacity, sideways(p.x -. line.from.x, ~safe)),
     }
@@ -1430,6 +1486,13 @@ type context = {
   /** A touch that starts at this point of the window may paint the board:
    * the lock is open, or the place is empty. */
   paintsAt: spot => bool,
+  /** The paint of the board at this point of the window. */
+  paintAt: spot => option<Color.t>,
+  /** No row of wells shows: docked, a drag up or down from the eraser sizes
+   * the board, as the handle (Anna, 2026-12-26). */
+  bare: bool,
+  /** Where a hold on a button shows its offer. */
+  offerAt: offer => spot,
   /** The help mode: a tap on any part of the tray shows its help, and does
    * nothing else. */
   help: bool,
@@ -1510,17 +1573,24 @@ let inBox = (at: spot, u: spot, ~low: spot, ~high: spot) => {
   (Math.max(x0, y0), Math.min(x1, y1))
 }
 
+/** The space that a finger's ring keeps under it, in units of the ring (Anna,
+ * 2026-12-26). The selector lies 46 units above the finger, so near the bottom
+ * of a phone it could not leave the ring on the side of the blue, or had no way
+ * left on the square of lightness: 40 units more give the square its way. */
+let ringBelow = 46. +. 40.
+
 /** The ring of hues with the selector on the base hue, at `Rings.start` from
  * the center. The hues never turn: the ring moves. At the window's edge, the
  * selector first slides along the way of the base hue, in the band, so the
  * ring fits in the window. If it still does not fit, the ring is clamped
  * into the window, and the selector starts off the base hue: on another hue
  * of the band, or in the center, which gives back the base color. A window
- * smaller than the ring holds it in its middle. */
-let ringAt = (at: spot, base, ~window: size): Rings.ring => {
+ * smaller than the ring holds it in its middle. `below` is the space that
+ * the ring keeps under it. */
+let ringAt = (at: spot, base, ~window: size, ~below=ringMargin): Rings.ring => {
   let reach = Rings.outer +. ringMargin
   let low: spot = {x: reach, y: reach}
-  let high: spot = {x: window.width -. reach, y: window.height -. reach}
+  let high: spot = {x: window.width -. reach, y: window.height -. Rings.outer -. below}
   let u = Rings.wayOf(Rings.rooted(base).h)
   let (r0, r1) = inBox(at, u, ~low, ~high)
   let (r0, r1) = (Math.max(r0, Rings.inner +. 1.), Math.min(r1, Rings.outer -. 1.))
@@ -1567,7 +1637,7 @@ let ringed = (well: int, pointer: spot, context: context, ~taps, ~touch): menu =
     wellAt(context, well)
     ->Option.flatMap(well => well.color)
     ->Option.mapOr(green, _ => context.color(well))
-  let ring = ringAt(at, before, ~window=context.window)
+  let ring = ringAt(at, before, ~window=context.window, ~below=touch && scale > 1. ? ringBelow : ringMargin)
   {
     well,
     origin: at,
@@ -1611,7 +1681,7 @@ let pressedRing = (pointer: spot, context: context, ~touch): menu => {
   let (scale, context) = ringSpace(context, ~touch)
   let at = selectorOf(pointer, scale, ~touch)
   let before = context.color(penWell)
-  let ring = ringAt(at, before, ~window=context.window)
+  let ring = ringAt(at, before, ~window=context.window, ~below=touch && scale > 1. ? ringBelow : ringMargin)
   {
     well: penWell,
     origin: at,
@@ -1699,6 +1769,31 @@ let previewBox = (line: line, ~shown, ~hand="right", ~window: size={width: infin
   y: Math.max(4., line.pen.y -. previewGap -. shown),
   w: shown,
   h: shown,
+}
+
+/** The values of the dial, in small numbers: the width, and the opacity when
+ * the line has one under 100%. With `relative`, the width is on the screen and has no
+ * steps, so its number says nothing about the line on the paper: it does not
+ * show (Anna, 2026-12-26). */
+let valuesOf = (line: line, ~relative, ~opacity=true) => {
+  let {width, opacity: share} = given(line)
+  let percent = Math.round(share *. 100.)
+  let shade = opacity && percent < 100. ? Some(`${percent->Float.toString}%`) : None
+  switch (relative, shade) {
+  | (true, shade) => shade
+  | (false, Some(shade)) => Some(`${short(width)} · ${shade}`)
+  | (false, None) => Some(short(width))
+  }
+}
+
+/** The middle of these numbers: over the preview, or under it with no room, in
+ * the window. */
+let valuesAt = (box: box, ~window: size): spot => {
+  let above = box.y -. 12.
+  {
+    x: Rings.clamp(box.x +. box.w /. 2., 36., Math.max(36., window.width -. 36.)),
+    y: above >= 10. ? above : Math.min(box.y +. box.h +. 14., window.height -. 10.),
+  }
 }
 
 /** The square of lightness and strength that opens at the selector `p`.
@@ -1800,8 +1895,6 @@ type event =
   | Cancel(pointer)
   /** The pointer stayed still for `holdOf` its cell. */
   | Held(int)
-  /** The pointer stayed `again` ms more on undo or redo. */
-  | Again(int)
   /** With `finger`, the finger stayed still on the board that many ms
    * since it touched: the view's timer sends it. */
   | Rests(int, float)
@@ -1814,7 +1907,12 @@ type state =
   /** A pointer slides on the slider of a curve of the brush. */
   | Tuning({id: int, knob: Tune.knob})
   | Carrying({id: int, last: spot})
-  | Repeating({id: int, tool: tool})
+  /** A hold on a button shows its offer above it. `id` is the pointer that
+   * slides to it, and `on` says it is there: the lift then does it. */
+  | Offering({id: option<int>, offer: offer, on: bool})
+  /** With the lock closed, the pointer slides over the paint of the board from
+   * `start`, now at `at`: the lift takes `color`, the last paint met. */
+  | Plucking({id: int, kind: Gesture.kind, at: spot, color: option<Color.t>})
   /** A ring, the square or hexagons are open. `id` is the pointer that moves
    * on them. */
   | Open({id: int, menu: menu})
@@ -2070,6 +2168,19 @@ let eraserLine = (context: context, start: spot) => {
   }
 }
 
+/** How far from the middle of an offer a pointer still is on it. */
+let offerReach = 30.
+
+/** The place on the board that a sliding pointer picks: the tip of a pencil,
+ * or a point above a finger, which hides what it touches. It is nearer than on
+ * a ring: the board lies at the bottom of a phone. */
+let pluckLift = 44.
+let pluckAt = (at: spot, ~kind: Gesture.kind): spot => kind == Touch ? {x: at.x, y: at.y -. pluckLift} : at
+
+/** The size of the drop that shows a picked color, as a scale of `chosenOf`:
+ * a radius of 25 px. */
+let pluckScale = 2.2
+
 let rec step = (state: state, event: event, context: context): (state, array<action>) =>
   switch (state, event) {
   // The eyedropper. A touch of the pen on a well, on the board or on the page
@@ -2172,6 +2283,25 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     )
   | (Brushing({id: None}), Down(_)) => step(Idle, event, context)
   | (Brushing({id: Some(id)}), Cancel(pointer)) if pointer.id == id => (Idle, [])
+  // The offer above a button, the same way: a slide onto it and a lift, or a
+  // tap.
+  | (Offering({id: Some(id), offer}), Move(pointer)) if pointer.id == id => (
+      Offering({
+        id: Some(id),
+        offer,
+        on: Rings.dist(spotOf(pointer), context.offerAt(offer)) <= offerReach,
+      }),
+      [],
+    )
+  | (Offering({id: Some(id), offer, on}), Up(pointer)) if pointer.id == id =>
+    on ? (Idle, [offer == RedoOffer ? Acts(Redo) : Pixels]) : (Offering({id: None, offer, on: false}), [])
+  | (Offering({id: None, offer}), Down(pointer, Tool(Redo) | AllPixels))
+    if Rings.dist(spotOf(pointer), context.offerAt(offer)) <= offerReach => (
+      Offering({id: Some(pointer.id), offer, on: true}),
+      [],
+    )
+  | (Offering({id: None}), Down(_)) => step(Idle, event, context)
+  | (Offering({id: Some(id)}), Cancel(pointer)) if pointer.id == id => (Idle, [])
   // In the help mode, a tap on any cell shows its help and does nothing
   // else, and a long press leaves the help mode.
   | (Idle | Picking({id: None}), Down(pointer, cell)) if context.help => (
@@ -2327,13 +2457,21 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     } else if cell == Grip {
       // A drag on the handle sizes the board.
       step(Resizing({id, start, from: context.boardRows, rows: context.boardRows}), event, context)
+    } else if (
+      cell == Tool(Eraser) &&
+      context.docked &&
+      context.bare &&
+      Math.abs(pointer.y -. start.y) > Math.abs(pointer.x -. start.x)
+    ) {
+      step(Resizing({id, start, from: context.boardRows, rows: context.boardRows}), event, context)
     } else if cell == Bar && context.docked {
       (Spent({id: id}), [])
     } else if cell == Bar {
       (Carrying({id, last: spotOf(pointer)}), [Carries(pointer.x -. start.x, pointer.y -. start.y)])
     } else if cell == Board && !context.paintsAt(start) {
-      // The lock is closed over this paint: the lift takes its color.
-      (state, [])
+      // The lock is closed over this paint: the pointer picks a color, and the
+      // paint stays as it is (Anna, 2026-12-26).
+      step(Plucking({id, kind, at: start, color: context.paintAt(start)}), event, context)
     } else if cell == Board {
       (Painting({id, last: spotOf(pointer)}), [Begins(start), Smears(start, spotOf(pointer))])
     } else if Tune.knobs->Array.some(knob => cell == Tuner(knob)) {
@@ -2385,11 +2523,16 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       )
     // A hold turns the width of the eraser, with the pen or a finger.
     | Tool(Eraser) => (Sizing({id, line: eraserLine(context, start)}), [])
-    | Tool(Undo as tool) => (Repeating({id, tool}), [Acts(tool)])
+    // Refused (Anna, 2026-12-26): a hold that repeats undo.
+    | Tool(Undo) => (Offering({id: Some(id), offer: RedoOffer, on: false}), [])
     // On a phone, while the pen draws vector lines, a hold on the wet button
-    // turns them all into pixels. While lines are selected, only its tap
+    // offers to turn them all into pixels, above it (Anna, 2026-12-26). Refused:
+    // a hold that did it at once, which nothing showed. While lines are selected, only its tap
     // does. Else a hold opens the grid of the mixing modes.
-    | Extra(WetPaper) if context.pixels == OnHold => (Spent({id: id}), [Pixels])
+    | Extra(WetPaper) if context.pixels == OnHold => (
+        Offering({id: Some(id), offer: PixelsOffer, on: false}),
+        [],
+      )
     | Extra(WetPaper) if context.pixels == OnTap => (state, [])
     | Extra(WetPaper) => (Mixing({id: Some(id), on: None}), [])
     // A hold on the drop opens the list of the brushes (Anna, 2026-12-24).
@@ -2399,7 +2542,16 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     | cell if isOption(cell) => (Spent({id: id}), [EntersHelp(cell)])
     | _ => (state, [])
     }
-  | (Repeating({id, tool}), Again(held)) if held == id => (state, [Acts(tool)])
+  | (Plucking({id, kind, color}), Move(pointer)) if pointer.id == id => {
+      let at = spotOf(pointer)
+      let found = context.paintAt(pluckAt(at, ~kind))
+      (Plucking({id, kind, at, color: found->Option.orElse(color)}), [])
+    }
+  | (Plucking({id, color}), Up(pointer)) if pointer.id == id => (
+      Idle,
+      color->Option.mapOr([], color => [Copies(penWell, Color.hex(color))]),
+    )
+  | (Plucking({id}), Cancel(pointer)) if pointer.id == id => (Idle, [])
   | (Painting({id, last}), Move(pointer)) if pointer.id == id => (
       Painting({id, last: spotOf(pointer)}),
       [Smears(last, spotOf(pointer))],
@@ -2486,7 +2638,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
         | Some(value) => [Tunes(knob, value), Tuned]
         | None => []
         }
-      | Bar | Palette(_) | PenCell | Page | LineButton | Gap | Brusher(_) => []
+      | Bar | Palette(_) | PenCell | Page | LineButton | Gap | AllPixels | Brusher(_) => []
       },
     )
   | (Tuning({id, knob}), Move(pointer)) if pointer.id == id => (
@@ -2498,11 +2650,10 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       [Tunes(knob, slid(context.tuneTrack, knob, pointer.x)), Tuned],
     )
   | (Tuning({id}), Cancel(pointer)) if pointer.id == id => (Idle, [Tuned])
-  | (Carrying({id}) | Repeating({id}) | Spent({id}), Up(pointer)) if pointer.id == id => (Idle, [])
+  | (Carrying({id}) | Spent({id}), Up(pointer)) if pointer.id == id => (Idle, [])
   | (
       Pressing({id})
       | Carrying({id})
-      | Repeating({id})
       | Open({id})
       | Sizing({id})
       | Spent({id})
@@ -2578,6 +2729,7 @@ let fingerOn = (state: state) =>
       }
       Some((menu.finger->Option.getOr(menu.at), color))
     }
+  | Plucking({at, color: Some(color)}) => Some((at, color))
   | _ => None
   }
 
@@ -2591,8 +2743,12 @@ let dotStroke = 1.
 
 /** With a finger on an open ring, the dot of the selector, the drop of the
  * chosen color and its radius, in the window. */
-let fingerMarks = (state: state) =>
+let fingerMarks = (state: state, ~window: size={width: infinity, height: infinity}) =>
   switch state {
+  | Plucking({at, kind}) => {
+      let dot = pluckAt(at, ~kind)
+      Some((dot, chosenAt(dot, 8., ~window, ~scale=pluckScale), chosenOf(pluckScale)))
+    }
   | Open({menu: {finger: ?Some(finger), chosen: ?Some(chosen)} as menu}) => {
       let scale = scaleOf(menu)
       // On a square moved into the window, the dot lies on its color.
@@ -2673,6 +2829,13 @@ let mixingOf = (state: state) =>
 let brushingOf = (state: state) =>
   switch state {
   | Brushing({at, on}) => Some((at, on))
+  | _ => None
+  }
+
+/** The offer that shows above a button, and whether the pointer is on it. */
+let offering = (state: state) =>
+  switch state {
+  | Offering({offer, on}) => Some((offer, on))
   | _ => None
   }
 

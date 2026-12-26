@@ -1,4 +1,4 @@
-// The list of the recorded cases on the phone page: a tap on a case opens
+// The list of the recorded cases on the chat page: a tap on a case opens
 // it, to replay it, name it or delete it. The dev server keeps the cases.
 
 open TiliaReact

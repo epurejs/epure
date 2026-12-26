@@ -410,7 +410,7 @@ let uncrisps = (tile: tile, index) => blanks(tile.crisp, index)
 
 /** Paint laid over a cell, by this share, covers its dry lines. As
  * `capped`, a whole stroke covers them by its opacity at most, from `old`,
- * the tile before it. It covers them in every mixing mode, as oil and ink do
+ * the tile before it. It covers them in every mixing mode, as ink does
  * (Anna, 2026-12-25). Refused: the modes 1 to 8 that left the lines on top. */
 let hides = (tile: tile, index, share, ~old: option<tile>=?, ~opacity=1.) =>
   switch tile.dry {
@@ -576,7 +576,7 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~ahead=p, ~fro
   }
   let color = switch (under, color) {
   | (Some((paint, amount)), Some(color)) if load > 0. =>
-    Some(Board.blend(color, paint, Tune.picks(~fill, ~pick, ~load) *. amount))
+    Some(Board.blend(color, paint, Tune.picks(~fill, ~pick, ~load, ~opacity) *. amount))
   | (Some((paint, _)), _) => Some(paint)
   // An empty brush has no paint to give before it meets some: its last
   // color is gone.
@@ -663,7 +663,7 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~ahead=p, ~fro
             let profile = Math.min(1., ink *. (1. -. Math.pow(Math.min(d, 1.), ~exp=shape))) *. edge
             let k =
               edge *.
-              (had >= trace || curves ? Math.min(1., ink *. Tune.lays(~shape, ~fill, ~load, ~d)) : 1.) *.
+              (had >= trace || curves ? Math.min(1., ink *. Tune.lays(~shape, ~fill, ~load, ~d, ~opacity)) : 1.) *.
               opacity *.
               Mix.share(mode, ~x=Int.toFloat(cx), ~y=Int.toFloat(cy))
             let (tile, index) = writable(paper, kept, cx, cy, ~before)

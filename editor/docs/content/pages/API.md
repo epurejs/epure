@@ -194,7 +194,7 @@ are all optional:
 | `~wet` | allows wet paper in the tray |
 | `~page`, `~pages`, `~onPage` | the page settings, pages on for a new pen, and each change the tray makes |
 
-`pad.paintsWith` is the brush that paints: `Some(Oil)`, `Some(Ink)` or
+`pad.paintsWith` is the brush that paints: `Some(Ink)` or
 `Some(Pencil)`, from `Tip`. Its lines are paint from the lift, in tiles over the
 wet paper and under the vector lines: `pad.strokes` holds none of them. With
 `None`, the pen draws vector lines, or paints wet paper. Undo puts the tiles
@@ -211,7 +211,7 @@ draw. A finger selects, moves a selection, scrolls and taps.
 | Member | What it does |
 | --- | --- |
 | `pad.strokes` | the drawing, a frozen array that each change replaces |
-| `pad.loads(strokes)` | replaces the drawing and starts a new history |
+| `pad.loads(strokes, ~paper)` | replaces the drawing and starts a new history; `~paper` is the paint of a file (`Pen.File.paperOf`), and is optional |
 | `pad.clears()` | gives a blank page |
 | `pad.page`, `pad.setsPage(page)`, `pad.setsDesk(color)` | the desk, the pages, their color, guides and margin |
 | `pad.lays(Some(backdrop))` | lays an image under the ink; `pad.lays(None)` takes it away |
@@ -223,9 +223,13 @@ draw. A finger selects, moves a selection, scrolls and taps.
 
 | Function | What it does |
 | --- | --- |
-| `Pen.File.encode(strokes, settings)` | the bytes of a pen file; `~withPressure`, `~withTime`, `~withBoxes` and `~page` are optional |
-| `Pen.File.decode(bytes)` | the strokes; it throws on a file that is not of format 2 |
+| `Pen.File.encode(strokes, settings)` | the bytes of a pen file; `~withPressure`, `~withTime`, `~withBoxes`, `~page`, `~paper` (the paint, `pad.paper`), `~loss`, `~webp` and `~preview` are optional |
+| `Pen.Saving.region(pad)` | the person chooses the region of the preview on the drawing: the frame for `~look`, or `None` to go back. Call `pad.flattens` first |
+| `Pen.Saving.encode(pad)` | the same for a mounted pad, with its paint and its preview; `~look` sets the width, the format and the frame of the preview, and `~loss` and `~webp` the compression of the paint. Call `pad.flattens` first |
+| `Pen.File.decode(bytes)` | the strokes; it throws on a file that is not of format 2 or 3 |
 | `Pen.File.pageOf(bytes)` | the page settings of a file, or `None` |
+| `Pen.File.paperOf(bytes, ~webp)` | the paint; `~webp` is the decoder, when the file was written with WebP |
+| `Pen.File.previewOf(bytes)` | the preview and its frame, or `None`; the first bytes of the file are enough |
 | `Pen.File.toBase64`, `Pen.File.ofBase64` | the bytes as text, and back |
 
 ### Text in ink

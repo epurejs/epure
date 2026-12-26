@@ -1,6 +1,6 @@
 # Wet storage
 
-> **Under review: not the format.** Nothing here is built. The format in use is the [Storage](./pen.html#storage) section of the Pen page. A choice made here goes there.
+> **Under review: not the format.** The paint in the pen file is built, the rest is not. The format in use is the [Storage](./pen.html#storage) section of the Pen page. A choice made here goes there.
 
 ## The proposal: wet tiles
 
@@ -41,7 +41,7 @@ Steps 1 to 3 give the dream on a page of a few screens. Steps 4 and 5 make it ne
 
 ## In the file
 
-The pen file keeps the vector strokes as today, and the wet tiles in new tagged parts: the place of the tile, its cells and its picture, both lossless. A preview comes first in the file: the screen at its pan and zoom when the person saves (Anna, 2026-12-23), 780 px wide for a chat bubble at 3×, lossless. The chat shows it as an image. A tap opens the scene in the one WebGL context.
+Built: the [Paint](./pen.html#paint) and [Preview](./pen.html#preview) sections of the Pen page describe it.
 
 ## Sharpness
 
@@ -57,7 +57,7 @@ The test is a screenshot of a drawing at 3×, not a page of the pen. Shown at zo
 
 ## Refused
 
-- **Lossy pixels** (Anna, 2026-12-23): high quality only. AVIF at quality 50 was 3 times smaller.
+- **AVIF or WebP with loss** (Anna, 2026-12-23): high quality only. The file rounds each byte by 1 of 255 at most (Anna, 2026-12-25).
 - **Cells at 3 for each pad unit:** 9 times the memory, and no gain on paint.
 - **Replay of the brush on open:** a change of the rules changes an old drawing.
 - **Set aside: the soaked strokes kept as vectors,** with a mask of the touched cells. Sharp at every zoom and smaller, but the pixels are no longer the truth of the drawing.

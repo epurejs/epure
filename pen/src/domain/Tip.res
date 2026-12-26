@@ -1,17 +1,6 @@
-// The brushes that paint: their rules, with no GPU. Oil, ink and the pencil
-// (Anna, 2026-12-23: colors that mix). Refused: ink that flows and dries.
-//
-// Oil is wet on wet (Anna, 2026-12-23: Acrylic, before it, looked like
-// glazing). Its tip is a row of bristles across the line. Each bristle has a
-// tip, which touches the paper, and a belly, the reserve behind it. A bristle
-// takes a share of the paint under it and lays as much of its own, so over a
-// full layer only its color changes. The paint it takes goes up the bristle
-// and comes down later: the tip keeps its color for a while, turns gently to
-// the color of the paper, and carries it farther on. The belly gives only the
-// paint that the tip lost, so on bare paper the tip turns to the color of the
-// pen again. A
-// bristle holds more paint in the middle of the brush than at its sides, as
-// the chord of a round brush: the sides change color first, and run out first.
+// The brushes that paint: their rules, with no GPU. Ink and the pencil (Anna,
+// 2026-12-23: colors that mix). Refused: ink that flows and dries. Oil went
+// (Anna, 2026-12-26): too many bugs, and much more work to do.
 //
 // Ink moves the wet paint of the paper (Anna, 2026-12-23: the first
 // ones felt like a layer laid over it, with a texture that hid what happens).
@@ -30,7 +19,7 @@
 // its amount.
 
 //
-// The mixing modes of `Mix` work on ink and on oil (Anna, 2026-12-24). As on wet
+// The mixing modes of `Mix` work on ink (Anna, 2026-12-24). As on wet
 // paper, a mode reads the paper as it was before the line (`base`), so the
 // steps of one line do not pile up: the tip lays the color that the mode makes
 // of its paint and of the paint there. On bare paper, it lays its own paint.
@@ -48,7 +37,7 @@
 // tip presses less at its side, so the textures break the edge: a clean edge
 // looked like paint. A hard pressure keeps some of the hollows.
 
-type kind = Oil | Ink | Pencil
+type kind = Ink | Pencil
 
 /** The color of a paint as its density. */
 let densityOf = (color: Color.t) =>
@@ -73,6 +62,11 @@ type tips = {
   thin: float,
   /** The flow that no pressure takes away. */
   fade: float,
+  /** The noise of the pressure, over the pressure itself, and its length in pad
+   * units. A hand never presses the same twice, so lines on one spot fill the
+   * hollows of the paper one after the other, and end black (Anna, 2026-12-26). */
+  bump: float,
+  wave: float,
 }
 
 /** A smooth line through the middles of the pieces, in pieces of 2 units,
@@ -197,52 +191,12 @@ type moves = {
   takes: float,
 }
 
-/** The settings of oil. Lengths are in radii of the widest tip of a line. */
-type oils = {
-  /** The share of the paint under it that a wet bristle takes. */
-  wets: float,
-  /** The paint in a full bristle in the middle of the brush, as the length of
-   * line that it covers. Over paint, the tip keeps its color for a third of
-   * this length, and is half of the color of the paper after about this
-   * length. */
-  holds: float,
-  /** The share of the paint of its lowest part under which the tip lays a
-   * thinner layer. */
-  thin: float,
-  /** The share of `wets` that a dry tip takes. Over 0, a clean brush takes
-   * paint and lays it farther on. At 0, a bristle with no paint does nothing
-   * (Anna, 2026-12-23: it must not leave white). */
-  takes: float,
-  /** The length of bare paper that a full belly covers. */
-  carries: float,
-  /** The length of line that a full brush draws, in pad units, as the wet
-   * brush of today: it takes the place of `carries`. The belly is then this
-   * length: it goes down over paint too, and a bristle with none left does
-   * not touch the paper (Anna, 2026-12-23: a line over paint must end in a
-   * point too). 0 for none. */
-  reach: float,
-  /** The paint of a bristle at the side of the brush, as a share of one in
-   * the middle. The sides lose their color and run out this much sooner. */
-  sides: float,
-  /** The shape of the paint across the brush: 1 less the place to the power
-   * `round`, to the power `slope`. 2 and 0.5 give the chord of a round brush,
-   * where most bristles hold as much. 1 and 1 give a straight slope, so a
-   * line that runs out gets narrow at a constant rate, to a point. */
-  round: float,
-  slope: float,
-}
-
-type rule = {moves?: moves, oils?: oils, tips?: tips}
+type rule = {moves?: moves, tips?: tips}
 
 let ruleOf = kind =>
   switch kind {
-  // Anna, 2026-12-23: the paint stays in the middle, and a brush that runs out
-  // ends in a long point.
-  | Oil => {
-      oils: {wets: 0.95, holds: 10., thin: 0.15, takes: 0., carries: 50., reach: 900., sides: 0.3, round: 1., slope: 0.8},
-    }
   | Ink => {moves: {mixes: 2.5, full: 0.8, fills: 0.25, reach: 2600., takes: 0.45}}
-  | Pencil => {tips: {hardness: 0.5, grain: 1., loose: 0.4, thin: 0.15, fade: 0.9}}
+  | Pencil => {tips: {hardness: 0.5, grain: 1., loose: 0.4, thin: 0.15, fade: 0.9, bump: 0.7, wave: 6.}}
   }
 
 /** How a line starts. */

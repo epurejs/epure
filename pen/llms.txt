@@ -110,14 +110,19 @@ it from ReScript, as `Pen.<Module>`.
   fields are optional: `order`, `ink`, `brush`, `width`, `pressure`, `line`
   and `area`.
 - `pad.loads(strokes)` replaces the drawing and starts a new history.
+  `~paper` gives the paint of a file, from `Pen.File.paperOf`.
   `pad.clears()` gives a blank page.
+- `Pen.Saving.region(pad)` lets the person choose the region of the preview on the
+  drawing. It returns the frame for `~look`, or `None` to go back.
+- `Pen.Saving.encode(pad)` returns the file of a mounted pad with its paint and
+  its preview. `Pen.File.paperOf` and `Pen.File.previewOf` read them.
 - `Pen.File.encode(strokes, settings)` returns `promise<Pen.File.bytes>`.
   Its optional flags are `~withPressure`, `~withTime` (both `false`) and
   `~withBoxes` (`true`). `~page` keeps the page settings in the file.
 - `Pen.File.pageOf(bytes)` returns the page settings of a file, or `None`
   for a file from an older pen.
 - `Pen.File.decode(bytes)` returns the strokes. It throws on a file that is
-  not of format 2.
+  not of format 2 or 3.
 - `Pen.File.toBase64` and `Pen.File.ofBase64` convert the bytes to text and
   back. `Pen.File.table` reads the header and the table of bands, and
   decompresses no band.

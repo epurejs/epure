@@ -86,6 +86,8 @@ type kept = {
   pile: Pile.t<stroke>,
   /** The pile's list as tilia gives it: another one is the host's. */
   mutable mine: array<stroke>,
+  /** The pad gives its own list now: the pile holds it already. */
+  mutable writes: bool,
   ink: Surface.t,
   index: Index.t<stroke>,
   pages: Map.t<int, int>,
@@ -120,9 +122,10 @@ type size = {width: float, height: float}
 
 /** The frame of a picture of a rectangle of the pad: its corner in pad
  * units, the pixels for one pad unit, and its size in pixels. */
-type shot = {x: float, y: float, k: float, w: int, h: int}
+type shot = {x: float, y: float, k: float, w: int, h: int, clear: bool}
 
-let shot = (~x, ~y, ~width, ~height, ~scale): option<shot> =>
+/** With `clear`, the picture leaves out the desk color. */
+let shot = (~x, ~y, ~width, ~height, ~scale, ~clear=false): option<shot> =>
   width > 0. && height > 0. && scale > 0.
     ? Some({
         x,
@@ -130,6 +133,7 @@ let shot = (~x, ~y, ~width, ~height, ~scale): option<shot> =>
         k: scale,
         w: Math.ceil(width *. scale)->Float.toInt,
         h: Math.ceil(height *. scale)->Float.toInt,
+        clear,
       })
     : None
 
@@ -139,6 +143,15 @@ type box = {kept: kept}
 /** A drop above a finger: the color it picked, or the paint of its brush.
  * `at` is the finger, in the window. */
 type drop = {at: Gesture.spot, color: string}
+
+/** The region of the preview, while the person chooses it: see `Region`. */
+type region = {
+  zone: Zone.t,
+  /** The view before it opened. */
+  origin: Gesture.view,
+  frame: Zone.kind => Ink.bounds,
+  ends: option<Ink.bounds> => unit,
+}
 
 type t = {
   /** The strokes, in their order. With items, `Pad.shown` gives them where
@@ -346,8 +359,10 @@ type t = {
   glides: float => unit,
   deletes: unit => unit,
   sets: Ink.settings => unit,
-  /** The drawing a file held, or a blank page: it starts a new history. */
-  loads: array<stroke> => unit,
+  /** The drawing a file held, or a blank page: it starts a new history. The
+   * `paper` is the paint of the file, which replaces all the paint: the pad
+   * takes its tiles, so give them to one pad only. */
+  loads: (array<stroke>, ~paper: Wet.t=?) => unit,
   /** A blank page, with bare paper. */
   clears: unit => unit,
   /** The host gives back the paint that `paint` read: it replaces the paint
@@ -374,6 +389,9 @@ type t = {
   /** A game runs, or loads: the pencil and the fingers go to it, and the tray
    * does not show. */
   mutable playing: bool,
+  /** The region of the preview shows over the drawing: its bar takes the place
+   * of the tray. */
+  mutable region: option<region>,
   /** The game that runs lets the pen write: the tray shows. */
   mutable writing: bool,
   /** Starts a game on the content and the ink that are there, and answers
@@ -645,7 +663,7 @@ let owned = (pad: t): kept => {
   let strokes = pad.strokes
   if strokes == [] && pile.list == [] {
     kept.mine = strokes
-  } else if strokes !== kept.mine {
+  } else if strokes !== kept.mine && !kept.writes {
     kept.mine = strokes
     let strokes = strokes->Array.copy
     let wholes = (moments: array<moment>) =>
@@ -1609,15 +1627,37 @@ let openRows = (pad: t): array<Tray.row> =>
   switch pad.wellRow {
   | Some(index) => [WellRow(index)]
   | None => [
+      // The brush options lie over the paint options (Anna, 2026-12-26).
+      ...pad.brushRow ? [Tray.BrushRow] : [],
       ...pad.paintRow->Option.mapOr([], row => [row]),
       ...pad.paintRow == None ? [] : pad.subRow->Option.mapOr([], row => [row]),
-      ...pad.brushRow ? [Tray.BrushRow] : [],
       ...tunes(pad) ? Tune.knobs->Array.map(knob => Tray.TuneRow(knob)) : [],
     ]
   }
 
 /** The cells of the rows of options that show, one row after the other. */
 let optionCells = (pad: t) => openRows(pad)->Array.flatMap(row => rowCells(pad, row))
+
+/** The options that open from the line button and from the color button: the
+ * index of the first and of the last, among the cells that show. The paper row
+ * goes with the paint options. */
+let linkedOptions = (pad: t): array<(Tray.cell, int, int)> => {
+  let from = ref(0)
+  let links = []
+  openRows(pad)->Array.forEach(row => {
+    let first = from.contents
+    from := first + rowCells(pad, row)->Array.length
+    let last = from.contents - 1
+    switch (row, links->Array.at(-1)) {
+    | (BrushRow, _) => links->Array.push((Tray.LineButton, first, last))
+    | (PaintRow, _) => links->Array.push((Tray.PenCell, first, last))
+    | (PaperRow, Some((button, start, _))) =>
+      links->Array.setUnsafe(links->Array.length - 1, (button, start, last))
+    | _ => ()
+    }
+  })
+  links
+}
 
 /** The margin of the pages, as its sign shows it: wide (20% of the width
  * from each edge), narrow (10%), or none. */
@@ -1846,7 +1886,8 @@ let takesDevice = (pad: t, saved: JSON.t) => {
 
 /** The tray shows. In a game where the pen writes, it always does: the fingers
  * go to the game, so no tap can show it. Docked, it always does. */
-let trayShows = (pad: t) => pad.playing ? pad.writing : pad.mobile || !pad.trayHidden
+let trayShows = (pad: t) =>
+  pad.region != None ? false : pad.playing ? pad.writing : pad.mobile || !pad.trayHidden
 
 let boardShows = (pad: t) => boardOn(pad) && trayShows(pad)
 
@@ -1996,6 +2037,9 @@ let trayContext = (pad: t): Tray.context => {
   relative: pad.settings.screenWidth,
   boardBox: boardOn(pad) || pad.boardBox != None ? Some(boardBoxOf(pad)) : None,
   paintsAt: at => paintsBoardAt(pad, at),
+  paintAt: at => Board.at(pad.board, onBoard(pad, at)),
+  bare: pad.wellRows == 0,
+  offerAt: offer => Tray.offerPlace(trayLayout(pad), offer),
   help: pad.help,
   helped: pad.helped,
   brushes: pad.brushes,
@@ -2006,8 +2050,8 @@ let trayContext = (pad: t): Tray.context => {
 }
 
 /** The picture the mounted painter draws of a rectangle of the pad. */
-let shoot = (pad: t, ~x, ~y, ~width, ~height, ~scale) =>
-  switch (pad.shoots, shot(~x, ~y, ~width, ~height, ~scale)) {
+let shoot = (pad: t, ~x, ~y, ~width, ~height, ~scale, ~clear=false) =>
+  switch (pad.shoots, shot(~x, ~y, ~width, ~height, ~scale, ~clear)) {
   | (Some(shoots), Some(shot)) => shoots(shot)
   | _ => None
   }
@@ -2367,6 +2411,7 @@ let make = (
   let kept: kept = {
     pile: Pile.make(~idOf=stroke => stroke.id),
     mine: [],
+    writes: false,
     ink: Surface.make(),
     index: Index.make(),
     pages: Map.make(),
@@ -2412,8 +2457,12 @@ let make = (
     let {pile} = owned(pad)
     if changes != [] {
       Pile.changes(pile, changes)
+      // A view that follows the strokes reads them before `mine` is set: it
+      // must not take them for a list of the host.
+      kept.writes = true
       pad.strokes = Pile.frozen(pile)
       kept.mine = pad.strokes
+      kept.writes = false
     }
   }
   // The oldest steps go, and what they laid stays in the base.
@@ -2637,6 +2686,9 @@ let make = (
   let restarts = (pad: t, ~base=?) => {
     kept.past = []
     kept.future = []
+    // The next steps start from the strokes of now: else the undo of paint
+    // gives back the strokes of before.
+    ignore(owned(pad))
     kept.base = switch base {
     | Some(base) => base
     | None => {
@@ -3032,7 +3084,7 @@ let make = (
         ),
     }
   }
-  // Oil, ink and the pencil, on the GPU. With the pressure, a line waits until
+  // Ink and the pencil, on the GPU. With the pressure, a line waits until
   // its first pressure is known: Safari's first value is too hard, and paint
   // that is laid does not get thinner, so a gentle line started with a blob
   // (Anna, 2026-12-24).
@@ -4182,9 +4234,9 @@ let make = (
       }
     let dropped = Tray.fingerOn(pad.tray) != None || charges(pad.tray)
     let (next, actions) = Tray.step(pad.tray, event, trayContext(pad))
-    // A move or a repeat that changes nothing is no line.
+    // A move that changes nothing is no line.
     switch event {
-    | Move(_) | Again(_) | Hovers(_) if actions == [] && tagOf(next) == tagOf(pad.tray) => ()
+    | Move(_) | Hovers(_) if actions == [] && tagOf(next) == tagOf(pad.tray) => ()
     | _ => traces("tray", event, pad.tray, next, actions)
     }
     pad.tray = next
@@ -4448,7 +4500,7 @@ let make = (
     subRow: None,
     brushRow: false,
     wellRow: None,
-    wellRows: derived(pad => pad.settings.rows < 0 ? pad.mobile ? 1 : 2 : pad.settings.rows),
+    wellRows: derived(pad => pad.settings.rows < 0 ? pad.mobile ? 0 : 2 : pad.settings.rows),
     boardSize: derived(pad => pad.settings.boardSize > 0 ? pad.settings.boardSize : Tray.smallBoard),
     // A phone opens the board at the start, a floating tray as the device
     // kept it.
@@ -4472,7 +4524,15 @@ let make = (
     // With `finger`, a line keeps its width on the screen at any zoom. The
     // drop keeps its own default, half (Anna, 2026-12-22; it was empty).
     settings: {
+      let saved = settings
       let settings = settings->Option.mapOr(Ink.defaults, read)
+      // A phone starts on wet paper, until its settings keep a paper (Anna,
+      // 2026-12-26).
+      let keepsPaper = switch saved {
+      | Some(Object(fields)) => fields->Dict.get("paper") != None
+      | _ => false
+      }
+      let settings = mobile && wet && !keepsPaper ? {...settings, paper: "wet"} : settings
       // With `mobile`, the finger draws at the start, and a line keeps its
       // width on the screen, unless the person chose otherwise.
       finger
@@ -4527,7 +4587,7 @@ let make = (
                 pad.glide = None
                 // A touch on the page closes the hexagons of the palettes.
                 switch pad.tray {
-                | Picking({id: None}) | Brushing({id: None}) => pad.tray = Idle
+                | Picking({id: None}) | Brushing({id: None}) | Offering({id: None}) => pad.tray = Idle
                 | _ => ()
                 }
               }
@@ -4638,10 +4698,9 @@ let make = (
       }
     ),
     loads: derived(pad =>
-      strokes =>
+      (strokes, ~paper=?) =>
         batch(
           () => {
-            restarts(pad)
             orders :=
               strokes->Array.reduce(
                 0,
@@ -4650,8 +4709,17 @@ let make = (
             pad.selection = []
             pad.live = None
             pad.points = 0
-            kept.ink->Surface.clears
+            switch paper {
+            | Some({tiles}: Wet.t) =>
+              ignore(surfaceOf(pad)->Surface.ends)
+              surfaceOf(pad)->Surface.clears
+              tiles->Dict.forEachWithKey((tile, key) => pad.paper.tiles->Dict.set(key, tile))
+              wets(pad)
+            | None => kept.ink->Surface.clears
+            }
             stores(pad, strokes)
+            // The last one: undo lays the paint again from here.
+            restarts(pad)
           },
         )
     ),
@@ -4689,6 +4757,7 @@ let make = (
         )
     ),
     playing: false,
+    region: None,
     writing: false,
     plays: derived(pad => (game, ~engine) => plays(pad, game, ~engine)),
     setsPage: derived(pad => page => pad.page = page),

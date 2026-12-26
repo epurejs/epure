@@ -85,4 +85,21 @@
   - Draw the soaked picture of wet paper in the pass of the paint, each cell from its own pixels: the paint laid over soaked ink no longer shows a light seam along the touched cells.
   - Add the brushes that paint, oil, ink and the pencil: `pad.paintsWith` names one. Their paint lies in tiles on the GPU of the painter, over the wet paper and under the vector lines. Undo puts back the blocks that a line changed, and neither undo nor a pan paints a line again. The eraser wipes them. `pad.flattens` puts the paint into the wet paper.
   - All the brushes use one API of the surface: a brush begins and goes, `Surface.ends` gives the patch of its line, and `Surface.swap` puts any patch back. A step of `kept.past` holds one `patch`, in place of `paint`, `tiles` and `tips`.
-  - `pad.fullLoad` is the load of a full brush: 1, or less for a bench. `Tip.kind` is `Oil`, `Ink` or `Pencil`.
+  - `pad.fullLoad` is the load of a full brush: 1, or less for a bench. `Tip.kind` is `Ink` or `Pencil`.
+  - The pen file holds the paint and a preview. `File.encode` takes `~paper`, `~loss` (1 of 255 by default, 0 for none), `~webp` and `~preview`; `File.paperOf`, `File.tilesIn` and `File.readsTile` read the paint, and `File.previewOf` the preview from the first bytes. The format number is 3: an older pen refuses the file, and this one still reads number 2.
+  - `pad.loads` takes the paint of a file, `~paper`. The play page saves and opens the paint.
+  - Fix undo after a load or a clear: the undo of paint gave back the strokes of before.
+  - `Saving.encode` writes the file of a mounted pad with its preview: `~look` sets the width, the format and the frame. The frame is `Close` (the place where the most happens) by default, or `Fill`, `Whole` or a `Box`. `Frame.viewOf` opens a drawing in the frame of its preview. With `alpha` in the format, `Webp({quality, alpha})` or `Png({alpha})`, the ground of the preview is clear; `~lossy` gives the codec of the WebP, for Safari.
+  - Fix undo and redo: with a view that follows the selection, the lines went and came back in the wrong order.
+  - A mobile pad starts with no wells, and on wet paper when the host allows it. With no wells, a drag up on the eraser opens the board.
+  - A hold on undo shows redo above it, in place of more undo steps.
+  - On a phone, a hold on the wet button shows the option that turns all the lines into pixels, in place of doing it at once.
+  - Under the closed lock of the board, a slide from paint picks a color. A brush on the board takes the paint ahead of it, so it mixes from the first pixels.
+  - Move the hand to the far end of the brush options.
+  - `Saving.region(pad)` lets the person choose the region of the preview on the drawing. The tray becomes its bar.
+  - The dial shows its width and its opacity in small numbers. With the switch "zoom", it shows the opacity alone, and an opacity of 100% does not show. The center of the drag keeps the opacity of the press. The width changes at one speed, 28 px for the double, with or without the switch. In page units, it takes one step for 7 px, not 9, and the dial of the eraser stays at 0 during a slow move down. The last fixed line of the Teacher colors is 10 wide, not 1.75.
+  - Over paint on wet paper, a brush that mixes is wet at 100%: it carries the paint farther on. It gets drier down to an opacity of 50%.
+  - A brush that mixes on wet paper takes more of the paint out with it: its line on bare paper keeps its width, then ends in a point.
+  - The ring of a finger keeps space under it, so near the bottom of a phone the finger reaches the square of each hue.
+  - Show the brush options above the paint options, and link the color and the line buttons to their options: a ring, a line and a lane of one color.
+  - The pressure of the pencil has a slow noise, so lines on one spot end black. Remove oil: `Tip.kind` has `Ink` and `Pencil`.
