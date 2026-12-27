@@ -15,9 +15,9 @@ let hexPoints = (c: Rings.spot, r, ~angle=0.) =>
 module RingSlices = {
   @react.component
   let make = (~ring: Rings.ring, ~gaps: bool, ~memoKey as _: string) => {
-    // The hues stand still: red at 3 o'clock, counterclockwise. The screen
-    // turns clockwise, so a slice a turn `f` on gives the hue `-f` on.
-    let way = Rings.baseWay(ring)
+    // The base hue lies on its way, and a larger hue goes counterclockwise. The
+    // screen turns clockwise, so a slice a turn `f` on gives the hue `-f` on.
+    let {way} = ring
     let base = Math.atan2(~y=way.y, ~x=way.x)
     let root = Rings.rooted(ring.base)
     let paint = f => {
@@ -43,8 +43,10 @@ module RingSlices = {
 }
 
 /** The key that draws a ring again only when it changes. */
-let ringKey = (ring: Rings.ring) =>
-  `${Color.hex(ring.base)}:${number(ring.center.x)},${number(ring.center.y)}`
+let ringKey = (ring: Rings.ring) => {
+  let {way} = ring
+  `${Color.hex(ring.base)}:${number(ring.center.x)},${number(ring.center.y)}:${number(way.x)},${number(way.y)}`
+}
 
 /** The center of the ring, cut on its diagonal: the color before the hold
  * at the top left, the selected color at the bottom right. A thin gap
@@ -66,8 +68,8 @@ let center = (c: Rings.spot, ~before: Color.t, ~selected: Color.t) => {
 module Square = {
   @react.component
   let make = (~square: Rings.square, ~memoKey as _: string) => {
-    let n = Math.Int.max(1, Float.toInt(Rings.side /. 2.))
-    let step = Rings.side /. Int.toFloat(n)
+    let n = Math.Int.max(1, Float.toInt(square.side /. 2.))
+    let step = square.side /. Int.toFloat(n)
     let byte = value => Math.round(Color.toScreen(Math.max(0., Math.min(1., value))) *. 255.)->Float.toInt
     let bytes = Array.make(~length=n * n * 4, 255)
     for row in 0 to n - 1 {
@@ -84,8 +86,8 @@ module Square = {
     <image
       x={number(square.corner.x)}
       y={number(square.corner.y)}
-      width={number(Rings.side)}
-      height={number(Rings.side)}
+      width={number(square.side)}
+      height={number(square.side)}
       preserveAspectRatio="none"
       href={Browser.pictureOf(bytes, n)}
     />

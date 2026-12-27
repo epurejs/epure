@@ -260,11 +260,11 @@ wet paper and `mobile`. Refused: one option for each finger rule.
   already wet always soaks, for free. The other lines soak while the budget has room, the
   nearest the middle of the screen first; the rest stay ink, and a message says how many for
   four seconds. Refused (Anna, 2026-12-23): a zone that a finger moved, with a check and a cross.
-- **The ring is 1.4 times larger,** 1.8 on a mobile pad, since a finger hides what it touches
+- **The ring is 1.4 times larger,** 1.5 on a mobile pad, since a finger hides what it touches
   and is wider than a tip. A thin dot above the finger is the selector, black or white on a dark color: the ring
-  reads the color at the dot, and opens with the dot on the hue it had. A small drop touching
-  the ring at its top left shows the chosen color. The pencil's tip hides no color: its ring
-  shows no dot and no drop.
+  reads the color at the dot, and opens with the dot on the color it had, or nearest to it. A small drop touching
+  the ring at its top left shows the chosen color. When the square opens, the drop goes over it. The pencil's ring shows the same
+  drop, and no dot, since the tip selects.
 - **The width stays on the screen** at any zoom: the switch "zoom" is on.
 
 **The pen of the chat.** `pen/chat.html` is a small chat, to try the pen as a host uses it. Its pen
@@ -572,21 +572,39 @@ turn is 90° of hue, and the opposite hue is behind the center. A new hue keeps
 the share of the strongest strength, so a fluorescent yellow gives a
 fluorescent color in every hue.
 
-The hues stand still on every ring, for the pencil and the finger: red is at 3
-o'clock, and a larger OKLCH angle goes counterclockwise, so yellow is always at
-the same place. The ring moves instead: it opens so the pen lies on the hue it
-had. Refused: hues that turn so the base hue lies under the pen.
+**Always the same ring.** The ring opens right above the pen, or the dot of a
+finger, with the color it had under it. The ring keeps its place and the hues turn.
 
-The center is 36 px wide, and the band 56 px around it. The pen starts
-halfway between the center and the outer edge, on the color it had; a grey
-starts on red. At the window's edge, the pen first slides along the way of its
-hue, in the band, so the ring fits in the window. If it still does not fit,
-the ring stays in the window, and the pen starts a little off its hue, on
-another hue or in the center, which gives back the color. The ring of the color button stays in the
-middle of the window. No crossing inside the ring opens another ring.
+<figure class="shot"><img src="./screens/pen-color.png" width="601" alt="The color ring under a finger on a phone, three times" loading="lazy"><figcaption>The press, a move along the band, and the square.</figcaption></figure>
 
-**The square.** A crossing of the outer edge opens a square, and the ring
-goes away. Up is lighter, and right is stronger. The square is 148 px wide.
+This is the best color picker that we found (Anna, 2026-12-27). It is:
+
+- **intuitive**: it opens at the same place from the finger at each press, on the
+  color of the pen, so the hand learns one move;
+- **unobtrusive**: it shows only during the press, and needs no panel and no option;
+- **tunable**: small moves of the thumb change the hue, then the lightness and the
+  strength;
+- **the same in all contexts**: for the pencil and the finger, on the iPad and the
+  phone, wherever the tray lies.
+
+We accept two costs. A hue has no fixed place, so yellow is not always at the top.
+And the center has two uses, which may confuse: it shows the color before and the
+color now, and the way into it opens the square.
+
+We tried on the phone, and refused, a ring with red always at 3 o'clock, a flat
+band of hues, the band over the whole bottom of the window, and a ring at one
+place of the window. An option to choose between them is refused too. The
+pictures and the measures are in the repository, in `making-of/color-picker.md`.
+
+A larger OKLCH angle goes counterclockwise. The center is 36 px wide, and the band
+56 px around it. The pen starts halfway between the center and the outer edge; a
+grey starts on red. Near an edge of the window, the ring moves only as far as it
+must to show whole, and the color it had stays the nearest to the pen. When the pen
+starts off the band, the square waits until the pen was on it. No crossing inside
+the ring opens another ring.
+
+**The square.** A way out of the band opens a square, over the outer edge or into
+the center, and the ring goes away. Up is lighter, and right is stronger. The square is 148 px wide.
 It opens with the pen on the lightness and the strength that the pen
 reached, so the crossing changes nothing. A move to the side keeps the
 lightness. A move up or down keeps the share of the strongest strength. The
@@ -594,17 +612,16 @@ values stop at the edges: the top edge gives white, and the bottom edge gives
 black. The square keeps the hue that the pen reached on the ring. The lift
 gives the color.
 
-Under a finger, the square lies whole in the window. A square that would
-cross an edge moves in, and the dot leaves the finger's lift to lie on the
-color the square opened on. On each side, the way from the finger to the
-window's edge reaches the square's edge: toward the near edge, the dot moves
-faster than the finger. The pencil's square stays where it opens. Refused: a
-fixed offset between the finger and the dot, where the near edge needed a
-finger out of the window.
+Under a finger, the dot moves on the ring and on the square as the finger, and
+the square lies whole in the window. When it moves in from the window's edge, the
+dot moves with it, so the color never jumps. The pencil's square stays where it
+opens.
+Refused (2026-12-27): a square that moves in from the edge, with a dot that
+moves faster than the finger.
 
 **The center.** The center is cut on its diagonal. The top left half shows
 the color before the hold, and the bottom right half shows the selected
-color. The pen in the center, or the dot of a finger, opens the square:
+color. The way into it opens the square:
 see [The center of the ring](#the-center-of-the-ring).
 
 Refused: the forking rings, where each crossing of an edge of the band opened
@@ -1363,17 +1380,23 @@ dial of the line is continuous, 28 px for each octave. The device keeps the
 person's later choice of the zoom (`zoomChosen`). A finger then draws, and acts on every
 part of the tray with the features and the gestures of the iPad: nothing
 else changes. A finger hides what it touches, so a ring for a finger is
-larger and lies up: 1.8 times the pen's on a mobile pad, where a phone is
-held close and the finger needs a wide band, as on the chat page, and 1.4
-in finger mode on the iPad. The lift of the dot and
+larger and lies up: 1.5 times the pen's on a mobile pad, with a square of
+148 px, and 1.4 in finger mode on the iPad. The lift of the dot and
 the small drop grow with it, and the thin dot just above the finger is the
 point that selects, with the small drop at the ring's top left showing the
-color. The ring of the color button lies so the dot starts on the pen's
-color, halfway out, as the pen on the iPad, inside the window. The dot always starts in the
-middle of the band: near an edge, the ring moves into the window and the dot goes with it. The dot
-then goes faster than the finger toward that edge, so the finger reaches the square of each hue
-(Anna, 2026-12-26). Refused: a ring that kept 86 units under it, where the dot started at its edge
-and the square opened at once.
+color. The dot moves as the finger, with no faster way.
+
+The ring is the one of the pencil: see
+[Ring](#ring-one-band-and-a-square). Under a finger, the ring also leaves room for
+the hand: from the center, for each hue, the finger reaches the four edges of the
+square, with 10 px free at the edges of the window. So a very light yellow becomes a
+very dark purple in one move. With no board on a phone, only 70 px lie under the
+color button. There, the ring moves by 15 px for half of the colors, and by 62 px at
+most; with room, it never moves. A mean change of color takes 140 px of the finger
+there, and 128 px with room. Past the outer edge near the window's edge, the finger
+may have no room for the farthest colors; the center always reaches them. Refused: a
+dot that always starts on its color and moves faster than the finger near an edge.
+
 Refused: another design for the finger. Refused: the pen mode at the start
 of a phone, where a finger only moved a tray that cannot move. The phone
 page uses this tray: see [The finger](#the-finger).
@@ -1583,7 +1606,7 @@ finger scrolls and zooms the page, and on the tray it only moves the tray,
 from a well, an option, the handle or the bar, and acts on nothing. The
 four buttons of the bar are the exception: a finger taps undo and holds it
 for redo, taps the color for the paint options and presses it for the
-ring of a phone, 1.8 times larger with its dot and drop, dials the line and
+ring of a phone, 1.5 times larger with its dot and drop, dials the line and
 taps it for the brush options, and taps the eraser on and off; it taps the
 handle to open or close the board, and drags it to size the board. The
 device keeps the switch, in the setting `finger`, as what the pen holds;
@@ -1626,17 +1649,13 @@ keep their hold for their ring.
 
 A press on the color button opens the ring of the pen at once, for the pen
 and, in finger mode, for a finger. Its changes go to the pen, and to no
-well. The hues stand still, red at 3 o'clock, as under
-[Ring](#ring-one-band-and-a-square), and the ring lies so the pen starts on
-the pen's color, halfway between the center and the outer edge: the person
-sees where the color was, and tunes it from there. A grey starts on red. At
-an edge of the window, the pen slides along its hue, then the ring is
-clamped inside; the color button lies in the middle of the tray, so this is
-rare. Refused: the ring centered on the button with the pen in its center:
-it looked nice, but the person did not see where the color was. A move along the band changes the hue, and the color button shows
-it at once. A crossing of the outer edge opens the square of lightness and
-strength. The ring closes at the lift. The paper and the page color open the
-same ring, with the same center.
+well. The ring lies right above the pen, with the pen's color under the pen, as
+under [Ring](#ring-one-band-and-a-square). Refused: the ring centered on the button
+with the pen in its center: it looked nice, but the person did not see where the
+color was. A move along the band changes the hue, and the color button shows it at
+once. A way out of the band, over the outer edge or into the center, opens the
+square of lightness and strength. The ring closes at the lift. The paper and the
+page color open the same ring, with the same center.
 
 **The eyedropper.** The pick of the paint options starts it for the pen. The pick is on while it waits.
 The next touch of the pen picks:
@@ -1674,17 +1693,14 @@ canvas itself cannot be read: WebGL clears its buffer after each frame.
 
 ### The center of the ring
 
-The center holds no hexagons and no eyedropper. The pen in the center, or
-the dot of a finger, opens the square of lightness and
-strength, on the hue it had before it entered, or the color before the hold
-when it never left it. A crossing of the outer edge still opens the square
-too. A ring clamped into the window that starts with the pen in its center
-waits until the pen has been on the band. The ring of the paper and the page
-color is the same.
+The way into the center opens the square of lightness and strength, as the outer
+edge does (Anna, 2026-12-27). It is the shorter way: with the outer edge alone, a
+change of color took 239 px of the finger on a phone with no board, and it takes
+140 px now. The hue is the one where the pen enters the center. The ring of the
+paper and the page color is the same.
 
-Refused: a center that does nothing under a finger and gives back the color
-before the press. With the tray far down, the finger has little room to leave
-the ring, and the center is near.
+Refused: a center that opens nothing, and a center that gives back the color before
+the press.
 
 Refused: hexagons or an eyedropper in the center of the ring: the palette of
 fixed colors, the picker, the square hexagon, the width, the opacity and the

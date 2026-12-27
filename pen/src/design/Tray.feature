@@ -173,7 +173,7 @@ Feature: Tray
   moves the tray: on a well, an option, the handle or the bar, it acts on
   nothing. The four buttons of the bar are the exception: a finger taps
   undo, and holds it for redo, taps the color for the paint options and
-  presses it for the ring of a phone, 1.8 times larger with its dot and
+  presses it for the ring of a phone, 1.5 times larger with its dot and
   drop, dials the line and taps it for the brush options, and taps the
   eraser on and off. The handle of the board answers a finger too: a tap
   opens or closes the board, and a drag sizes it. The device keeps the switch, as what the pen holds. The host's
@@ -203,32 +203,39 @@ Feature: Tray
   A press on the color button opens the ring of the pen: its changes go to
   the pen, and to no well. The ring is one band of hues around a center.
   The angle of the pen around the center gives the hue, and the distance
-  from the center changes nothing. The hues stand still on every ring, for
-  the pencil and the finger: red is at 3 o'clock, and the hues go
-  counterclockwise, as their OKLCH angle grows, so yellow is always at the
-  same place. The ring moves so the base hue lies under the pen: at a press
-  on the color button, and at a hold on a swatch or, with the croquis, on a
-  tube. So the person sees where the color was, and tunes it from there.
-  The pen starts halfway between the center and the outer edge, on the
-  pen's hue. With a finger, the dot above the finger is the pen. The color
-  button lies in the middle of the tray, so its ring rarely meets the sides
-  of the window. A white or a grey has no
-  hue: the pen starts on red. At the window's edge, the pen first slides
-  along the way of its hue, in the band, so the ring fits in the window. If
-  it still does not fit, the ring stays in the window, and the pen starts a
-  little off its hue, on another hue or in the center.
-  Under a finger, the dot always starts in the middle of the band: the ring
-  moves into the window and the dot goes with it (Anna, 2026-12-26).
-  Refused: hues that turn so the base hue lies under the pen. Refused: the
-  ring of the color button centered on the button, with the pen in its
-  center at the press: it looked nice, but the person did not see where the
+  from the center changes nothing.
+
+  The ring opens right above the pen or the dot of a finger, always at the same
+  place from it, with the color of the pen under it: the hues turn, and the ring
+  does not move (Anna, 2026-12-27). So a press is always the same, small moves of
+  the thumb tune the color, and nothing depends on the color or on the place of
+  the tray. The hues go counterclockwise, as their OKLCH angle grows. The pen
+  starts halfway between the center and the outer edge. A grey has no hue: it
+  starts on red. The ring of a swatch or, with the croquis, of a tube, is the
+  same.
+  Accepted: a hue has no fixed place, and the center both shows the color and
+  opens the square.
+  Near an edge of the window, the ring moves only as far as it must, so it shows
+  whole. Under a finger, the four edges of the square also stay in reach from the
+  center, for each hue, with 10 px free at the edges of the window. The worst case
+  is a very light yellow that becomes a very dark purple. With no board, only
+  70 px lie under the color button of a phone, so the ring of a light color lies a
+  little higher. The color of the pen stays the nearest to the dot.
+  Under a finger, the dot moves as the finger, with no faster way.
+  Refused, after trials on the phone: a ring with red always at 3 o'clock, a flat
+  band of hues, a ring at one place of the window, and an option to choose. The
+  trials and their measures are in `making-of/color-picker.md`.
+  Refused: the ring of the color button centered on the button, with the pen in
+  its center at the press: it looked nice, but the person did not see where the
   color was, and could not tune it.
   The center is 36 px wide, and the band 56 px. The color button shows the
   color under the pen from the first move. A white or a grey shows its hues
   on the band at a lightness of 0.8 at most, so the ring of a white is not
   all white. The paper and the page color open the same ring.
   For a finger, the ring is 1.4 times larger, since a finger hides what it
-  touches and is wider than a tip; on a mobile pad, 1.8 times. The lift of
+  touches and is wider than a tip; on a mobile pad, 1.5 times. There the
+  side of the square is 148 px, so the ring and the square beside each other
+  fit in a width of 390 px. In a smaller window, both shrink. The lift of
   the dot and the small drop grow with it. A thin dot above the finger is
   the selector: the ring reads the color at the dot, and opens with the dot
   on the pen's hue.
@@ -238,10 +245,15 @@ Feature: Tray
   touching it at its top left, shows the chosen color, on the band, in the
   square or in the center, so the finger sees the color it selects. With no
   room there, the drop lies at the top right, then under the ring. With the
-  pencil, the tip is the selector: it hides no color, so the ring shows no
-  dot and no drop.
+  pencil, the tip is the selector, so the ring shows no dot. It shows the
+  same drop, at the same place. When the square opens, the drop goes over its
+  left end, or under it with no room, so it never covers the square (Anna,
+  2026-12-27). Refused: no drop with the pencil, since its tip hides no color.
 
-  A crossing of the outer edge opens a square, and the ring goes away. Up in
+  A way out of the band opens a square, and the ring goes away: over the outer
+  edge, or into the center, which is shorter (Anna, 2026-12-27). Near an edge of
+  the window, the square of a finger moves in, and the dot moves with it: the
+  color never jumps, and the way from the finger to the dot changes once. Up in
   the square is lighter, and right is stronger. The square opens with the
   pen on the lightness and the strength that the pen reached. The values
   stop at the edges of the square. The strength is a share of the strongest
@@ -249,25 +261,17 @@ Feature: Tray
   full color stays full.
   Refused: the rings of lightness and of strength, which opened at each
   crossing of an edge of the band. The square sets the two in one move.
-  Under a finger, the square lies whole in the window. A square that would
-  cross an edge moves in, and the dot leaves the finger's lift to lie on
-  the color the square opened on. On each side, the way from the finger to
-  the window's edge reaches the square's edge: toward the near edge, the dot
-  moves faster than the finger. With the pencil, the tip is the selector,
-  and the square stays where it opens.
-  Refused: a fixed offset between the finger and the dot, where the near
-  edge of the square needed a finger out of the window.
+  Under a finger, the square lies whole in the window, and the dot moves on
+  it as the finger.
+  A ring that opens with the pen or the dot out of the band opens the square
+  only after it was on the band.
+  Refused: a square that moves in from the edge, with a dot that leaves the
+  finger's lift and moves faster than the finger.
 
   The center of the ring is cut on its diagonal. One half shows the color
-  before the hold, and the other half shows the selected color. The pen in
-  the center, or the dot of a finger, opens the
-  square of lightness and strength, on the hue the pen had before it
-  entered, or the color before the hold when it never left it. A ring
-  clamped into the window that starts with the pen in its center waits
-  until the pen has been on the band. The ring of a swatch is the same.
-  Refused: a center that does nothing under a finger and gives back the color
-  before the press. With the tray far down, the finger has little room to
-  leave the ring, and the center is near (Anna, 2026-12-26).
+  before the hold, and the other half shows the selected color. The way into it
+  opens the square.
+  Refused: a center that gives back the color before the press.
   Refused: hexagons or an eyedropper in the center of the ring: the palette,
   the picker, the width, the opacity and the options. The eyedropper is in
   the paint options, the width and the opacity are the dial of the line
@@ -421,11 +425,11 @@ Feature: Tray
   same gestures as on the iPad: a tap on the color or the line opens its
   row, a press on the color opens the ring at once, a drag on the line is
   its dial, a tap on a well gives it to the pen, a hold opens its options, a long press on an option is the help, and the handle sizes
-  the board. A finger hides what it touches, so its ring is larger, 1.8
+  the board. A finger hides what it touches, so its ring is larger, 1.5
   times the pen's on a phone, since the finger needs a wide band there, and
   lies up, and the thin dot just above the finger is the point
-  that selects. The ring of the color button lies so the dot starts on the
-  pen's color, halfway out, as the pen on the iPad, inside the window. The
+  that selects. The ring of the color button lies so the finger reaches the
+  ring and the square, with the dot as near to its color as it can. The
   rules of the croquis's phone page stay with the host's option `finger`.
   Refused: another design for the finger: the mobile tray is the iPad's.
   Refused: the pen mode at the start of a phone, where a finger only moved
@@ -1879,61 +1883,117 @@ Feature: Tray
     Then the paint options and the brush options are open, the brush options above
     And the tray lies at the bottom of the window, across its width
 
-  Scenario: Mobile, a finger press on the color opens the ring above the finger, with the dot on its color
+  Scenario: Mobile, a finger press on the color opens the ring inside the window
     Given a mobile pad in a window of 390 by 844
     And a finger tapped the "blue" well
     When a finger touches the color button
     Then the ring of the pen is open
-    And the band shows the color of the "blue" well at the dot
-    And the dot is halfway between the center and the outer edge
     And the ring is inside the window
 
-  # With no wells and no board, the bar lies at the bottom of the phone. The
-  # dot still starts halfway between the center and the outer edge, on its color:
-  # a ring that would leave the window moves up, and the dot with it. The dot goes
-  # down faster than the finger there, so it reaches the square and its dark
-  # edge (Anna, 2026-12-26). Refused: a ring that kept 86 units under it, where
-  # the dot started at the outer edge, and the square opened at once.
+  # With no wells and no board, the bar lies at the bottom of the phone, with
+  # 70 px under the finger. The dot moves as the finger, and the finger still
+  # reaches every color (Anna, 2026-12-27). Refused: a dot that starts on its
+  # color and goes down faster than the finger.
 
-  Scenario: On mobile, with no wells and no board, the ring of a purple starts in the middle of the band
+  Scenario: On mobile, with no wells and no board, a very light yellow becomes a very dark purple
     Given a mobile pad in a window of 390 by 664
     And a finger tapped the handle
-    And the pen has the color of "purple"
+    And the pen has the color of "light yellow"
     When a finger touches the color button
-    Then the dot is halfway between the center and the outer edge
+    Then the dot is out of the ring
     And the ring is inside the window
+    When the finger slides the dot into the center at the purple of "#1e0535ff"
+    Then the square is open
+    And the square lies whole in the window
+    When the finger slides the dot down to "#1e0535ff"
+    Then the selected color is about "#1e0535ff"
+    And the finger is inside the window
 
-  Scenario: On mobile, with no wells and no board, the ring of a blue starts in the middle of the band
+  Scenario: On mobile, 390 by 664 with no board, the finger reaches every color from a light yellow
+    Given a mobile pad in a window of 390 by 664
+    And a finger tapped the handle
+    And the pen has the color of "light yellow"
+    Then from every hue, the finger reaches the four edges of the square inside the window
+
+  Scenario: On mobile, 390 by 664 with no board, the finger reaches every color from a dark purple
+    Given a mobile pad in a window of 390 by 664
+    And a finger tapped the handle
+    And the pen has the color of "dark purple"
+    Then from every hue, the finger reaches the four edges of the square inside the window
+
+  Scenario: On mobile, 390 by 664 with no board, the finger reaches every color from a blue
     Given a mobile pad in a window of 390 by 664
     And a finger tapped the handle
     And the pen has the color of "blue"
-    When a finger touches the color button
-    Then the dot is halfway between the center and the outer edge
-    And the ring is inside the window
+    Then from every hue, the finger reaches the four edges of the square inside the window
 
-  Scenario: On mobile, with no wells and no board, the ring of a yellow starts in the middle of the band
-    Given a mobile pad in a window of 390 by 664
-    And a finger tapped the handle
-    And the pen has the color of "yellow"
-    When a finger touches the color button
-    Then the dot is halfway between the center and the outer edge
-    And the ring is inside the window
-
-  Scenario: On mobile, with no wells and no board, the ring of a green starts in the middle of the band
-    Given a mobile pad in a window of 390 by 664
-    And a finger tapped the handle
-    And the pen has the color of "green"
-    When a finger touches the color button
-    Then the dot is halfway between the center and the outer edge
-    And the ring is inside the window
-
-  Scenario: On mobile, with no wells and no board, the ring of a red starts in the middle of the band
+  Scenario: On mobile, 390 by 664 with no board, the finger reaches every color from a red
     Given a mobile pad in a window of 390 by 664
     And a finger tapped the handle
     And the pen has the color of "red"
+    Then from every hue, the finger reaches the four edges of the square inside the window
+
+  Scenario: On mobile, 390 by 664 with no board, the finger reaches every color from a white
+    Given a mobile pad in a window of 390 by 664
+    And a finger tapped the handle
+    And the pen has the color of "white"
+    Then from every hue, the finger reaches the four edges of the square inside the window
+
+  Scenario: On mobile, 390 by 664 with no board, the finger reaches every color from a black
+    Given a mobile pad in a window of 390 by 664
+    And a finger tapped the handle
+    And the pen has the color of "black"
+    Then from every hue, the finger reaches the four edges of the square inside the window
+
+  Scenario: On mobile, 390 by 844 with no board, the finger reaches every color from a light yellow
+    Given a mobile pad in a window of 390 by 844
+    And a finger tapped the handle
+    And the pen has the color of "light yellow"
+    Then from every hue, the finger reaches the four edges of the square inside the window
+
+  Scenario: On mobile, 375 by 553 with no board, the finger reaches every color from a light yellow
+    Given a mobile pad in a window of 375 by 553
+    And a finger tapped the handle
+    And the pen has the color of "light yellow"
+    Then from every hue, the finger reaches the four edges of the square inside the window
+
+  Scenario: On mobile, a tap on the color with the dot out of the ring keeps the color
+    Given a mobile pad in a window of 390 by 664
+    And a finger tapped the handle
+    And the pen has the color of "light yellow"
+    When a finger taps the color button
+    Then no ring is open
+    And the paint options are open
+
+  Scenario: On mobile, the way out from a light yellow never changes the color
+    Given a mobile pad in a window of 390 by 664
+    And a finger tapped the handle
+    And the pen has the color of "light yellow"
+    Then from every hue, the way out over the outer edge keeps the color
+
+  Scenario: On mobile, the way out from a dark purple never changes the color
+    Given a mobile pad in a window of 390 by 664
+    And a finger tapped the handle
+    And the pen has the color of "dark purple"
+    Then from every hue, the way out over the outer edge keeps the color
+
+  Scenario: On mobile, the way out from a white never changes the color
+    Given a mobile pad in a window of 390 by 664
+    And a finger tapped the handle
+    And the pen has the color of "white"
+    Then from every hue, the way out over the outer edge keeps the color
+
+  Scenario: With room, the ring opens at the same place above the finger for each color
+    Given a pad where the finger draws
+    And the tray is at (400,350) in a window of 1024 by 768
+    Then the ring lies right above the dot, at the same place for "#fff9b0ff" and "#1e0535ff"
+
+  Scenario: With little room, the color of the pen stays the nearest to the dot
+    Given a mobile pad in a window of 390 by 664
+    And a finger tapped the handle
+    And the pen has the color of "light yellow"
     When a finger touches the color button
-    Then the dot is halfway between the center and the outer edge
-    And the ring is inside the window
+    Then the color of the pen is the nearest to the dot
 
   Scenario: On mobile, a small move down from a purple opens no square
     Given a mobile pad in a window of 390 by 664
@@ -1946,7 +2006,7 @@ Feature: Tray
     Given a mobile pad in a window of 390 by 664
     And a finger tapped the handle
     And a finger tapped the "blue" well
-    When a finger presses the color button and slides out over the hue of the "blue" well
+    When a finger presses the color button and slides into the center at the hue of the "blue" well
     Then the square is open on the hue of the "blue" well
     And the square lies whole in the window
     When the finger moves to the bottom edge of the window
@@ -1955,14 +2015,14 @@ Feature: Tray
   Scenario: On mobile, a square that would cross the edge lies whole in the window
     Given a mobile pad in a window of 390 by 844
     And a finger tapped the "red" well
-    When a finger presses the color button and slides left until the square opens
+    When a finger presses the color button and slides into the center at the hue of the "red" well
     Then the square lies whole in the window
     And the dot lies on the selected color in the square
 
   Scenario: On mobile, the left edge of the window reaches the grey edge of the square
     Given a mobile pad in a window of 390 by 844
     And a finger tapped the "red" well
-    And a finger presses the color button and slides left until the square opens
+    And a finger presses the color button and slides into the center at the hue of the "red" well
     When the finger moves to the left edge of the window
     Then the selected color has no strength
     And the dot lies on the selected color in the square
@@ -1970,25 +2030,25 @@ Feature: Tray
   Scenario: On mobile, the right edge of the window reaches the strong edge of the square
     Given a mobile pad in a window of 390 by 844
     And a finger tapped the "red" well
-    And a finger presses the color button and slides left until the square opens
+    And a finger presses the color button and slides into the center at the hue of the "red" well
     When the finger moves to the right edge of the window
     Then the selected color has the full strength
     And the dot lies on the selected color in the square
 
-  Scenario: On mobile, the finger ring is 1.8 times the pen's ring
+  Scenario: On mobile, the finger ring is 1.5 times the pen's ring
     Given a mobile pad in a window of 390 by 844
     When a finger touches the color button
-    Then the ring is 1.8 times larger
-    And the inner edge of the band is 32.4 px from the center of the circle
-    And the outer edge of the band is 133.2 px from the center of the circle
-    And the dot lies 82.8 px above the finger
+    Then the ring is 1.5 times larger
+    And the inner edge of the band is 27 px from the center of the circle
+    And the outer edge of the band is 111 px from the center of the circle
+    And the dot lies 69 px above the finger
 
-  Scenario: On mobile, the ring of the paper is 1.8 times the pen's ring too
+  Scenario: On mobile, the ring of the paper is 1.5 times the pen's ring too
     Given a mobile pad in a window of 390 by 844
     And a finger tapped the color button
     And a finger tapped the option "paper"
     When a finger holds the option "paper color"
-    Then the ring is 1.8 times larger
+    Then the ring is 1.5 times larger
 
   Scenario: Mobile, a finger slides the dot onto blue
     Given a mobile pad in a window of 390 by 844
@@ -2048,14 +2108,14 @@ Feature: Tray
     Then the ring of the pen is open
 
   Scenario: In pen mode, a finger press on the color opens the ring of a phone
-    The ring is 1.8 times larger, with the thin dot above the finger and
+    The ring is 1.5 times larger, with the thin dot above the finger and
     the drop, as on a mobile pad.
     Given the tray is at (400,300) in a window of 1024 by 768
     When a finger touches the color button
     Then the ring of the pen is open
-    And the inner edge of the band is 32.4 px from the center of the circle
-    And the outer edge of the band is 133.2 px from the center of the circle
-    And the dot lies 82.8 px above the finger
+    And the inner edge of the band is 27 px from the center of the circle
+    And the outer edge of the band is 111 px from the center of the circle
+    And the dot lies 69 px above the finger
 
   Scenario: The pen starts halfway between the center and the outer edge
     Given the tray is at (400,300) in a window of 1024 by 768
@@ -2069,11 +2129,11 @@ Feature: Tray
     When the pen presses the color button
     Then the band shows the color of the "red" well under the pen
 
-  Scenario: Red is always at 3 o'clock
-    Given the pen tapped the "blue" well
+  Scenario: The hues go counterclockwise from the color of the pen
+    Given the tray is at (400,300) in a window of 1024 by 768
+    And the pen tapped the "blue" well
     When the pen presses the color button
-    Then the band shows red at 3 o'clock
-    And the band shows the hues counterclockwise
+    Then the band shows the hues counterclockwise
 
   Scenario: The ring opens with the pen on the base hue
     Given the tray is at (400,300) in a window of 1024 by 768
@@ -2082,24 +2142,24 @@ Feature: Tray
     Then the band shows the color of the "blue" well under the pen
     And the pen is halfway between the center and the outer edge
 
-  Scenario: A red opens the ring with its center on the left of the pen
+  Scenario: A red opens the ring right above the pen
     Given the tray is at (400,300) in a window of 1024 by 768
     And the pen tapped the "red" well
     When the pen presses the color button
-    Then the center of the circle is on the left of the pen
+    Then the pen is at 6 o'clock from the center of the circle
 
-  Scenario: A blue opens the ring with the center on the other side
+  Scenario: A blue opens the ring at the same place
     Given the tray is at (400,300) in a window of 1024 by 768
     And the pen tapped the "blue" well
     When the pen presses the color button
-    Then the center of the circle is on the right of the pen
+    Then the pen is at 6 o'clock from the center of the circle
 
-  Scenario: A white opens the ring with the pen on red
+  Scenario: A white opens the ring at the same place
     Given the tray is at (400,300) in a window of 1024 by 768
     And the "red" well is given the color "#ffffffff"
     And the pen tapped the "red" well
     When the pen presses the color button
-    Then the pen is at 3 o'clock from the center of the circle
+    Then the pen is at 6 o'clock from the center of the circle
 
   Scenario: A ring near a corner is clamped into the window
     Given the tray is at (0,0) in a window of 1024 by 768
@@ -2107,14 +2167,6 @@ Feature: Tray
     When the pen presses the color button
     Then the ring is inside the window
     And the pen is in the band
-
-  Scenario: The center of a clamped ring gives back the color before the hold
-    Given the tray is at (0,0) in a window of 1024 by 768
-    And the pen tapped the "text" well
-    And the pen presses the color button
-    And the pen moved a quarter turn along the band
-    When the pen moves into the center
-    Then the color button shows the color of the "text" well
 
   Scenario: The ring of a white shows hues
     Given the "red" well is given the color "#ffffffff"
@@ -2196,7 +2248,7 @@ Feature: Tray
 
   Scenario: With the finger, the ring is 1.4 times larger
     For a finger in finger mode on the iPad. On a mobile pad, as on the
-    phone page, it is 1.8 times larger.
+    phone page, it is 1.5 times larger.
     Given a pad where the finger draws
     And the tray is at (400,300) in a window of 1024 by 768
     When a finger touches the color button
@@ -2228,13 +2280,28 @@ Feature: Tray
     Then the drop shows the selected color
     And the drop lies above the ring at its top left
 
-  Scenario: With the pencil, the ring shows no dot and no drop
+  Scenario: With the pencil, the ring shows the drop and no dot
     Given a pad where the finger draws
     And the tray is at (400,300) in a window of 1024 by 768
     And the pen tapped the "red" well
     When the pen touches the color button
-    Then the ring shows no dot and no drop
+    Then the ring shows the drop and no dot
     And the band shows the color of the "red" well under the pen
+
+  Scenario: With the pencil, the drop goes over the square
+    Given the tray is at (400,300) in a window of 1024 by 768
+    And the pen tapped the "blue" well
+    And the pen presses the color button
+    And the pen moved out of the band, away from the circle
+    When the pen moves up 20 px
+    Then the drop of the pencil shows the selected color
+    And the drop of the pencil lies out of the square
+
+  Scenario: With a finger, the drop goes over the square
+    Given a mobile pad in a window of 390 by 664
+    And a finger tapped the handle
+    When a finger presses the color button and slides into the center at the hue of the "blue" well
+    Then the drop lies out of the square
 
   Scenario: A new color keeps the width and the opacity of the pen
     Given the pen tapped the "highlighter" well
@@ -2354,7 +2421,7 @@ Feature: Tray
     And the pen lifts
     Then the pen has the color "#000000ff"
 
-  # The center: the square, for the pen and for a finger
+  # The center opens the square, for the pen and for a finger
 
   Scenario: The pen in the center of the ring opens the square
     Given the pen tapped the "red" well
@@ -2363,13 +2430,13 @@ Feature: Tray
     Then the square is open
     And no hexagons show around the pen
 
-  Scenario: The square of the center keeps the hue the pen reached on the band
+  Scenario: The center keeps the hue the pen reached on the band
     Given the pen tapped the "red" well
     And the pen presses the color button
     And the pen moved a quarter turn along the band
     When the pen moves into the center
-    Then the square is open
-    And the square holds another hue than the "red" well
+    And the pen lifts
+    Then the pen has another hue than the "red" well
 
   Scenario: Under a finger, the center of the ring opens the square
     Given a pad where the finger draws
@@ -2379,18 +2446,16 @@ Feature: Tray
     And the finger moves a quarter turn along the band
     When the finger moves the dot into the center
     Then the square is open
-    And the square holds another hue than the "red" well
 
-  Scenario: On mobile, with the tray far down, the center opens the square on the color of the pen
-    Given a mobile pad in a window of 390 by 664
-    And a finger tapped the handle
-    And the pen has the color of "purple"
-    When a finger presses the color button and slides into the center
-    Then the square is open on the hue of the pen
+  Scenario: Under a finger, the outer edge of the ring opens the square too
+    Given a pad where the finger draws
+    And the tray is at (400,300) in a window of 1024 by 768
+    And a finger tapped the "red" well
+    And a finger touched the color button
+    And the finger moves a quarter turn along the band
+    When the finger jumps past the outer edge of the band
+    Then the square is open
     And the square lies whole in the window
-    And the dot lies on the selected color in the square
-    When the finger moves to the bottom edge of the window
-    Then the selected color is nearly black
 
   # The eyedropper of the pen copies the color of a well
 

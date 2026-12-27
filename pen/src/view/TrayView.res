@@ -1636,11 +1636,8 @@ module Ring = {
   )
 }
 
-/** The marks of a finger on a ring: the thin dot of the selector above the
- * finger, black or white on a dark color, and the drop of the chosen color
- * at the top left of the ring. */
-let fingerMarks = (~dot: Rings.spot, ~chosen: Rings.spot, ~radius: float, ~color: string) => {
-  let stroke = Tray.dotIsWhite(Color.ofHex(color)) ? "#fff" : "#000"
+/** The drop of the chosen color, at the top left of a ring. */
+let chosenDrop = (~chosen: Rings.spot, ~radius: float, ~color: string) =>
   <>
     <circle
       cx={number(chosen.x)}
@@ -1656,6 +1653,15 @@ let fingerMarks = (~dot: Rings.spot, ~chosen: Rings.spot, ~radius: float, ~color
       r={number(radius -. 3.)}
       fill={Ink.opaque(color)}
     />
+  </>
+
+/** The marks of a finger on a ring: the thin dot of the selector above the
+ * finger, black or white on a dark color, and the drop of the chosen color
+ * at the top left of the ring. */
+let fingerMarks = (~dot: Rings.spot, ~chosen: Rings.spot, ~radius: float, ~color: string) => {
+  let stroke = Tray.dotIsWhite(Color.ofHex(color)) ? "#fff" : "#000"
+  <>
+    {chosenDrop(~chosen, ~radius, ~color)}
     <circle
       cx={number(dot.x)}
       cy={number(dot.y)}
@@ -1675,7 +1681,13 @@ module Drop = {
   @react.component
   let make = leaf((~pad: Pad.t) =>
     switch (pad.fingerDrop, Tray.fingerMarks(pad.tray, ~window=pad.window)) {
-    | (None, _) => React.null
+    // With the pencil, the ring shows the drop and no dot.
+    | (None, _) =>
+      switch Tray.pencilDrop(pad.tray) {
+      | None => React.null
+      | Some((chosen, radius, color)) =>
+        <svg className="tray__ring"> {chosenDrop(~chosen, ~radius, ~color=Color.hex(color))} </svg>
+      }
     | (Some({at, color}), Some((dot, chosen, radius))) =>
       <svg className="tray__ring">
         {fingerMarks(~dot, ~chosen, ~radius, ~color)}

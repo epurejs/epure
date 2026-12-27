@@ -21,7 +21,7 @@ Feature: Phone
   the view moved, and a tap on it gives the first view back.
   Refused: the row at the bottom, full and beside undo.
 
-  The rings are the pen's, with red at 3 o'clock, 1.8 times larger for a
+  The rings are the pen's, 1.5 times larger for a
   finger on a mobile pad: a thin dot 46 units of the ring above the finger
   selects, and a small drop at the top left of the ring shows the chosen
   color. A finger that rests on the board shows the paint of the brush

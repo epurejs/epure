@@ -23,7 +23,7 @@ let outer = inner +. depth
 let start =
   outer /. 2.
 
-/** The side of the square of lightness and strength. */
+/** The side of the square of lightness and strength of the pencil. */
 let side =
   2. *. outer
 
@@ -142,116 +142,81 @@ let nearestFit = (color, f) => {
 
 let valueAt = (color, f, gaps) => around(color, gaps ? nearestFit(color, f) : f)
 
-/** Pure red: it lies at 3 o'clock on every ring. */
+/** Pure red: the hue of a grey. */
 let red = Color.ofHex("#ff0000ff")
 
 /** The color a ring turns from: a grey has no hue of its own, so it starts
  * on red. */
 let rooted = (color: Color.t) => color.c < grey ? {...color, h: red.h} : color
 
-/** The way of a hue from the center of a ring, on the screen: red at 3
- * o'clock, and a larger hue counterclockwise. The hues never turn. */
-let wayOf = (h): spot => {
-  let a = (h -. red.h) *. pi /. 180.
-  {x: Math.cos(a), y: -.Math.sin(a)}
-}
-
-/** The ring of hues: its center, and the color it opens on. */
-type ring = {center: spot, base: Color.t}
-
-/** The way from the center to the base hue. */
-let baseWay = (ring: ring) => wayOf(rooted(ring.base).h)
+/** The ring of hues: its center, the color it opens on, and the way from the
+ * center to that color. The hues turn with it, so the color lies nearest to the
+ * selector. A larger hue goes counterclockwise. */
+type ring = {center: spot, base: Color.t, way: spot}
 
 type zone = Inside | Band | Outside
 
-/** Where the pen is: in the center, in the band, or past the outer edge. */
+/** Where the pen is: in the center, in the band, or past the outer edge. The two
+ * edges of the band open the square. */
 let zoneOf = (ring: ring, p: spot) => {
   let r = dist(p, ring.center)
   r < inner ? Inside : r > outer ? Outside : Band
+}
+
+/** The place where the way from `from` to `p` enters the center: the hue is
+ * the one there, however far the finger jumped. */
+let entry = (ring: ring, from: spot, p: spot): spot => {
+  let v = sub(p, from)
+  let u = sub(from, ring.center)
+  let (a, b, c) = (dot(v, v), dot(u, v), dot(u, u) -. inner *. inner)
+  let t = a == 0. ? 0. : (-.b -. Math.sqrt(Math.max(0., b *. b -. a *. c))) /. a
+  add(from, scale(v, clamp(t, 0., 1.)))
 }
 
 /** The share of a whole turn from the base hue to the pen, counterclockwise
  * on the screen. */
 let turnOf = (ring: ring, p: spot) => {
   let v = sub(p, ring.center)
-  let w = baseWay(ring)
-  Math.atan2(~y=cross(v, w), ~x=dot(w, v)) /. (2. *. pi)
+  Math.atan2(~y=cross(v, ring.way), ~x=dot(ring.way, v)) /. (2. *. pi)
 }
 
 /** The hue under the pen: only its angle around the center counts. */
 let hueAt = (ring: ring, p: spot, ~gaps) => valueAt(rooted(ring.base), turnOf(ring, p), gaps)
 
 /** The place of the start, where the base color lies. */
-let startOf = (ring: ring) => add(ring.center, scale(baseWay(ring), start))
+let startOf = (ring: ring) => add(ring.center, scale(ring.way, start))
 
 /** The square of lightness and strength for a hue: up is lighter, and
- * right is stronger. `corner` is its top left corner. The selector was at
- * `start` when it opened. A square moved into the window lies `shift` away
- * from there, and the selector moves on it with a gain on each side of the
- * start, so it reaches each edge of the square from inside the window. */
-type square = {
-  corner: spot,
-  h: float,
-  start: spot,
-  shift: spot,
-  left: float,
-  right: float,
-  up: float,
-  down: float,
-}
+ * right is stronger. `corner` is its top left corner. */
+type square = {corner: spot, h: float, side: float}
 
 /** The square that puts the pen on the lightness and the strength of a
  * color. */
-let squareAt = (color: Color.t, p: spot): square => {
+let squareAt = (color: Color.t, p: spot, ~side=side): square => {
   corner: {x: p.x -. share(color) *. side, y: p.y -. (1. -. color.l) *. side},
   h: color.h,
-  start: p,
-  shift: {x: 0., y: 0.},
-  left: 1.,
-  right: 1.,
-  up: 1.,
-  down: 1.,
+  side,
 }
 
-/** The square moved inside `low` and `high`, with the selector still on the
- * color it opened on. The selector reaches from `reachLow` to `reachHigh`:
- * on each side of the start, a gain makes that way reach the edge of the
- * square, and never slows the selector. */
-let squareWithin = (square: square, ~low: spot, ~high: spot, ~reachLow: spot, ~reachHigh: spot) => {
-  let corner: spot = {
-    x: clamp(square.corner.x, low.x, high.x -. side),
-    y: clamp(square.corner.y, low.y, high.y -. side),
-  }
-  let shift = sub(corner, square.corner)
-  let dot = add(square.start, shift)
-  let gain = (need, room) => room <= 0. ? 1. : Math.max(1., need /. room)
-  {
-    ...square,
-    corner,
-    shift,
-    left: gain(dot.x -. corner.x, square.start.x -. reachLow.x),
-    right: gain(corner.x +. side -. dot.x, reachHigh.x -. square.start.x),
-    up: gain(dot.y -. corner.y, square.start.y -. reachLow.y),
-    down: gain(corner.y +. side -. dot.y, reachHigh.y -. square.start.y),
-  }
+/** The place of a color in a square. */
+let placeIn = (square: square, color: Color.t): spot => {
+  x: square.corner.x +. share(color) *. square.side,
+  y: square.corner.y +. (1. -. color.l) *. square.side,
 }
 
-/** Where the selector at `p` lies on the square. */
-let dotOf = (square: square, p: spot): spot => {
-  let d = sub(p, square.start)
-  add(
-    add(square.start, square.shift),
-    {
-      x: d.x *. (d.x < 0. ? square.left : square.right),
-      y: d.y *. (d.y < 0. ? square.up : square.down),
-    },
-  )
+/** The square moved inside `low` and `high`. */
+let squareWithin = (square: square, ~low: spot, ~high: spot) => {
+  ...square,
+  corner: {
+    x: clamp(square.corner.x, low.x, Math.max(low.x, high.x -. square.side)),
+    y: clamp(square.corner.y, low.y, Math.max(low.y, high.y -. square.side)),
+  },
 }
 
 /** The color at a place of the square. The values stop at its edges. */
 let squareColor = (square: square, p: spot): Color.t => {
-  let l = clamp(1. -. (p.y -. square.corner.y) /. side, 0., 1.)
-  let s = clamp((p.x -. square.corner.x) /. side, 0., 1.)
+  let l = clamp(1. -. (p.y -. square.corner.y) /. square.side, 0., 1.)
+  let s = clamp((p.x -. square.corner.x) /. square.side, 0., 1.)
   // White and black hold no strength.
   {l, c: l <= 0. || l >= 1. ? 0. : s *. strongest(l, square.h), h: square.h}
 }

@@ -11,7 +11,7 @@
 // A long press on an option starts the help mode: a tap on any part of the
 // tray then shows its title and what it does, and does nothing else.
 // The ring is one band: the angle of the pen around its center gives the
-// hue. A crossing of its outer edge, or its center, opens the square of
+// hue. A crossing of its outer edge opens the square of
 // lightness and strength. The picker starts the eyedropper: the next touch of the pen picks
 // a color from a well, the board or the page. In the width and the opacity,
 // a move up or right raises the value, and down or left lowers it. The
@@ -1333,11 +1333,6 @@ type phase =
    * until the lift. */
   | Lining(line)
 
-/** The selector of a finger's ring starts at `to` when the place above the finger
- * is at `from`, and follows it. To the left, to the right and down from there, it
- * moves this many times faster. */
-type pull = {from: spot, to: spot, left: float, right: float, down: float}
-
 type menu = {
   well: int,
   /** Where the selector started, in the places of the ring. */
@@ -1364,28 +1359,32 @@ type menu = {
   /** With `finger`, the finger in the window: the thin dot above it is the
    * selector. A pencil has none: its tip is the selector. */
   finger?: spot,
-  /** With a finger, the drop that shows the chosen color, in the window: at
-   * the top left of the ring. */
+  /** The drop that shows the chosen color, in the window: at the top left
+   * of the ring. */
   chosen?: spot,
-  /** The way of the selector of a finger's ring. */
-  pull?: pull,
+  /** The side of the square, in the places of the ring: the pencil's
+   * without it. */
+  side?: float,
+  /** With `finger` and an open square, the way from the finger to the dot, in
+   * window pixels. It changes when the square moves in from the window's edge:
+   * the dot goes with the square, and the color stays (Anna, 2026-12-27). */
+  offset?: spot,
 }
 
 /** The ring for a finger is 1.4 times larger, since a finger hides what it
- * touches and is wider than a tip. On a mobile pad, it is 1.8 times larger:
- * a phone is held close, and the finger needs a wider band. */
+ * touches and is wider than a tip. The hexagons of a phone are 1.8 times
+ * larger. */
 let fingerScale = 1.4
 let mobileScale = 1.8
 
-/** The selector for this place above the finger. */
-let pulled = (menu: menu, p: spot): spot =>
-  switch menu.pull {
-  | None => p
-  | Some({from, to, left, right, down}) => {
-      let (x, y) = (p.x -. from.x, p.y -. from.y)
-      {x: to.x +. x *. (x < 0. ? left : right), y: to.y +. (y > 0. ? y *. down : y)}
-    }
-  }
+/** On a phone, the ring is 1.5 times larger and its square is 148 px: the two
+ * beside each other fit in a width of 390 px, so the finger reaches every
+ * color with no faster dot (Anna, 2026-12-27). */
+let phoneRing = 1.5
+let phoneSide = 148. /. phoneRing
+
+/** What stays free between a finger and the edges of the window. */
+let fingerMargin = 10.
 
 let scaleOf = (menu: menu) => menu.scale->Option.getOr(1.)
 
@@ -1406,7 +1405,7 @@ let dropAbove = (at: spot, ~scale=fingerScale): spot => {
  * ring: the tip of a pencil, or the place above a finger, so the finger
  * hides nothing. */
 let selectorOf = (at: spot, scale, ~touch) =>
-  Rings.scale(touch && scale > 1. ? dropAbove(at, ~scale) : at, 1. /. scale)
+  Rings.scale(touch ? dropAbove(at, ~scale) : at, 1. /. scale)
 
 /** The space between the ring and the edges of the window. */
 let ringMargin = 4.
@@ -1438,20 +1437,14 @@ let chosenAt = (center: spot, outer, ~window: size, ~scale=fingerScale): spot =>
   }
 }
 
-/** The menu with a finger at a pointer in the window: its selector is
- * above it, and the drop of the chosen color lies at the top left of the
- * ring. A pencil keeps the menu as it is. */
-let fingered = (menu: menu, at: spot, ~touch, ~center: spot, ~window: size) => {
+/** The menu with the drop of the chosen color at the top left of its ring,
+ * for the pencil and the finger. A finger at a pointer in the window has its
+ * selector above it. */
+let marked = (menu: menu, at: spot, ~touch, ~center: spot, ~window: size) => {
   let scale = scaleOf(menu)
-  touch && scale > 1.
-    ? {
-        ...menu,
-        finger: at,
-        chosen: menu.chosen->Option.getOr(
-          chosenAt(Rings.scale(center, scale), Rings.outer *. scale, ~window, ~scale),
-        ),
-      }
-    : menu
+  let chosen = chosenAt(Rings.scale(center, scale), Rings.outer *. scale, ~window, ~scale)
+  let menu = {...menu, chosen}
+  touch ? {...menu, finger: at} : menu
 }
 
 /** What the machine reads of the pad. `color` is the color of a well as it
@@ -1579,86 +1572,48 @@ let colorsAround = (group: Rings.group): Around.t<Color.t> => {
   )),
 }
 
-/** The radii from the center along `u` that keep the center `at - r u` in
- * a box, from `low` to `high`: none when no radius does. */
-let inBox = (at: spot, u: spot, ~low: spot, ~high: spot) => {
-  let side = (p, w, a, b) =>
-    if Math.abs(w) < 1e-9 {
-      p >= a && p <= b ? (-.infinity, infinity) : (infinity, -.infinity)
-    } else {
-      let (r1, r2) = ((p -. b) /. w, (p -. a) /. w)
-      (Math.min(r1, r2), Math.max(r1, r2))
-    }
-  let (x0, x1) = side(at.x, u.x, low.x, high.x)
-  let (y0, y1) = side(at.y, u.y, low.y, high.y)
-  (Math.max(x0, y0), Math.min(x1, y1))
-}
-
-/** The ring of hues with the selector on the base hue, at `Rings.start` from
- * the center. The hues never turn: the ring moves. At the window's edge, the
- * selector first slides along the way of the base hue, in the band, so the
- * ring fits in the window. If it still does not fit, the ring is clamped
- * into the window, and the selector starts off the base hue: on another hue
- * of the band, or in the center, which gives back the base color. A window
- * smaller than the ring holds it in its middle. */
-let ringAt = (at: spot, base, ~window: size): Rings.ring => {
-  let reach = Rings.outer +. ringMargin
-  let low: spot = {x: reach, y: reach}
-  let high: spot = {x: window.width -. reach, y: window.height -. reach}
-  let u = Rings.wayOf(Rings.rooted(base).h)
-  let (r0, r1) = inBox(at, u, ~low, ~high)
-  let (r0, r1) = (Math.max(r0, Rings.inner +. 1.), Math.min(r1, Rings.outer -. 1.))
-  let center = if r0 <= r1 && low.x <= high.x && low.y <= high.y {
-    Rings.sub(at, Rings.scale(u, Rings.clamp(Rings.start, r0, r1)))
-  } else {
-    let wished = Rings.sub(at, Rings.scale(u, Rings.start))
-    let clamps = (value, low, high, whole) => low > high ? whole /. 2. : Rings.clamp(value, low, high)
-    {
-      x: clamps(wished.x, low.x, high.x, window.width),
-      y: clamps(wished.y, low.y, high.y, window.height),
+/** The ring of hues for a selector at `at`: always right above it, with the base
+ * hue at the selector, halfway out. So a press is always the same, and a small
+ * move of the thumb or the pencil tunes the color, wherever the tray is (Anna,
+ * 2026-12-27). Near an edge of the window, the ring moves only as far as it must.
+ * It shows whole, and with `lift`, the way from the finger to the dot, the finger
+ * reaches the whole square from the center, for each hue: a light yellow becomes a
+ * black purple in one move. The base hue stays the nearest to the selector.
+ *
+ * Accepted: a hue has no fixed place, and the center both shows the color and
+ * opens the square. Refused, after trials: a ring with red at 3 o'clock, a flat
+ * band, and a ring at one place of the window. See `making-of/color-picker.md`. */
+let ringAt = (at: spot, base, ~window: size, ~scale=1., ~side=Rings.side, ~lift=?): Rings.ring => {
+  let shows = Rings.outer +. ringMargin /. scale
+  let whole = (shows, window.width -. shows, shows, window.height -. shows)
+  let (x0, x1, y0, y1) = switch lift {
+  | None => whole
+  | Some(lift) => {
+      let margin = fingerMargin /. scale
+      // The places of the dot while the finger stays in the window. Higher, the dot
+      // goes under the finger.
+      let low: spot = {x: margin, y: 18.}
+      let high: spot = {x: window.width -. margin, y: window.height -. margin -. lift}
+      let root = Rings.rooted(base)
+      let count = 72
+      Array.fromInitializer(~length=count, index => Int.toFloat(index) /. Int.toFloat(count))
+      ->Array.reduce(whole, ((x0, x1, y0, y1), turn) => {
+        let color = Rings.around(root, turn)
+        let share = Rings.share(color)
+        (
+          Math.max(x0, low.x +. Rings.inner +. share *. side),
+          Math.min(x1, high.x -. Rings.inner -. (1. -. share) *. side),
+          Math.max(y0, low.y +. Rings.inner +. (1. -. color.l) *. side),
+          Math.min(y1, high.y -. Rings.inner -. color.l *. side),
+        )
+      })
     }
   }
-  {center, base}
+  let inside = (value, low, high) => low > high ? (low +. high) /. 2. : Rings.clamp(value, low, high)
+  let center: spot = {x: inside(at.x, x0, x1), y: inside(at.y -. Rings.start, y0, y1)}
+  let way = Rings.sub(at, center)
+  {center, base, way: Rings.magnitude(way) < 1. ? {x: 0., y: 1.} : Rings.unit(way)}
 }
-
-/** The way down that a finger needs from the start of a ring: out of the band,
- * 37 units, then 40 units on the square of lightness. */
-let ringDown = Rings.outer -. Rings.start +. 40.
-
-/** The way that a finger keeps for the square beside a ring at the edge. */
-let ringBeside = 20.
-
-/** The ring for a finger. The selector always starts on the base hue, halfway
- * between the center and the outer edge (Anna, 2026-12-26): a ring that would
- * leave the window moves into it, and the selector goes with it, farther from the
- * finger. Near the bottom of the window, the selector goes down faster than the
- * finger, so it still leaves the ring there. Refused: a ring that kept 86 units
- * under it: the selector started at its outer edge, and the square opened at
- * once. */
-let fingerRing = (at: spot, base, ~window: size): (Rings.ring, pull) => {
-  let reach = Rings.outer +. ringMargin
-  let way = Rings.scale(Rings.wayOf(Rings.rooted(base).h), Rings.start)
-  let wished = Rings.sub(at, way)
-  let inside = (value, whole) => whole < 2. *. reach ? whole /. 2. : Rings.clamp(value, reach, whole -. reach)
-  let center: spot = {x: inside(wished.x, window.width), y: inside(wished.y, window.height)}
-  let room = window.height -. (at.y +. liftOf(1.))
-  let down = room > 0. ? Math.max(1., ringDown /. room) : 1.
-  let to = Rings.add(center, way)
-  // A ring that moved in from a side: the finger still leaves it on that side.
-  let sideGain = (need, room) => room > 0. && need > room ? (need +. ringBeside) /. room : 1.
-  let left = sideGain(to.x, at.x)
-  let right = sideGain(window.width -. to.x, window.width -. at.x)
-  ({center, base}, {from: at, to, left, right, down})
-}
-
-/** The ring where it opens, with its selector and the way it follows. */
-let ringFrom = (at: spot, base, ~window, ~touch, ~scale): (Rings.ring, spot, option<pull>) =>
-  if touch && scale > 1. {
-    let (ring, pull) = fingerRing(at, base, ~window)
-    (ring, pull.to, Some(pull))
-  } else {
-    (ringAt(at, base, ~window), at, None)
-  }
 
 /** 1 when the center of a ring lies down from the selector, -1 when it lies
  * up. */
@@ -1668,29 +1623,60 @@ let wayOf = (at: spot, ring: Rings.ring) => ring.center.y >= at.y ? 1. : -1.
  * middle green, so its band shows hues and not the white of a pale pen. */
 let green: Color.t = {l: 0.65, c: 0.16, h: 145.}
 
-/** The scale of a ring, and the context in the places of the ring. */
-let ringSpace = (context: context, ~touch) => {
-  // In pen mode, a finger on the color button gets the ring of a phone.
+/** The context in the places of a ring of this scale. */
+let spaced = (context: context, scale) => {
+  let {width, height} = context.window
+  {...context, window: {width: width /. scale, height: height /. scale}}
+}
+
+/** The scale of the hexagons, and the context in their places. */
+let hexagonSpace = (context: context, ~touch) => {
   let scale = switch (context.finger, touch) {
   | (false, false) => 1.
   | (false, true) => mobileScale
   | (true, _) => context.docked ? mobileScale : fingerScale
   }
+  (scale, spaced(context, scale))
+}
+
+/** The scale of a ring, the side of its square, and the context in its places.
+ * In pen mode, a finger on the color button gets the ring of a phone. In a
+ * window too small for the ring and the square beside each other, a finger's
+ * ring shrinks. */
+let ringSpace = (context: context, ~touch) => {
+  let (scale, side) = switch (context.finger, touch) {
+  | (false, false) => (1., Rings.side)
+  | (true, _) if !context.docked => (fingerScale, Rings.side)
+  | _ => (phoneRing, phoneSide)
+  }
   let {width, height} = context.window
-  (scale, {...context, window: {width: width /. scale, height: height /. scale}})
+  let whole = 2. *. Rings.outer +. side
+  let scale = touch
+    ? Math.max(
+        0.5,
+        Math.min(
+          scale,
+          Math.min(
+            (width -. 2. *. fingerMargin) /. whole,
+            (height -. fingerMargin) /. (whole +. liftOf(1.) +. 18.),
+          ),
+        ),
+      )
+    : scale
+  (scale, side, spaced(context, scale))
 }
 
 /** The ring of a well, with the selector on its start: the pen, or the
  * drop above a finger. */
 let ringed = (well: int, pointer: spot, context: context, ~taps, ~touch): menu => {
   let window = context.window
-  let (scale, context) = ringSpace(context, ~touch)
-  let at = selectorOf(pointer, scale, ~touch)
+  let (scale, side, context) = ringSpace(context, ~touch)
   let before =
     wellAt(context, well)
     ->Option.flatMap(well => well.color)
     ->Option.mapOr(green, _ => context.color(well))
-  let (ring, at, pull) = ringFrom(at, before, ~window=context.window, ~touch, ~scale)
+  let at = selectorOf(pointer, scale, ~touch)
+  let ring = ringAt(at, before, ~window=context.window, ~scale, ~side, ~lift=?(touch ? Some(liftOf(1.)) : None))
   {
     well,
     origin: at,
@@ -1699,22 +1685,20 @@ let ringed = (well: int, pointer: spot, context: context, ~taps, ~touch): menu =
     way: wayOf(at, ring),
     at,
     phase: Coloring({ring, value: None, away: false}),
-    ?pull,
+    side,
     scale: ?(scale == 1. ? None : Some(scale)),
-  }->fingered(pointer, ~touch, ~center=ring.center, ~window)
+  }->marked(pointer, ~touch, ~center=ring.center, ~window)
 }
 
 /** The ring of the pen that a press on the color button opens at once, with
- * its hues where they always are: it lies so the selector starts on the
- * pen's color, halfway out, as the ring of a well, so the person sees where
- * the color was. The selector is the pen's tip, or the dot above a finger. A
+ * the selector on the pen's color, halfway out, as the ring of a well. The selector is the pen's tip, or the dot above a finger. A
  * lift with no move is a tap. */
 /** The hexagons of the fixed colors that a press on the color button opens
  * under the hexagons kind of palette, around the press, with the selector on
  * the color before it. A lift with no move is a tap. */
 let pressedHexagons = (pointer: spot, context: context, ~touch): menu => {
   let window = context.window
-  let (scale, context) = ringSpace(context, ~touch)
+  let (scale, context) = hexagonSpace(context, ~touch)
   let at = selectorOf(pointer, scale, ~touch)
   let before = context.color(penWell)
   {
@@ -1727,15 +1711,15 @@ let pressedHexagons = (pointer: spot, context: context, ~touch): menu => {
     phase: Hexagons({groups: [{at, level: 0, color: before}], value: None}),
     pressed: true,
     scale: ?(scale == 1. ? None : Some(scale)),
-  }->fingered(pointer, ~touch, ~center=at, ~window)
+  }->marked(pointer, ~touch, ~center=at, ~window)
 }
 
 let pressedRing = (pointer: spot, context: context, ~touch): menu => {
   let window = context.window
-  let (scale, context) = ringSpace(context, ~touch)
-  let at = selectorOf(pointer, scale, ~touch)
+  let (scale, side, context) = ringSpace(context, ~touch)
   let before = context.color(penWell)
-  let (ring, at, pull) = ringFrom(at, before, ~window=context.window, ~touch, ~scale)
+  let at = selectorOf(pointer, scale, ~touch)
+  let ring = ringAt(at, before, ~window=context.window, ~scale, ~side, ~lift=?(touch ? Some(liftOf(1.)) : None))
   {
     well: penWell,
     origin: at,
@@ -1744,10 +1728,10 @@ let pressedRing = (pointer: spot, context: context, ~touch): menu => {
     way: wayOf(at, ring),
     at,
     phase: Coloring({ring, value: None, away: false}),
-    ?pull,
+    side,
     pressed: true,
     scale: ?(scale == 1. ? None : Some(scale)),
-  }->fingered(pointer, ~touch, ~center=ring.center, ~window)
+  }->marked(pointer, ~touch, ~center=ring.center, ~window)
 }
 
 /** The hexagons that show around the pen, if a choice is open. */
@@ -1851,57 +1835,74 @@ let valuesAt = (box: box, ~window: size): spot => {
   }
 }
 
-/** The square of lightness and strength that opens at the selector `p`.
- * Under a finger it lies whole in the window: a square that would cross
- * an edge moves in, the dot stays on the color it opened on, and the dot
- * reaches each edge of the square while the finger stays in the window. */
+/** The square of lightness and strength that opens at the selector `p`. Under a
+ * finger, it lies whole in the window, above the finger's lowest place. When it
+ * moves in, the dot moves with it, so the color never changes: see `moves`. */
 let squareFor = (menu: menu, color: Color.t, p: spot, context: context) => {
-  let square = Rings.squareAt(color, p)
-  switch menu.finger {
-  | None => square
-  | Some(_) => {
-      let scale = scaleOf(menu)
-      let margin = ringMargin /. scale
-      let width = context.window.width /. scale
-      let height = context.window.height /. scale
-      square->Rings.squareWithin(
-        ~low={x: margin, y: margin},
-        ~high={x: width -. margin, y: height -. margin},
-        // The dot lies above the finger, and under it near the top.
-        ~reachLow=pulled(menu, {x: 0., y: 18.}),
-        ~reachHigh=pulled(menu, {x: width, y: height -. liftOf(scale) /. scale}),
-      )
-    }
+  let square = Rings.squareAt(color, p, ~side=?menu.side)
+  if menu.finger == None {
+    square
+  } else {
+    let scale = scaleOf(menu)
+    let margin = fingerMargin /. scale
+    let {width, height} = context.window
+    square->Rings.squareWithin(
+      ~low={x: margin, y: 18.},
+      ~high={
+        x: width /. scale -. margin,
+        y: height /. scale -. margin -. liftOf(1.),
+      },
+    )
+  }
+}
+
+/** The selector of a menu for a finger or a pencil at `at` in the window. Once
+ * the square is open, the dot keeps its place from the finger. */
+let selectorIn = (menu: menu, at: spot) =>
+  switch menu.offset {
+  | Some(offset) => Rings.scale(Rings.add(at, offset), 1. /. scaleOf(menu))
+  | None => selectorOf(at, scaleOf(menu), ~touch=menu.finger != None)
+  }
+
+/** The drop of the chosen color over the left end of a square, or under it with
+ * no room, in the window. */
+let chosenOver = (square: Rings.square, ~scale, ~window: size): spot => {
+  let radius = chosenOf(scale)
+  let room = radius +. ringMargin
+  let above = square.corner.y *. scale -. chosenGap -. radius
+  {
+    x: Rings.clamp(square.corner.x *. scale +. radius, room, window.width -. room),
+    y: above >= room ? above : (square.corner.y +. square.side) *. scale +. chosenGap +. radius,
   }
 }
 
 let moves = (menu: menu, p: spot, context: context): menu => {
   let hand = context.hand
   let phase = switch menu.phase {
-  | Coloring({ring, value, away}) =>
-    switch Rings.zoneOf(ring, p) {
-    | Band =>
-      Coloring({
-        ring,
-        value: Some(Rings.hueAt(ring, p, ~gaps=context.gaps)),
-        away: away || Rings.dist(p, menu.origin) > slop,
-      })
-    | Outside => {
-        let value = Rings.hueAt(ring, p, ~gaps=context.gaps)
-        Squaring({square: squareFor(menu, value, p, context), value})
-      }
-    // The center holds no hexagons and no eyedropper. The pen or the dot of
-    // a finger opens there the square of lightness and strength, on the hue
-    // it had before it entered. A ring clamped into the window may start
-    // with the pen in its center: the square then waits until the pen has
-    // been on the band.
-    | Inside if value == None && Rings.zoneOf(ring, menu.origin) == Inside => menu.phase
-    | Inside => {
-        let hue = value->Option.getOr(menu.before)
-        Squaring({square: squareFor(menu, hue, p, context), value: hue})
+  | Coloring({ring, value, away}) => {
+      switch Rings.zoneOf(ring, p) {
+      | Band =>
+        Coloring({
+          ring,
+          value: Some(Rings.hueAt(ring, p, ~gaps=context.gaps)),
+          away: away || Rings.dist(p, menu.origin) > slop,
+        })
+      // The center and the outer edge open the square.
+      | zone =>
+        // A ring may open with the selector out of the band: the square waits
+        // until the selector was on it.
+        if value == None &&
+        Rings.zoneOf(ring, menu.origin) != Band &&
+        Rings.zoneOf(ring, menu.at) != Band {
+          menu.phase
+        } else {
+          let from = zone == Inside ? Rings.entry(ring, menu.at, p) : p
+          let value = Rings.hueAt(ring, from, ~gaps=context.gaps)
+          Squaring({square: squareFor(menu, value, p, context), value})
+        }
       }
     }
-  | Squaring({square}) => Squaring({square, value: Rings.squareColor(square, Rings.dotOf(square, p))})
+  | Squaring({square}) => Squaring({square, value: Rings.squareColor(square, p)})
   | Hexagons({groups}) => {
       let (groups, color) = Rings.compass(groups, p)
       let first = groups->Array.getUnsafe(0)
@@ -1934,7 +1935,23 @@ let moves = (menu: menu, p: spot, context: context): menu => {
   }
   // A press on the color button that moves is no tap.
   let moved = menu.pressed == Some(true) && Rings.dist(p, menu.origin) > slop
-  {...menu, at: p, taps: menu.taps && !entered && !moved, phase}
+  // A square may open where the drop was: the drop goes over it.
+  let chosen = switch (menu.phase, phase) {
+  | (Squaring(_), _) => menu.chosen
+  | (_, Squaring({square})) if menu.chosen != None =>
+    Some(chosenOver(square, ~scale=scaleOf(menu), ~window=context.window))
+  | _ => menu.chosen
+  }
+  // The square opens with the dot on the color that the dot reached.
+  let (at, offset) = switch (menu.phase, phase, menu.finger) {
+  | (Squaring(_), _, _) => (p, menu.offset)
+  | (_, Squaring({square, value}), Some(finger)) => {
+      let at = Rings.placeIn(square, value)
+      (at, Some(Rings.sub(Rings.scale(at, scaleOf(menu)), finger)))
+    }
+  | _ => (p, None)
+  }
+  {...menu, at, taps: menu.taps && !entered && !moved, phase, ?chosen, ?offset}
 }
 
 // The machine.
@@ -2635,7 +2652,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
   | (Open({id, menu}), Move(pointer)) if pointer.id == id =>
     switch moves(
       menu.finger == None ? menu : {...menu, finger: spotOf(pointer)},
-      pulled(menu, selectorOf(spotOf(pointer), scaleOf(menu), ~touch=menu.finger != None)),
+      selectorIn(menu, spotOf(pointer)),
       context,
     ) {
     | {phase: Lining({sets: Width} as line)} if context.relative => {
@@ -2748,19 +2765,29 @@ let menuOf = (state: state) =>
   | _ => None
   }
 
+/** The color that an open ring, square or hexagons give now. */
+let givenColor = (menu: menu) =>
+  switch menu.phase {
+  | Coloring({value: Some(color)}) | Squaring({value: color}) | Hexagons({value: Some(color)}) => color
+  | _ => menu.before
+  }
+
+/** With the pencil on an open ring or its square, the drop of the chosen
+ * color: its middle in the window, its radius and its color. The tip is the
+ * selector, so no dot shows. */
+let pencilDrop = (state: state) =>
+  switch state {
+  | Open({menu: {phase: Coloring(_) | Squaring(_), chosen: ?Some(chosen)} as menu}) if menu.finger == None =>
+    Some((chosen, chosenOf(scaleOf(menu)), givenColor(menu)))
+  | _ => None
+  }
+
 /** With `finger`, the finger on an open ring, in the window, and the color
  * it gives now: the dot above the finger reads it, and the drop at the top
  * left of the ring shows it. */
 let fingerOn = (state: state) =>
   switch state {
-  | Open({menu}) if menu.finger != None => {
-      let color = switch menu.phase {
-      | Coloring({value: Some(color)}) | Squaring({value: color}) | Hexagons({value: Some(color)}) =>
-        color
-      | _ => menu.before
-      }
-      Some((menu.finger->Option.getOr(menu.at), color))
-    }
+  | Open({menu}) if menu.finger != None => Some((menu.finger->Option.getOr(menu.at), givenColor(menu)))
   | Plucking({at, color: Some(color)}) => Some((at, color))
   | _ => None
   }
@@ -2783,12 +2810,7 @@ let fingerMarks = (state: state, ~window: size={width: infinity, height: infinit
     }
   | Open({menu: {finger: ?Some(finger), chosen: ?Some(chosen)} as menu}) => {
       let scale = scaleOf(menu)
-      // On a square moved into the window, the dot lies on its color.
-      let at = pulled(menu, selectorOf(finger, scale, ~touch=true))
-      let dot = switch menu.phase {
-      | Squaring({square}) => Rings.scale(Rings.dotOf(square, at), scale)
-      | _ => Rings.scale(at, scale)
-      }
+      let dot = Rings.scale(selectorIn(menu, finger), scale)
       Some((dot, chosen, chosenOf(scale)))
     }
   | _ => None

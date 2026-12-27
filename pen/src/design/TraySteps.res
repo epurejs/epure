@@ -1073,7 +1073,7 @@ given("a blank pad with its first tray", ({step}) => {
   // A tap on the band, a quarter turn from its start.
   step("the pen taps the band of the ring a quarter turn from its start", () => {
     let ring = current()
-    let spot = Rings.add(ring.center, Rings.scale(Rings.turned(Rings.baseWay(ring), Math.Constants.pi /. 2.), Rings.start))
+    let spot = Rings.add(ring.center, Rings.scale(Rings.turned(ring.way, Math.Constants.pi /. 2.), Rings.start))
     taps(Page, scaled(spot))
   })
   step("the pen taps the page off the ring", () => taps(Page, {x: 4., y: 4.}))
@@ -1117,7 +1117,7 @@ given("a blank pad with its first tray", ({step}) => {
     let from = Rings.sub(Tray.dropAbove(at.contents, ~scale), center)
     let fingerFor = (drop: Tray.spot): Tray.spot => {
       let below: Tray.spot = {x: drop.x, y: drop.y +. lift}
-      Tray.dropAbove(below, ~scale) == drop ? below : {x: drop.x, y: drop.y -. lift}
+      Rings.dist(Tray.dropAbove(below, ~scale), drop) < 0.001 ? below : {x: drop.x, y: drop.y -. lift}
     }
     let count = Math.Int.max(1, Math.ceil(Rings.magnitude(from) *. Math.Constants.pi /. 4.)->Float.toInt)
     for index in 1 to count {
@@ -1756,12 +1756,11 @@ given("a blank pad with its first tray", ({step}) => {
     let a = (3. -. hour) *. Math.Constants.pi /. 6.
     ({x: Math.cos(a), y: -.Math.sin(a)}: Tray.spot)
   }
-  step("the band shows red at {number} o'clock", hour =>
-    expect(turnApart(hueAtClock(clock(hour)), Rings.red.h)).toBeLessThan(1.)
-  )
-  step("the band shows the hues counterclockwise", () =>
-    expect(turnApart(hueAtClock(clock(12.)), Rings.red.h +. 90.)).toBeLessThan(1.)
-  )
+  // The base hue lies at 6 o'clock: a quarter turn counterclockwise is 3 o'clock.
+  step("the band shows the hues counterclockwise", () => {
+    let base = Rings.rooted(current().base).h
+    expect(turnApart(hueAtClock(clock(3.)), base +. 90.)).toBeLessThan(1.)
+  })
   step("the pen is at {number} o'clock from the center of the circle", hour => {
     let way = Rings.unit(Rings.sub(at.contents, current().center))
     expect(Rings.dist(way, clock(hour))).toBeLessThan(1e-6)
@@ -1778,18 +1777,14 @@ given("a blank pad with its first tray", ({step}) => {
     expect(Math.abs(Rings.turnOf(current(), at.contents))).toBeGreaterThan(1. /. 360.)
   )
   // The dot above the finger, in the places of the ring.
-  let dropOn = () => Tray.pulled(menu(), Tray.selectorOf(at.contents, Tray.scaleOf(menu()), ~touch=true))
+  let dropOn = () => Tray.selectorIn(menu(), at.contents)
   // The finger in the window that puts the selector there, in the places of the ring.
   let fingerFor = (dot: Tray.spot): Tray.spot => {
     let scale = Tray.scaleOf(menu())
-    let above: Tray.spot = switch menu().pull {
-    | None => dot
-    | Some({from, to, left, right, down}) => {
-        let (x, y) = (dot.x -. to.x, dot.y -. to.y)
-        {x: from.x +. x /. (x < 0. ? left : right), y: from.y +. (y > 0. ? y /. down : y)}
-      }
+    switch menu().offset {
+    | Some(offset) => Rings.sub(Rings.scale(dot, scale), offset)
+    | None => {x: dot.x *. scale, y: dot.y *. scale +. Tray.liftOf(scale)}
     }
-    {x: above.x *. scale, y: above.y *. scale +. Tray.liftOf(scale)}
   }
   let shownDrop = () => pad.contents.fingerDrop->Option.getOrThrow(~message="no drop shows")
   let marks = () => Tray.fingerMarks(pad.contents.tray)->Option.getOrThrow(~message="no dot shows")
@@ -1806,8 +1801,23 @@ given("a blank pad with its first tray", ({step}) => {
     expect((v.x < 0., v.y < 0.)).toEqual((true, true))
     expect(Rings.magnitude(v)).toBeCloseTo(Rings.outer *. scale +. Tray.chosenGap +. radius, ~digits=6)
   })
-  step("the ring shows no dot and no drop", () =>
+  step("the ring shows the drop and no dot", () => {
+    let (chosen, radius, color) =
+      Tray.pencilDrop(pad.contents.tray)->Option.getOrThrow(~message="no drop shows")
+    let scale = Tray.scaleOf(menu())
+    let v = Rings.sub(chosen, Rings.scale(current().center, scale))
+    expect((v.x < 0., v.y < 0.)).toEqual((true, true))
+    expect(Rings.magnitude(v)).toBeCloseTo(Rings.outer *. scale +. Tray.chosenGap +. radius, ~digits=6)
+    expect(Color.hex(color)).toBe(Color.hex(selected()->Option.getOr(menu().before)))
     expect((Tray.fingerMarks(pad.contents.tray), pad.contents.fingerDrop)).toEqual((None, None))
+  })
+  step("the drop of the pencil shows the selected color", () => {
+    let (_, _, color) =
+      Tray.pencilDrop(pad.contents.tray)->Option.getOrThrow(~message="no drop shows")
+    expect(Some(Color.hex(color))).toEqual(selected()->Option.map(Color.hex))
+  })
+  step("the dot is out of the ring", () =>
+    expect(Rings.zoneOf(current(), dropOn())).toBe(Outside)
   )
   step("the band shows the color of the {string} well at the dot", name =>
     expect(Color.hex(Rings.hueAt(current(), dropOn(), ~gaps=false))).toBe(
@@ -2465,13 +2475,7 @@ given("a blank pad with its first tray", ({step}) => {
       ->Option.getOrThrow(~message=`no option ${name} shows`)
     stays(~id=finger, ~kind=Touch, cell, cellMiddle(cell), Int.toFloat(Tray.holdOf(cell, Touch)), ~lift=false)
   })
-  step("the ring is {number} times larger", scale => expect(Tray.scaleOf(menu())).toBe(scale))
-  step("a finger presses the color button and slides the dot onto the hue of the {string} well", name => {
-    down(~id=finger, ~kind=Touch, PenCell, penCellMiddle())
-    let ring = current()
-    let hue = Rings.rooted(Color.ofHex(Pad.shownColor(pad.contents, colorOf(name)))).h
-    moves(~id=finger, ~kind=Touch, fingerFor(Rings.add(ring.center, Rings.scale(Rings.wayOf(hue), Rings.start))))
-  })
+  step("the ring is {number} times larger", scale => expect(Tray.scaleOf(menu())).toBeCloseTo(scale, ~digits=6))
   step("the finger lifts", () => lifts(~id=finger, ~kind=Touch))
   let squareOf = () =>
     switch menu().phase {
@@ -2497,28 +2501,169 @@ given("a blank pad with its first tray", ({step}) => {
     slides({x: -2., y: 0.}, ~until=squares)
     expect(squares()).toBe(true)
   })
-  // Along the hue, from the center of the ring, and never under the window.
-  step("a finger presses the color button and slides out over the hue of the {string} well", name => {
-    down(~id=finger, ~kind=Touch, PenCell, penCellMiddle())
+  // The finger glides so the dot goes to a place of the ring.
+  let glidesDot = (dot: Tray.spot, ~until=() => false) => {
+    let from = at.contents
+    let to = fingerFor(dot)
+    let count = Math.Int.max(1, Math.ceil(Rings.dist(from, to) /. 2.)->Float.toInt)
+    for index in 1 to count {
+      if !until() {
+        let t = Int.toFloat(index) /. Int.toFloat(count)
+        moves(~id=finger, ~kind=Touch, Rings.add(from, Rings.scale(Rings.sub(to, from), t)))
+      }
+    }
+  }
+  // The place of a hue on the ring, this far from its center.
+  let placeOf = (ring: Rings.ring, hue, far): Tray.spot => {
+    let turn = -.(hue -. Rings.rooted(ring.base).h) *. Math.Constants.pi /. 180.
+    Rings.add(ring.center, Rings.scale(Rings.turned(ring.way, turn), far))
+  }
+  // To the band, along it to the hue, then into the center.
+  let slidesOver = hue => {
     let ring = current()
-    let way = Rings.wayOf(Rings.rooted(Color.ofHex(Pad.shownColor(pad.contents, colorOf(name)))).h)
-    let far = ref(Rings.start)
-    while !squares() && far.contents < 2. *. Rings.outer {
-      let {x, y} = fingerFor(Rings.add(ring.center, Rings.scale(way, far.contents)))
-      moves(~id=finger, ~kind=Touch, {x, y: Math.min(y, pad.contents.window.height -. 1.)})
-      far := far.contents +. 1.
+    let to = Rings.sub(placeOf(ring, hue, Rings.start), ring.center)
+    let v = Rings.sub(dropOn(), ring.center)
+    let from = Rings.scale(Rings.unit(v), Rings.start)
+    let turn = Math.atan2(~y=Rings.cross(from, to), ~x=Rings.dot(from, to))
+    for index in 0 to 24 {
+      glidesDot(Rings.add(ring.center, Rings.turned(from, turn *. Int.toFloat(index) /. 24.)))
+    }
+    glidesDot(placeOf(ring, hue, Rings.inner -. 2.), ~until=squares)
+  }
+  step("a finger presses the color button and slides the dot onto the hue of the {string} well", name => {
+    down(~id=finger, ~kind=Touch, PenCell, penCellMiddle())
+    let hue = Rings.rooted(Color.ofHex(Pad.shownColor(pad.contents, colorOf(name)))).h
+    moves(~id=finger, ~kind=Touch, fingerFor(placeOf(current(), hue, Rings.start)))
+  })
+  let slidesIn = hue => {
+    down(~id=finger, ~kind=Touch, PenCell, penCellMiddle())
+    slidesOver(hue)
+  }
+  step("a finger presses the color button and slides into the center at the hue of the {string} well", name =>
+    slidesIn(Rings.rooted(Color.ofHex(Pad.shownColor(pad.contents, colorOf(name)))).h)
+  )
+  // From each hue of the ring, the finger goes to the four edges of the square,
+  // and never nearer than the margin to an edge of the window.
+  step("from every hue, the finger reaches the four edges of the square inside the window", () => {
+    let {width, height} = pad.contents.window
+    let margin = Tray.fingerMargin -. 0.01
+    let hues = Array.fromInitializer(~length=24, index => Int.toFloat(index) *. 15.)
+    hues->Array.forEach(hue => {
+      slidesIn(hue)
+      expect(squares()).toBe(true)
+      let {corner, side} = squareOf()
+      let middle = side /. 2.
+      let reaches = (x, y) => {
+        let {x, y} = fingerFor({x: corner.x +. x, y: corner.y +. y})
+        // The square opens up to 2 px past the edge of the ring.
+        let far = Math.max(
+          Math.max(margin -. x, x -. (width -. margin)),
+          Math.max(margin -. y, y -. (height -. margin)),
+        )
+        expect(far).toBeLessThan(3.)
+      }
+      reaches(0., middle)
+      reaches(side, middle)
+      reaches(middle, 0.)
+      reaches(middle, side)
+      glidesDot({x: corner.x +. middle, y: corner.y +. side})
+      expect(chosen().l).toBeLessThan(0.01)
+      glidesDot({x: corner.x +. middle, y: corner.y})
+      expect(chosen().l).toBeGreaterThan(0.99)
+      pad.contents.trays(Cancel(pointer(~id=finger, ~kind=Touch, at.contents)))
+    })
+  })
+  step("the color of the pen is the nearest to the dot", () => {
+    let ring = current()
+    expect(Rings.dist(Rings.unit(Rings.sub(dropOn(), ring.center)), ring.way)).toBeLessThan(1e-6)
+  })
+  step("the dot lies on the color of the pen", () => {
+    let ring = current()
+    expect(Rings.zoneOf(ring, dropOn())).toBe(Band)
+    expect(Color.hex(Rings.hueAt(ring, dropOn(), ~gaps=false))).toBe(Color.hex(Rings.rooted(ring.base)))
+  })
+  let isOutOfSquare = (chosen: Tray.spot, radius) => {
+    let {corner, side} = squareOf()
+    let scale = Tray.scaleOf(menu())
+    let (top, bottom) = (corner.y *. scale, (corner.y +. side) *. scale)
+    expect(chosen.y +. radius <= top || chosen.y -. radius >= bottom).toBe(true)
+  }
+  step("the drop lies out of the square", () => {
+    let (_, chosen, radius) = marks()
+    isOutOfSquare(chosen, radius)
+  })
+  step("the drop of the pencil lies out of the square", () => {
+    let (chosen, radius, _) =
+      Tray.pencilDrop(pad.contents.tray)->Option.getOrThrow(~message="no drop shows")
+    isOutOfSquare(chosen, radius)
+  })
+  step("the finger moves right {number} px", px => {
+    let from = at.contents
+    for index in 1 to 10 {
+      moves(~id=finger, ~kind=Touch, {x: from.x +. px *. Int.toFloat(index) /. 10., y: from.y})
     }
   })
-  // From the start toward the center, until the square opens.
-  step("a finger presses the color button and slides into the center", () => {
-    down(~id=finger, ~kind=Touch, PenCell, penCellMiddle())
-    let ring = current()
-    let way = Rings.baseWay(ring)
-    let far = ref(Rings.start)
-    while !squares() && far.contents > 0. {
-      moves(~id=finger, ~kind=Touch, fingerFor(Rings.add(ring.center, Rings.scale(way, far.contents))))
-      far := far.contents -. 1.
+  step("the finger slides the dot into the center at the purple of {string}", hex =>
+    slidesOver(Color.ofHex(hex).h)
+  )
+  step("the ring lies right above the dot, at the same place for {string} and {string}", (one, other) => {
+    let placeFor = hex => {
+      pad.contents.sets({...pad.contents.settings, color: hex})
+      down(~id=finger, ~kind=Touch, PenCell, penCellMiddle())
+      let ring = current()
+      let v = Rings.sub(dropOn(), ring.center)
+      pad.contents.trays(Cancel(pointer(~id=finger, ~kind=Touch, at.contents)))
+      expect(v.x).toBeCloseTo(0., ~digits=6)
+      expect(v.y).toBeCloseTo(Rings.start, ~digits=6)
+      ring.center
     }
+    expect(placeFor(one)).toEqual(placeFor(other))
+  })
+  // The color before the crossing of an edge.
+  step("from every hue, the way out over the outer edge keeps the color", () =>
+    Array.fromInitializer(~length=24, index => Int.toFloat(index) *. 15.)->Array.forEach(hue => {
+      down(~id=finger, ~kind=Touch, PenCell, penCellMiddle())
+      let ring = current()
+      let place = far => placeOf(ring, hue, far)
+      moves(~id=finger, ~kind=Touch, fingerFor(place(Rings.outer -. 0.5)))
+      let before = chosen()
+      moves(~id=finger, ~kind=Touch, fingerFor(place(Rings.outer +. 0.5)))
+      expect(squares()).toBe(true)
+      expect(Color.hex(chosen())).toBe(Color.hex(before))
+      // The next move goes on from the same color, and the square shows whole.
+      moves(~id=finger, ~kind=Touch, {x: at.contents.x, y: at.contents.y +. 0.01})
+      expect(Math.abs(chosen().l -. before.l)).toBeLessThan(0.001)
+      expect(Math.abs(Rings.share(chosen()) -. Rings.share(before))).toBeLessThan(0.001)
+      let scale = Tray.scaleOf(menu())
+      let {corner, side} = squareOf()
+      let {width, height} = pad.contents.window
+      expect((
+        corner.x >= 0.,
+        corner.y >= 0.,
+        (corner.x +. side) *. scale <= width,
+        (corner.y +. side) *. scale <= height,
+      )).toEqual((true, true, true, true))
+      pad.contents.trays(Cancel(pointer(~id=finger, ~kind=Touch, at.contents)))
+    })
+  )
+  step("the finger jumps past the outer edge of the band", () => {
+    let ring = current()
+    let out = Rings.add(ring.center, Rings.scale(Rings.unit(Rings.sub(dropOn(), ring.center)), Rings.outer +. 8.))
+    glidesDot(out)
+  })
+  step("the finger slides the dot down to {string}", hex => {
+    let color = Color.ofHex(hex)
+    let {corner, side} = squareOf()
+    glidesDot({x: corner.x +. Rings.share(color) *. side, y: corner.y +. (1. -. color.l) *. side})
+  })
+  step("the selected color is about {string}", hex => {
+    let (a, b) = (chosen(), Color.ofHex(hex))
+    expect((Math.abs(a.l -. b.l) < 0.01, Math.abs(a.c -. b.c) < 0.01)).toEqual((true, true))
+  })
+  step("the finger is inside the window", () => {
+    let {width, height} = pad.contents.window
+    let {x, y} = at.contents
+    expect((x >= 0., x <= width, y >= 0., y <= height)).toEqual((true, true, true, true))
   })
   step("the square is open on the hue of the pen", () => {
     let hue = Color.ofHex(Pad.penColor(pad.contents)).h
@@ -2542,6 +2687,10 @@ given("a blank pad with its first tray", ({step}) => {
     | "blue" => "#2f6fd0ff"
     | "yellow" => "#e0a21bff"
     | "green" => "#3c9d4eff"
+    | "light yellow" => "#fff9b0ff"
+    | "white" => "#ffffffff"
+    | "black" => "#000000ff"
+    | "dark purple" => "#3b0a5eff"
     | _ => "#d6453dff"
     }
     pad.contents.sets({...pad.contents.settings, color})
@@ -2555,8 +2704,8 @@ given("a blank pad with its first tray", ({step}) => {
   })
   step("the square lies whole in the window", () => {
     let scale = Tray.scaleOf(menu())
-    let {corner} = squareOf()
-    let far = Rings.scale(Rings.add(corner, {x: Rings.side, y: Rings.side}), scale)
+    let {corner, side} = squareOf()
+    let far = Rings.scale(Rings.add(corner, {x: side, y: side}), scale)
     let near = Rings.scale(corner, scale)
     let {width, height} = pad.contents.window
     expect((near.x >= 0., near.y >= 0., far.x <= width, far.y <= height)).toEqual((true, true, true, true))

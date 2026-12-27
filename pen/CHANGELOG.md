@@ -111,8 +111,10 @@
   - The icon of the pressure is a waved line that gets thicker, not a wedge.
   - The dial shows its width and its opacity in small numbers. With the switch "zoom", it shows the opacity alone, and an opacity of 100% does not show. The center of the drag keeps the opacity of the press. The width changes at one speed, 28 px for the double, with or without the switch. In page units, it takes one step for 7 px, not 9, and the dial of the eraser stays at 0 during a slow move down. The last fixed line of the Teacher colors is 10 wide, not 1.75.
   - Over paint on wet paper, a brush that mixes is wet at 100%: it carries the paint farther on. It gets drier down to an opacity of 50%.
-  - The ring of a finger always opens with its dot on the color, in the middle of the band. Near an edge of the window, the ring moves in and the dot with it, and the dot moves faster toward that edge, so the finger reaches the square of each hue.
+  - The dot of a finger's ring moves as the finger, on the ring and on the square. The ring opens where the finger reaches every color, so with little room under the finger, the dot starts off its color. On a phone, the ring is 1.5 times the pencil's, not 1.8, and its square is 148 px.
   - The eraser has an opacity, the setting `eraserOpacity`. On wet paper, a stroke takes at most its opacity off, and its edge gets softer as the opacity goes down. While the eraser is on, the line button sets its width and its opacity; the hold on the eraser is gone. `Wet.wipe` takes `~opacity` and `~before`.
-  - The center of the ring opens the square of lightness and strength under a finger too, as with the pencil. It gave back the color before the press.
+  - The ring of the color opens right above the pen or the finger's dot, always at the same place, with the color of the pen under it: the hues turn, and red is no longer at 3 o'clock. Near an edge of the window, it moves only as far as it must.
+  - The way into the center of the ring opens the square of lightness and strength, as the outer edge does. Under a finger, the dot moves with a square that moves in from the window's edge, so the color never jumps.
+  - With the pencil too, the ring and its square show the drop of the chosen color, at the top left of the ring, then over the square.
   - Show the brush options above the paint options, and link the color and the line buttons to their options: a ring, a line and a lane of one color.
   - The pressure of the pencil has a slow noise, so lines on one spot end black. Remove oil: `Tip.kind` has `Ink` and `Pencil`.
