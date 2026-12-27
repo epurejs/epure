@@ -3,6 +3,8 @@
 type pointerEvent = {
   pointerId: int,
   pointerType: string,
+  /** The first pointer of its type: no other one of this type is down. */
+  isPrimary: bool,
   clientX: float,
   clientY: float,
   pressure: float,

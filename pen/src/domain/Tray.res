@@ -2765,6 +2765,13 @@ let menuOf = (state: state) =>
   | _ => None
   }
 
+/** A pointer is down on the tray, or on what the tray opened. */
+let isHeld = (state: state) =>
+  switch state {
+  | Idle | Dropping(_) | Picking({id: None}) | Offering({id: None}) => false
+  | _ => true
+  }
+
 /** The color that an open ring, square or hexagons give now. */
 let givenColor = (menu: menu) =>
   switch menu.phase {

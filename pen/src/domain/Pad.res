@@ -3412,7 +3412,10 @@ let make = (
     // selection: who moved the ink does not want a new color. Else a tap
     // shows a hidden tray and keeps the selection, after a loop too. With the
     // tray shown, a tap hides it and clears the selection, wherever it lands.
-    // It selects nothing: a loop selects.
+    // It selects nothing: a loop selects. While a pointer holds the tray, a tap,
+    // as of a palm, does nothing: a hidden tray gets no lift, and its ring stayed
+    // open (Anna, 2026-12-27).
+    | Taps(_) if !pad.trayHidden && Tray.isHeld(pad.tray) => ()
     | Taps(spot) if onTap->Option.mapOr(false, takes => takes(spot)) => ()
     | Taps(spot) => {
         if pad.tapClears {

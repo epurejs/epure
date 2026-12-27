@@ -3697,6 +3697,24 @@ Feature: Tray
     When one finger taps the page
     Then the tray is hidden
 
+  # A hidden tray gets no lift: its ring stayed open, and the tray was stuck
+  # (Anna, 2026-12-27). So a palm on the page does not hide a tray in use.
+
+  Scenario: While a finger holds the ring, a tap on the page keeps the tray
+    Given one finger tapped the page
+    And a finger touched the color button
+    When one finger taps the page
+    Then the tray shows
+    And the ring of the pen is open
+
+  Scenario: After the lift, a tap on the page hides the tray again
+    Given one finger tapped the page
+    And a finger touched the color button
+    And one finger tapped the page
+    And the finger lifts
+    When one finger taps the page
+    Then the tray is hidden
+
   # The host may take a finger tap, at its point of the pad, for a place of
   # its own: lea shows the question of a box. The tray then stays as it is.
 

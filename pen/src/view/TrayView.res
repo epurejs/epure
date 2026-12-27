@@ -1323,11 +1323,30 @@ let listens = (pad: Pad.t, element: Dom.element, ~fits: unit => unit) => {
     x: event.clientX,
     y: event.clientY,
   }
+  // The pointers down on the tray, by their type. Safari may give no lift, as when
+  // the tray hides under the finger. A first pointer of a type says that the ones
+  // before it are gone: the tray lets them go, so it is never stuck.
+  let live: Map.t<int, string> = Map.make()
+  let frees = (event: Browser.pointerEvent) =>
+    if event.isPrimary {
+      live
+      ->Map.entries
+      ->Array.fromIterator
+      ->Array.forEach(((id, kind)) =>
+        if kind == event.pointerType {
+          live->Map.delete(id)->ignore
+          stops(id)
+          pad.trays(Cancel({...pointer(event), id}))
+        }
+      )
+    }
   let down = (event: Browser.pointerEvent) =>
     switch Browser.cellOf(event)->Option.flatMap(cellOf) {
     | None => ()
     | Some(cell) => {
         event->Browser.preventDefault
+        frees(event)
+        live->Map.set(event.pointerId, event.pointerType)
         try element->Browser.capture(event.pointerId) catch {
         | _ => ()
         }
@@ -1369,10 +1388,12 @@ let listens = (pad: Pad.t, element: Dom.element, ~fits: unit => unit) => {
     pad.trays(Move(pointer(event)))
   }
   let up = (event: Browser.pointerEvent) => {
+    live->Map.delete(event.pointerId)->ignore
     stops(event.pointerId)
     pad.trays(Up(pointer(event)))
   }
   let cancel = (event: Browser.pointerEvent) => {
+    live->Map.delete(event.pointerId)->ignore
     stops(event.pointerId)
     pad.trays(Cancel(pointer(event)))
   }
