@@ -11,6 +11,9 @@ let renderer: Gl.t => string = %raw(`(gl) => {
   return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)
 }`)
 
+/** The lanes of a brush that mixes: 1 with `?lanes=1`, as on a phone. */
+let count: int = %raw(`Number(new URLSearchParams(location.search).get("lanes")) || 24`)
+
 type spot = Gesture.spot
 
 let red: Wet.brush = {color: Some({l: 0.6, c: 0.2, h: 25.}), load: 1.}
@@ -127,11 +130,11 @@ let run = () =>
   switch Gl.context(canvas(), {"preserveDrawingBuffer": false}) {
   | None => out("No WebGL2.")
   | Some(gl) =>
-    switch WetGpu.make(gl) {
+    switch WetGpu.make(gl, ~lanes=count) {
     | None => out("No float textures to draw into (EXT_color_buffer_float): wet paper stays on the CPU here.")
     | Some(engine) => {
-        let cpu = Wet.make()
-        let gpu = Wet.make()
+        let cpu = Wet.make(~lanes=count)
+        let gpu = Wet.make(~lanes=count)
         gpu.engine := Some(engine)
         let brushesCpu = paints(cpu)
         let brushesGpu = paints(gpu)
@@ -150,8 +153,8 @@ let run = () =>
           "",
           "A stroke of 400 units in pieces of 4, by radius:",
           ...[4., 12., 24., 48.]->Array.map(radius => {
-            let onCpu = times(Wet.make(), ~radius)
-            let paper = Wet.make()
+            let onCpu = times(Wet.make(~lanes=count), ~radius)
+            let paper = Wet.make(~lanes=count)
             paper.engine := Some(engine)
             let onGpu = times(paper, ~radius)
             `  radius ${radius->Float.toString}: CPU ${onCpu->Float.toFixed(~digits=1)} ms, GPU ${onGpu->Float.toFixed(~digits=1)} ms`
@@ -159,8 +162,8 @@ let run = () =>
           "",
           "A smudge of 400 units in pieces of 4, by radius:",
           ...[4., 12., 24., 48.]->Array.map(radius => {
-            let onCpu = smudges(Wet.make(), ~radius)
-            let paper = Wet.make()
+            let onCpu = smudges(Wet.make(~lanes=count), ~radius)
+            let paper = Wet.make(~lanes=count)
             paper.engine := Some(engine)
             let onGpu = smudges(paper, ~radius)
             `  radius ${radius->Float.toString}: CPU ${onCpu->Float.toFixed(~digits=1)} ms, GPU ${onGpu->Float.toFixed(~digits=1)} ms`

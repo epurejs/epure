@@ -189,8 +189,9 @@ void main() {
  * and an amount. A brush that mixes shows the mean of its lanes in the first two. */
 let most = 32
 let mostLaned = 2
-let rows = 2 + Tune.lanes
-let places = 2 + Tune.lanes * Tune.reads
+/** With one lane, as on a phone, a touch reads less: more go at once. */
+let mostSingle = 8
+let laneReads = Tune.reads
 
 let touches = `
 ${Mix.glsl}
@@ -210,9 +211,7 @@ vec2 fromAt(int j) { return texelFetch(u_dabs, ivec2(j, 1), 0).xy; }
 vec2 axisAt(int j) { return texelFetch(u_dabs, ivec2(j, 1), 0).zw; }
 // The place k that the brush reads, from its center, in radii: on the line of a lane.
 vec2 lanePlace(int k) {
-  int lane = (k - 2) / READS;
-  float side = ((float(lane) + 0.5) / float(LANES) * 2.0 - 1.0) * ACROSS;
-  return vec2(tuneReadAt(lane, (k - 2) % READS) * sqrt(1.0 - side * side), side);
+  return tunePlaceAt((k - 2) / READS, (k - 2) % READS);
 }
 vec2 cellAt(int j, int k) {
   vec4 dab = dabAt(j);
@@ -342,9 +341,9 @@ void main() {
  * column u_count is the brush after the last touch. */
 let chainOf = (~laned) => `#version 300 es
 precision highp float;
-const int MOST = ${(laned ? mostLaned : most)->Int.toString};
+const int MOST = ${laned ? "MOST_LANED" : most->Int.toString};
 const bool LANED = ${laned ? "true" : "false"};
-const int HELD = ${(laned ? Tune.lanes : 1)->Int.toString};
+const int HELD = ${laned ? "LANE_COUNT" : "1"};
 ${common}
 ${touches}
 uniform highp sampler2D u_start;
@@ -497,8 +496,8 @@ vec4 paintOf(int j, vec2 mid, bool mixes) {
   vec2 axis = axisAt(j);
   if (axis == vec2(0.0)) return vec4(-1.0, 0.0, 0.0, 0.0);
   float at = laneOf(mid, dabAt(j), axis);
-  int first = min(int(floor(at)), LANES - 2);
-  return joins(texelFetch(u_lays, ivec2(j, 2 + first), 0), texelFetch(u_lays, ivec2(j, 3 + first), 0), at - float(first));
+  int first = max(min(int(floor(at)), LANES - 2), 0);
+  return joins(texelFetch(u_lays, ivec2(j, 2 + first), 0), texelFetch(u_lays, ivec2(j, 2 + min(first + 1, LANES - 1)), 0), at - float(first));
 }
 void main() {
   ivec2 texel = ivec2(gl_FragCoord.xy);
@@ -619,14 +618,19 @@ let chainLaned = chainOf(~laned=true)
 
 let keeperOf = GlKeeps.make
 
-/** The engine for this context, if the GPU draws into float textures. */
-let make: Gl.t => option<Wet.engine> = %raw(`(gl) => {
+/** The engine for this context, if the GPU draws into float textures. A brush that
+ * mixes has this many lanes, as the `Tune.model` of the strokes. */
+let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
   if (!gl.getExtension("EXT_color_buffer_float")) return undefined
+  const mostHeld = lanes === 1 ? mostSingle : mostLaned
+  const rows = 2 + lanes
+  const places = 2 + lanes * laneReads
+  const sized = (source) => source.replace("#version 300 es\n", "#version 300 es\n#define LANE_COUNT " + lanes + "\n#define MOST_LANED " + mostHeld + "\n")
   const SIZE = 256
   const compile = (fragment) => {
     const shader = (kind, source) => {
       const made = gl.createShader(kind)
-      gl.shaderSource(made, source)
+      gl.shaderSource(made, sized(source))
       gl.compileShader(made)
       if (!gl.getShaderParameter(made, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(made))
       return made
@@ -997,7 +1001,7 @@ let make: Gl.t => option<Wet.engine> = %raw(`(gl) => {
   const dabs = (all) =>
     keeps(() => {
       // A brush that may mix goes on in small pieces: its lanes cost more.
-      const most = all.some((dab) => dab.laned) ? mostLaned : MOST
+      const most = all.some((dab) => dab.laned) ? mostHeld : MOST
       for (let start = 0; start < all.length; start += most) piece(all.slice(start, start + most))
     })
   const wipes = (wipe) =>

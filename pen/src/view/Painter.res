@@ -856,7 +856,7 @@ let setsUp = (painter: t) => {
     engine: {
       // A new context loses the textures of the old one: their paint goes.
       Wet.forgets(painter.pad.paper)
-      let engine = WetGpu.make(gl)
+      let engine = WetGpu.make(gl, ~lanes=painter.pad.paper.lanes)
       painter.pad.paper.engine := engine
       engine
     },

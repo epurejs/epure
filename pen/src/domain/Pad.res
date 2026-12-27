@@ -2299,7 +2299,7 @@ let paint = (pad: t) =>
   switch tipsOf(pad) {
   | Some(tips) if tips.keys() != [] => {
       // The paint of the brush in hand goes into a copy of the paper.
-      let copy: Wet.t = {tiles: pad.paper.tiles->Dict.mapValues(Wet.copy), engine: ref(pad.paper.engine.contents)}
+      let copy: Wet.t = {tiles: pad.paper.tiles->Dict.mapValues(Wet.copy), engine: ref(pad.paper.engine.contents), lanes: pad.paper.lanes}
       rastersOf(pad, [], ~only=Some([]))->Option.forEach(rasters =>
         rasters->Array.forEach(raster => Wet.soaks(copy, Dict.make(), raster))
       )
@@ -2400,7 +2400,13 @@ let make = (
 ): t => {
   let (wells, trayAt) = readTray(settings)
   let board = readBoard(settings)
-  let paper = paint->Option.mapOr(Wet.make(), Wet.decode)
+  // A phone paints with one lane: 24 were too slow there (Anna, 2026-12-27).
+  let papered = () => {
+    let paper = paint->Option.mapOr(Wet.make(), Wet.decode)
+    paper.lanes = mobile ? Tune.phoneLanes : Tune.lanes
+    paper
+  }
+  let paper = papered()
   // While a line or the eraser changes the wet paper: the tiles as they were
   // before it, and what it lays, for undo to lay it again.
   let soaked: ref<option<Wet.patch>> = ref(None)
@@ -2468,7 +2474,7 @@ let make = (
     readTiles: 0,
     past: [],
     future: [],
-    base: () => paint->Option.mapOr(Wet.make(), Wet.decode),
+    base: papered,
     before: [],
     items: None,
     clock: None,
@@ -2743,7 +2749,7 @@ let make = (
     | None => {
         let copied = (tiles: Dict.t<Wet.tile>) => tiles->Dict.mapValues(Wet.copy)
         let tiles = copied(pad.paper.tiles)
-        () => {tiles: copied(tiles), engine: ref(None)}
+        () => {tiles: copied(tiles), engine: ref(None), lanes: pad.paper.lanes}
       }
     }
     kept.before = []

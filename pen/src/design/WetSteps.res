@@ -601,6 +601,11 @@ given("a blank pad with wet paper", ({step}) => {
       taps(Extra(WetPaper), place())
     }
   )
+  step("the paper is that of a phone", () => {
+    mobile := true
+    pad := make()
+    expect(pad.contents.paper.lanes).toBe(1)
+  })
   step("the drop is {string}", drop => pad.contents.sets({...pad.contents.settings, drop}))
   step("the paper is {string}", paper => expect(pad.contents.settings.paper).toBe(paper))
   step("the brush drops {string} after a stroke", drop => expect(pad.contents.settings.drop).toBe(drop))

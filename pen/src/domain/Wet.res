@@ -159,7 +159,12 @@ type tile = {
 
 /** The tiles by key: "column,row". */
 /** The engine sits in a ref: a host may freeze the paper. */
-type t = {tiles: Dict.t<tile>, engine: ref<option<engine>>}
+type t = {
+  tiles: Dict.t<tile>,
+  engine: ref<option<engine>>,
+  /** The lanes of a brush that mixes here: `Tune.lanes`, or `Tune.phoneLanes`. */
+  mutable lanes: int,
+}
 
 /** The tiles as they were before a change, by key: none for a tile the
  * change made. */
@@ -172,7 +177,7 @@ type patch = Dict.t<option<tile>>
 @send external copyFloats: Float32Array.t => Float32Array.t = "slice"
 @send external copyBytes: Uint8Array.t => Uint8Array.t = "slice"
 
-let make = (): t => {tiles: Dict.make(), engine: ref(None)}
+let make = (~lanes=Tune.lanes): t => {tiles: Dict.make(), engine: ref(None), lanes}
 
 let versions = ref(0)
 
@@ -537,14 +542,12 @@ let frontOf = (p: spot, way: spot, radius, ~reach): spot => {
  * paper too: its color, and its amount. Each place counts as the touch lays
  * there, so the cells that go toward this mean lose together what
  * they gain. */
-let meanUnder = (paper: t, p: spot, axis: spot, radius, lane, ~nib, ~weight): lane => {
-  let side = Tune.laneAt(lane)
-  let half = Math.sqrt(1. -. side *. side)
+let meanUnder = (paper: t, p: spot, axis: spot, radius, lane, ~lanes, ~nib, ~weight): lane => {
   let weights = ref(0.)
   let all = ref(0.)
   let color = ref(None)
   for read in 0 to Tune.reads - 1 {
-    let far = Tune.readAt(~lane, ~read) *. half
+    let (far, side) = Tune.placeAt(~lanes, ~lane, ~read)
     let (dx, dy) = ((axis.x *. far -. axis.y *. side) *. radius, (axis.y *. far +. axis.x *. side) *. radius)
     let (x, y) = (p.x +. dx, p.y +. dy)
     // A lane out of a flat brush still reads its line, by an even weight.
@@ -624,10 +627,11 @@ let joins = (a: lane, b: lane, t): (Color.t, float) => {
 let laneOver = (lanes: array<lane>, p: spot, axis: spot, radius, cx, cy) => {
   let (x, y) = (Int.toFloat(cx) +. 0.5 -. p.x, Int.toFloat(cy) +. 0.5 -. p.y)
   let side = (y *. axis.x -. x *. axis.y) /. (radius *. Tune.across)
-  let last = Tune.lanes - 1
-  let at = Math.max(0., Math.min(Int.toFloat(last), (side +. 1.) /. 2. *. Int.toFloat(Tune.lanes) -. 0.5))
-  let first = Math.Int.min(floor(at), last - 1)
-  joins(lanes->Array.getUnsafe(first), lanes->Array.getUnsafe(first + 1), at -. Int.toFloat(first))
+  let count = lanes->Array.length
+  let last = count - 1
+  let at = Math.max(0., Math.min(Int.toFloat(last), (side +. 1.) /. 2. *. Int.toFloat(count) -. 0.5))
+  let first = Math.Int.max(0, Math.Int.min(floor(at), last - 1))
+  joins(lanes->Array.getUnsafe(first), lanes->Array.getUnsafe(Math.Int.min(first + 1, last)), at -. Int.toFloat(first))
 }
 
 /** The brush with its lanes as one color and one amount: their mean. */
@@ -731,11 +735,11 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~nib=Nib.round
   | Some(axis) if mixes =>
     let lanes =
       brush.lanes->Option.getOr(
-        Array.make(~length=Tune.lanes, ({color, amount: brush.amount->Option.getOr(-1.)}: lane)),
+        Array.make(~length=paper.lanes, ({color, amount: brush.amount->Option.getOr(-1.)}: lane)),
       )
     Some(
       lanes->Array.mapWithIndex((lane, index) => {
-        let under = meanUnder(paper, p, axis, r, index, ~nib, ~weight=d => Tune.lays(~shape, ~fill, ~load, ~d, ~opacity))
+        let under = meanUnder(paper, p, axis, r, index, ~lanes=lanes->Array.length, ~nib, ~weight=d => Tune.lays(~shape, ~fill, ~load, ~d, ~opacity))
         takes(lane, under, ~load, ~opacity, ~step)
       }),
     )

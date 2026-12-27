@@ -114,8 +114,10 @@
   - The dot of a finger's ring moves as the finger, on the ring and on the square. The ring opens where the finger reaches every color, so with little room under the finger, the dot starts off its color. On a phone, the ring is 1.5 times the pencil's, not 1.8, and its square is 148 px.
   - The eraser has an opacity, the setting `eraserOpacity`. On wet paper, a stroke takes at most its opacity off, and its edge gets softer as the opacity goes down. While the eraser is on, the line button sets its width and its opacity; the hold on the eraser is gone. `Wet.wipe` takes `~opacity` and `~before`.
   - The ring of the color opens right above the pen or the finger's dot, always at the same place, with the color of the pen under it: the hues turn, and red is no longer at 3 o'clock. Near an edge of the window, it moves only as far as it must.
+  - On a mobile pad, a brush that mixes is one lane and not 24, which was too slow on a phone: it leaves no lines. `WetGpu.make` takes `~lanes`, and a paper holds its `lanes`.
+  - A finger sets the line spacing of the paper in finger mode and on a mobile pad: it did nothing.
   - Fix a ring that stayed open on the iPad, with a tray that did nothing: a palm on the page hid the tray, and the lift of the finger was lost. A tap no longer hides a tray that a pointer holds, and a new touch lets a lost one go.
   - The way into the center of the ring opens the square of lightness and strength, as the outer edge does. Under a finger, the dot moves with a square that moves in from the window's edge, so the color never jumps.
-  - With the pencil too, the ring and its square show the drop of the chosen color, at the top left of the ring, then over the square.
+  - With the pencil too, the ring and its square show the drop of the chosen color, at the top left of the ring, then over the square. It is 56 px wide for a finger and 40 px for the pencil.
   - Show the brush options above the paint options, and link the color and the line buttons to their options: a ring, a line and a lane of one color.
   - The pressure of the pencil has a slow noise, so lines on one spot end black. Remove oil: `Tip.kind` has `Ink` and `Pencil`.

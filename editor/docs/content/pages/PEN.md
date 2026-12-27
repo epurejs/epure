@@ -38,7 +38,7 @@ them off. On the theme's ground, both keep the theme.
 The paper of the paint options is the desk. Its options, under the paint options, hold the
 pages on or off, the page color, the guides (none, lines or squares), their spacing, the margin
 on or off, and its width (10 % of the width from each edge, or 20 % when wide). The spacing is
-8 mm at first, or 7 or 5 mm. Touch the spacing with the pen and move up for a wider spacing or
+8 mm at first, or 7 or 5 mm. Touch the spacing with the pen, or a finger in finger mode, and move up for a wider spacing or
 down for a narrower one, one step for each 36 px: its lines show the spacing, the guides follow
 at once, and the lift keeps it. A tap does not change it. The lines and the squares cover the whole page, from edge to
 edge, starting one step from the top and from the left. The margin lines lie over them. A tap on a swatch
@@ -263,7 +263,7 @@ wet paper and `mobile`. Refused: one option for each finger rule.
 - **The ring is 1.4 times larger,** 1.5 on a mobile pad, since a finger hides what it touches
   and is wider than a tip. A thin dot above the finger is the selector, black or white on a dark color: the ring
   reads the color at the dot, and opens with the dot on the color it had, or nearest to it. A small drop touching
-  the ring at its top left shows the chosen color. When the square opens, the drop goes over it. The pencil's ring shows the same
+  the ring at its top left shows the chosen color, 56 px wide for a finger and 40 px for the pencil. When the square opens, the drop goes over it. The pencil's ring shows the same
   drop, and no dot, since the tip selects.
 - **The width stays on the screen** at any zoom: the switch "zoom" is on.
 
@@ -1107,7 +1107,9 @@ strokes of ink are sharp above it.
   back keeps them on their side. A dot has no way, so a tap of the smudge changes nothing. The
   tray shows the mean color, and the next stroke starts with it. Refused: one color for the
   whole brush, a round blur. Refused: 8 lanes, where a thin line fell between two. To tune:
-  `lanes` in `Tune.res`.
+  `lanes` in `Tune.res`. On a mobile pad, the whole brush is one lane, since 24 were too slow on
+  a phone (Anna, 2026-12-27): a smudge along lines mixes them there. `wet.html?lanes=1` compares
+  and times it.
 - **At 100%, a brush that mixes is wet** on wet paper: it takes the paint and lays it farther
   on. It gets drier with the opacity, down to 50%, where a touch lays 20% at its center and
   nothing at its edge (Anna, 2026-12-26). Refused: a dry brush at each opacity.

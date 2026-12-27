@@ -155,8 +155,12 @@ let smears = (~load) => Math.max(0., Math.min(1., (mixed -. load) /. (mixed -. w
 let lanes = 24
 let across = 0.95
 
+/** On a phone, the whole brush is one lane, with no lines: 24 lanes were too slow
+ * there (Anna, 2026-12-27). */
+let phoneLanes = 1
+
 /** Where the middle of a lane lies from the center, in radii. */
-let laneAt = index => ((Int.toFloat(index) +. 0.5) /. Int.toFloat(lanes) *. 2. -. 1.) *. across
+let laneAt = (index, ~lanes) => ((Int.toFloat(index) +. 0.5) /. Int.toFloat(lanes) *. 2. -. 1.) *. across
 
 /** The places that a lane reads on its line under the brush, front to back. Its
  * neighbor reads between them, so a thin line across the way is not lost. */
@@ -165,6 +169,21 @@ let readAt = (~lane, ~read) => {
   let shift = Float.mod(Int.toFloat(lane) *. 0.618, 1.)
   (Int.toFloat(read) +. shift) /. Int.toFloat(reads) *. 2. -. 1.
 }
+
+/** The turn between two reads of a brush that is one lane: the golden angle, so
+ * they lie evenly over its disc. */
+let golden = 2.39996
+
+/** The place of a read from the center, in radii: along the way, then across it. */
+let placeAt = (~lanes, ~lane, ~read) =>
+  if lanes == 1 {
+    let far = Math.sqrt((Int.toFloat(read) +. 0.5) /. Int.toFloat(reads)) *. across
+    let turn = Int.toFloat(read) *. golden
+    (Math.cos(turn) *. far, Math.sin(turn) *. far)
+  } else {
+    let side = laneAt(lane, ~lanes)
+    (readAt(~lane, ~read) *. Math.sqrt(1. -. side *. side), side)
+  }
 
 /** How much of the paint over the mean stays in a lane after a third of a
  * radius (Anna, 2026-12-26): the trail goes farther out of a drawing. With 0, it
@@ -324,7 +343,7 @@ let erases = (~opacity, ~dpx, ~radius) => {
 
 /** The same rules in GLSL, for the GPU. */
 let glsl = `
-const int LANES = ${lanes->Int.toString};
+const int LANES = LANE_COUNT;
 const int READS = ${reads->Int.toString};
 float tunePure(float load) {
   return clamp((load - ${mixed->Float.toString}) / ${(pure -. mixed)->Float.toString}, 0.0, 1.0);
@@ -368,6 +387,15 @@ float tuneReadAt(int lane, int read) {
   return (float(read) + fract(float(lane) * 0.618)) / float(READS) * 2.0 - 1.0;
 }
 const float ACROSS = ${across->Float.toString};
+// As placeAt.
+vec2 tunePlaceAt(int lane, int read) {
+  if (LANES == 1) {
+    float turn = float(read) * ${golden->Float.toString};
+    return vec2(cos(turn), sin(turn)) * sqrt((float(read) + 0.5) / float(READS)) * ACROSS;
+  }
+  float side = ((float(lane) + 0.5) / float(LANES) * 2.0 - 1.0) * ACROSS;
+  return vec2(tuneReadAt(lane, read) * sqrt(1.0 - side * side), side);
+}
 float tunePicks(float fill, float pick, float load, float opacity) {
   return fill == 0.0 ? mix(mix(${takes->Float.toString}, ${wetTakes->Float.toString}, tuneWet(load, opacity)), 0.0, tunePure(load)) : pick * (1.0 - pow(max(load, 0.0), fill));
 }

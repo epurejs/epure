@@ -2468,6 +2468,14 @@ given("a blank pad with its first tray", ({step}) => {
   step("a finger tapped the handle", () => taps(~id=finger, ~kind=Touch, Grip, cellMiddle(Grip)))
   step("a finger tapped the color button", () => taps(~id=finger, ~kind=Touch, PenCell, cellMiddle(PenCell)))
   step("a finger tapped the line button", () => taps(~id=finger, ~kind=Touch, LineButton, cellMiddle(LineButton)))
+  step("a finger drags the option {string} down {number} px", (name, dy) => {
+    let cell =
+      Pad.optionCells(pad.contents)
+      ->Array.find(cell => cellName(cell) == name)
+      ->Option.getOrThrow(~message=`no option ${name} shows`)
+    drags(~id=finger, ~kind=Touch, cell, cellMiddle(cell), 0., dy)
+  })
+  step("a brush that mixes has {number} lanes", (count: int) => expect(pad.contents.paper.lanes).toBe(count))
   step("a finger holds the option {string}", name => {
     let cell =
       Pad.optionCells(pad.contents)

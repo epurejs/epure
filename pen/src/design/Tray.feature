@@ -1823,6 +1823,15 @@ Feature: Tray
     Then the color button is 133 px wide
     And a well is 105 px wide
 
+  # 24 lanes were too slow on a phone (Anna, 2026-12-27).
+
+  Scenario: Mobile, a brush that mixes is one lane
+    Given a mobile pad in a window of 390 by 844
+    Then a brush that mixes has 1 lanes
+
+  Scenario: On the iPad, a brush that mixes has 24 lanes
+    Then a brush that mixes has 24 lanes
+
   Scenario: Mobile starts with the finger
     Given a mobile pad in a window of 390 by 844
     Then the finger mode is on
@@ -3372,6 +3381,26 @@ Feature: Tray
     And the pen moves down 36 px
     And the pen lifts
     Then the spacing is 7 mm
+
+  # A finger on the spacing did nothing (Anna, 2026-12-27).
+
+  Scenario: On mobile, a finger sets the spacing
+    Given a mobile pad in a window of 390 by 844
+    And a finger tapped the color button
+    And a finger tapped the option "paper"
+    When a finger drags the option "spacing" down 40 px
+    Then the spacing is 7 mm
+
+  Scenario: In finger mode, a finger sets the spacing
+    Given the finger mode is turned on
+    And the pen opened the paper options
+    When a finger drags the option "spacing" down 72 px
+    Then the spacing is 5 mm
+
+  Scenario: In pen mode, a finger on the spacing keeps it
+    Given the pen opened the paper options
+    When a finger drags the option "spacing" down 72 px
+    Then the spacing is 8 mm
 
   Scenario: The paper options fit one line of seven
     Given the pen opened the paper options

@@ -506,6 +506,23 @@ Feature: Wet paper
     Then the paper at (40,115) holds between 0.05 and 0.95 of paint
     And the paper is bare at (70,115)
 
+  # On a phone, the brush is one lane, with no lines (Anna, 2026-12-27): 24 lanes
+  # were too slow there.
+
+  Scenario: On a phone, a wide smudge along two lines mixes them
+    Given the paper is that of a phone
+    And the setting "width" is 8
+    And the pen tapped the "red" well
+    And the pen drew through "(40,0) (40,60)"
+    And the pen tapped the "blue" well
+    And the pen drew through "(70,0) (70,60)"
+    And the setting "width" is 60
+    And the drop is "empty"
+    And the brush holds the color of the "blue" well with a load of 0
+    When the pen draws through "(55,20) (55,110)"
+    Then the paper at (55,75) holds between 0.03 and 0.9 of paint
+    And the paper at (40,75) holds between 0.03 and 0.9 of paint
+
   # Transparent is a color for a brush that mixes (Anna, 2026-12-26): the smudge
   # always, and the refill once it met paint. Refused: a
   # smudge that drags each cell under it, since the smudge works well on ink.

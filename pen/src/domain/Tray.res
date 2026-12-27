@@ -1413,7 +1413,7 @@ let ringMargin = 4.
 /** The radius of the drop of the chosen color, in window pixels, for a ring
  * 1.4 times larger, and its gap to the outer edge of the ring. It grows with
  * the ring. */
-let chosenRadius = 16.
+let chosenRadius = 28.
 let chosenGap = 2.
 let chosenOf = (scale: float) => chosenRadius *. scale /. fingerScale
 
@@ -2233,8 +2233,8 @@ let pluckLift = 44.
 let pluckAt = (at: spot, ~kind: Gesture.kind): spot => kind == Touch ? {x: at.x, y: at.y -. pluckLift} : at
 
 /** The size of the drop that shows a picked color, as a scale of `chosenOf`:
- * a radius of 25 px. */
-let pluckScale = 2.2
+ * as large as the drop of a finger's ring. */
+let pluckScale = fingerScale
 
 let rec step = (state: state, event: event, context: context): (state, array<action>) =>
   switch (state, event) {
@@ -2519,8 +2519,9 @@ let rec step = (state: state, event: event, context: context): (state, array<act
   | (Pressing({id, kind, cell, start}), Move(pointer)) if pointer.id == id =>
     if Rings.dist(spotOf(pointer), start) <= slopOf(cell, ~kind) {
       (state, [])
-    } else if cell == Extra(Spacing) && kind == Pen {
-      // The pen sets the spacing of the guides from where it touched.
+    } else if cell == Extra(Spacing) && (kind == Pen || context.finger) {
+      // The pen, or a finger in finger mode, sets the spacing of the guides from
+      // where it touched.
       step(Spacing({id, start, base: context.spacing, value: context.spacing}), event, context)
     } else if cell == Extra(Shape) && (kind == Pen || context.docked) {
       step(Shaping({id, start, base: context.shape}), event, context)
