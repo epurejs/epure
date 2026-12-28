@@ -40,7 +40,7 @@ given("an empty chat", ({step}) => {
       opens: async id =>
         {
           let (_, _, pen) = server->Array.find(((one, _, _)) => one.id == id)->Option.getOrThrow
-          await Chat.drawingOf(pen)
+          await Viewing.drawingOf(pen)
         },
       samples: async () => Sample.of_(pad),
       region: async () => region.contents,
@@ -101,7 +101,7 @@ given("an empty chat", ({step}) => {
   step("the chat says why", () => expect(chat.failed.value).toBe("no server"))
 
   let sent: ref<option<Sample.t>> = ref(None)
-  let opened: ref<option<Chat.drawing>> = ref(None)
+  let opened: ref<option<Viewing.drawing>> = ref(None)
   step("a drawing {string} with a line, paint and a picture of ink, sent from the iPad", async (name: string) => {
     chat.draws()
     draws()
@@ -135,7 +135,7 @@ given("an empty chat", ({step}) => {
   let both = () => (sent.contents->Option.getOrThrow, opened.contents->Option.getOrThrow)
   step("the drawing has the same line", () => {
     let (before, after) = both()
-    let shown = Chat.shows(after, ~window=iphone)
+    let shown = Viewing.shows(after, ~window=iphone)
     expect(shown.strokes->Array.length).toBe(1)
     let ends = (strokes: array<Pad.stroke>) =>
       strokes->Array.map(stroke =>
@@ -164,81 +164,20 @@ given("an empty chat", ({step}) => {
   step("the frame of the preview fills the iPhone's screen, in the middle", () => {
     let (_, after) = both()
     let {frame} = after.preview->Option.getOrThrow
-    let {view} = Chat.shows(after, ~window=iphone)
+    let {view} = Viewing.shows(after, ~window=iphone)
     // The frame is wider than the screen is: its width decides.
     expect(view.zoom).toBeCloseTo(iphone.width /. (frame.right -. frame.left), ~digits=5)
     expect(view.x).toBeCloseTo(frame.left, ~digits=5)
     expect(view.y +. iphone.height /. 2. /. view.zoom).toBeCloseTo((frame.top +. frame.bottom) /. 2., ~digits=5)
   })
 
-  let view: ref<Gesture.view> = ref(Pad.origin)
-  let spots = (text: string): array<Gesture.spot> =>
-    Fixture.points(text->String.replaceRegExp(/[()]/g, ""))->Array.map((p): Gesture.spot => {x: p.x, y: p.y})
-  step("the drawing shows ({number},{number}) at zoom {number}", (x, y, zoom) => {
-    let next: Gesture.view = {x, y, zoom}
-    // The first time, it sets the view.
-    if view.contents == Pad.origin {
-      view := next
-    }
-    expect(view.contents).toEqual(next)
-  })
-  let goes = (before, after) => view := Chat.moved(view.contents, spots(before), spots(after))
-  step("a finger goes from {string} to {string}", goes)
-  step("the fingers go from {string} to {string}", goes)
-  step("the drawing is turned by {number}°", (degrees: float) =>
-    expect(Gesture.View.degrees(view.contents)).toBeCloseTo(degrees, ~digits=6)
-  )
-  // The drawing was at (0,0) and zoom 1.
-  step("the paper that was at ({number},{number}) is at ({number},{number})", (x, y, sx: float, sy: float) => {
-    let at = Gesture.View.toScreen(view.contents, {x, y})
-    expect(at.x).toBeCloseTo(sx, ~digits=6)
-    expect(at.y).toBeCloseTo(sy, ~digits=6)
-  })
-  // The speed at the lift.
-  let speed: ref<option<Gesture.spot>> = ref(None)
-  let flicks = (dx, dy, ms, times, ~more=0., ~late=0., rest) => {
-    let slide = ref(Chat.touches(~t=0.))
-    for k in 1 to times {
-      let at = (k): Gesture.spot => {x: 100. +. dx *. Int.toFloat(k), y: 100. +. dy *. Int.toFloat(k)}
-      slide := Chat.slides(slide.contents, [at(k - 1)], [at(k)], ~t=ms *. Int.toFloat(k))
-    }
-    let t = ms *. Int.toFloat(times)
-    if late > 0. {
-      let last: Gesture.spot = {x: 100. +. dx *. Int.toFloat(times), y: 100. +. dy *. Int.toFloat(times)}
-      slide := Chat.slides(slide.contents, [last], [{...last, x: last.x +. more}], ~t=t +. late)
-    }
-    speed := slide.contents->Chat.lifts(~t=t +. late +. rest)->Option.map(Pair.second)
-  }
-  step("a finger moves {number} px right and {number} px down in each {number} ms, {number} times, and lifts", (dx, dy, ms, times) =>
-    flicks(dx, dy, ms, times, 0.)
-  )
-  step(
-    "a finger moves {number} px right and {number} px down in each {number} ms, {number} times, and lifts after a rest of {number} ms",
-    (dx, dy, ms, times, rest) => flicks(dx, dy, ms, times, rest),
-  )
-  step(
-    "a finger moves {number} px right and {number} px down in each {number} ms, {number} times, then {number} px right in {number} ms, and lifts",
-    (dx, dy, ms, times, more, late) => flicks(dx, dy, ms, times, ~more, ~late, 0.),
-  )
-  step("the drawing glides about {number} px right and {number} px down", (right: float, down: float) => {
-    let start = view.contents
-    let rec goes = (view, speed) =>
-      switch Chat.glides(view, speed, ~ms=16.) {
-      | (view, Some(speed)) => goes(view, speed)
-      | (view, None) => view
-      }
-    let ends = goes(start, speed.contents->Option.getOrThrow(~message="the drawing does not glide"))
-    expect(Math.abs((start.x -. ends.x) *. start.zoom -. right) < 10.).toBe(true)
-    expect(Math.abs((start.y -. ends.y) *. start.zoom -. down) < 10.).toBe(true)
-  })
-  step("the drawing does not glide", () => expect(speed.contents).toEqual(None))
   // An engine that only counts the tiles it takes.
   let counted: (unit => unit) => Wet.engine = %raw(`(writes) => ({ makes: () => ({ held: {} }), writes })`)
   let sent = ref(0)
   let shown = ref(0)
   step("the drawing shows for {number} frames", frames => {
     let (_, after) = both()
-    let pad = Chat.shows(after, ~window=iphone)
+    let pad = Viewing.shows(after, ~window=iphone)
     let engine = counted(() => sent := sent.contents + 1)
     let tiles = pad.paper.tiles->Dict.valuesToArray
     shown := tiles->Array.length

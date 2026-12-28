@@ -2278,6 +2278,15 @@ hard to see on a white ground.
 
 Safari writes no WebP, so the same codec writes a WebP preview.
 
+### Viewer
+
+`<Viewer drawing cover />` shows the drawing of a pen file, not its picture, in the box of the
+host. A finger moves it, and after a quick one it glides on in all directions, as a page does.
+Two fingers zoom it and turn it, and each angle stays. Nothing draws on it. `Viewing.drawingOf`
+reads the drawing from the bytes of the file. The `cover` shows until the pen painted the drawing:
+with a `Preview` of the same file, the picture shows at once, in the place that the drawing takes.
+The close button is the host's.
+
 ### Painting
 
 The cost of a pen move must not grow with the number of strokes, and a pan, a zoom or a

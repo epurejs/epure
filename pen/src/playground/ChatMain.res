@@ -65,7 +65,7 @@ let chat = Chat.make({
   lists: async () => answers(await lists()),
   keeps: async (~name, ~image, sample, pen) =>
     answer(await posts(name, image, await Sample.write(sample), pen)),
-  opens: async id => await Chat.drawingOf(await gets(id, None)),
+  opens: async id => await Viewing.drawingOf(await gets(id, None)),
   samples: async () => {
     await flattens()
     Sample.of_(pad)
@@ -91,47 +91,6 @@ let comesBack: (unit => unit) => unit = %raw(`callback =>
   document.addEventListener("visibilitychange", () => { if (!document.hidden) callback() })`)
 comesBack(() => chat.reads()->ignore)
 
-/** The fingers, the mouse and the wheel on an element: `moves` gets the
- * places before and after, in the window, and the time. The wheel has no time:
- * the system gives it its own glide. `downs` hears each touch, and `lifts` the
- * lift of the last finger. */
-let follows: (
-  Dom.element,
-  ~downs: float => unit,
-  ~moves: (array<Gesture.spot>, array<Gesture.spot>, option<float>) => unit,
-  ~lifts: float => unit,
-) => unit => unit = %raw(`(element, downs, moves, lifts) => {
-  const held = new Map()
-  const down = event => {
-    event.preventDefault()
-    if (held.size === 2) return
-    element.setPointerCapture(event.pointerId)
-    held.set(event.pointerId, {x: event.clientX, y: event.clientY})
-    downs(event.timeStamp)
-  }
-  const move = event => {
-    if (!held.has(event.pointerId)) return
-    const before = [...held.values()]
-    held.set(event.pointerId, {x: event.clientX, y: event.clientY})
-    moves(before, [...held.values()], event.timeStamp)
-  }
-  const up = event => {
-    if (held.delete(event.pointerId) && held.size === 0) lifts(event.timeStamp)
-  }
-  const cancel = event => held.delete(event.pointerId)
-  const wheel = event => {
-    event.preventDefault()
-    const {clientX: x, clientY: y} = event
-    if (event.ctrlKey || event.metaKey) {
-      const by = Math.exp(-event.deltaY / 200)
-      moves([{x: x - 100, y}, {x: x + 100, y}], [{x: x - 100 * by, y}, {x: x + 100 * by, y}])
-    } else moves([{x, y}], [{x: x - event.deltaX, y: y - event.deltaY}])
-  }
-  const all = {pointerdown: down, pointermove: move, pointerup: up, pointercancel: cancel, wheel}
-  for (const name in all) element.addEventListener(name, all[name], {passive: false})
-  return () => { for (const name in all) element.removeEventListener(name, all[name]) }
-}`)
-
 /** The first bytes of the drawings, which hold their previews: a drawing that
  * opens shows its preview at once. */
 let starts: Dict.t<File.bytes> = Dict.make()
@@ -147,118 +106,19 @@ module Close = {
     <button className="chat-viewer__close" ariaLabel="Close" onClick={_ => onClick()}> {text("×")} </button>
 }
 
-/** The drawing in full screen: the real one, not its picture. It starts in the
- * frame of the preview. A sheet over the pad takes the fingers, so nothing draws on it. */
-module Viewer = {
-  @react.component
-  let make = (~drawing: Chat.drawing, ~onShown) => {
-    let (pad, _) = React.useState(() => {
-      let {width, height} = Browser.windowSize()
-      Chat.shows(drawing, ~window={width, height})
-    })
-    let sheet = React.useRef(Nullable.null)
-    React.useEffect(() =>
-      sheet.current
-      ->Nullable.toOption
-      ->Option.map(element => {
-        let slide = ref(Chat.touches(~t=0.))
-        // A new touch gives the glide another number: the old one ends.
-        let glide = ref(0)
-        let stops = () => glide := glide.contents + 1
-        // The place depends on the time since the last place of the finger, so
-        // the drawing never waits at the lift. The pen draws a view at the
-        // next frame: the glide looks one frame ahead.
-        let goes = (speed, ~since) => {
-          let mine = glide.contents
-          let from = pad.view
-          let gone = ref(0.)
-          let rec step = now => {
-            gone := Math.max(gone.contents, now +. 1000. /. 60. -. since)
-            let (view, left) = Chat.glides(from, speed, ~ms=gone.contents)
-            pad.view = view
-            if left != None {
-              Browser.frame(now => glide.contents == mine ? step(now) : ())
-            }
-          }
-          step(Browser.now())
-        }
-        let lets = follows(
-          element,
-          ~downs=t => {
-            stops()
-            slide := Chat.touches(~t)
-          },
-          ~moves=(before, after, t) => {
-            switch t {
-            | Some(t) => slide := Chat.slides(slide.contents, before, after, ~t)
-            | None => stops()
-            }
-            pad.view = Chat.moved(pad.view, before, after)
-          },
-          ~lifts=t => slide.contents->Chat.lifts(~t)->Option.forEach(((since, speed)) => goes(speed, ~since)),
-        )
-        () => {
-          stops()
-          lets()
-        }
-      })
-    , [pad])
-    // Once the pen painted the drawing, the tiles off the screen go to the GPU
-    // too, some in each frame, then the preview over it goes. Sent while the
-    // drawing slid, they stopped it for up to 200 ms.
-    React.useEffect0(() => {
-      let open_ = ref(true)
-      let rec sends = tiles =>
-        Browser.frame(start =>
-          if open_.contents {
-            let rest = ref(tiles)
-            pad.paper.engine.contents->Option.forEach(engine =>
-              while rest.contents != [] && Browser.now() -. start < 10. {
-                rest.contents[0]->Option.forEach(tile => Wet.gpuOf(engine, tile)->ignore)
-                rest := rest.contents->Array.slice(~start=1)
-              }
-            )
-            rest.contents == [] || pad.paper.engine.contents == None ? onShown() : sends(rest.contents)
-          }
-        )
-      Browser.frame(_ => sends(pad.paper.tiles->Dict.valuesToArray))
-      Some(() => open_ := false)
-    })
-    <>
-      <ScribbleView pad tray=React.null />
-      <div className="chat-viewer__sheet" ref={ReactDOM.Ref.domRef(sheet)} />
-      <Close
-        onClick={() => {
-          // The view reads the paint back from the GPU at its end: with no
-          // tile, it has nothing to read.
-          Wet.clears(pad.paper)
-          chat.closes()
-        }}
-      />
-    </>
-  }
-}
-
-/** A drawing on the full screen, from the tap: its preview shows at once, in
- * the place that the drawing takes, until the pen painted the drawing. */
+/** A drawing on the full screen, from the tap, with its preview until the pen
+ * painted it. */
 module Full = {
   @react.component
-  let make = (~message as {id, name}: Chat.message, ~drawing: option<Chat.drawing>) => {
-    let (shown, shows) = React.useState(() => false)
+  let make = (~message as {id, name}: Chat.message, ~drawing: option<Viewing.drawing>) => {
     let opening = <p> {text(`Opening ${name}`)} </p>
+    let cover = switch starts->Dict.get(id) {
+    | Some(bytes) => <Preview bytes alt=name otherwise=opening />
+    | None => opening
+    }
     <div className="chat-viewer" role="dialog" ariaLabel=name>
-      {switch drawing {
-      | Some(drawing) => <Viewer drawing onShown={() => shows(_ => true)} />
-      | None => <Close onClick={() => chat.closes()} />
-      }}
-      {shown
-        ? React.null
-        : <div className="chat-viewer__preview">
-            {switch starts->Dict.get(id) {
-            | Some(bytes) => <Preview bytes alt=name otherwise=opening />
-            | None => opening
-            }}
-          </div>}
+      <Viewer drawing cover />
+      <Close onClick={() => chat.closes()} />
     </div>
   }
 }

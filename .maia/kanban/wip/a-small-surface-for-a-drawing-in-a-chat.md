@@ -94,3 +94,7 @@ For `pen/src/design/Phone.feature`, in a window of 390 by 844:
 - Refused: a slide of the canvas alone, by CSS. The pen already draws on the GPU, and a canvas as large as the way of the glide costs about 90 MB on a phone.
 - [x] Anna tries the glide on the phone: smooth (2026-12-28)
 - [x] A new pack in `dist/packs/`, and a message to morse
+
+## The viewer is in the package (Anna, 2026-12-28)
+
+The glide, the turn and the preview while it loads were in the chat of the playground only, so the pack did not have them. They are now `Pen.Viewer` and `Pen.Viewing`, and the chat uses them. The fixture is `pen/src/design/Viewer.feature`. The box and the close button are the host's.

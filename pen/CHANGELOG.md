@@ -136,3 +136,4 @@
   - Fix the paper option on a paper with a color: its filled sheet took the tap, so the paper options did not open.
   - Move the tray in the same frame as the finger: it was one frame behind.
   - Link the paper options to the paper button by a disc, a line and a lane of their own. One color in place of two: of the pages while they show, and else of the paper. New signs for the pages and for "no color", which is at the far right.
+  - Add `Viewer`, which shows the drawing of a pen file in a host: it glides after a quick finger, two fingers zoom it and turn it, and a cover shows while it loads. `Viewing` holds its moves and `drawingOf`.

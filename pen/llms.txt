@@ -18,6 +18,7 @@ Repository (`pen`):
   `src/domain`, `src/view`, `src/written`)
 - The pad, its state and its actions: `src/domain/Pad.res`
 - The view: `src/view/ScribbleView.res`
+- The viewer of a drawing: `src/view/Viewer.res`, `src/domain/Viewing.res`
 - The file: `src/domain/File.res`
 - Text in ink: `src/written/Written.res`, `src/written/Font.res`,
   `src/written/Hershey.res`, `src/written/LatinModern.res`
@@ -137,6 +138,13 @@ it from ReScript, as `Pen.<Module>`.
   codec. The first bytes of the file are enough, and `otherwise` shows when they
   give no preview. With no React, `Pen.File.urlOf(preview)` gives the address
   of the picture, and `Pen.File.revokes(url)` frees it.
+- `<Pen.Viewer drawing cover />` shows the drawing of a file, not its picture,
+  in the box of the host (the box needs a position). A finger moves it and it
+  glides on, two fingers zoom it and turn it, and nothing draws on it. Read
+  `drawing` once with `await Pen.Viewing.drawingOf(bytes)`, and give `None`
+  while it loads. `cover` shows until the pen painted the drawing: give it
+  `<Pen.Preview bytes alt />` of the first bytes. The close button is the host's.
+  `Pen.Viewing` has the moves alone, for a viewer of your own.
 - `Pen.File.encode(strokes, settings)` returns `promise<Pen.File.bytes>`.
   Its optional flags are `~withPressure`, `~withTime` (both `false`) and
   `~withBoxes` (`true`). `~page` keeps the page settings in the file.
