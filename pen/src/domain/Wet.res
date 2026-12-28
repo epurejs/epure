@@ -164,6 +164,10 @@ type t = {
   engine: ref<option<engine>>,
   /** The lanes of a brush that mixes here: `Tune.lanes`, or `Tune.phoneLanes`. */
   mutable lanes: int,
+  /** The most tiles that a brush may wet: none sets no limit. */
+  most: option<int>,
+  /** A brush met a bare tile that the limit refused. */
+  full: ref<bool>,
 }
 
 /** The tiles as they were before a change, by key: none for a tile the
@@ -177,7 +181,20 @@ type patch = Dict.t<option<tile>>
 @send external copyFloats: Float32Array.t => Float32Array.t = "slice"
 @send external copyBytes: Uint8Array.t => Uint8Array.t = "slice"
 
-let make = (~lanes=Tune.lanes): t => {tiles: Dict.make(), engine: ref(None), lanes}
+let make = (~lanes=Tune.lanes, ~most=?): t => {tiles: Dict.make(), engine: ref(None), lanes, most, full: ref(false)}
+
+/** The bare tiles that a brush may still wet, or none with no limit. */
+let roomOf = (paper: t) =>
+  paper.most->Option.map(most => Math.Int.max(0, most - paper.tiles->Dict.keysToArray->Array.length))
+
+/** A brush may paint on this tile: it is wet, or the paper has room for it. */
+let hasRoom = (paper: t, key) =>
+  if paper.most == None || paper.tiles->Dict.has(key) || roomOf(paper) != Some(0) {
+    true
+  } else {
+    paper.full := true
+    false
+  }
 
 let versions = ref(0)
 
@@ -383,6 +400,13 @@ let screenBytes = (tile: tile, index) => {
     toByte(amount),
   ]
 }
+
+/** A brush may paint on this cell. */
+let takesCell = (paper: t, cx, cy) =>
+  paper.most == None || {
+    let (key, _, _, _) = place(cx, cy)
+    hasRoom(paper, key)
+  }
 
 /** The tile of a cell, ready for a change: the tile is kept in the patch as
  * it was before the first change, and made when the cell has none. A key
@@ -777,7 +801,7 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~nib=Nib.round
           for cy in floor(p.y -. r) to Math.ceil(p.y +. r)->Float.toInt {
             for cx in floor(p.x -. r) to Math.ceil(p.x +. r)->Float.toInt {
               let d = Math.hypot(Int.toFloat(cx) +. 0.5 -. p.x, Int.toFloat(cy) +. 0.5 -. p.y) /. r
-              if d <= 1. && inside(cx, cy) {
+              if d <= 1. && inside(cx, cy) && takesCell(paper, cx, cy) {
                 let w =
                   model.smudge *. (1. -. Math.pow(d, ~exp=shape)) *. Tune.edgeAt(model, ~radius=r, ~d)
                 let back = cellAt(paper, floor(Int.toFloat(cx) +. 0.5 -. bx), floor(Int.toFloat(cy) +. 0.5 -. by))
@@ -833,7 +857,7 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~nib=Nib.round
           let touches = rimmed
             ? (had >= trace || (s > 0. && holds >= trace)) && disc > 0. || band > 0.
             : d <= 1. && (had >= trace || d < dry)
-          if touches && inside(cx, cy) {
+          if touches && inside(cx, cy) && takesCell(paper, cx, cy) {
             // The weight of the touch, and the paint over the cell as one
             // layer: its amount, and its color toward the paint by the share
             // of the touch in it.
@@ -909,8 +933,9 @@ let beforeOf = (engine: engine, before: patch, key, held) =>
 
 /** The parts of the tiles on the GPU in the cells from (x0, y0) to (x1, y1),
  * inclusive, inside `within`. Each tile is kept in the patch as it was
- * before its first change; a missing one is made, unless `existing`. */
-let gpuParts = (paper: t, engine: engine, kept: patch, x0, y0, x1, y1, ~within: Ink.bounds, ~existing=false, ~before=kept) => {
+ * before its first change; a missing one is made, unless `existing`, or
+ * `limited` on a full paper. */
+let gpuParts = (paper: t, engine: engine, kept: patch, x0, y0, x1, y1, ~within: Ink.bounds, ~existing=false, ~limited=true, ~before=kept) => {
   let x0 = Math.Int.max(x0, floor(within.left) - 1)
   let y0 = Math.Int.max(y0, floor(within.top) - 1)
   let x1 = Math.Int.min(x1, Math.ceil(within.right)->Float.toInt + 1)
@@ -923,7 +948,7 @@ let gpuParts = (paper: t, engine: engine, kept: patch, x0, y0, x1, y1, ~within: 
         let had = paper.tiles->Dict.get(key)
         let tile = switch had {
         | Some(tile) => Some(tile)
-        | None if existing => None
+        | None if existing || (limited && !hasRoom(paper, key)) => None
         | None => {
             let tile = {
               column,
@@ -1269,7 +1294,7 @@ let fills = (paper: t, kept: patch, outline: array<spot>, brush: brush, ~opacity
         for column in 0 to w - 1 {
           let c = Math.min(1., cover->float(row * w + column))
           let (cx, cy) = (x0 + column, y0 + row)
-          if c > 0.001 && inside(cx, cy) {
+          if c > 0.001 && inside(cx, cy) && takesCell(paper, cx, cy) {
             let had = amountAt(paper, cx, cy)
             let (tile, index) = writable(paper, kept, cx, cy, ~before)
             touched->Dict.set(keyOf(tile.column, tile.row), tile)
@@ -1472,6 +1497,8 @@ let soaks = (paper: t, kept: patch, raster: raster) =>
         raster.y + raster.rows - 1,
         ~within=everywhere,
         ~existing=raster.lays == Some(Hides),
+        // The pad chose the lines that have room: no picture is cut.
+        ~limited=false,
       )
       // The tiles know the scale of their picture; its pixels are on the GPU.
       parts->Array.forEach(part =>

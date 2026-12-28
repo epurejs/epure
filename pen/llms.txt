@@ -52,7 +52,13 @@ it from ReScript, as `Pen.<Module>`.
 
 - `Pen.Pad.make` returns a `Pen.Pad.t`. Its labeled arguments are all
   optional: `~settings`, `~onSettings`, `~onTheme`, `~brushes`, `~onBrush`, `~onTap`, `~wet`,
-  `~page`, `~pages` and `~onPage`.
+  `~page`, `~pages`, `~onPage`, `~start`, `~zoom` and `~tiles`.
+- `~start=2.` is the first zoom, which `Pen.Check.goesHome` gives back.
+  `~zoom=(1., 32.)` gives the smallest and the largest zoom of the pinch;
+  without it, they are 0.1 and 32. `~tiles=32` is the most tiles of wet paper,
+  each of 256 by 256 pad units: past them, the brush paints only where the
+  paper is wet, and `pad.notice` says so. A vector line uses no tile, and the
+  paint of a host brush (`paintsWith`) does not count before it soaks.
 - The pad is a tilia object. Read its fields in a `TiliaReact.leaf` or a
   `Tilia.watch`.
 - The pad keeps no storage. `onSettings` hears each change as JSON: the

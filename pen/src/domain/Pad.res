@@ -198,6 +198,10 @@ type t = {
   /** The middle of the delete cross on the screen, while a selection shows. */
   crossAt: option<Gesture.spot>,
   mutable view: Gesture.view,
+  /** The view at the start, which the home button gives back. */
+  firstView: Gesture.view,
+  /** The smallest zoom and the largest one that the pinch reaches. */
+  zooms: Gesture.zooms,
   /** The fifteen wells of the tray. A change replaces one well, so a view
    * of a well hears only its own. */
   wells: array<option<Tray.well>>,
@@ -2375,7 +2379,7 @@ let paint = (pad: t) =>
   switch tipsOf(pad) {
   | Some(tips) if tips.keys() != [] => {
       // The paint of the brush in hand goes into a copy of the paper.
-      let copy: Wet.t = {tiles: pad.paper.tiles->Dict.mapValues(Wet.copy), engine: ref(pad.paper.engine.contents), lanes: pad.paper.lanes}
+      let copy: Wet.t = {...pad.paper, tiles: pad.paper.tiles->Dict.mapValues(Wet.copy), engine: ref(pad.paper.engine.contents), full: ref(false)}
       rastersOf(pad, [], ~only=Some([]))->Option.forEach(rasters =>
         rasters->Array.forEach(raster => Wet.soaks(copy, Dict.make(), raster))
       )
@@ -2473,13 +2477,23 @@ let make = (
   ~pages: bool=false,
   ~onPage: Pages.t => unit=_ => (),
   ~paint: option<string>=?,
+  // The first zoom, and the smallest one with the largest one (morse,
+  // 2026-12-28: a phone slowed down on a drawing of ten screens).
+  ~start: float=1.,
+  ~zoom as zooms: Gesture.zooms=Gesture.anyZoom,
+  // The most tiles of wet paper, of 256 by 256 pad units. Past them, the
+  // brush paints only where the paper is wet.
+  ~tiles as mostTiles: option<int>=?,
 ): t => {
+  let firstView = {...origin, zoom: Gesture.within(start, ~zooms)}
   let (wells, trayAt) = readTray(settings)
   let board = readBoard(settings)
   // A phone paints with one lane: 24 were too slow there (Anna, 2026-12-27).
   let papered = () => {
-    let paper = paint->Option.mapOr(Wet.make(), Wet.decode)
-    paper.lanes = mobile ? Tune.phoneLanes : Tune.lanes
+    let paper = Wet.make(~lanes=mobile ? Tune.phoneLanes : Tune.lanes, ~most=?mostTiles)
+    paint->Option.forEach(text =>
+      Wet.decode(text).tiles->Dict.forEachWithKey((tile, key) => paper.tiles->Dict.set(key, tile))
+    )
     paper
   }
   let paper = papered()
@@ -2724,12 +2738,13 @@ let make = (
     bytes: () => tips.bytes(patch),
   }
   // The layers of paint. The wet paper opens a patch at its first change.
-  let opened = () =>
+  let opened = (pad: t) =>
     switch soaked.contents {
     | Some(patch) => patch
     | None => {
         let patch = Dict.make()
         soaked := Some(patch)
+        pad.paper.full := false
         patch
       }
     }
@@ -2738,7 +2753,7 @@ let make = (
       name: wetLayer,
       wipes: (a, b, ~width) => {
         let opacity = pad.settings.eraserOpacity
-        Wet.wipe(pad.paper, opened(), {x: a.x, y: a.y}, {x: b.x, y: b.y}, ~width, ~opacity)
+        Wet.wipe(pad.paper, opened(pad), {x: a.x, y: a.y}, {x: b.x, y: b.y}, ~width, ~opacity)
         let b: Ink.point = {x: b.x, y: b.y, p: 1.}
         wiping :=
           switch wiping.contents {
@@ -2749,6 +2764,10 @@ let make = (
       ends: () => {
         let patch = soaked.contents->Option.filter(patch => Dict.keysToArray(patch) != [])
         soaked := None
+        if pad.paper.full.contents {
+          pad.paper.full := false
+          pad.notice = Some("The paper is full. The brush paints only where the paper is wet. Undo or erase to get room.")
+        }
         // A tile that the eraser left bare goes.
         if wiping.contents != None {
           patch->Option.forEach(patch => Wet.dropsBare(pad.paper, patch))
@@ -2828,7 +2847,7 @@ let make = (
     | None => {
         let copied = (tiles: Dict.t<Wet.tile>) => tiles->Dict.mapValues(Wet.copy)
         let tiles = copied(pad.paper.tiles)
-        () => {tiles: copied(tiles), engine: ref(None), lanes: pad.paper.lanes}
+        () => {...pad.paper, tiles: copied(tiles), engine: ref(None), full: ref(false)}
       }
     }
     kept.before = []
@@ -2977,6 +2996,7 @@ let make = (
   // soaks. The others soak while the budget has room, the nearest the
   // middle of the screen first; the rest stay ink. `only` names the
   // strokes that soak when they are not all, and the count that stay ink.
+  // The host's limit of wet tiles counts too.
   let soakedOf = (pad: t, asked: array<stroke>) => {
     let wet = Set.fromArray(pictured(pad))
     // A tile with paint and dry lines holds two pictures.
@@ -2990,12 +3010,14 @@ let make = (
     }
     let taken = Set.make()
     let soaked = Set.make()
+    let left = Wet.roomOf(pad.paper)->Option.getOr(Int.Constants.maxValue)
+    let bare = keys => keys->Array.filter(key => !(pad.paper.tiles->Dict.has(key)))->Array.length
     asked
     ->Array.map(stroke => (stroke, far(stroke)))
     ->Array.toSorted(((_, a), (_, b)) => a -. b)
     ->Array.forEach(((stroke, _)) => {
       let more = tilesOfInk(pad, [stroke])->Array.filter(key => !(wet->Set.has(key)) && !(taken->Set.has(key)))
-      if taken->Set.size + more->Array.length <= room {
+      if taken->Set.size + more->Array.length <= room && bare([...taken->Set.values->Array.fromIterator, ...more]) <= left {
         more->Array.forEach(key => taken->Set.add(key))
         soaked->Set.add(stroke.id)
       }
@@ -3205,7 +3227,7 @@ let make = (
           // A line with the tilt waits for no pressure.
           if lifted || settings.gravity || Ink.settled(raw) {
             pad.brush = Some(
-              brushed(pad.paper, opened(), wetBrush(pad), raw, settings, ~zoom, ~laid=laidPoints.contents),
+              brushed(pad.paper, opened(pad), wetBrush(pad), raw, settings, ~zoom, ~laid=laidPoints.contents),
             )
             laidPoints := raw->Array.length
             // The GPU keeps the brush during the line: it comes back at the lift.
@@ -3396,7 +3418,7 @@ let make = (
         settles(pad)
         let brush = wetBrush(pad)
         let settings = pad.settings
-        ignore(filled(pad.paper, opened(), outline, brush, settings))
+        ignore(filled(pad.paper, opened(pad), outline, brush, settings))
         pad.outcome = "painted: wet fill"
         wets(pad)
         refills(pad)
@@ -4748,7 +4770,7 @@ let make = (
         ),
       backdrop: () => pad.backdrop,
       view: () => (pad.view :> Game.view),
-      sees: view => pad.view = (view :> Gesture.view),
+      sees: view => pad.view = Gesture.limited((view :> Gesture.view), ~pane=(pad.pane.width, pad.pane.height), ~zooms=pad.zooms),
       pane: () => (pad.pane :> Game.size),
       inkIn: ({x, y, width, height}) =>
         strokesIn(pad, {left: x, top: y, right: x +. width, bottom: y +. height})->Array.map(({
@@ -4788,7 +4810,9 @@ let make = (
     pane: {width: 1000., height: 800.},
     paneAt: {x: 0., y: 0.},
     crossAt: derived(crossOf),
-    view: origin,
+    view: firstView,
+    firstView,
+    zooms,
     wells,
     trayAt,
     home: {x: 16., y: 16.},
@@ -4927,7 +4951,7 @@ let make = (
                 switch event {
                 | Down(pointer) | Move(pointer) | Up(pointer) | Cancel(pointer) => pointer.kind == Touch
                 }
-              let (next, actions) = Gesture.step(pad.gesture, event, pad.view, ~finger=pad.finger)
+              let (next, actions) = Gesture.step(pad.gesture, event, pad.view, ~finger=pad.finger, ~zooms=pad.zooms)
               if (
                 tagOf(next) != tagOf(pad.gesture) ||
                   actions->Array.some(action =>

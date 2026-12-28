@@ -168,6 +168,13 @@ let restsFor = loadsAfter +. 1050.
 let smallest = EpureSurface.Shape.smallest
 let largest = EpureSurface.Shape.largest
 
+/** The smallest zoom and the largest one. A host may give its own. */
+type zooms = (float, float)
+
+let anyZoom: zooms = (smallest, largest)
+
+let within = (zoom, ~zooms as (least, most): zooms) => Math.max(least, Math.min(most, zoom))
+
 let toPad = (view: view, x, y): spot => {x: view.x +. x /. view.zoom, y: view.y +. y /. view.zoom}
 
 let spotOf = (pointer: pointer): spot => {x: pointer.x, y: pointer.y}
@@ -188,14 +195,26 @@ let pointOf = (view: view, pointer: pointer): Ink.point => {
 
 /** The view that keeps the pad point under the fingers' first middle
  * under their middle now, at the zoom their spread gives. */
-let pinched = (view: view, a0: spot, b0: spot, a1: spot, b1: spot) => {
+let pinched = (view: view, a0: spot, b0: spot, a1: spot, b1: spot, ~zooms: zooms=anyZoom) => {
   let middle = (a: spot, b: spot): spot => {x: (a.x +. b.x) /. 2., y: (a.y +. b.y) /. 2.}
   let apart = (a: spot, b: spot) => Math.max(1., Math.hypot(a.x -. b.x, a.y -. b.y))
   let m0 = middle(a0, b0)
   let m1 = middle(a1, b1)
-  let zoom = Math.max(smallest, Math.min(largest, view.zoom *. apart(a1, b1) /. apart(a0, b0)))
+  let zoom = within(view.zoom *. apart(a1, b1) /. apart(a0, b0), ~zooms)
   let anchor = toPad(view, m0.x, m0.y)
   {x: anchor.x -. m1.x /. zoom, y: anchor.y -. m1.y /. zoom, zoom}
+}
+
+/** The view inside the limits of the zoom, with the same middle in the pane. */
+let limited = (view: view, ~pane as (width, height), ~zooms) => {
+  let zoom = within(view.zoom, ~zooms)
+  zoom == view.zoom
+    ? view
+    : {
+        x: view.x +. (width /. view.zoom -. width /. zoom) /. 2.,
+        y: view.y +. (height /. view.zoom -. height /. zoom) /. 2.,
+        zoom,
+      }
 }
 
 /** The finger's speed after a move, smoothed over the moves before. */
@@ -235,7 +254,7 @@ let touches = EpureSurface.Pointer.touches
 
 /** With `finger`, the host's option for a phone, one finger draws as the
  * pen does. */
-let rec moves = (state: state, event: event, view: view, ~finger=false): (state, array<action>) =>
+let rec moves = (state: state, event: event, view: view, ~finger=false, ~zooms=anyZoom): (state, array<action>) =>
   switch (state, event) {
   // Safari on the iPad sometimes gives the moves of a pencil contact with no
   // down. A move of the pen with pressure, from a pen that does not write,
@@ -246,11 +265,11 @@ let rec moves = (state: state, event: event, view: view, ~finger=false): (state,
       [Ends],
     )
   | (Writing({pen}), Move(pointer)) if pointer.id != pen && touches(pointer) =>
-    moves(state, Down(pointer), view, ~finger)
+    moves(state, Down(pointer), view, ~finger, ~zooms)
   | (Idle | Pressing(_) | Pinching(_) | Lingering(_), Move(pointer)) if touches(pointer) =>
-    moves(state, Down(pointer), view, ~finger)
+    moves(state, Down(pointer), view, ~finger, ~zooms)
   | (Drawing(drawing), Move(pointer)) if pointer.id != drawing.finger && touches(pointer) =>
-    moves(state, Down(pointer), view, ~finger)
+    moves(state, Down(pointer), view, ~finger, ~zooms)
   // The pen always writes, and ends whatever the fingers did. A new touch
   // of the pen ends the stroke before it, even when that stroke's up has
   // not come yet: Safari can send it late, or as a cancel.
@@ -387,7 +406,7 @@ let rec moves = (state: state, event: event, view: view, ~finger=false): (state,
         pointer.id == pinch.a
           ? {...pinch, a1: spotOf(pointer)}
           : {...pinch, b1: spotOf(pointer)}
-      (Pinching(next), [Views(pinched(next.view, next.a0, next.b0, next.a1, next.b1))])
+      (Pinching(next), [Views(pinched(next.view, next.a0, next.b0, next.a1, next.b1, ~zooms))])
     }
   | (Pinching({a, b}), Up(pointer)) if pointer.id == a => (Lingering({finger: b}), [])
   | (Pinching({a, b}), Up(pointer)) if pointer.id == b => (Lingering({finger: a}), [])
@@ -409,10 +428,10 @@ let cancels = (state: state, pointer: pointer) =>
   | _ => (state, [])
   }
 
-let step = (state: state, event: event, view: view, ~finger=false): (state, array<action>) =>
+let step = (state: state, event: event, view: view, ~finger=false, ~zooms=anyZoom): (state, array<action>) =>
   switch event {
   | Cancel(pointer) => cancels(state, pointer)
-  | _ => moves(state, event, view, ~finger)
+  | _ => moves(state, event, view, ~finger, ~zooms)
   }
 
 /** The view's timer: the finger `id` has stayed down `ms`. A finger that

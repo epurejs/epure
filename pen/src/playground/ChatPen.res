@@ -144,6 +144,10 @@ let pad = Pad.make(
   ~wet=true,
   ~finger=true,
   ~mobile=onPhone,
+  // The limits of morse, so its phone page tries them.
+  ~start=onPhone ? 2. : 1.,
+  ~zoom=onPhone ? (1., 32.) : Gesture.anyZoom,
+  ~tiles=?onPhone ? Some(32) : None,
   ~page={...Pages.defaults, desk: paper},
 )
 

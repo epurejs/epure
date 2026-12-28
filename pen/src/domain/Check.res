@@ -1,8 +1,8 @@
 // What a phone page asks of the pad around the drawing: its first view, for
 // the home button, and the image of what the screen shows, for the check.
 
-/** The first view: the place (0,0) at zoom 1. */
-let home = (_pad: Pad.t) => Pad.origin
+/** The first view: the place (0,0) at the first zoom of the host. */
+let home = (pad: Pad.t) => pad.firstView
 
 /** The home button shows while the view is not the first one. */
 let homeShows = (pad: Pad.t) => {

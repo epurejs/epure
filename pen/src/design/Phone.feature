@@ -168,6 +168,62 @@ Feature: Phone
     When a finger taps the home button
     Then the view shows (0,0) at zoom 1
 
+  # The limits of the host
+
+  # A chat sets a first zoom, a smallest zoom and a number of wet tiles. A
+  # person who zoomed out by mistake drew across ten screens, and the phone
+  # slowed down (morse, 2026-12-28). A wet tile is 256 by 256 units: it is
+  # what costs memory. A line on dry paper uses no tile.
+  # Refused: a surface with edges, that stops the pan.
+
+  Scenario: The drawing starts at the first zoom of the host
+    Given the host starts at zoom 2, with a zoom from 1 to 32
+    Then the view shows (0,0) at zoom 2
+
+  Scenario: A pinch stops at the smallest zoom of the host
+    Given the host starts at zoom 2, with a zoom from 1 to 32
+    When two fingers pinch together as far as they can
+    Then the zoom is 1
+
+  Scenario: The home button gives the first zoom of the host back
+    Given the host starts at zoom 2, with a zoom from 1 to 32
+    And two fingers pinched together as far as they can
+    When a finger taps the home button
+    Then the view shows (0,0) at zoom 2
+
+  Scenario: Without a limit of the host, the zoom goes down to 0.1
+    When two fingers pinch together as far as they can
+    Then the zoom is 0.1
+
+  Scenario: On a full paper, the brush paints only where the paper is wet
+    Given the host allows 2 wet tiles
+    And the finger painted through "(100,100) (300,100)"
+    When the finger paints through "(100,200) (100,400)"
+    Then the paper is wet at "(100,220)"
+    And the paper is bare at "(100,350)"
+    And a message says that the paper is full
+
+  Scenario: Under the limit, no message shows
+    Given the host allows 2 wet tiles
+    When the finger paints through "(100,100) (300,100)"
+    Then no message shows
+
+  Scenario: Undo gives the tiles of a line back
+    Given the host allows 2 wet tiles
+    And the finger painted through "(100,100) (300,100)"
+    And the person undid the last line
+    When the finger paints through "(100,300) (100,400)"
+    Then the paper is wet at "(100,350)"
+    And no message shows
+
+  Scenario: A line that has no room stays ink when the lines become pixels
+    Given the host allows 2 wet tiles
+    And the finger drew through "(100,350) (300,350)"
+    And the finger drew through "(100,50) (100,150)"
+    When the lines become pixels
+    Then 1 line stays ink
+    And the paper has 2 wet tiles
+
   # The board and the paper
 
   Scenario: A finger that rests on the board shows the brush above it
