@@ -12,7 +12,7 @@ external answers: JSON.t => array<Chat.message> = "%identity"
 external answer: JSON.t => Chat.message = "%identity"
 
 let lists: unit => promise<JSON.t> = %raw(`async () => {
-  const response = await fetch("/__samples")
+  const response = await fetch("__samples")
   if (!response.ok) throw new Error("the server answered " + response.status)
   return await response.json()
 }`)
@@ -23,7 +23,7 @@ let posts: (string, string, Sample.blob, File.bytes) => promise<JSON.t> = %raw(`
   form.set("image", new Blob([Uint8Array.from(atob(image), one => one.charCodeAt(0))], {type: "image/png"}))
   form.set("drawing", drawing)
   form.set("pen", new Blob([pen]))
-  const response = await fetch("/__samples", {method: "POST", body: form})
+  const response = await fetch("__samples", {method: "POST", body: form})
   if (!response.ok) throw new Error("the server answered " + response.status)
   return await response.json()
 }`)
@@ -31,7 +31,7 @@ let posts: (string, string, Sample.blob, File.bytes) => promise<JSON.t> = %raw(`
 /** A pen file, or only its first bytes. */
 let gets: (string, option<int>) => promise<File.bytes> = %raw(`async (id, first) => {
   const headers = first ? {range: "bytes=0-" + (first - 1)} : {}
-  const response = await fetch("/__samples/" + id + "/drawing.pen", {headers})
+  const response = await fetch("__samples/" + id + "/drawing.pen", {headers})
   if (!response.ok) throw new Error("the server answered " + response.status)
   return new Uint8Array(await response.arrayBuffer())
 }`)
@@ -92,25 +92,33 @@ let comesBack: (unit => unit) => unit = %raw(`callback =>
 comesBack(() => chat.reads()->ignore)
 
 /** The fingers, the mouse and the wheel on an element: `moves` gets the
- * places before and after, in the window. */
+ * places before and after, in the window, and the time. The wheel has no time:
+ * the system gives it its own glide. `downs` hears each touch, and `lifts` the
+ * lift of the last finger. */
 let follows: (
   Dom.element,
-  (array<Gesture.spot>, array<Gesture.spot>) => unit,
-) => unit => unit = %raw(`(element, moves) => {
+  ~downs: float => unit,
+  ~moves: (array<Gesture.spot>, array<Gesture.spot>, option<float>) => unit,
+  ~lifts: float => unit,
+) => unit => unit = %raw(`(element, downs, moves, lifts) => {
   const held = new Map()
   const down = event => {
     event.preventDefault()
     if (held.size === 2) return
     element.setPointerCapture(event.pointerId)
     held.set(event.pointerId, {x: event.clientX, y: event.clientY})
+    downs(event.timeStamp)
   }
   const move = event => {
     if (!held.has(event.pointerId)) return
     const before = [...held.values()]
     held.set(event.pointerId, {x: event.clientX, y: event.clientY})
-    moves(before, [...held.values()])
+    moves(before, [...held.values()], event.timeStamp)
   }
-  const up = event => held.delete(event.pointerId)
+  const up = event => {
+    if (held.delete(event.pointerId) && held.size === 0) lifts(event.timeStamp)
+  }
+  const cancel = event => held.delete(event.pointerId)
   const wheel = event => {
     event.preventDefault()
     const {clientX: x, clientY: y} = event
@@ -119,21 +127,31 @@ let follows: (
       moves([{x: x - 100, y}, {x: x + 100, y}], [{x: x - 100 * by, y}, {x: x + 100 * by, y}])
     } else moves([{x, y}], [{x: x - event.deltaX, y: y - event.deltaY}])
   }
-  const all = {pointerdown: down, pointermove: move, pointerup: up, pointercancel: up, wheel}
+  const all = {pointerdown: down, pointermove: move, pointerup: up, pointercancel: cancel, wheel}
   for (const name in all) element.addEventListener(name, all[name], {passive: false})
   return () => { for (const name in all) element.removeEventListener(name, all[name]) }
 }`)
+
+/** The first bytes of the drawings, which hold their previews: a drawing that
+ * opens shows its preview at once. */
+let starts: Dict.t<File.bytes> = Dict.make()
 
 let sizeOf = bytes =>
   bytes < 1048576.
     ? `${(bytes /. 1024.)->Float.toFixed} KiB`
     : `${(bytes /. 1048576.)->Float.toFixed(~digits=1)} MiB`
 
+module Close = {
+  @react.component
+  let make = (~onClick) =>
+    <button className="chat-viewer__close" ariaLabel="Close" onClick={_ => onClick()}> {text("×")} </button>
+}
+
 /** The drawing in full screen: the real one, not its picture. It starts in the
  * frame of the preview. A sheet over the pad takes the fingers, so nothing draws on it. */
 module Viewer = {
   @react.component
-  let make = (~name, ~drawing: Chat.drawing) => {
+  let make = (~drawing: Chat.drawing, ~onShown) => {
     let (pad, _) = React.useState(() => {
       let {width, height} = Browser.windowSize()
       Chat.shows(drawing, ~window={width, height})
@@ -142,25 +160,83 @@ module Viewer = {
     React.useEffect(() =>
       sheet.current
       ->Nullable.toOption
-      ->Option.map(element =>
-        follows(element, (before, after) => pad.view = Chat.moved(pad.view, before, after))
-      )
+      ->Option.map(element => {
+        let slide = ref(Chat.rests)
+        // A new touch gives the glide another number: the old one ends.
+        let glide = ref(0)
+        let stops = () => glide := glide.contents + 1
+        let lets = follows(
+          element,
+          ~downs=t => {
+            stops()
+            slide := {...Chat.rests, at: Some(t)}
+          },
+          ~moves=(before, after, t) => {
+            switch t {
+            | Some(t) => slide := Chat.slides(slide.contents, before, after, ~t)
+            | None => stops()
+            }
+            pad.view = Chat.moved(pad.view, before, after)
+          },
+          ~lifts=t => {
+            let mine = glide.contents
+            let rec goes = (speed, last) =>
+              Browser.frame(now =>
+                if glide.contents == mine {
+                  let (view, left) = Chat.glides(pad.view, speed, ~ms=Math.max(0., now -. last))
+                  pad.view = view
+                  left->Option.forEach(speed => goes(speed, now))
+                }
+              )
+            slide.contents->Chat.lifts(~t)->Option.forEach(speed => goes(speed, Browser.now()))
+          },
+        )
+        () => {
+          stops()
+          lets()
+        }
+      })
     , [pad])
-    <div className="chat-viewer" role="dialog" ariaLabel=name>
+    // The pen painted the drawing: its preview over it can go.
+    React.useEffect0(() => {
+      Browser.frame(_ => Browser.frame(_ => onShown()))
+      None
+    })
+    <>
       <ScribbleView pad tray=React.null />
       <div className="chat-viewer__sheet" ref={ReactDOM.Ref.domRef(sheet)} />
-      <button
-        className="chat-viewer__close"
-        ariaLabel="Close"
-        onClick={_ => {
+      <Close
+        onClick={() => {
           // The view reads the paint back from the GPU at its end: with no
           // tile, it has nothing to read.
           Wet.clears(pad.paper)
           chat.closes()
         }}
-      >
-        {text("×")}
-      </button>
+      />
+    </>
+  }
+}
+
+/** A drawing on the full screen, from the tap: its preview shows at once, in
+ * the place that the drawing takes, until the pen painted the drawing. */
+module Full = {
+  @react.component
+  let make = (~message as {id, name}: Chat.message, ~drawing: option<Chat.drawing>) => {
+    let (shown, shows) = React.useState(() => false)
+    let opening = <p> {text(`Opening ${name}`)} </p>
+    <div className="chat-viewer" role="dialog" ariaLabel=name>
+      {switch drawing {
+      | Some(drawing) => <Viewer drawing onShown={() => shows(_ => true)} />
+      | None => <Close onClick={() => chat.closes()} />
+      }}
+      {shown
+        ? React.null
+        : <div className="chat-viewer__preview">
+            {switch starts->Dict.get(id) {
+            | Some(bytes) => <Preview bytes alt=name otherwise=opening />
+            | None => opening
+            }}
+          </div>}
     </div>
   }
 }
@@ -175,7 +251,10 @@ module Bubble = {
     let (failed, setFailed) = React.useState(() => "")
     React.useEffect(() => {
       startOf(message.id)
-      ->Promise.thenResolve(bytes => setBytes(_ => Some(bytes)))
+      ->Promise.thenResolve(bytes => {
+        starts->Dict.set(message.id, bytes)
+        setBytes(_ => Some(bytes))
+      })
       ->Promise.catch(async error =>
         switch error {
         | JsExn(error) => setFailed(_ => Chat.why(error))
@@ -288,8 +367,8 @@ module Page = {
             }}
           </main>}
       {switch stage {
-      | Opening({name}) => <div className="chat-viewer chat-viewer--opening"> {text(`Opening ${name}`)} </div>
-      | Looking({id, name}, drawing) => <Viewer key=id name drawing />
+      | Opening(message) => <Full key=message.id message drawing=None />
+      | Looking(message, drawing) => <Full key=message.id message drawing=Some(drawing) />
       | _ => React.null
       }}
     </>

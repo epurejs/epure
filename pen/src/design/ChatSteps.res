@@ -185,4 +185,33 @@ given("an empty chat", ({step}) => {
   let goes = (before, after) => view := Chat.moved(view.contents, spots(before), spots(after))
   step("a finger goes from {string} to {string}", goes)
   step("the fingers go from {string} to {string}", goes)
+  // The speed at the lift.
+  let speed: ref<option<Gesture.spot>> = ref(None)
+  let flicks = (dx, dy, ms, times, rest) => {
+    let slide = ref({...Chat.rests, at: Some(0.)})
+    for k in 1 to times {
+      let at = (k): Gesture.spot => {x: 100. +. dx *. Int.toFloat(k), y: 100. +. dy *. Int.toFloat(k)}
+      slide := Chat.slides(slide.contents, [at(k - 1)], [at(k)], ~t=ms *. Int.toFloat(k))
+    }
+    speed := slide.contents->Chat.lifts(~t=ms *. Int.toFloat(times) +. rest)
+  }
+  step("a finger moves {number} px right and {number} px down in each {number} ms, {number} times, and lifts", (dx, dy, ms, times) =>
+    flicks(dx, dy, ms, times, 0.)
+  )
+  step(
+    "a finger moves {number} px right and {number} px down in each {number} ms, {number} times, and lifts after a rest of {number} ms",
+    (dx, dy, ms, times, rest) => flicks(dx, dy, ms, times, rest),
+  )
+  step("the drawing glides about {number} px right and {number} px down", (right: float, down: float) => {
+    let start = view.contents
+    let rec goes = (view, speed) =>
+      switch Chat.glides(view, speed, ~ms=16.) {
+      | (view, Some(speed)) => goes(view, speed)
+      | (view, None) => view
+      }
+    let ends = goes(start, speed.contents->Option.getOrThrow(~message="the drawing does not glide"))
+    expect(Math.abs((start.x -. ends.x) *. start.zoom -. right) < 10.).toBe(true)
+    expect(Math.abs((start.y -. ends.y) *. start.zoom -. down) < 10.).toBe(true)
+  })
+  step("the drawing does not glide", () => expect(speed.contents).toEqual(None))
 })

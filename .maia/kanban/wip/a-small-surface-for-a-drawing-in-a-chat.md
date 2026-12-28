@@ -82,4 +82,6 @@ For `pen/src/design/Phone.feature`, in a window of 390 by 844:
 - [x] `pen/llms.txt` and the changelog
 - [x] Build lea
 - [x] Pack the pen in `dist/packs/`, and tell morse the version and the names
-- [ ] Anna tries it on a phone: `pen/chat.html` has the limits of morse, and the scenarios check the CPU, not the GPU
+- [x] A tab "chat" in the main page of the cell, whose server now gives the drawings of the chat. A Chrome of 390 by 844 with a GPU: zoom 2 at the start, 1 at the end of a pinch, and a full paper at 32 tiles
+- [x] Anna tries it on a phone: the cell, the tab "chat", then [+]. 32 tiles work (2026-12-28)
+- [x] The viewer of the chat page: one finger glides on in all directions, and the preview shows while the drawing loads (Anna, 2026-12-28)

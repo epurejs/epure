@@ -68,7 +68,7 @@ let paper = "#fffdf7ff"
 /** A try of the curves of the brush goes to the dev server, which writes it
  * in `pen/tune.log`. */
 let logsTune: string => unit = %raw(`line => {
-  fetch("/__tune", {method: "POST", body: line}).catch(() => {})
+  fetch("__tune", {method: "POST", body: line}).catch(() => {})
 }`)
 
 /** The trace of a device, temporary: the pointer events of the whole page,
@@ -88,7 +88,7 @@ let traces: string => unit = %raw(`(() => {
     if (lines.length === 0) return
     let body = lines.join("\n")
     lines = []
-    fetch("/__trace", {method: "POST", body}).catch(() => {})
+    fetch("__trace", {method: "POST", body}).catch(() => {})
   }, 300)
   let partOf = target => {
     let element = target instanceof Element ? target : null

@@ -182,3 +182,35 @@ let moved = (view: Gesture.view, before: array<Gesture.spot>, after: array<Gestu
   let (ax, ay) = middle(after)
   {x: view.x +. bx /. view.zoom -. ax /. zoom, y: view.y +. by /. view.zoom -. ay /. zoom, zoom}
 }
+
+/** The finger that moves a drawing: its speed, in CSS pixels per ms, and the
+ * time of its last place. */
+type slide = {speed: Gesture.spot, at: option<float>}
+
+let rests: slide = {speed: Gesture.still, at: None}
+
+/** One finger gives a speed. Two fingers zoom, and leave none. */
+let slides = (slide: slide, before: array<Gesture.spot>, after: array<Gesture.spot>, ~t): slide =>
+  switch (before, after) {
+  | ([last], [now]) => {speed: Gesture.sped(slide.speed, last, slide.at, now, Some(t)), at: Some(t)}
+  | _ => rests
+  }
+
+/** The speed of the glide after the lift, in all directions: none for a slow
+ * finger, or one that rested before it lifted. */
+let lifts = ({speed, at}: slide, ~t): option<Gesture.spot> => {
+  let speed = Gesture.liftSpeed(speed, at, Some(t))
+  Math.hypot(speed.x, speed.y) > Pad.fastest ? Some(speed) : None
+}
+
+/** The view after a glide of that many ms, and the speed that is left. The way
+ * does not depend on the frames. */
+let glides = (view: Gesture.view, speed: Gesture.spot, ~ms): (Gesture.view, option<Gesture.spot>) => {
+  let left = Math.exp(-.ms /. Pad.friction)
+  let far = Pad.friction *. (1. -. left) /. view.zoom
+  let slower: Gesture.spot = {x: speed.x *. left, y: speed.y *. left}
+  (
+    {...view, x: view.x -. speed.x *. far, y: view.y -. speed.y *. far},
+    Math.hypot(slower.x, slower.y) < Pad.slowest ? None : Some(slower),
+  )
+}

@@ -15,6 +15,13 @@
 .scribble .diagram__guides .room { stroke: #b9cbe6; stroke-dasharray: 1 3; }
 .scribble .diagram__guides text { fill: #3f6fbf; font: 11px system-ui, sans-serif; }
 
+/* The tabs leave the tray free: at the top right, and on a phone between the
+   tray and the panel. */
+.tabs { left: auto; right: calc(8px + env(safe-area-inset-right)); }
+@media (max-width: 600px) {
+  .tabs { left: calc(8px + env(safe-area-inset-left)); right: auto; top: calc(174px + env(safe-area-inset-top)); }
+}
+
 /* The HTML text (`Flow`): the text lies under the pen, whose paper and canvas
    are clear. No `will-change` on the plane: Safari would keep the pixels of the
    first zoom, and the letters would blur. */
