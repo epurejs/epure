@@ -44,6 +44,9 @@ type state = {
   // The task whose box holds the caret. Left arrow at the start of a
   // task's text enters it. The keys then set its state, and Tab leaves.
   mutable boxed: option<Doc.id>,
+  // The task whose number holds the caret, and the digits typed there: none
+  // until a key changes the number.
+  mutable numbering: option<(Doc.id, option<string>)>,
   // An earlier text of the section, such as the last commit or the version
   // readers see: a block it does not hold draws with `editor__changed`.
   mutable since: option<Section.t>,
@@ -81,6 +84,7 @@ let prepare = (
     dismissed: None,
     linking: None,
     boxed: None,
+    numbering: None,
     since: None,
     touched: None,
     blocks,
@@ -120,6 +124,7 @@ let load = (state: state, loaded: Doc.t) => {
   state.dismissed = None
   state.linking = None
   state.boxed = None
+  state.numbering = None
   state.live.typed = Typed.make(
     ~row=Storage.write(loaded, ~id=state.live.typed.row.id),
     ~doc=loaded,
@@ -850,10 +855,16 @@ let state = (check: Doc.check) =>
   }
 
 // The box of a task, drawn before its text. It counts as nothing, as a
-// separator counts as its character, and a click ticks the task.
+// separator counts as its character, and a click ticks the task. While the
+// caret is in the number, the box draws the number in place of the marker.
 module TaskBox = {
   @react.component
-  let make = (~check: Doc.check, ~focused=false, ~onTick: option<unit => unit>=?) => {
+  let make = (
+    ~check: Doc.check,
+    ~focused=false,
+    ~number: option<string>=?,
+    ~onTick: option<unit => unit>=?,
+  ) => {
     let tagged = ReactDOM.Ref.callbackDomRef(node => {
       node->Nullable.toOption->Option.forEach(node => node->Browser.setAttribute("data-atom", ""))
       None
@@ -865,7 +876,11 @@ module TaskBox = {
         ref=tagged
         onMouseDown={event => event->ReactEvent.Mouse.preventDefault}
         onClick={_ => onTick->Option.forEach(tick => tick())}
-      />
+      >
+        {number->Option.mapOr(React.null, number =>
+          <span className="task__number"> {React.string(number)} </span>
+        )}
+      </span>
       {React.string(Browser.zwsp)}
     </>
   }
@@ -1037,6 +1052,7 @@ module Block = {
     ~cells: option<(int, int)>=?,
     ~onTick: option<Doc.id => unit>=?,
     ~boxed=false,
+    ~numbering: option<option<string>>=?,
     ~onHold: option<(Doc.id, ~extend: bool) => unit>=?,
     ~editable=true,
     ~highlight: option<highlight>=?,
@@ -1242,8 +1258,16 @@ module Block = {
     | Heading(_) => <h4 id ?className> {inner} </h4>
     | Item => <li id ?className> {inner} </li>
     | Task(check) | Numbered({box: Some(check)}) =>
-      <li id className={marked("task task--" ++ state(check))}>
-        <TaskBox check focused=boxed onTick=?{onTick->Option.map(tick => () => tick(block.id))} />
+      let number = switch (numbering, block.form) {
+      | (Some(None), Numbered({number})) => Some(Int.toString(number) ++ ".")
+      | (Some(Some(digits)), Numbered(_)) => Some(digits)
+      | _ => None
+      }
+      let numbered = number == None ? "" : " task--numbering"
+      <li id className={marked("task task--" ++ state(check) ++ numbered)}>
+        <TaskBox
+          check focused=boxed ?number onTick=?{onTick->Option.map(tick => () => tick(block.id))}
+        />
         {inner}
       </li>
     | Numbered({box: None}) => <li id ?className> {inner} </li>
@@ -2246,50 +2270,107 @@ let make = (
         apply(_ => after)
       }
     }
-    // The caret in a task's box: x, o, / and - set its state, space cycles
-    // it, Enter toggles it, Backspace or Delete removes it, and Tab or an
-    // arrow leaves. Any other key leaves the box and acts as it would in the
-    // text.
-    let boxKey = switch (state.boxed, plain) {
-    | (Some(id), true) if Edit.boxAt(doc(state)) == Some(id) =>
-      let set = check => {
-        event->ReactEvent.Keyboard.preventDefault
-        apply(doc => Edit.setCheck(doc, ~id, check))
-        true
+    let inBox = Edit.boxAt(doc(state))
+    let leavesBox =
+      inBox != None &&
+        (state.boxed == inBox || state.numbering->Option.map(((id, _)) => id) == inBox)
+    // The caret in a task's number: digits replace it, Backspace or Delete
+    // clears it, Right arrow goes to the box, and a dot, Space, Enter, Tab or
+    // Escape goes to the text. Shift stays: some keyboards need it for a
+    // digit. An empty number changes nothing.
+    let numberKey = switch state.numbering {
+    | Some((id, digits))
+      if !command &&
+      !(event->ReactEvent.Keyboard.altKey) &&
+      Edit.numberAt(doc(state)) == Some(id) =>
+      let write = digits => {
+        state.numbering = Some((id, Some(digits)))
+        Int.fromString(digits)->Option.forEach(number =>
+          apply(doc => Edit.setNumber(doc, ~id, number))
+        )
       }
-      switch event->ReactEvent.Keyboard.key {
-      | "x" | "X" => set(Done)
-      | "o" | "O" => set(Todo)
-      | "/" => set(Doing)
-      | "-" => set(Cancelled)
-      | " " =>
-        event->ReactEvent.Keyboard.preventDefault
-        apply(doc => Edit.checked(doc, ~id, Edit.cycled))
-        true
-      | "Enter" =>
-        event->ReactEvent.Keyboard.preventDefault
-        apply(doc => Edit.tick(doc, ~id))
-        true
+      switch key {
+      | "Shift" => true
       | "Backspace" | "Delete" =>
         event->ReactEvent.Keyboard.preventDefault
-        state.boxed = None
-        apply(doc => Edit.unbox(doc, ~id))
+        write(digits->Option.mapOr("", digits => digits->String.slice(~start=0, ~end=-1)))
         true
-      | "Tab" | "ArrowRight" =>
+      | "ArrowRight" =>
         event->ReactEvent.Keyboard.preventDefault
-        state.boxed = None
+        state.numbering = None
+        state.boxed = Some(id)
+        true
+      | "." | " " | "Enter" | "Tab" | "Escape" =>
+        event->ReactEvent.Keyboard.preventDefault
+        state.numbering = None
+        true
+      | digit if /^\d$/->RegExp.test(digit) =>
+        event->ReactEvent.Keyboard.preventDefault
+        let typed = digits->Option.getOr("") ++ digit
+        if typed->String.length <= 9 {
+          write(typed)
+        }
         true
       | _ =>
-        state.boxed = None
+        state.numbering = None
         false
       }
-    | (Some(_), _) =>
-      state.boxed = None
+    | Some(_) =>
+      state.numbering = None
       false
-    | (None, _) => false
+    | None => false
     }
-    let intoBox = if editable && plain && !boxKey && event->ReactEvent.Keyboard.key == "ArrowLeft" {
-      Edit.boxAt(doc(state))
+    // The caret in a task's box: x, o, / and - set its state, space cycles
+    // it, Enter toggles it, Backspace or Delete removes it, and Tab or an
+    // arrow leaves. Left arrow goes to the number that starts a list. Any
+    // other key leaves the box and acts as it would in the text.
+    let boxKey =
+      numberKey ||
+      switch (state.boxed, plain) {
+      | (Some(id), true) if Edit.boxAt(doc(state)) == Some(id) =>
+        let set = check => {
+          event->ReactEvent.Keyboard.preventDefault
+          apply(doc => Edit.setCheck(doc, ~id, check))
+          true
+        }
+        switch event->ReactEvent.Keyboard.key {
+        | "x" | "X" => set(Done)
+        | "o" | "O" => set(Todo)
+        | "/" => set(Doing)
+        | "-" => set(Cancelled)
+        | " " =>
+          event->ReactEvent.Keyboard.preventDefault
+          apply(doc => Edit.checked(doc, ~id, Edit.cycled))
+          true
+        | "Enter" =>
+          event->ReactEvent.Keyboard.preventDefault
+          apply(doc => Edit.tick(doc, ~id))
+          true
+        | "Backspace" | "Delete" =>
+          event->ReactEvent.Keyboard.preventDefault
+          state.boxed = None
+          apply(doc => Edit.unbox(doc, ~id))
+          true
+        | "Tab" | "ArrowRight" =>
+          event->ReactEvent.Keyboard.preventDefault
+          state.boxed = None
+          true
+        | "ArrowLeft" if Edit.numberAt(doc(state)) == Some(id) =>
+          event->ReactEvent.Keyboard.preventDefault
+          state.boxed = None
+          state.numbering = Some((id, None))
+          true
+        | _ =>
+          state.boxed = None
+          false
+        }
+      | (Some(_), _) =>
+        state.boxed = None
+        false
+      | (None, _) => false
+      }
+    let intoBox = if editable && plain && !boxKey && !leavesBox && key == "ArrowLeft" {
+      inBox
     } else {
       None
     }
@@ -3475,6 +3556,9 @@ let make = (
       ]
     | _ => []
     }
+  // The task whose box or number the caret can be in. A click elsewhere
+  // leaves it, before any key.
+  let entered = Edit.boxAt(doc(state))
   let marks = state.blocks.marks->Option.getOr([])
   // The blocks that changed since the host's earlier text.
   let changed = Since.changed(earlier, doc(state), ~touched=?state.touched)->Set.fromArray
@@ -3584,7 +3668,11 @@ let make = (
                           aligns
                           cells=?{cellsOf(block)}
                           onTick=?{editable ? Some(id => apply(doc => Edit.tick(doc, ~id))) : None}
-                          boxed={state.boxed == Some(block.id)}
+                          boxed={state.boxed == Some(block.id) && entered == Some(block.id)}
+                          numbering=?{switch state.numbering {
+                          | Some((id, digits)) if id == block.id && entered == Some(id) => Some(digits)
+                          | _ => None
+                          }}
                           onHold=?{editable ? Some(holdRule) : None}
                           editable
                           ?highlight

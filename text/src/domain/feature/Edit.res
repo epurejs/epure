@@ -2497,6 +2497,28 @@ let boxAt = (doc: Doc.t): option<Doc.id> =>
   | _ => None
   }
 
+// The task whose number a caret in its box can enter: a numbered task that
+// starts its list. The items under it take the numbers after its own.
+let numberAt = (doc: Doc.t): option<Doc.id> =>
+  boxAt(doc)->Option.filter(id => {
+    let index = indexOf(doc, id)
+    let block = blockAt(doc, index)
+    Doc.isNumbered(block.form) &&
+    Numbering.after(doc.blocks->Array.slice(~start=0, ~end=index), block) == None
+  })
+
+// Gives the numbered item `id` its number, and the items under it the next
+// ones.
+let setNumber = (doc: Doc.t, ~id: Doc.id, number: int): Doc.t =>
+  settle(
+    update(doc, indexOf(doc, id), block =>
+      switch block.form {
+      | Numbered(numbered) => {...block, form: Numbered({...numbered, number})}
+      | _ => block
+      }
+    ),
+  )
+
 // Replaces the placement of an atom. No block and no text changes.
 let place = (doc: Doc.t, ~id: Doc.id, ~placement: dict<JSON.t>): Doc.t =>
   switch doc.atoms->Dict.get(id) {

@@ -23,7 +23,7 @@ examples:
       - [ ] Chapter 2, compact sets:
         - [x] Prove that [0, 1] is compact.
     draws:
-      - <ul><li class="task"><span class="task__box"></span>Chapter 2, compact sets:</li></ul>
+      - <ul><li class="task task--open"><span class="task__box task__box--open"></span>Chapter 2, compact sets:</li></ul>
       - <ul data-depth="1"><li class="task task--done"><span class="task__box task__box--done"></span>Prove that [0, 1] is compact.</li></ul>
 
   - scenario: a numbered list goes on with its number after a nested list
@@ -50,5 +50,5 @@ examples:
       1. [ ] Chapter 2, compact sets:
          1. [x] Prove that [0, 1] is compact.
     draws:
-      - <ol start="1"><li class="task"><span class="task__box"></span>Chapter 2, compact sets:</li></ol>
+      - <ol start="1"><li class="task task--open"><span class="task__box task__box--open"></span>Chapter 2, compact sets:</li></ol>
       - <ol data-depth="1" start="1"><li class="task task--done"><span class="task__box task__box--done"></span>Prove that [0, 1] is compact.</li></ol>

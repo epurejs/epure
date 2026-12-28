@@ -92,6 +92,42 @@ const examples = [
     keys: ["[", "]", " ", "ArrowLeft", "Backspace"],
     after: "- |",
   },
+  {
+    scenario: "left arrow in the box enters the number that starts the list, and a new number replaces it",
+    before: "1. [ ] |",
+    keys: ["ArrowLeft", "ArrowLeft", "Backspace", "2", ".", "x"],
+    after: "2. [ ] x|",
+  },
+  {
+    scenario: "a digit in the number replaces it without a delete",
+    before: "1. [x] |Prove it.",
+    keys: ["ArrowLeft", "ArrowLeft", "1", "2", "."],
+    after: "12. [x] |Prove it.",
+  },
+  {
+    scenario: "a new first number counts on in the tasks under it",
+    before: "1. [ ] |Prove it.\n2. [ ] Draw it.",
+    keys: ["ArrowLeft", "ArrowLeft", "4", "."],
+    after: "4. [ ] |Prove it.\n5. [ ] Draw it.",
+  },
+  {
+    scenario: "an empty number leaves the number as it was",
+    before: "3. [ ] |Prove it.",
+    keys: ["ArrowLeft", "ArrowLeft", "Backspace", "Tab"],
+    after: "3. [ ] |Prove it.",
+  },
+  {
+    scenario: "right arrow goes from the number to the box",
+    before: "1. [ ] |Prove it.",
+    keys: ["ArrowLeft", "ArrowLeft", "ArrowRight", "x"],
+    after: "1. [x] |Prove it.",
+  },
+  {
+    scenario: "left arrow in the box of a task under the first goes to the end of the task above",
+    before: "1. [ ] Draw it.\n2. [ ] |Prove it.",
+    keys: ["ArrowLeft", "ArrowLeft"],
+    after: "1. [ ] Draw it.|\n2. [ ] Prove it.",
+  },
 ]
 
 for (const example of examples) {
@@ -109,6 +145,21 @@ for (const example of examples) {
     expect(await page.evaluate(labels => window.editor.notation(labels), labeled)).toBe(write(doc, labeled))
   })
 }
+
+test("a click in another task leaves the number", async ({page}) => {
+  await page.goto("/", {waitUntil: "domcontentloaded"})
+  await page.waitForSelector(".editor", {state: "attached"})
+  await page.locator(".editor").first().focus()
+  await page.evaluate(source => window.editor.load(source, {}, null), "1. [ ] |Prove it.\n2. [ ] Draw it.")
+  await settle(page)
+  await page.keyboard.press("ArrowLeft")
+  await page.keyboard.press("ArrowLeft")
+  await page.keyboard.press("7")
+  await expect(page.locator(".task__number")).toHaveText("7")
+  await page.locator(".editor li").nth(1).click()
+  await expect(page.locator(".task__number")).toHaveCount(0)
+  await expect(page.locator(".editor ol").first()).toHaveAttribute("start", "7")
+})
 
 test("a cancelled task is struck through and half opaque without a host style", async ({page}) => {
   await page.goto("/", {waitUntil: "domcontentloaded"})

@@ -50,6 +50,20 @@
     background: currentColor;
   }
   .editor .task__box--focus { outline: 2px solid currentColor; outline-offset: 2px; }
+  /* The number of a task while the caret is in it, in place of the marker. */
+  .editor li.task--numbering { list-style: none !important; }
+  .editor .task__number {
+    position: absolute;
+    right: calc(100% + 0.5em);
+    top: 50%;
+    transform: translateY(-50%);
+    min-width: 0.6em;
+    min-height: 1em;
+    line-height: 1;
+    text-align: right;
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
   .editor .task--cancelled { text-decoration: line-through; opacity: 0.5; }
 
   .editor__grip,

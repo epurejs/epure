@@ -839,6 +839,11 @@ Enter toggles open and done. Backspace or Delete removes the box and keeps an
 item with its text, at the same step. Tab or Right arrow leaves the box. Any
 other key leaves it and acts as it would in the text.
 
+In the first task of a numbered list, Left arrow in the box puts the caret in
+the number. Digits replace it, and the items under it count on. Backspace or
+Delete clears it, and a number left empty stays as it was. A dot, Space,
+Enter, Tab or Escape goes to the text, and Right arrow to the box.
+
 Refused: an item whose text starts with `[x] `. The box is not text, as a
 heading's hashes are not, so offsets count from the first letter, and a
 tick changes no text.

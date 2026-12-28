@@ -29,7 +29,10 @@ let rules = bare
       ],
     )
   : rules
-let state = View.prepare(section, ~blocks=[{kinds, rules}])
+
+// A `::: tikz` block is a figure of the host, as in the model's harness.
+let colons = Dict.fromArray([("tikz", "figure")])
+let state = View.prepare(section, ~blocks=[{kinds, rules, colons}])
 let mint = mint(state)
 let mintAtom = mintAtom(state)
 let collaborator = Collaborator.make(section)
