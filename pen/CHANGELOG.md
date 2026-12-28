@@ -131,3 +131,4 @@
   - Show the brush options above the paint options, and link the color and the line buttons to their options: a ring, a line and a lane of one color.
   - The pressure of the pencil has a slow noise, so lines on one spot end black. Remove oil: `Tip.kind` has `Ink` and `Pencil`.
   - Let a host limit a drawing with three arguments of `Pad.make`: `~start`, the first zoom, `~zoom`, the smallest and the largest zoom, and `~tiles`, the most tiles of wet paper. On a full paper, the brush paints only where the paper is wet, and a message says so.
+  - Fix a pad that shows a drawing of wet paper: it sent each visible tile to the GPU again in each frame, so a pan had glitches.

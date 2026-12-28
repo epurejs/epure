@@ -187,13 +187,18 @@ given("an empty chat", ({step}) => {
   step("the fingers go from {string} to {string}", goes)
   // The speed at the lift.
   let speed: ref<option<Gesture.spot>> = ref(None)
-  let flicks = (dx, dy, ms, times, rest) => {
-    let slide = ref({...Chat.rests, at: Some(0.)})
+  let flicks = (dx, dy, ms, times, ~more=0., ~late=0., rest) => {
+    let slide = ref(Chat.touches(~t=0.))
     for k in 1 to times {
       let at = (k): Gesture.spot => {x: 100. +. dx *. Int.toFloat(k), y: 100. +. dy *. Int.toFloat(k)}
       slide := Chat.slides(slide.contents, [at(k - 1)], [at(k)], ~t=ms *. Int.toFloat(k))
     }
-    speed := slide.contents->Chat.lifts(~t=ms *. Int.toFloat(times) +. rest)
+    let t = ms *. Int.toFloat(times)
+    if late > 0. {
+      let last: Gesture.spot = {x: 100. +. dx *. Int.toFloat(times), y: 100. +. dy *. Int.toFloat(times)}
+      slide := Chat.slides(slide.contents, [last], [{...last, x: last.x +. more}], ~t=t +. late)
+    }
+    speed := slide.contents->Chat.lifts(~t=t +. late +. rest)->Option.map(Pair.second)
   }
   step("a finger moves {number} px right and {number} px down in each {number} ms, {number} times, and lifts", (dx, dy, ms, times) =>
     flicks(dx, dy, ms, times, 0.)
@@ -201,6 +206,10 @@ given("an empty chat", ({step}) => {
   step(
     "a finger moves {number} px right and {number} px down in each {number} ms, {number} times, and lifts after a rest of {number} ms",
     (dx, dy, ms, times, rest) => flicks(dx, dy, ms, times, rest),
+  )
+  step(
+    "a finger moves {number} px right and {number} px down in each {number} ms, {number} times, then {number} px right in {number} ms, and lifts",
+    (dx, dy, ms, times, more, late) => flicks(dx, dy, ms, times, ~more, ~late, 0.),
   )
   step("the drawing glides about {number} px right and {number} px down", (right: float, down: float) => {
     let start = view.contents
@@ -214,4 +223,22 @@ given("an empty chat", ({step}) => {
     expect(Math.abs((start.y -. ends.y) *. start.zoom -. down) < 10.).toBe(true)
   })
   step("the drawing does not glide", () => expect(speed.contents).toEqual(None))
+  // An engine that only counts the tiles it takes.
+  let counted: (unit => unit) => Wet.engine = %raw(`(writes) => ({ makes: () => ({ held: {} }), writes })`)
+  let sent = ref(0)
+  let shown = ref(0)
+  step("the drawing shows for {number} frames", frames => {
+    let (_, after) = both()
+    let pad = Chat.shows(after, ~window=iphone)
+    let engine = counted(() => sent := sent.contents + 1)
+    let tiles = pad.paper.tiles->Dict.valuesToArray
+    shown := tiles->Array.length
+    for _ in 1 to frames {
+      pad.paper.tiles->Dict.valuesToArray->Array.forEach(tile => Wet.gpuOf(engine, tile)->ignore)
+    }
+  })
+  step("each of its tiles went to the GPU once", () => {
+    expect(shown.contents > 0).toBe(true)
+    expect(sent.contents).toBe(shown.contents)
+  })
 })

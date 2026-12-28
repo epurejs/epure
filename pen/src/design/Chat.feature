@@ -75,6 +75,15 @@ Feature: Chat
     Given a drawing "Leaf" with a line, paint and a picture of ink, sent from the iPad
     Then each cell and each pixel of its raw sample is the same
 
+  # The pen did not know its engine again through the store of the pad, and
+  # sent each tile in each frame: the slide of a drawing had glitches (Anna,
+  # 2026-12-28).
+  Scenario: A drawing that shows sends each tile to the GPU once
+    Given a drawing "Leaf" with a line, paint and a picture of ink, sent from the iPad
+    When I open the chat on the iPhone and tap "Leaf"
+    And the drawing shows for 3 frames
+    Then each of its tiles went to the GPU once
+
   Scenario: One finger moves the drawing
     Given the drawing shows (0,0) at zoom 1
     When a finger goes from "(100,100)" to "(150,120)"
@@ -84,6 +93,11 @@ Feature: Chat
     Given the drawing shows (0,0) at zoom 1
     When a finger moves 10 px right and 5 px down in each 10 ms, 6 times, and lifts
     Then the drawing glides about 325 px right and 163 px down
+
+  Scenario: An irregular last event does not change the speed of the glide
+    Given the drawing shows (0,0) at zoom 1
+    When a finger moves 10 px right and 5 px down in each 10 ms, 6 times, then 1 px right in 5 ms, and lifts
+    Then the drawing glides about 305 px right and 150 px down
 
   Scenario: At zoom 2, the glide has the same length on the screen
     Given the drawing shows (0,0) at zoom 2

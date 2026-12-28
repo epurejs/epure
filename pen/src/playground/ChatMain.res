@@ -161,15 +161,32 @@ module Viewer = {
       sheet.current
       ->Nullable.toOption
       ->Option.map(element => {
-        let slide = ref(Chat.rests)
+        let slide = ref(Chat.touches(~t=0.))
         // A new touch gives the glide another number: the old one ends.
         let glide = ref(0)
         let stops = () => glide := glide.contents + 1
+        // The place depends on the time since the last place of the finger, so
+        // the drawing never waits at the lift. The pen draws a view at the
+        // next frame: the glide looks one frame ahead.
+        let goes = (speed, ~since) => {
+          let mine = glide.contents
+          let from = pad.view
+          let gone = ref(0.)
+          let rec step = now => {
+            gone := Math.max(gone.contents, now +. 1000. /. 60. -. since)
+            let (view, left) = Chat.glides(from, speed, ~ms=gone.contents)
+            pad.view = view
+            if left != None {
+              Browser.frame(now => glide.contents == mine ? step(now) : ())
+            }
+          }
+          step(Browser.now())
+        }
         let lets = follows(
           element,
           ~downs=t => {
             stops()
-            slide := {...Chat.rests, at: Some(t)}
+            slide := Chat.touches(~t)
           },
           ~moves=(before, after, t) => {
             switch t {
@@ -178,18 +195,7 @@ module Viewer = {
             }
             pad.view = Chat.moved(pad.view, before, after)
           },
-          ~lifts=t => {
-            let mine = glide.contents
-            let rec goes = (speed, last) =>
-              Browser.frame(now =>
-                if glide.contents == mine {
-                  let (view, left) = Chat.glides(pad.view, speed, ~ms=Math.max(0., now -. last))
-                  pad.view = view
-                  left->Option.forEach(speed => goes(speed, now))
-                }
-              )
-            slide.contents->Chat.lifts(~t)->Option.forEach(speed => goes(speed, Browser.now()))
-          },
+          ~lifts=t => slide.contents->Chat.lifts(~t)->Option.forEach(((since, speed)) => goes(speed, ~since)),
         )
         () => {
           stops()
@@ -197,10 +203,26 @@ module Viewer = {
         }
       })
     , [pad])
-    // The pen painted the drawing: its preview over it can go.
+    // Once the pen painted the drawing, the tiles off the screen go to the GPU
+    // too, some in each frame, then the preview over it goes. Sent while the
+    // drawing slid, they stopped it for up to 200 ms.
     React.useEffect0(() => {
-      Browser.frame(_ => Browser.frame(_ => onShown()))
-      None
+      let open_ = ref(true)
+      let rec sends = tiles =>
+        Browser.frame(start =>
+          if open_.contents {
+            let rest = ref(tiles)
+            pad.paper.engine.contents->Option.forEach(engine =>
+              while rest.contents != [] && Browser.now() -. start < 10. {
+                rest.contents[0]->Option.forEach(tile => Wet.gpuOf(engine, tile)->ignore)
+                rest := rest.contents->Array.slice(~start=1)
+              }
+            )
+            rest.contents == [] || pad.paper.engine.contents == None ? onShown() : sends(rest.contents)
+          }
+        )
+      Browser.frame(_ => sends(pad.paper.tiles->Dict.valuesToArray))
+      Some(() => open_ := false)
     })
     <>
       <ScribbleView pad tray=React.null />

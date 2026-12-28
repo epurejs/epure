@@ -261,10 +261,15 @@ let cpu = (tile: tile) =>
   | _ => ()
   }
 
+/** The same engine. A store hands the engine of a tile back in a wrapper of its
+ * own, but a function as it is. Refused: the identity of the records, which sent
+ * each tile again in each frame of a drawing that only shows (2026-12-28). */
+let sameEngine = (a: engine, b: engine) => a.makes === b.makes
+
 /** The tile on the GPU of this engine: sent there when it is not yet. */
 let gpuOf = (engine: engine, tile: tile) =>
   switch tile.gpu {
-  | Some(gpu) if gpu.engine === engine => gpu
+  | Some(gpu) if sameEngine(gpu.engine, engine) => gpu
   | _ => {
       cpu(tile)
       let handle = engine.makes(~scale=tile.crisp->Option.map(crisp => crisp.scale), ~dry=tile.dry->Option.map(dry => dry.scale))

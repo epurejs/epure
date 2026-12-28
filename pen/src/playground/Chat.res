@@ -183,25 +183,38 @@ let moved = (view: Gesture.view, before: array<Gesture.spot>, after: array<Gestu
   {x: view.x +. bx /. view.zoom -. ax /. zoom, y: view.y +. by /. view.zoom -. ay /. zoom, zoom}
 }
 
-/** The finger that moves a drawing: its speed, in CSS pixels per ms, and the
- * time of its last place. */
-type slide = {speed: Gesture.spot, at: option<float>}
+/** The finger that moves a drawing: the time of its touch, and its places of
+ * the last `window` ms, with their times. */
+type slide = {at: float, places: array<(float, Gesture.spot)>}
 
-let rests: slide = {speed: Gesture.still, at: None}
+/** The speed at the lift comes from this many ms. Refused: the speed of the last
+ * two events, which are not regular: the drawing jumped at the lift, or went on
+ * at half the speed of the finger (Anna, 2026-12-28). */
+let window = 100.
+
+let touches = (~t): slide => {at: t, places: []}
 
 /** One finger gives a speed. Two fingers zoom, and leave none. */
-let slides = (slide: slide, before: array<Gesture.spot>, after: array<Gesture.spot>, ~t): slide =>
+let slides = ({at, places}: slide, before: array<Gesture.spot>, after: array<Gesture.spot>, ~t): slide =>
   switch (before, after) {
-  | ([last], [now]) => {speed: Gesture.sped(slide.speed, last, slide.at, now, Some(t)), at: Some(t)}
-  | _ => rests
+  | ([last], [now]) => {
+      let places = places == [] ? [(at, last)] : places
+      {at, places: [...places->Array.filter(((then, _)) => t -. then <= window), (t, now)]}
+    }
+  | _ => touches(~t)
   }
 
-/** The speed of the glide after the lift, in all directions: none for a slow
- * finger, or one that rested before it lifted. */
-let lifts = ({speed, at}: slide, ~t): option<Gesture.spot> => {
-  let speed = Gesture.liftSpeed(speed, at, Some(t))
-  Math.hypot(speed.x, speed.y) > Pad.fastest ? Some(speed) : None
-}
+/** The time of the last place, and the speed of the glide from there, in CSS
+ * pixels per ms, in all directions: none for a slow finger, or one that
+ * rested before it lifted. */
+let lifts = ({places}: slide, ~t): option<(float, Gesture.spot)> =>
+  switch (places[0], places->Array.at(-1)) {
+  | (Some((first, a)), Some((last, b))) if last > first && t -. last <= Gesture.rest => {
+      let speed: Gesture.spot = {x: (b.x -. a.x) /. (last -. first), y: (b.y -. a.y) /. (last -. first)}
+      Math.hypot(speed.x, speed.y) > Pad.fastest ? Some((last, speed)) : None
+    }
+  | _ => None
+  }
 
 /** The view after a glide of that many ms, and the speed that is left. The way
  * does not depend on the frames. */

@@ -1,6 +1,7 @@
 ---
 title: A small surface for a drawing in a chat
 tags: pen, morse
+order: -3
 wip: a-small-surface-for-a-drawing-in-a-chat.md
 ---
 

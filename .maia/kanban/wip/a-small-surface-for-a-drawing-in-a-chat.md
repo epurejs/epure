@@ -85,3 +85,12 @@ For `pen/src/design/Phone.feature`, in a window of 390 by 844:
 - [x] A tab "chat" in the main page of the cell, whose server now gives the drawings of the chat. A Chrome of 390 by 844 with a GPU: zoom 2 at the start, 1 at the end of a pinch, and a full paper at 32 tiles
 - [x] Anna tries it on a phone: the cell, the tab "chat", then [+]. 32 tiles work (2026-12-28)
 - [x] The viewer of the chat page: one finger glides on in all directions, and the preview shows while the drawing loads (Anna, 2026-12-28)
+
+## The glitches of the glide (2026-12-28)
+
+- At the lift, the drawing stood still for 2 to 3 frames, then went on at about half the speed of the finger. The speed now comes from the last 100 ms, and the glide starts at the time of the last place.
+- A pad that shows a drawing sent each visible tile to the GPU again in each frame: `Wet.gpuOf` compared an engine with its wrapper from the store. On "ui", 1786 tiles in one slide, and none now. This is in the pen, so morse has it too, until it takes a new pack.
+- The tiles off the screen go to the GPU before the preview goes.
+- Refused: a slide of the canvas alone, by CSS. The pen already draws on the GPU, and a canvas as large as the way of the glide costs about 90 MB on a phone.
+- [x] Anna tries the glide on the phone: smooth (2026-12-28)
+- [x] A new pack in `dist/packs/`, and a message to morse
