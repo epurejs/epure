@@ -13,7 +13,9 @@
  * of the theme. The color, the opacity and the width stand alone, and the
  * pressure and the drop are options of the width. The brush is one more
  * thing that stands alone: `mix` is its mixing mode, by its name in `Mix`,
- * and `brush` its name, when the host gives brushes. */
+ * and `brush` its name, when the host gives brushes. `screenWidth` is an option
+ * of the width: the line keeps its width on the screen. `teacher` locks the well
+ * to the Teacher color of its place. */
 type well = {
   color?: string,
   width?: float,
@@ -22,6 +24,8 @@ type well = {
   drop?: string,
   mix?: string,
   brush?: string,
+  screenWidth?: bool,
+  teacher?: bool,
 }
 
 /** A place in the window, in CSS pixels. */
@@ -78,9 +82,8 @@ type settings = {
   /** The pen's color: "text" for the text color of the theme, "teacher:2"
    * for a place of the Teacher colors, or "#rrggbbaa". */
   color: string,
-  /** What changes the color of a well: "R" for the rings, "T" for the
-   * fixed Teacher colors, "B" for the rings with a board of paint above the
-   * wells. */
+  /** What a press on the color button opens: "R" for the ring, "H" for the
+   * hexagons of the fixed colors. */
   picker: string,
   /** How the brush refills on wet paper: "empty" never, and the brush
    * stays dirty; "half" at each pen up, with the pen's color; "full" never
@@ -110,6 +113,9 @@ type settings = {
   /** The person chose the switch "zoom" (`screenWidth`): a mobile host then
    * keeps their choice, and else starts with it on. */
   zoomChosen: bool,
+  /** A well turned the switch "zoom" on, and not the person: a line with no
+   * zoom of its own turns it off again. */
+  zoomWell: bool,
   /** The board of the floating tray is open: the device keeps it. A
    * phone opens its board at every start. */
   boardOpen: bool,
@@ -119,6 +125,14 @@ type settings = {
   /** The size of the board when it shows, in px. 0 until the person sizes
    * it: then the small board. */
   boardSize: int,
+  /** The palette whose wells show, from 0 to 3. */
+  palette: int,
+  /** The wells of the four palettes. The open one is in the wells of the pad,
+   * and its place here holds nothing. A missing one is empty. */
+  palettes: array<array<option<well>>>,
+  /** The paint of the boards of the four palettes, as `Board.encode` writes it. The
+   * board of the open one is the pad's, and its place here is "". */
+  boards: array<string>,
 }
 
 let defaults = {
@@ -154,9 +168,13 @@ let defaults = {
   finger: false,
   fingerChosen: false,
   zoomChosen: false,
+  zoomWell: false,
   boardOpen: false,
   rows: -1,
   boardSize: 0,
+  palette: 0,
+  palettes: [],
+  boards: [],
 }
 
 /** What gives a stroke its color. A cell is a place of a palette, by name:

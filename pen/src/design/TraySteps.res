@@ -60,6 +60,7 @@ let cellName = (cell: Tray.cell) =>
   | Extra(Drop) => "drop"
   | Extra(Zoom) => "zoom"
   | Extra(Hand) => "hand"
+  | Extra(Help) => "help"
   | Extra(Fingers) => "finger"
   | Extra(Sheets) => "pages"
   | Well(index) if index == Tray.pageSwatch => "page color"
@@ -71,6 +72,13 @@ let cellName = (cell: Tray.cell) =>
   | Keep(KeepOpacity) => "opacity"
   | Keep(KeepPressure) => "pressure"
   | Keep(KeepBrush) => "brush"
+  | Keep(KeepTeacher) => "teacher"
+  | Keep(KeepZoom) => "zoom"
+  | Extra(Numbers) => "number"
+  | Extra(CopyPalette) => "copy"
+  | Extra(ResetPalette) => "reset"
+  | Extra(EmptyPalette) => "clear"
+  | Numbered(number) => `palette ${(number + 1)->Int.toString}`
   | Keep(Clears) => "empty"
   | Tool(Undo) => "undo"
   | Tool(Eraser) => "eraser"
@@ -352,7 +360,11 @@ given("a blank pad with its first tray", ({step}) => {
   )
   step("the brush took the paint of the {string} well", name =>
     pad.contents.brush = Some({
-      color: Some(Color.ofHex(well(name)->Option.flatMap(well => well.color)->Option.getOrThrow)),
+      color: Some(
+        Color.ofHex(
+          Pad.shownColor(pad.contents, well(name)->Option.flatMap(well => well.color)->Option.getOrThrow),
+        ),
+      ),
       load: 0.5,
     })
   )
@@ -746,11 +758,15 @@ given("a blank pad with its first tray", ({step}) => {
       expect((x > lane.x, x < lane.x +. lane.w, y > lane.y, y < lane.y +. lane.h)).toEqual((true, true, true, true))
     })
     expect((ring, line.y == ring.y, line.y +. line.h > lane.y)).toEqual((
-      Tray.barMiddle(Pad.trayLayout(pad.contents), button),
+      switch button {
+      | Well(_) => Pad.cellMiddle(pad.contents, button)->Option.getOrThrow
+      | _ => Tray.barMiddle(Pad.trayLayout(pad.contents), button)
+      },
       true,
       true,
     ))
   }
+  step("the lane of the {string} well holds its options", name => holdsOptions(Well(indexOf(name))))
   step("the lane of the line button holds its options", () => holdsOptions(LineButton))
   step("the lane of the color button holds its options", () => holdsOptions(PenCell))
   step("the lane of the color button has {number} lines", (count: int) => {
@@ -764,6 +780,7 @@ given("a blank pad with its first tray", ({step}) => {
   step("the box of the selection is watched", () =>
     ignore(Tilia.watch(() => (pad.contents.selection, pad.contents.selectionBox), _ => ()))
   )
+  step("the page has {number} line", (count: int) => expect(pad.contents.strokes->Array.length).toBe(count))
   step("the page has {number} lines", (count: int) =>
     expect(pad.contents.strokes->Array.length).toBe(count)
   )
@@ -902,6 +919,16 @@ given("a blank pad with its first tray", ({step}) => {
       pad.contents.trays(Held(finger))
     }
     lifts(~id=finger, ~kind=Touch)
+  })
+  step("the pen rolls {number} px on the option {string} and stays there {number} ms", (distance, name, ms) => {
+    let cell = optionOf(name)
+    let from = optionMiddle(cell)
+    down(cell, from)
+    moves({x: from.x +. distance, y: from.y})
+    if ms >= Int.toFloat(Tray.holdOf(cell, Pen)) {
+      pad.contents.trays(Held(1))
+    }
+    lifts()
   })
   step("a finger moves {number} px on the option {string} and stays there {number} ms", (
     distance,
@@ -1397,12 +1424,105 @@ given("a blank pad with its first tray", ({step}) => {
       },
     ).toEqual(Some(String(tool)))
   )
+  // The Teacher lock.
+  let teacherPlace = (index, place) =>
+    expect(pad.contents.wells->Array.getUnsafe(index)->Option.flatMap(well => well.color)).toEqual(Some(Tray.teacher(place)))
+  let locks = index => {
+    let middle = Pad.cellMiddle(pad.contents, Well(index))->Option.getOrThrow
+    stays(Well(index), middle, 330.)
+    tapsOption("teacher")
+    // The options of the well close, and the pen keeps what it held.
+    pad.contents.wellRow = None
+  }
+  let lockedCount = () =>
+    pad.contents.wells->Array.filter(well => well->Option.flatMap(well => well.teacher) == Some(true))->Array.length
+  step("the first {number} wells hold the Teacher colors", (count: int) =>
+    Array.fromInitializer(~length=count, index => index)->Array.forEach(index => teacherPlace(index, index))
+  )
+  step("the {string} well holds place {number} of Teacher", (name, place: int) => teacherPlace(indexOf(name), place))
+  step("the {string} well is locked", name => locks(indexOf(name)))
+  step("the well {number} is locked", (index: int) => locks(index))
+  step("no well is locked", () => expect(lockedCount()).toBe(0))
+  step("{number} well is locked", (count: int) => expect(lockedCount()).toBe(count))
+  step("{number} wells are locked", (count: int) => expect(lockedCount()).toBe(count))
+  step("the {string} well holds the color {string}", (name, color) =>
+    pad.contents.wells->Array.setUnsafe(indexOf(name), Some({color: color}))
+  )
+  // The zoom of a well.
+  step("the {string} well has the zoom", name => {
+    holds(name)
+    lifts()
+    tapsOption("zoom")
+    pad.contents.wellRow = None
+  })
+  step("the {string} well holds the zoom", name =>
+    expect(well(name)->Option.flatMap(well => well.screenWidth)).toEqual(Some(true))
+  )
+  step("the pen taps the last option {string}", name => {
+    let cells = Pad.optionCells(pad.contents)
+    let index = cells->Array.findLastIndex(cell => cellName(cell) == name)
+    taps(cells->Array.getUnsafe(index), Tray.optionMiddle(Pad.trayLayout(pad.contents), index)->Option.getOrThrow)
+  })
+  step("the switch zoom is {string}", state => expect(pad.contents.settings.screenWidth ? "on" : "off").toBe(state))
+  // The palettes.
+  let rowName = (row: Tray.row) =>
+    switch row {
+    | PaintRow => "paint"
+    | BrushRow => "brush"
+    | PaperRow => "paper"
+    | PaletteRow => "palette"
+    | WellRow(_) => "well"
+    | TuneRow(_) => "curve"
+    }
+  step("the rows of options are {string}", names =>
+    expect(Pad.openRows(pad.contents)->Array.map(rowName)->Array.join(", ")).toBe(names)
+  )
+  step("the pen opened the palette options", () => {
+    tapsPenCell()
+    tapsOption("number")
+  })
+  step("the pen redoes the palettes", () => {
+    let undo = toolMiddle("undo")
+    stays(Tool(Undo), undo, 330., ~lift=false)
+    moves(Tray.offerPlace(Pad.trayLayout(pad.contents), RedoOffer))
+    lifts()
+  })
+  step("undo has nothing to take back", () => expect(Pad.undoes(pad.contents)).toBe(false))
+  step("the palette {number} is empty", (number: int) => expect(Pad.isBare(pad.contents, number - 1)).toBe(true))
+  step("all the wells are empty", () => expect(pad.contents.wells->Array.every(well => well == None)).toBe(true))
+  let menuAt = number =>
+    switch Tray.numberingOf(pad.contents.tray) {
+    | Some((at, _)) => Tray.numberPlaces(at, ~window=pad.contents.window)->Array.getUnsafe(number - 1)
+    | None => JsError.throwWithMessage("the menu of the palettes is closed")
+    }
+  step("the pen holds the number and slides to the palette {number}", number => {
+    holdsOption("number")
+    moves(menuAt(number))
+  })
+  step("the pen taps the palette {number} of the menu", number => taps(Numbered(number - 1), menuAt(number)))
+  step("the host opens the pad again", () => {
+    // As the host keeps it: a text.
+    host.saved = host.saved->Option.map(saved => saved->JSON.stringify->JSON.parseOrThrow)
+    pad := make()
+    pad.contents.trayHidden = false
+  })
+  step("another device of the person has the palette {number} open, and the wells of the palette {number}", (number, before) => {
+    let other = Pad.make()
+    let shared = host.saved->Option.getOrThrow->Pad.sharedOf->JSON.stringify->JSON.parseOrThrow
+    other->Pad.takesShared(shared)
+    expect(other.settings.palette).toBe(number - 1)
+    expect(other.wells->Array.every(well => well == None)).toBe(true)
+    let first = other.settings.palettes->Array.getUnsafe(before - 1)
+    expect(first->Array.getUnsafe(2)->Option.flatMap(well => well.color)).toEqual(Some(Tray.teacher(2)))
+  })
   step("the picker is {string}", picker => expect(pad.contents.settings.picker).toBe(picker))
   step("a new width is on the screen", () => expect(pad.contents.settings.screenWidth).toBe(true))
   step("the hand is {string}", hand => expect(pad.contents.settings.hand).toBe(hand))
   step("the paper is {string}", paper => expect(pad.contents.settings.paper).toBe(paper))
   step("the {string} well holds the color of the {string} well", (name, other) =>
-    expect(well(name)->Option.flatMap(well => well.color)).toEqual(Some(colorOf(other)))
+    expect(
+      Pad.sameColor(pad.contents, well(name)->Option.flatMap(well => well.color)->Option.getOr(""), colorOf(other)),
+    ).toBe(true)
   )
   step("the {string} well holds no line", name =>
     expect(well(name)->Option.flatMap(well => well.width)).toEqual(None)
@@ -2184,12 +2304,10 @@ given("a blank pad with its first tray", ({step}) => {
     let brush = Pad.cellMiddle(pad.contents, Tool(Redo))->Option.getOrThrow(~message="no brush options")
     expect(brush.y < paint.y).toBe(true)
   })
-  step("only the well options of the {string} well show", name =>
-    expect(rows()).toEqual([WellRow(indexOf(name))])
-  )
   step("the paint options hold {string}", text => holds(PaintRow, text))
   step("the brush options hold {string}", text => holds(BrushRow, text))
   step("the paper options hold {string}", text => holds(PaperRow, text))
+  step("the palette options hold {string}", text => holds(PaletteRow, text))
   step("the well options of the {string} well hold {string}", (name, text) =>
     holds(WellRow(indexOf(name)), text)
   )
@@ -2342,7 +2460,9 @@ given("a blank pad with its first tray", ({step}) => {
       ...Tray.paintCells(~themeSwitch=true)->Array.filter(cell => cell != Gap),
       ...Tray.brushCells(~wet=true, ~shaped=true),
       ...Tray.paperCells(~pages=true),
-      ...Tray.keepCells(~wet=true),
+      ...Tray.keepCells(~wet=true, ~index=0)->Array.filter(cell => cell != Gap),
+      Keep(KeepZoom),
+      ...Tray.paletteCells,
     ]
     cells->Array.forEach(cell => {
       let (title, text) = Tray.helpOf(cell)

@@ -115,7 +115,16 @@
   - The eraser has an opacity, the setting `eraserOpacity`. On wet paper, a stroke takes at most its opacity off, and its edge gets softer as the opacity goes down. While the eraser is on, the line button sets its width and its opacity; the hold on the eraser is gone. `Wet.wipe` takes `~opacity` and `~before`.
   - The ring of the color opens right above the pen or the finger's dot, always at the same place, with the color of the pen under it: the hues turn, and red is no longer at 3 o'clock. Near an edge of the window, it moves only as far as it must.
   - On a mobile pad, a brush that mixes is one lane and not 24, which was too slow on a phone: it leaves no lines. `WetGpu.make` takes `~lanes`, and a paper holds its `lanes`.
-  - A finger sets the line spacing of the paper in finger mode and on a mobile pad: it did nothing.
+  - A tap on the line spacing of the paper goes to the next one, 8, 7 or 5 mm, in place of a drag.
+  - Add a question mark beside the hand, which starts and leaves the help mode. The help closes with the brush options. In the help mode, a tap on a well shows its help and gives the well to the pen. While the pen paints, redo leaves the brush options: a hold on undo offers it.
+  - Remove the Teacher palette. A well of the first row locks on its Teacher color with a toggle of its options, and only its color. A new tray has the Teacher colors, unlocked, and a tray saved with the Teacher palette opens with its first row locked.
+  - Add four palettes, each with its wells and its board, with options to copy, reset and clear the wells, and a copy and a paste on the board. Undo works on them while these options show. The settings hold `palette`, `palettes` and `boards`, and `Pad.sharedOf` gives them.
+  - On the board, the brush is 12 px wide, not 20. While the paint options are open over the board, the drop takes the place of the fill in the bar, for a smudge that goes with these options.
+  - Let a well of the second row keep the zoom: its line is as wide on the screen at any zoom.
+  - Show the options of a well above the other options, linked to the well by a line and a lane.
+  - A long press on an option no longer shows its help: the question mark is the only way in.
+  - Let a host give the Teacher colors of a light paper in a dark theme, with `--pen-paper-main`, `--pen-paper-contrast` and the others. The ink around the pages then follows the dark theme.
+  - A pen that rolls up to 16 px on an option keeps its tap and its hold.
   - Fix a ring that stayed open on the iPad, with a tray that did nothing: a palm on the page hid the tray, and the lift of the finger was lost. A tap no longer hides a tray that a pointer holds, and a new touch lets a lost one go.
   - The way into the center of the ring opens the square of lightness and strength, as the outer edge does. Under a finger, the dot moves with a square that moves in from the window's edge, so the color never jumps.
   - With the pencil too, the ring and its square show the drop of the chosen color, at the top left of the ring, then over the square. It is 56 px wide for a finger and 40 px for the pencil.

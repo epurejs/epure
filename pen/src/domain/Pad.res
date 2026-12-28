@@ -53,8 +53,9 @@ type laid =
   | Soaked(array<Wet.raster>)
 
 /** A step of paint on the board: the cells that it changed, the brush on the
- * other side of the step, and the brush on this side. */
-type boarded = {cells: Board.patch, brush: option<Wet.brush>, now: option<Wet.brush>}
+ * other side of the step, and the brush on this side. `palette` is the one whose
+ * board it is: undo opens it. */
+type boarded = {palette: int, cells: Board.patch, brush: option<Wet.brush>, now: option<Wet.brush>}
 
 /** A step of the history: the way to its strokes, the patch of the surface that
  * it changed (the ink tiles and the paint of any brush), and the desk color
@@ -153,6 +154,16 @@ type region = {
   ends: option<Ink.bounds> => unit,
 }
 
+/** The four palettes at one time: the number of the open one, its wells and its
+ * paint, and those of the closed ones, as the settings keep them. */
+type palettes = {
+  number: int,
+  closed: array<array<option<Tray.well>>>,
+  boards: array<string>,
+  wells: array<option<Tray.well>>,
+  paint: string,
+}
+
 type t = {
   /** The strokes, in their order. With items, `Pad.shown` gives them where
    * they are now: a stroke keeps its points as they were written. */
@@ -230,9 +241,17 @@ type t = {
   mutable subRow: option<Tray.row>,
   /** The brush options show, under the paint options. */
   mutable brushRow: bool,
-  /** The well whose options show in place of the paint and the brush
-   * options. */
+  /** The well whose options show, above the other options. */
   mutable wellRow: option<int>,
+  /** The copy of the open palette, while it waits for its number. */
+  mutable copying: Tray.copying,
+  /** The palettes before each copy, reset and clearing since the palette options
+   * opened, and those that undo took back: undo and redo work on them while these
+   * options show (Anna, 2026-12-28). */
+  mutable palettesPast: array<palettes>,
+  mutable palettesFuture: array<palettes>,
+  /** The paint that the copy on the board took, for a paste. */
+  mutable paintKept: option<string>,
   /** The rows of wells that show: 2, 1 or 0, as the settings keep them. */
   wellRows: int,
   /** The size of the board when it shows: its last size, as the settings
@@ -298,6 +317,8 @@ type t = {
   mutable glaze: bool,
   /** The colors the page gives, read by the view. */
   mutable tokens: Ink.tokens,
+  /** The colors the page gives for a light paper in a dark theme. */
+  mutable paperTokens: Ink.tokens,
   /** There is something to undo, or to redo. */
   mutable undoable: bool,
   mutable redoable: bool,
@@ -496,6 +517,20 @@ let read = (saved: JSON.t): Ink.settings =>
       gravity: json(settings.gravity) == JSON.Boolean(true),
       screenWidth: json(settings.screenWidth) == JSON.Boolean(true),
       color: Tray.isColor(settings.color) ? settings.color : Tray.text,
+      palette: settings.palette >= 0 && settings.palette < Tray.numbers ? settings.palette : 0,
+      palettes: Tray.readPalettes(json(settings.palettes)),
+      boards: switch json(settings.boards) {
+      | Array(all) =>
+        all
+        ->Array.slice(~start=0, ~end=Tray.numbers)
+        ->Array.map(one =>
+          switch one {
+          | String(text) => text
+          | _ => ""
+          }
+        )
+      | _ => []
+      },
       picker: Tray.pickers->Array.includes(settings.picker) ? settings.picker : "R",
       drop: Tray.drops->Array.includes(settings.drop) ? settings.drop : "half",
       mix: Mix.known(settings.mix) ? settings.mix : Mix.over,
@@ -508,6 +543,7 @@ let read = (saved: JSON.t): Ink.settings =>
       finger: json(settings.finger) == JSON.Boolean(true),
       fingerChosen: json(settings.fingerChosen) == JSON.Boolean(true),
       zoomChosen: json(settings.zoomChosen) == JSON.Boolean(true),
+      zoomWell: json(settings.zoomWell) == JSON.Boolean(true),
       // The board was a palette once: a saved board reads as an open board.
       boardOpen: json(settings.boardOpen) == JSON.Boolean(true) || settings.picker == "B",
       rows: [0, 1, 2]->Array.includes(settings.rows) ? settings.rows : -1,
@@ -524,7 +560,10 @@ let read = (saved: JSON.t): Ink.settings =>
 let readTray = (saved: option<JSON.t>): (array<option<Tray.well>>, option<Ink.place>) =>
   switch saved {
   | Some(Object(fields)) => (
-      fields->Dict.get("wells")->Option.mapOr(Tray.first(), Tray.readWells),
+      {
+        let wells = fields->Dict.get("wells")->Option.mapOr(Tray.first(), Tray.readWells)
+        fields->Dict.get("picker") == Some(String("T")) ? Tray.teachers(wells) : wells
+      },
       fields->Dict.get("tray")->Option.flatMap(Tray.readPlace),
     )
   | _ => (Tray.first(), None)
@@ -557,7 +596,7 @@ let savingAll: (
   option<Ink.place>,
   bool,
   option<string>,
-) => JSON.t = %raw(`(settings, wells, tray, trayHidden, board) => ({...settings, wells: wells.map(well => (well ? {...well} : null)), tray: tray ? {...tray} : null, trayHidden, ...(board === undefined ? {} : {board})})`)
+) => JSON.t = %raw(`(settings, wells, tray, trayHidden, board) => ({...settings, boards: [...settings.boards], palettes: settings.palettes.map(one => one.map(well => (well ? {...well} : null))), wells: wells.map(well => (well ? {...well} : null)), tray: tray ? {...tray} : null, trayHidden, ...(board === undefined ? {} : {board})})`)
 
 /** What the host saves: the settings, with the wells, the place of the
  * tray and whether it is hidden, and the paint of the board when it is
@@ -596,6 +635,7 @@ let deviceFields = [
   "finger",
   "fingerChosen",
   "zoomChosen",
+  "zoomWell",
   "boardOpen",
   "tray",
   "trayHidden",
@@ -1214,10 +1254,14 @@ let trayTheme = (pad: t) =>
     }
   }
 
-/** A theme with the page's colors: the page gives its own colors only for
- * its theme. */
+/** A theme with the page's colors: the page gives its own colors for its
+ * theme, and for a light paper in a dark theme. */
 let themed = (pad: t, theme: string) =>
-  theme == pad.theme ? (theme, pad.tokens) : (theme, Ink.noTokens)
+  if theme == pad.theme {
+    (theme, pad.tokens)
+  } else {
+    (theme, theme == "light" ? pad.paperTokens : Ink.noTokens)
+  }
 
 /** The theme and the page's colors that the tray shows. */
 let shownTheme = (pad: t) => themed(pad, trayTheme(pad)->Option.getOr(pad.theme))
@@ -1401,6 +1445,10 @@ let pixelsBy = (pad: t): Tray.pixels =>
  * of the brushes. */
 let levelless = (pad: t) => pad.paintsWith != None && !inkLevels(pad)
 
+/** The drop of the bar has no smudge: the pen paints with a brush that has none,
+ * and the board is not free. */
+let smudgeless = (pad: t) => levelless(pad) && (pad.paintRow == None || pad.boardShut)
+
 /** The pen's color as paint. */
 let penPaint = (pad: t) => Color.ofHex(shownColor(pad, penColor(pad)))
 
@@ -1575,16 +1623,6 @@ let trayPen = (pad: t): Tray.pen => pad.selectionLook->Option.getOr(ownPen(pad))
  * pen's, not the look of the lines. */
 let penCell = ownPen
 
-/** Under the Teacher picker, the first row shows the fixed Teacher colors
- * and the fixed lines in place of its wells. */
-let fixedLine = (pad: t, index: int) =>
-  pad.settings.picker == "T"
-    ? Tray.fixedLines->Array.find(((at, _)) => at == index)->Option.map(Pair.second)
-    : None
-
-let fixed = (pad: t, index: int) =>
-  pad.settings.picker == "T" && (index < Tray.perRow || fixedLine(pad, index) != None)
-
 /** A swatch of the page row holds its color as a well: the desk holds none
  * while it is the theme's ground. The pen holds its own as a well. */
 let wellOf = (pad: t, index: int): option<Tray.well> =>
@@ -1614,7 +1652,7 @@ let liveWell = (pad: t, index: int): option<Tray.well> => {
     well
   } else {
     let kept = well->Option.getOr({})
-    switch pad.tray {
+    let live = switch pad.tray {
     | Open({menu: {well: ringed, phase: Coloring({value: Some(color)}) | Squaring({value: color})}})
       if ringed == Tray.penWell =>
       Some({...kept, color: Color.hex(color)})
@@ -1626,16 +1664,22 @@ let liveWell = (pad: t, index: int): option<Tray.well> => {
       })
     | _ => well
     }
+    live->Option.map(well => Tray.locked(well, index))
   }
 }
 
 /** The cells of a row of options. */
+/** The paint options show over the open board: a stroke paints everywhere on it,
+ * and the drop of the bar turns its smudge on. */
+let boardFree = (pad: t) => pad.paintRow != None && !pad.boardShut
+
 let rowCells = (pad: t, row: Tray.row) =>
   switch row {
   | PaintRow => Tray.paintCells(~themeSwitch=pad.themeSwitch, ~mobile=pad.mobile)
-  | BrushRow => Tray.brushCells(~wet=pad.wet, ~soaked=painting(pad), ~shaped=painting(pad))
+  | BrushRow => Tray.brushCells(~wet=pad.wet, ~soaked=painting(pad) || boardFree(pad), ~shaped=painting(pad))
   | PaperRow => Tray.paperCells(~pages=!holdsPdf(pad))
-  | WellRow(_) => Tray.keepCells(~wet=pad.wet)
+  | PaletteRow => Tray.paletteCells
+  | WellRow(index) => Tray.keepCells(~wet=pad.wet, ~index)
   | TuneRow(knob) => Tray.tuneCells(knob)
   }
 
@@ -1664,25 +1708,48 @@ let tuneOf = (pad: t) => {
   `shape ${Tune.labelOf(Shape, brushShape)}, fill ${Tune.labelOf(Fill, brushFill)}, pickup ${Tune.labelOf(Pick, brushPick)}`
 }
 
-/** The rows of options that show: the well options, or the paint options
- * above the brush options. */
-let openRows = (pad: t): array<Tray.row> =>
-  switch pad.wellRow {
-  | Some(index) => [WellRow(index)]
-  | None => [
-      // The brush options lie over the paint options (Anna, 2026-12-26).
-      ...pad.brushRow ? [Tray.BrushRow] : [],
-      ...pad.paintRow->Option.mapOr([], row => [row]),
-      ...pad.paintRow == None ? [] : pad.subRow->Option.mapOr([], row => [row]),
-      ...tunes(pad) ? Tune.knobs->Array.map(knob => Tray.TuneRow(knob)) : [],
-    ]
-  }
+/** The rows of options that show: the well options, the brush options and the
+ * paint options, then the paper or the palette options. */
+let openRows = (pad: t): array<Tray.row> => [
+  ...pad.wellRow->Option.mapOr([], index => [Tray.WellRow(index)]),
+  // The brush options lie over the paint options (Anna, 2026-12-26).
+  ...pad.brushRow ? [Tray.BrushRow] : [],
+  ...pad.paintRow->Option.mapOr([], row => [row]),
+  ...pad.paintRow == None ? [] : pad.subRow->Option.mapOr([], row => [row]),
+  ...tunes(pad) ? Tune.knobs->Array.map(knob => Tray.TuneRow(knob)) : [],
+]
+
+/** The board of the palette holds no paint. */
+let isUnpainted = (pad: t, number) => {
+  // The paint changes in place: a view hears its count.
+  pad.painted->ignore
+  number == pad.settings.palette
+    ? Board.isEmpty(pad.board)
+    : pad.settings.boards[number]->Option.getOr("") == ""
+}
+
+/** The palette options show. */
+let palettesShow = (pad: t) => pad.paintRow != None && pad.subRow == Some(PaletteRow)
+
+/** The copy and the paste show on the board: it takes no paint meanwhile (Anna,
+ * 2026-12-28). */
+let boardMenu = (pad: t) => palettesShow(pad) && !pad.boardShut && pad.boardBox == None
+
+/** Undo has something to take back, and redo something to give: in the palettes
+ * while their options show, else in the drawing. */
+let undoes = (pad: t) => palettesShow(pad) ? pad.palettesPast != [] : pad.undoable
+let redoes = (pad: t) => palettesShow(pad) ? pad.palettesFuture != [] : pad.redoable
+
+/** The palette holds no well. */
+let isBare = (pad: t, number) =>
+  (number == pad.settings.palette ? pad.wells : pad.settings.palettes[number]->Option.getOr([]))
+  ->Array.every(well => well == None)
 
 /** The cells of the rows of options that show, one row after the other. */
 let optionCells = (pad: t) => openRows(pad)->Array.flatMap(row => rowCells(pad, row))
 
-/** The options that open from the line button and from the color button: the
- * index of the first and of the last, among the cells that show. The paper row
+/** The options that open from a well, from the line button and from the color
+ * button: the index of the first and of the last, among the cells that show. The paper row
  * goes with the paint options. */
 let linkedOptions = (pad: t): array<(Tray.cell, int, int)> => {
   let from = ref(0)
@@ -1692,9 +1759,10 @@ let linkedOptions = (pad: t): array<(Tray.cell, int, int)> => {
     from := first + rowCells(pad, row)->Array.length
     let last = from.contents - 1
     switch (row, links->Array.at(-1)) {
+    | (WellRow(index), _) => links->Array.push((Tray.Well(index), first, last))
     | (BrushRow, _) => links->Array.push((Tray.LineButton, first, last))
     | (PaintRow, _) => links->Array.push((Tray.PenCell, first, last))
-    | (PaperRow, Some((button, start, _))) =>
+    | (PaperRow | PaletteRow, Some((button, start, _))) =>
       links->Array.setUnsafe(links->Array.length - 1, (button, start, last))
     | _ => ()
     }
@@ -1710,7 +1778,7 @@ let marginOf = (page: Pages.t) =>
 /** The sign of a switch of the options, and whether it is on: a toggle that
  * is on has a thin circle. The rows show how many of them show, the guides
  * and the margin width their kind, the spacing its distance in mm, and the
- * drop its level. The spacing is on while the pen moves on it. */
+ * drop its level. */
 let extraSign = (pad: t, extra: Tray.extra) =>
   switch extra {
   | Rows => (`rows ${pad.wellRows->Int.toString}`, false)
@@ -1723,13 +1791,14 @@ let extraSign = (pad: t, extra: Tray.extra) =>
   | ClearPaper => ("clear paper", false)
   | Sheets => ("pages", pad.page.on)
   | Guides => (pad.page.guides == "none" ? "no guides" : pad.page.guides, false)
-  | Spacing => (
-      `spacing ${pad.page.spacing->Float.toString}`,
-      switch pad.tray {
-      | Spacing(_) => true
-      | _ => false
-      },
-    )
+  | Spacing => (`spacing ${pad.page.spacing->Float.toString}`, false)
+  | Help => ("help", false)
+  | Numbers => (`number ${(pad.settings.palette + 1)->Int.toString}`, pad.subRow == Some(PaletteRow))
+  | CopyPalette => ("copy", pad.copying != NoCopy)
+  | ResetPalette => ("reset", false)
+  | EmptyPalette => ("clear", false)
+  | CopyBoard => ("copy board", false)
+  | PasteBoard => ("paste board", false)
   | Margin => (marginOf(pad.page), false)
   | Gravity => ("gravity", pad.settings.gravity)
   | Shape => (
@@ -1740,7 +1809,7 @@ let extraSign = (pad: t, extra: Tray.extra) =>
       },
     )
   | WetPaper => chosenLines(pad) != [] ? ("pixels", false) : ("wet", painting(pad))
-  | Drop => (pad.settings.drop == "empty" && !levelless(pad) ? "smudge" : "refill", false)
+  | Drop => (pad.settings.drop == "empty" && !smudgeless(pad) ? "smudge" : "refill", false)
   | Fingers => ("finger", pad.finger)
   }
 
@@ -1755,6 +1824,8 @@ let wellKeeps = (pad: t, keep: Tray.keep) =>
       | KeepOpacity => well->Option.flatMap(well => well.opacity) != None
       | KeepPressure => well->Option.flatMap(well => well.pressure) == Some(true)
       | KeepBrush => well->Option.flatMap(well => well.mix) != None
+      | KeepTeacher => well->Option.flatMap(well => well.teacher) == Some(true)
+      | KeepZoom => well->Option.flatMap(well => well.screenWidth) == Some(true)
       | Clears => false
       }
     }
@@ -1867,7 +1938,7 @@ let trayShape = (pad: t): Tray.shape => {
   icons: openRows(pad)->Array.map(row => rowCells(pad, row)->Array.length),
   help: pad.help,
   board: boardRows(pad),
-  soaked: painting(pad),
+  soaked: painting(pad) || boardFree(pad),
 }
 
 /** The tray inside the window less its insets, or at its bottom when it is
@@ -1886,6 +1957,9 @@ let takesShared = (pad: t, saved: JSON.t) => {
   let shared = read(saved)
   Tilia.batch(() => {
     wells->Array.forEachWithIndex((well, index) => pad.wells->Array.setUnsafe(index, well))
+    pad.copying = NoCopy
+    pad.palettesPast = []
+    pad.palettesFuture = []
     pad.board = readBoard(Some(saved))
     pad.painted = pad.painted + 1
     pad.settings = {
@@ -1900,6 +1974,7 @@ let takesShared = (pad: t, saved: JSON.t) => {
       finger: now.finger,
       fingerChosen: now.fingerChosen,
       zoomChosen: now.zoomChosen,
+      zoomWell: now.zoomWell,
       boardOpen: now.boardOpen,
     }
   })
@@ -1926,6 +2001,7 @@ let takesDevice = (pad: t, saved: JSON.t) => {
       fingerChosen: held.fingerChosen,
       screenWidth: (pad.mobile && !held.zoomChosen) || held.screenWidth,
       zoomChosen: held.zoomChosen,
+      zoomWell: held.zoomWell,
       boardOpen: held.boardOpen,
     }
     if !pad.mobile {
@@ -2012,6 +2088,7 @@ let cellMiddle = (pad: t, cell: Tray.cell): option<Gesture.spot> => {
   | cell if Tray.inBar(layout.shape, cell) && (cell != Extra(WetPaper) || pad.wet) =>
     Some(Tray.barMiddle(layout, cell))
   | Grip => Some(Tray.handleMiddle(layout))
+  | Extra(CopyBoard | PasteBoard) => boardMenu(pad) ? Some(Tray.boardButtonAt(layout, cell)) : None
   | Bar => Some(Tray.barSpace(layout))
   | Board => {
       let {x, y, w, h} = Tray.boardOf(layout)
@@ -2067,7 +2144,6 @@ let trayContext = (pad: t): Tray.context => {
   eraser: pad.settings.eraser,
   eraserOpacity: pad.settings.eraserOpacity,
   erasing: pad.settings.tool == "eraser",
-  spacing: pad.page.spacing,
   shape: (pad.settings.brushForm, pad.settings.brushAngle),
   color: index =>
     Color.ofHex(
@@ -2076,7 +2152,6 @@ let trayContext = (pad: t): Tray.context => {
         wellOf(pad, index)->Option.flatMap(well => well.color)->Option.getOr(trayPen(pad).color),
       ),
     ),
-  fixed: index => fixed(pad, index),
   finger: pad.finger,
   boardRows: boardRows(pad),
   boardCell: trayWidth(pad) /. Int.toFloat(Board.cols),
@@ -2090,6 +2165,7 @@ let trayContext = (pad: t): Tray.context => {
   offerAt: offer => Tray.offerPlace(trayLayout(pad), offer),
   help: pad.help,
   helped: pad.helped,
+  brushRow: pad.brushRow,
   brushes: pad.brushes,
   pixels: pixelsBy(pad),
   mixGrid: Tray.mixGridOf(trayLayout(pad), ~window=pad.window),
@@ -2497,6 +2573,8 @@ let make = (
   // show what the lift would give: the way they changed, and what they show.
   let pending: ref<option<array<Pile.change<stroke>>>> = ref(None)
   let showing: ref<option<Tray.reach>> = ref(None)
+  // A step of undo of the board opens the palette of that board. Set below.
+  let opensFor: ref<(t, int) => unit> = ref((_, _) => ())
   let tells = (pad: t) =>
     onSettings(
       saving(pad.settings, pad.wells, pad.trayAt, ~hidden=pad.trayHidden, ~board=pad.board),
@@ -2605,14 +2683,15 @@ let make = (
     }
     // The board gives its paint back, and the brush the paint it held, unless
     // the person filled the brush since (Anna, 2026-12-24).
-    let board = moment.board->Option.map(({cells, brush, now}) => {
+    let board = moment.board->Option.map(({palette, cells, brush, now}) => {
+      opensFor.contents(pad, palette)
       let cells = Board.swaps(pad.board, cells)
       if pad.brush == now {
         pad.brush = brush
       }
       pad.painted = pad.painted + 1
       tells(pad)
-      {cells, brush: now, now: brush}
+      {palette, cells, brush: now, now: brush}
     })
     if board == None {
       pad.selection = []
@@ -3659,8 +3738,9 @@ let make = (
           : None
       }
     }
+  // A locked well keeps the Teacher color of its place.
   let setsWell = (pad: t, index, well: option<Tray.well>) => {
-    pad.wells->Array.setUnsafe(index, well)
+    pad.wells->Array.setUnsafe(index, well->Option.map(well => Tray.locked(well, index)))
     tells(pad)
   }
   let restyling = (pad: t, well: Tray.well) =>
@@ -3731,6 +3811,8 @@ let make = (
     }
     // A color chosen with the smudge puts the refill on (Anna, 2026-12-23).
     let taken = well.color != None ? {...taken, drop: "half"} : taken
+    let (screenWidth, zoomWell) = Tray.zoomAfter(well, ~zoom=settings.screenWidth, ~byWell=settings.zoomWell)
+    let taken = tap ? {...taken, screenWidth, zoomWell} : taken
     setting(
       pad,
       tap ? {...taken, pressure: Tray.pressureAfter(well, ~pressure=settings.pressure)} : taken,
@@ -3756,12 +3838,14 @@ let make = (
   let paints = (pad: t) => pad.painted = pad.painted + 1
   // The cells of the board and the brush, at the start of a touch that paints.
   let boardBefore = ref(None)
+  // The drop as it was when the paint options freed the board.
+  let dropBefore = ref("half")
   // A touch that changed the board is one step of undo.
   let keepsPaint = (pad: t) => {
     boardBefore.contents->Option.forEach(((before, brush)) => {
       let cells = Board.changedSince(pad.board, before)
       if cells != [] {
-        keeps(pad, {way: Local([]), patch: None, board: {cells, brush, now: pad.brush}})
+        keeps(pad, {way: Local([]), patch: None, board: {palette: pad.settings.palette, cells, brush, now: pad.brush}})
       }
     })
     boardBefore := None
@@ -3835,6 +3919,10 @@ let make = (
           let well = now.color != settings.color ? {...well, color: now.color} : well
           let well = now.width != settings.width ? {...well, width: now.width} : well
           let well = now.opacity != settings.opacity ? {...well, opacity: now.opacity} : well
+          let well =
+            now.screenWidth != settings.screenWidth && index >= Tray.perRow
+              ? now.screenWidth ? {...lined(pad, well), screenWidth: true} : {...well, screenWidth: ?None}
+              : well
           let well = now.mix != settings.mix ? {...well, mix: now.mix, brush: ?pad.hostBrush} : well
           now.pressure != settings.pressure
             ? now.pressure ? {...lined(pad, well), pressure: true} : {...well, pressure: ?None}
@@ -3848,6 +3936,103 @@ let make = (
     if !pad.mobile && pad.settings.boardOpen == pad.boardShut {
       setting(pad, {...pad.settings, boardOpen: !pad.boardShut})
     }
+  // All the wells change at once.
+  let fillsWells = (pad: t, wells: array<option<Tray.well>>) =>
+    Array.fromInitializer(~length=Tray.wells, index => index)->Array.forEach(index =>
+      pad.wells->Array.setUnsafe(index, wells[index]->Option.flatMap(well => well))
+    )
+  // A palette opens: the wells of the one before go to the settings, and with
+  // `copies` they stay in the tray too, as the wells of the new one. Each palette has
+  // its own board (Anna, 2026-12-28), which a copy of the wells leaves as it is.
+  let givesBoard = (pad: t, paint) => {
+    pad.board = Board.decode(paint)
+    paints(pad)
+  }
+  let opensPalette = (pad: t, number, ~copies=false) => {
+    let {palette, palettes, boards} = pad.settings
+    if number != palette {
+      keepsPaint(pad)
+      let paint = boards[number]->Option.getOr("")
+      let boards = Array.fromInitializer(~length=Tray.numbers, index =>
+        index == palette ? Board.encode(pad.board) : index == number ? "" : boards[index]->Option.getOr("")
+      )
+      givesBoard(pad, paint)
+      let next = palettes[number]->Option.getOr([])
+      let all = Array.fromInitializer(~length=Tray.numbers, index =>
+        index == palette
+          ? pad.wells->Array.copy
+          : index == number
+          ? []
+          : palettes[index]->Option.getOr([])
+      )
+      if !copies {
+        fillsWells(pad, next)
+      }
+      pad.wellRow = None
+      setting(pad, {...pad.settings, palette: number, palettes: all, boards})
+      refits(pad)
+    }
+  }
+  opensFor := ((pad, number) => opensPalette(pad, number))
+  let palettesOf = (pad: t): palettes => {
+    number: pad.settings.palette,
+    closed: pad.settings.palettes,
+    boards: pad.settings.boards,
+    paint: Board.encode(pad.board),
+    wells: pad.wells->Array.copy,
+  }
+  // A copy, a reset or a clearing of a palette is one step of its own undo.
+  let marksPalettes = (pad: t) => {
+    pad.palettesPast = [...pad.palettesPast, palettesOf(pad)]
+    pad.palettesFuture = []
+  }
+  let restoresPalettes = (pad: t, {number, closed, boards, wells, paint}: palettes) => {
+    givesBoard(pad, paint)
+    fillsWells(pad, wells)
+    pad.wellRow = None
+    pad.copying = NoCopy
+    setting(pad, {...pad.settings, palette: number, palettes: closed, boards})
+    refits(pad)
+  }
+  let undoesPalettes = (pad: t) =>
+    pad.palettesPast->Array.at(-1)->Option.forEach(before => {
+      let now = palettesOf(pad)
+      pad.palettesPast = pad.palettesPast->Array.slice(~start=0, ~end=-1)
+      pad.palettesFuture = [...pad.palettesFuture, now]
+      restoresPalettes(pad, before)
+    })
+  let redoesPalettes = (pad: t) =>
+    pad.palettesFuture->Array.at(-1)->Option.forEach(after => {
+      let now = palettesOf(pad)
+      pad.palettesFuture = pad.palettesFuture->Array.slice(~start=0, ~end=-1)
+      pad.palettesPast = [...pad.palettesPast, now]
+      restoresPalettes(pad, after)
+    })
+  let replaces = (pad: t, wells) => {
+    marksPalettes(pad)
+    fillsWells(pad, wells)
+    tells(pad)
+  }
+  let leavesPalettes = (pad: t) => {
+    pad.copying = NoCopy
+    pad.palettesPast = []
+    pad.palettesFuture = []
+  }
+  // The board became free, or is no longer: the smudge that the person turned on
+  // for it goes with the paint options (Anna, 2026-12-28). A smudge of before, for
+  // the page, stays while the pen paints.
+  let frees = (pad: t) =>
+    if boardFree(pad) {
+      dropBefore := pad.settings.drop
+    } else if pad.settings.drop == "empty" && (!painting(pad) || dropBefore.contents != "empty") {
+      pad.brush = None
+      setting(pad, {...pad.settings, drop: "half"})
+    }
+  let opensSub = (pad: t, row: Tray.row) => {
+    pad.subRow = pad.subRow == Some(row) ? None : Some(row)
+    leavesPalettes(pad)
+    refits(pad)
+  }
   let rec appliesTray = (pad: t, action: Tray.action) => {
     // A tap on a well closes the well options, and the rows under them show
     // again.
@@ -3895,12 +4080,6 @@ let make = (
           : swatches(pad, index, color)
       }
     | Colors(index, color) if Tray.isSwatch(index) => swatches(pad, index, Color.hex(color))
-    | Takes(index) if fixed(pad, index) =>
-      switch fixedLine(pad, index) {
-      | Some(width) => takesWell(pad, {width: width})
-      | None if index < 5 => takesWell(pad, {color: Tray.teacher(index)})
-      | None => ()
-      }
     // The dial of a well sets the well, and the pen or the selected lines.
     // The line button is the dial of the pen: it sets no well.
     | Dials(index, width, opacity) => {
@@ -3953,6 +4132,9 @@ let make = (
         }
         setting(pad, {...pad.settings, pressure: on})
       }
+    // While the palette options show, undo and redo work on the palettes.
+    | Acts(Undo) if palettesShow(pad) => undoesPalettes(pad)
+    | Acts(Redo) if palettesShow(pad) => redoesPalettes(pad)
     | Acts(Undo | Redo) if pad.soaking != None => ()
     | (Flips(WetPaper) | Pixels) if pad.soaking != None => ()
     // The person makes pixels to paint on them: the pen then paints, with its
@@ -4010,38 +4192,62 @@ let make = (
       }
     // A tap on the color opens the paint options or closes them, and a tap on
     // the line the brush options: the two may show at once. The page row
-    // belongs to the paint options. Over the well options, a tap closes them
-    // and opens its row.
+    // belongs to the paint options. The well options stay above the brush options.
     | Toggles(row) => {
-        let over = pad.wellRow != None
-        pad.wellRow = None
         switch row {
-        | PaintRow | PaperRow =>
-          pad.paintRow = over || pad.paintRow == None ? Some(PaintRow) : None
-        | BrushRow => pad.brushRow = over || !pad.brushRow
+        | PaintRow | PaperRow | PaletteRow => {
+            // Over the well options, a tap on the color closes both (Anna, 2026-12-28).
+            pad.paintRow = pad.paintRow == None && pad.wellRow == None ? Some(PaintRow) : None
+            pad.wellRow = None
+            leavesPalettes(pad)
+            frees(pad)
+          }
+        // The help closes with the brush options, where its sign lies.
+        | BrushRow => {
+            pad.brushRow = !pad.brushRow
+            if !pad.brushRow {
+              pad.help = false
+              pad.helped = None
+            }
+          }
         | WellRow(_) | TuneRow(_) => ()
         }
         refits(pad)
       }
     // The paper and the palette open their options under the paint
     // options, one at a time, and a second tap closes them.
-    | Flips(Paper) => {
-        pad.subRow = pad.subRow == Some(PaperRow) ? None : Some(PaperRow)
-        refits(pad)
+    | Flips(Paper) => opensSub(pad, PaperRow)
+    | Flips(Numbers) => opensSub(pad, PaletteRow)
+    // A second tap on the copy stops it.
+    | Flips(CopyPalette) => pad.copying = pad.copying == NoCopy ? CopyWaits : NoCopy
+    | Flips(ResetPalette) => replaces(pad, Tray.first())
+    | Flips(EmptyPalette) => replaces(pad, Tray.bare())
+    // The copy goes to a number: a palette in use asks for a second tap.
+    | Opens(number) =>
+      switch pad.copying {
+      | NoCopy => opensPalette(pad, number)
+      | _ if number == pad.settings.palette => pad.copying = NoCopy
+      | copying if copying == CopyAsks(number) || isBare(pad, number) => {
+          pad.copying = NoCopy
+          marksPalettes(pad)
+          opensPalette(pad, number, ~copies=true)
+        }
+      | _ => pad.copying = CopyAsks(number)
       }
-    // The palette goes from the ring to the Teacher colors and the hexagons,
-    // and back: nothing else to set.
+    | Flips(CopyBoard) => pad.paintKept = Some(Board.encode(pad.board))
+    | Flips(PasteBoard) =>
+      pad.paintKept->Option.forEach(paint => {
+        marksPalettes(pad)
+        givesBoard(pad, paint)
+        tells(pad)
+      })
+    // From the ring to the hexagons, and back: nothing else to set.
     | Flips(Palettes) => {
         let at = Tray.pickers->Array.indexOf(pad.settings.picker)
-        setting(pad, {...pad.settings, picker: Tray.pickers->Array.getUnsafe(mod(at + 1, 3))})
+        setting(pad, {...pad.settings, picker: Tray.pickers->Array.getUnsafe(mod(at + 1, Array.length(Tray.pickers)))})
         refits(pad)
       }
     | Flips(ClearPaper) => desks(pad, "")
-    | OpensPalette => {
-        pad.wellRow = None
-        pad.paintRow = Some(PaintRow)
-        refits(pad)
-      }
     | OpensWell(index) => {
         pad.wellRow = Some(index)
         refits(pad)
@@ -4077,6 +4283,15 @@ let make = (
                 on ? {...lined(pad, well), pressure: true} : {...well, pressure: ?None}
               )
             }
+          | KeepZoom => {
+              let on = held.screenWidth != Some(true)
+              changesWell(pad, index, well =>
+                on ? {...lined(pad, well), screenWidth: true} : {...well, screenWidth: ?None}
+              )
+            }
+          // A well that is free again keeps the Teacher color.
+          | KeepTeacher =>
+            setsWell(pad, index, Some({...held, teacher: ?(held.teacher == Some(true) ? None : Some(true))}))
           // The brush and its mixing mode are one option.
           | KeepBrush =>
             changesWell(pad, index, well =>
@@ -4096,7 +4311,10 @@ let make = (
         if rows > 0 && rows != pad.boardSize {
           pad.settings = {...pad.settings, boardSize: rows}
         }
-        pad.boardShut = rows == 0
+        if pad.boardShut != (rows == 0) {
+          pad.boardShut = rows == 0
+          frees(pad)
+        }
         keepsBoard(pad)
         refits(pad)
       }
@@ -4106,10 +4324,11 @@ let make = (
     // A tap on the handle opens the board at its last size, or closes it.
     | Handles => {
         pad.boardShut = !pad.boardShut
+        frees(pad)
         keepsBoard(pad)
         refits(pad)
       }
-    | EntersHelp(cell) | Helps(cell) => {
+    | Helps(cell) => {
         pad.help = true
         pad.helped = Some(cell)
         refits(pad)
@@ -4121,11 +4340,15 @@ let make = (
       }
     | Flips(Rows) => {
         setting(pad, {...pad.settings, rows: pad.wellRows == 2 ? 1 : pad.wellRows == 1 ? 0 : 2})
+        // The options of a well go with its row.
+        if pad.wellRow->Option.mapOr(false, index => index >= pad.wellRows * Tray.perRow) {
+          pad.wellRow = None
+        }
         refits(pad)
       }
     // A tap goes from the refill to the smudge, and back (Anna, 2026-12-23).
     // The refill fills the brush at once, and the smudge cleans it.
-    | Flips(Drop) if levelless(pad) => ()
+    | Flips(Drop) if smudgeless(pad) => ()
     | Flips(Drop) => {
         let drop = next(Tray.drops, pad.settings.drop)
         pad.brush = drop == "empty" ? Some({color: None, load: 0.}) : None
@@ -4139,11 +4362,18 @@ let make = (
     | Flips(Pick) => ()
     | Flips(Sheets) => paging(pad, {...pad.page, on: !pad.page.on})
     | Flips(Guides) => paging(pad, {...pad.page, guides: next(Pages.guideKinds, pad.page.guides)})
-    | Flips(Spacing | Shape) => ()
+    // A tap goes to the next spacing, narrower, then back to the widest (Anna,
+    // 2026-12-27). Refused: a drag, which nobody found.
+    | Flips(Spacing) => paging(pad, {...pad.page, spacing: Pages.nextSpacing(pad.page.spacing)})
+    | Flips(Help) => {
+        pad.help = true
+        pad.helped = Some(Extra(Help))
+        refits(pad)
+      }
+    | Flips(Shape) => ()
     // The whole drag shows one outline.
     | Outlines => pad.outline = Date.now()
     | Shapes((brushForm, brushAngle)) => setting(pad, {...pad.settings, brushForm, brushAngle})
-    | Spaces(spacing) => paging(pad, {...pad.page, spacing})
     // The margin goes from wide to narrow, then to none, and back to wide.
     | Flips(Margin) =>
       paging(
@@ -4155,7 +4385,7 @@ let make = (
         },
       )
     | Flips(Zoom) =>
-      setting(pad, {...pad.settings, screenWidth: !pad.settings.screenWidth, zoomChosen: true})
+      setting(pad, {...pad.settings, screenWidth: !pad.settings.screenWidth, zoomChosen: true, zoomWell: false})
     | Flips(Gravity) => setting(pad, {...pad.settings, gravity: !pad.settings.gravity})
     // With brushes of the host, the host turns the brush on or off.
     | Flips(WetPaper) if pad.brushes != [] => {
@@ -4266,7 +4496,11 @@ let make = (
       }
     // The board ignores the drop: only a tap fills the brush, and the lift
     // keeps its load, as in the croquis.
+    // With the smudge, the lift cleans the brush, as on wet paper.
     | Lifts(_) => {
+        if !rubs.contents && pad.settings.drop == "empty" && boardFree(pad) {
+          pad.brush = Some({color: None, load: 0.})
+        }
         rubs := false
         keepsPaint(pad)
         tells(pad)
@@ -4285,6 +4519,11 @@ let make = (
       }
     }
   let tray = (pad: t, event: Tray.event) => {
+    let event = switch event {
+    // Under its copy and its paste, the board takes no paint.
+    | Tray.Down(pointer, Board) if boardMenu(pad) && !pad.help => Tray.Down(pointer, Page)
+    | _ => event
+    }
     switch event {
     | Tray.Down({kind: Pen}, _) => watches(pad, Freeze.start)
     | _ => ()
@@ -4568,6 +4807,10 @@ let make = (
     subRow: None,
     brushRow: false,
     wellRow: None,
+    copying: NoCopy,
+    palettesPast: [],
+    palettesFuture: [],
+    paintKept: None,
     wellRows: derived(pad => pad.settings.rows < 0 ? pad.mobile ? 0 : 2 : pad.settings.rows),
     boardSize: derived(pad => pad.settings.boardSize > 0 ? pad.settings.boardSize : Tray.smallBoard),
     // A phone opens the board at the start, a floating tray as the device
@@ -4620,6 +4863,7 @@ let make = (
     pages: derived(pagesOf),
     glaze: false,
     tokens: Ink.noTokens,
+    paperTokens: Ink.noTokens,
     undoable: false,
     redoable: false,
     erasing: None,
@@ -4654,7 +4898,7 @@ let make = (
                 pad.glide = None
                 // A touch on the page closes the hexagons of the palettes.
                 switch pad.tray {
-                | Picking({id: None}) | Brushing({id: None}) | Offering({id: None}) => pad.tray = Idle
+                | Picking({id: None}) | Brushing({id: None}) | Numbering({id: None}) | Offering({id: None}) => pad.tray = Idle
                 | _ => ()
                 }
               }

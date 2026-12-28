@@ -491,6 +491,26 @@ let marginIcon = (~wide, ~none=false) => {
   )
 }
 
+/** The paste: a sheet on a clipboard. */
+let pasteIcon = path("M9 6H6V20H18V6H15M9 4H15V8H9ZM9 12.5H15M9 16H13")
+/** The copy: a sheet over another. */
+let copyIcon = path("M9 9H19V19H9ZM15 5H5V15")
+/** The reset: the wells of a new tray, a full row over a row of lines. Refused
+ * (Anna, 2026-12-28): an arrow that turns back, which looked like undo. */
+let resetIcon = icon(
+  <>
+    {[6., 12., 18.]
+    ->Array.map(x => <circle key={number(x)} cx={number(x)} cy="8.5" r="2.4" fill="currentColor" stroke="none" />)
+    ->React.array}
+    {[6., 12., 18.]
+    ->Array.map(x => <circle key={number(x)} cx={number(x)} cy="15.5" r="1.9" />)
+    ->React.array}
+  </>,
+)
+
+/** The help: a question mark. Refused: a circle around it (Anna, 2026-12-27). */
+let helpIcon = largeIcon(<path d="M8 8.6A4 4 0 1 1 13.6 12.3C12.4 12.9 12 13.6 12 15M12 18.9V19" />)
+
 let handIcon = (~left) =>
   largeIcon(left ? <path d=handPath transform="matrix(-1 0 0 1 24 0)" /> : <path d=handPath />)
 
@@ -533,6 +553,13 @@ let extraName = (extra: Tray.extra) =>
   | WetPaper => "wet"
   | Drop => "drop"
   | Fingers => "finger"
+  | Help => "help"
+  | Numbers => "numbers"
+  | CopyPalette => "copy"
+  | ResetPalette => "reset"
+  | EmptyPalette => "clear"
+  | CopyBoard => "copy-board"
+  | PasteBoard => "paste-board"
   }
 
 let extras: array<Tray.extra> = [
@@ -553,6 +580,13 @@ let extras: array<Tray.extra> = [
   WetPaper,
   Drop,
   Fingers,
+  Help,
+  Numbers,
+  CopyPalette,
+  ResetPalette,
+  EmptyPalette,
+  CopyBoard,
+  PasteBoard,
 ]
 
 let tools: array<Tray.tool> = [Undo, Redo, Eraser, Paint, PressureTool, Picker]
@@ -564,10 +598,12 @@ let keepName = (keep: Tray.keep) =>
   | KeepOpacity => "opacity"
   | KeepPressure => "pressure"
   | KeepBrush => "brush"
+  | KeepTeacher => "teacher"
+  | KeepZoom => "zoom"
   | Clears => "empty"
   }
 
-let keeps: array<Tray.keep> = [KeepColor, KeepLine, KeepOpacity, KeepPressure, KeepBrush, Clears]
+let keeps: array<Tray.keep> = [KeepColor, KeepLine, KeepOpacity, KeepPressure, KeepBrush, KeepTeacher, KeepZoom, Clears]
 
 let testIdOf = (cell: Tray.cell) =>
   switch cell {
@@ -584,6 +620,7 @@ let testIdOf = (cell: Tray.cell) =>
   | Palette(picker) => `p:${picker}`
   | Mixer(mode) => `m:${mode->Int.toString}`
   | Brusher(brush) => `b:${brush->Int.toString}`
+  | Numbered(number) => `n:${number->Int.toString}`
   | Tuner(knob) => `u:${Tune.nameOf(knob)}`
   | Gap => "gap"
   | AllPixels => "all-pixels"
@@ -597,7 +634,7 @@ module Round = {
     let cell = Tray.Tool(tool)
     let on = tool == Eraser && pad.settings.tool == "eraser"
     <div
-      className={classOf(pad, "tray__round tray__tool", cell, ~on, ~idle=tool == Undo && !pad.undoable)}
+      className={classOf(pad, "tray__round tray__tool", cell, ~on, ~idle=tool == Undo && !Pad.undoes(pad))}
       dataTestId={testIdOf(cell)}
       style={around(Tray.barMiddle(layout, cell), Tray.sideButton(layout.shape))}
     >
@@ -636,7 +673,7 @@ module ColorButton = {
       }
     | _ => color
     }
-    let on = pad.wellRow == None && pad.paintRow != None
+    let on = pad.paintRow != None
     <div
       className={classOf(pad, "tray__round tray__color", PenCell, ~on)}
       dataTestId="pen"
@@ -663,7 +700,7 @@ module LineButton = {
     }
     let dot = Rings.clamp(shown, 1., size -. 8.)
     <div
-      className={classOf(pad, "tray__round tray__line", LineButton, ~on=pad.wellRow == None && pad.brushRow)}
+      className={classOf(pad, "tray__round tray__line", LineButton, ~on=pad.brushRow)}
       dataTestId="line"
       style={around(Tray.barMiddle(layout, LineButton), size)}
     >
@@ -714,26 +751,19 @@ module Cell = {
 }
 
 /** A well: a disc of its color, a dot of its line on white, its opacity as a
- * sign, or a dashed circle when it is empty. A ring around it while its
- * options show or while the eyedropper picks for it. Under the Teacher
- * colors, the first row shows them. */
+ * sign, or a dashed circle when it is empty. A ring around it while the
+ * eyedropper picks for it. */
 module Well = {
   @react.component
   let make = leaf((~pad: Pad.t, ~index: int) => {
     let layout = framed(pad)
     let size = Tray.metricsOf(layout.shape).well
-    let teacher = useComputed(() =>
-      Pad.fixed(pad, index) && Pad.fixedLine(pad, index) == None && index < Tray.perRow
-        ? Some(index < 5 ? Pad.shownColor(pad, Tray.teacher(index)) : "")
-        : None
-    )
-    let selected = useComputed(() => pad.wellRow == Some(index) || Pad.outlines(pad, index))
+    // The circle of its link marks the well whose options show. Refused (Anna,
+    // 2026-12-28): a thin ring with a white gap on it.
+    let selected = useComputed(() => Pad.outlines(pad, index))
     // The selected well shows at once what the ring or the line button give
     // it.
     let well = useComputed(() =>
-      switch Pad.fixedLine(pad, index) {
-      | Some(width) => Some(({width: width}: Tray.well))
-      | None =>
       pad.wellRow == Some(index) && !Pad.selects(pad)
         ? Pad.liveWell(pad, index)
         : Tray.shownWell(
@@ -742,7 +772,6 @@ module Well = {
             pad.wells[index]->Option.flatMap(well => well),
             ~selected=Pad.selects(pad),
           )
-      }
     )
     // Docked, the handle takes the place of the last well that shows.
     switch Tray.handleWell(layout.shape) == Some(index) ? None : Tray.wellMiddle(layout, index) {
@@ -760,22 +789,20 @@ module Well = {
             }}
           />
         let opacity = well->Option.flatMap(well => well.opacity)->Option.getOr(1.)
-        let (look, style, content) = switch (teacher, Tray.lookOf(well)) {
-        | (Some(""), _) => ("blank", place, React.null)
-        | (Some(color), _) => ("filled", {...place, background: Ink.opaque(color)}, React.null)
-        | (None, Filled(color)) => (
+        let (look, style, content) = switch Tray.lookOf(well) {
+        | Filled(color) => (
             "filled",
             {...place, background: cssOf(pad, color), opacity: number(opacity)},
             React.null,
           )
-        | (None, Dotted(color)) => ("dotted", place, dot(cssOf(pad, color), opacity))
-        | (None, Lined) => ("dotted", place, dot("#111", opacity))
-        | (None, Shaded(opacity)) => ("dotted", place, opacityIcon(opacity))
-        | (None, Signed(mix)) => ("dotted", place, mixDropIcon(Mix.modeOf(mix).sign))
-        | (None, Dashed) => ("empty", place, React.null)
+        | Dotted(color) => ("dotted", place, dot(cssOf(pad, color), opacity))
+        | Lined => ("dotted", place, dot("#111", opacity))
+        | Shaded(opacity) => ("dotted", place, opacityIcon(opacity))
+        | Signed(mix) => ("dotted", place, mixDropIcon(Mix.modeOf(mix).sign))
+        | Dashed => ("empty", place, React.null)
         }
         // A well that keeps its brush shows its mixing mode in the corner.
-        let badge = teacher == None ? Tray.badgeOf(well) : None
+        let badge = Tray.badgeOf(well)
         <Cell pad cell=Well(index) at base={`tray__well tray__well--${look}`} selected style>
           content
           {badge->Option.mapOr(React.null, mix =>
@@ -837,8 +864,7 @@ let optionFace = (pad: Pad.t, cell: Tray.cell) =>
     | Zoom => zoomIcon
     | Theme => themeIcon
     | Paper => paperIcon(Pad.wellOf(pad, Tray.deskSwatch)->Option.flatMap(well => well.color)->Option.map(Ink.opaque))
-    // The palette shows its kind: the ring, the Teacher colors or the
-    // hexagons.
+    // The palette shows its kind: the ring or the hexagons.
     | Palettes =>
       <span className="tray__kind">
         {sign(
@@ -858,9 +884,22 @@ let optionFace = (pad: Pad.t, cell: Tray.cell) =>
     | Shape => shapeIcon(~form=pad.settings.brushForm, ~angle=pad.settings.brushAngle, ~outline=pad.outline)
     | WetPaper if Pad.chosenLines(pad) != [] => pixelsIcon
     | WetPaper => Pad.painting(pad) ? mixDropIcon(Mix.modeOf(pad.settings.mix).sign) : dryIcon
-    | Drop => dropIcon(Pad.levelless(pad) ? "half" : pad.settings.drop, cssOf(pad, pad.settings.color))
+    | Drop => dropIcon(Pad.smudgeless(pad) ? "half" : pad.settings.drop, cssOf(pad, pad.settings.color))
     | Fingers => fingerIcon
+    | Help => helpIcon
+    | Numbers =>
+      <b className="tray__number boxed"> {React.string((pad.settings.palette + 1)->Int.toString)} </b>
+    | CopyPalette => copyIcon
+    | ResetPalette => resetIcon
+    | EmptyPalette => trashIcon
+    | CopyBoard => copyIcon
+    | PasteBoard => pasteIcon
     }
+  // A copy that waits for a second tap asks on the number.
+  | Numbered(number) =>
+    <b className="tray__number">
+      {React.string(`${(number + 1)->Int.toString}${pad.copying == CopyAsks(number) ? "?" : ""}`)}
+    </b>
   | Keep(keep) => {
       let held = pad.wellRow->Option.flatMap(index => Pad.wellOf(pad, index))
       let kept = Pad.wellKeeps(pad, keep)
@@ -887,6 +926,8 @@ let optionFace = (pad: Pad.t, cell: Tray.cell) =>
             )}
           </>
         }
+      | KeepTeacher => <span className="tray__kind"> {sign(~size=18, "teacher")} </span>
+      | KeepZoom => zoomIcon
       | Clears => trashIcon
       }
     }
@@ -902,6 +943,7 @@ let optionOn = (pad: Pad.t, cell: Tray.cell) =>
   | Well(index) => Tray.picksFor(pad.tray, index) || pad.wellRow == Some(index)
   | Extra(extra) => Pad.extraSign(pad, extra)->Pair.second
   | Keep(keep) => Pad.wellKeeps(pad, keep)
+  | Numbered(number) => number == pad.settings.palette
   | _ => false
   }
 
@@ -924,7 +966,11 @@ module Choice = {
     switch Tray.optionMiddle(layout, index) {
     | None => React.null
     | Some(at) =>
-      <Cell pad cell at base="tray__option" on={optionOn(pad, cell)} idle={cell == Tool(Redo) && !pad.redoable}>
+      <Cell pad cell at base="tray__option" on={optionOn(pad, cell)} idle={switch cell {
+        | Tool(Redo) => !Pad.redoes(pad)
+        | Numbered(number) => Pad.isBare(pad, number) && Pad.isUnpainted(pad, number)
+        | _ => false
+        }}>
         {optionFace(pad, cell)}
         {soakingRing(pad, cell)}
         // The finger hides the button: the shape shows above it.
@@ -1044,6 +1090,32 @@ module Paint = {
   })
 }
 
+/** The copy and the paste of the board, over a veil, while the palette options
+ * show (Anna, 2026-12-28). */
+module BoardMenu = {
+  @react.component
+  let make = leaf((~pad: Pad.t) =>
+    if Pad.boardMenu(pad) {
+      let layout = framed(pad)
+      let button = (cell: Tray.cell, ~idle=false) =>
+        <div
+          className={classOf(pad, "tray__round tray__tool", cell, ~idle)}
+          dataTestId={testIdOf(cell)}
+          style={around(Tray.boardButtonAt(layout, cell), Tray.boardButton(layout))}
+        >
+          {optionFace(pad, cell)}
+        </div>
+      <>
+        <div className="tray__veil" dataTestId="board" style={placeOf(Tray.boardOf(layout))} />
+        {button(Extra(CopyBoard))}
+        {button(Extra(PasteBoard), ~idle=pad.paintKept == None)}
+      </>
+    } else {
+      React.null
+    }
+  )
+}
+
 /** The handle: a pill with three dots, in the zone that takes a touch:
  * under the floating board, or docked in the cell of the last well, where
  * the pill is as wide as the cell. */
@@ -1066,7 +1138,7 @@ module Handle = {
   })
 }
 
-/** The links from the color and the line buttons to their options, behind the
+/** The links from a well, the color and the line buttons to their options, behind the
  * cells: see `Tray.linkOf`. */
 module Links = {
   @react.component
@@ -1075,7 +1147,11 @@ module Links = {
     let links =
       (pad.help ? [] : Pad.linkedOptions(pad))->Array.filterMap(((button, first, last)) =>
         Tray.linkOf(layout, button, ~first, ~last)->Option.map(link => (
-          button == LineButton ? "ink" : "paint",
+          switch button {
+          | LineButton => "ink"
+          | Well(_) => "well"
+          | _ => "paint"
+          },
           link,
         ))
       )
@@ -1083,7 +1159,7 @@ module Links = {
       <i key={`${kind} ${name}`} className={`tray__link tray__link--${name} tray__${kind}`} style />
     let halos = links->Array.map(((name, {ring, radius})) => part("halo", name, around(ring, 2. *. radius)))
     // From the last row to the first: the line of the paint goes under the lane
-    // of the ink (Anna, 2026-12-26). Refused: over it, through its options.
+    // of the ink (Anna, 2026-12-26), and both under the lane of the well. Refused: over it, through its options.
     let parts = links->Array.toReversed->Array.flatMap(((name, {lane, line})) => [
       part("lane", name, placeOf(lane)),
       part("stem", name, placeOf(line)),
@@ -1133,7 +1209,10 @@ module Body = {
       ->React.array}
       <HelpLine pad />
       {shape.board > 0
-        ? <Paint pad />
+        ? <>
+            <Paint pad />
+            <BoardMenu pad />
+          </>
         : React.null}
       <Handle pad />
     </>
@@ -1168,6 +1247,8 @@ let cellOf = (name: string): option<Tray.cell> =>
     name->String.slice(~start=2)->Int.fromString->Option.map(mode => Tray.Mixer(mode))
   } else if name->String.startsWith("b:") {
     name->String.slice(~start=2)->Int.fromString->Option.map(brush => Tray.Brusher(brush))
+  } else if name->String.startsWith("n:") {
+    name->String.slice(~start=2)->Int.fromString->Option.map(number => Tray.Numbered(number))
   } else if name->String.startsWith("t:") {
     tools
     ->Array.find(tool => toolName(tool) == name->String.slice(~start=2))
@@ -1259,7 +1340,7 @@ module Offer = {
         let layout = Pad.trayLayout(pad)
         let corner = frameCorner(pad)
         let {x, y} = Tray.offerPlace(layout, offer)
-        let idle = offer == RedoOffer ? !pad.redoable : pad.strokes == []
+        let idle = offer == RedoOffer ? !Pad.redoes(pad) : pad.strokes == []
         <div
           className={`tray__mixer tray__offer${on ? " at" : ""}${idle ? " idle" : ""}`}
           dataTestId={testIdOf(offer == RedoOffer ? Tool(Redo) : AllPixels)}
@@ -1300,6 +1381,33 @@ module BrushList = {
             {React.string(name)}
           </div>
         })
+        ->React.array
+      }
+    }
+  )
+}
+
+/** The menu of the palettes, while a hold on their number has it open. */
+module NumberMenu = {
+  @react.component
+  let make = leaf((~pad: Pad.t) =>
+    switch Tray.numberingOf(pad.tray) {
+    | None => React.null
+    | Some((at, on)) => {
+        let corner = frameCorner(pad)
+        Tray.numberPlaces(at, ~window=pad.window)
+        ->Array.mapWithIndex((place, number) =>
+          <div
+            key={number->Int.toString}
+            className={`tray__mixer tray__number${number == pad.settings.palette ? " on" : ""}${on == Some(number)
+                ? " at"
+                : ""}`}
+            dataTestId={testIdOf(Numbered(number))}
+            style={around({x: place.x -. corner.x, y: place.y -. corner.y}, Tray.numberSize)}
+          >
+            {React.string((number + 1)->Int.toString)}
+          </div>
+        )
         ->React.array
       }
     }
@@ -1479,6 +1587,7 @@ module Frame = {
       <Palettes pad />
       <MixGrid pad />
       <BrushList pad />
+      <NumberMenu pad />
       <Offer pad />
     </div>
   })

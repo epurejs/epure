@@ -8,7 +8,7 @@
 // an opacity and a line. A line is a width with its options, the pressure
 // and the drop. A tap gives the pen what the well holds. A hold opens the
 // well options: toggles of what the well keeps, which take the pen's values.
-// A long press on an option starts the help mode: a tap on any part of the
+// The question mark starts the help mode: a tap on any part of the
 // tray then shows its title and what it does, and does nothing else.
 // The ring is one band: the angle of the pen around its center gives the
 // hue. A crossing of its outer edge opens the square of
@@ -38,6 +38,8 @@ type well = Ink.well = {
   drop?: string,
   mix?: string,
   brush?: string,
+  screenWidth?: bool,
+  teacher?: bool,
 }
 
 /** What the pen holds now. */
@@ -72,6 +74,22 @@ type extra =
   | WetPaper
   | Drop
   | Fingers
+  /** The help mode: the way in with no long press. */
+  | Help
+  /** The number of the open palette: a tap opens the palette options, and a
+   * hold the menu of the numbers. */
+  | Numbers
+  | CopyPalette
+  | ResetPalette
+  | EmptyPalette
+  /** On the board, while the palette options show: its paint goes to the
+   * clipboard, or comes from it. */
+  | CopyBoard
+  | PasteBoard
+
+/** The copy of a palette: it waits for the number to go to, then for a second
+ * tap on a number whose palette is not empty. */
+type copying = NoCopy | CopyWaits | CopyAsks(int)
 
 /** How the wet button turns vector lines into pixels: by a tap, while lines
  * are selected; by a hold; or not. */
@@ -83,7 +101,16 @@ type offer = RedoOffer | PixelsOffer
 
 /** The toggles of the well options: what the well keeps, and the clearing
  * of the well. */
-type keep = KeepColor | KeepLine | KeepOpacity | KeepPressure | KeepBrush | Clears
+type keep =
+  | KeepColor
+  | KeepLine
+  | KeepOpacity
+  | KeepPressure
+  | KeepBrush
+  /** The lock of a well of the first row on the Teacher color of its place. */
+  | KeepTeacher
+  | KeepZoom
+  | Clears
 
 /** `Page` is the page out of the tray: only the eyedropper and the ring of
  * the color button hear the pen there. `PenCell` is the color button and
@@ -116,12 +143,15 @@ type cell =
   /** The row of a curve of the brush: its title, its curve and its
    * slider. */
   | Tuner(Tune.knob)
+  /** A palette, from 0, in the palette options and in the menu. */
+  | Numbered(int)
 
 /** A row of options under the wells. A tap on the color opens the paint
  * options, and the page in it opens the page row in their place. A tap on
  * the line opens the brush options: the two may show at once, the paint
- * options above. A hold on a well opens its options in place of both. */
-type row = PaintRow | BrushRow | PaperRow | WellRow(int) | TuneRow(Tune.knob)
+ * options above. A hold on a well opens its options above both (Anna,
+ * 2026-12-28; refused: in their place). */
+type row = PaintRow | BrushRow | PaperRow | PaletteRow | WellRow(int) | TuneRow(Tune.knob)
 
 /** An option of the drop that a line can hold. */
 type opt = Empty | Half | Full
@@ -160,8 +190,7 @@ let slop = 6.
 
 /** The ms a pointer stays still before its hold counts. The pen on a well,
  * or on the color button, has no stroke to wait for. A finger may still drag
- * the tray. A long press on an option, for the help, takes the time of a
- * ring. */
+ * the tray. */
 let holdOf = (cell: cell, kind: Gesture.kind) =>
   switch (cell, kind) {
   | (Well(_) | PenCell, Pen) => 150
@@ -174,10 +203,6 @@ let opacityBy = 0.1
 
 /** 28 px double the width, in four steps (Anna, 2026-12-26: 36 px was slow). */
 let widthStep = 7.
-
-/** A move of the pen on the spacing changes it one step for this many
- * pixels: up widens it. */
-let spacingStep = Rings.double
 
 /** A drag on the shape of the brush: up makes it irregular, then flat, 200 px from
  * a circle to the flattest, and a px to the right turns it by a degree. A half turn gives the same
@@ -232,14 +257,16 @@ type palette = {picker: string, sign: string, direction: int}
 
 let palettes = [
   {picker: "R", sign: "ring", direction: 0},
-  {picker: "T", sign: "teacher", direction: 4},
   {picker: "H", sign: "palette", direction: 5},
 ]
 
-/** Under the Teacher palette, the last two wells of the first row are
- * lines of a fixed width, with no color. The last one is a wide one, on a step
+/** The lock of the last two wells of the first row holds a line of a fixed
+ * width, and no color. The last one is a wide one, on a step
  * of the dial: 1.75 before, and 6 times that is 10.5 (Anna, 2026-12-26). */
 let fixedLines = [(5, 1.), (6, 10.)]
+
+/** The palettes of the tray, each with all its wells. */
+let numbers = 4
 
 let pickers = palettes->Array.map(palette => palette.picker)
 
@@ -286,7 +313,8 @@ let eraserWell = penWell + 1
  * 2026-12-26: the brush options had no room for the shape). The fill and
  * wet paper lie in the bar, docked too, and an option shows only once
  * (Anna, 2026-12-22). The things set once stand apart, at the far end: the
- * palette, the paper and the rows of wells. A left hand mirrors them. They
+ * ring or the hexagons, the paper, the rows of wells and the number of the
+ * palette. A left hand mirrors them. They
  * always fit one line of seven. */
 let paintCells = (~themeSwitch, ~mobile=false): array<cell> => {
   let most = [
@@ -295,7 +323,7 @@ let paintCells = (~themeSwitch, ~mobile=false): array<cell> => {
     // A phone has no pen: the finger mode is always on, with no switch.
     ...mobile ? [] : [Extra(Fingers)],
   ]
-  let once = [Extra(Palettes), Extra(Paper), Extra(Rows)]
+  let once = [Extra(Palettes), Extra(Paper), Extra(Rows), Extra(Numbers)]
   let free = perRow - Array.length(most) - Array.length(once)
   [...most, ...Array.make(~length=Math.Int.max(free, 0), Gap), ...once]
 }
@@ -311,34 +339,47 @@ let paperCells = (~pages): array<cell> => [
 ]
 
 
+/** The palette options, under the paint options: the four palettes, then the
+ * copy, the reset and the emptying of the open one (Anna, 2026-12-28). */
+let paletteCells: array<cell> = [
+  ...Array.fromInitializer(~length=numbers, index => Numbered(index)),
+  Extra(CopyPalette),
+  Extra(ResetPalette),
+  Extra(EmptyPalette),
+]
+
 /** The brush options: redo, the pressure, the gravity, the drop when the host
  * allows wet paper, the shape of the brush and the width on the screen, then the hand at the
  * far end, since it is set once (Anna, 2026-12-26): one line of seven. The width
- * of the eraser is the hold on the eraser of the bar. */
+ * of the eraser is the hold on the eraser of the bar. The help lies beside the
+ * hand (Anna, 2026-12-27). While the pen paints, the line is full: redo leaves
+ * it, since a hold on undo offers it too. */
 let brushCells = (~wet, ~soaked=false, ~shaped=false): array<cell> => {
   let most = [
-    Tool(Redo),
+    ...soaked && shaped ? [] : [Tool(Redo)],
     Tool(PressureTool),
     Extra(Gravity),
     ...shaped ? [Extra(Shape)] : [],
     // On wet paper, the drop lies in the bar, and the fill here.
-    ...wet ? [soaked ? Tool(Paint) : Extra(Drop)] : [],
+    ...soaked ? [Tool(Paint)] : wet ? [Extra(Drop)] : [],
     Extra(Zoom),
   ]
-  let free = perRow - 1 - Array.length(most)
-  [...most, ...Array.make(~length=Math.Int.max(free, 0), Gap), Extra(Hand)]
+  let free = perRow - 2 - Array.length(most)
+  [...most, ...Array.make(~length=Math.Int.max(free, 0), Gap), Extra(Help), Extra(Hand)]
 }
 
 /** The well options: what the well keeps, and the clearing of the well. A
  * well keeps no drop: wet paper is the whole page's, or none. It keeps the
  * brush and its mixing mode as one option, when the host allows wet paper
- * (Anna, 2026-12-24). */
-let keepCells = (~wet): array<cell> => [
+ * (Anna, 2026-12-24). At the far end, the lock on the Teacher color for the
+ * first row, or the zoom for the second, then the clearing (Anna, 2026-12-28). */
+let keepCells = (~wet, ~index): array<cell> => [
   Keep(KeepColor),
   Keep(KeepLine),
   Keep(KeepOpacity),
   Keep(KeepPressure),
-  ...wet ? [Keep(KeepBrush)] : [],
+  wet ? Keep(KeepBrush) : Gap,
+  Keep(index < perRow ? KeepTeacher : KeepZoom),
   Keep(Clears),
 ]
 
@@ -347,15 +388,6 @@ let keepCells = (~wet): array<cell> => [
  * try them). The row is one cell: its curve in the first column, and its
  * title and slider across the six others. */
 let tuneCells = (knob: Tune.knob): array<cell> => [Tuner(knob)]
-
-/** An option: a long press on it starts the help mode. The paper and the
- * page color are swatches, and their hold opens their ring. */
-let isOption = (cell: cell) =>
-  switch cell {
-  | Tool(Redo | PressureTool | Paint | Picker) | Keep(_) | Tuner(_) => true
-  | Extra(_) => true
-  | _ => false
-  }
 
 // The layout.
 
@@ -579,7 +611,8 @@ let columnX = (layout: layout, column: int, size: float) => mirrors(layout, colu
 /** The fill and the drop lie in the bar. */
 /** The bar's place after undo: the fill, or on wet paper the drop, which
  * Anna changes all the time there (2026-12-22); the fill then lies in the
- * brush options. */
+ * brush options. The same while the paint options leave the board free, for its
+ * smudge (Anna, 2026-12-28). */
 let barSlot = (shape: shape) => shape.soaked == Some(true) ? Extra(Drop) : Tool(Paint)
 
 let inBar = (shape: shape, cell: cell) => cell == barSlot(shape) || cell == Extra(WetPaper)
@@ -680,6 +713,27 @@ let mixAt = (grid: mixGrid, p: spot) =>
   ->Array.findIndex(place => Rings.dist(place, p) <= grid.pitch /. 2.)
   ->(index => index < 0 ? None : Some(index))
 
+/** The menu of the palettes, which a hold on their number opens: a row of rounds
+ * over the touch, or under it with no room above, inside the window. */
+let numberSize = 44.
+let numberPitch = 52.
+
+let numberPlaces = (at: spot, ~window: size): array<spot> => {
+  let half = numberPitch *. Int.toFloat(numbers) /. 2.
+  let x = Rings.clamp(at.x, half, Math.max(half, window.width -. half))
+  let y = at.y -. 64. > numberSize /. 2. ? at.y -. 64. : at.y +. 64.
+  Array.fromInitializer(~length=numbers, index => {
+    let place: spot = {x: x -. half +. (Int.toFloat(index) +. 0.5) *. numberPitch, y}
+    place
+  })
+}
+
+/** The palette of the menu under a point of the window. */
+let numberAt = (at: spot, p: spot, ~window) =>
+  numberPlaces(at, ~window)
+  ->Array.findIndex(place => Math.abs(p.x -. place.x) <= numberPitch /. 2. && Math.abs(p.y -. place.y) <= numberPitch /. 2.)
+  ->(index => index < 0 ? None : Some(index))
+
 /** The list of the brushes, which a long press on the drop opens: a column of
  * names over the touch, or under it with no room above, inside the window. */
 let brushSize: size = {width: 92., height: 40.}
@@ -756,7 +810,7 @@ let optionMiddle = (layout: layout, index: int): option<spot> => {
   }
 }
 
-/** The link from a button of the bar to its options: a ring around the button,
+/** The link from a button of the bar, or from a well, to its options: a ring around the button,
  * a line down from it, and a lane behind the options, all of one color (Anna,
  * 2026-12-26). Refused: a lane that grows up around its button: with both
  * open, the two buttons became one shape. */
@@ -768,15 +822,26 @@ let linkOf = (layout: layout, button: cell, ~first: int, ~last: int): option<lin
   let m = metricsOf(layout.shape)
   // Two lanes leave a third of the space between two rows.
   let out = m.space /. 3.
-  switch (optionMiddle(layout, first), optionMiddle(layout, last)) {
-  | (Some(from), Some(to_)) => {
-      let ring = barMiddle(layout, button)
-      let size = button == LineButton ? m.line : m.button
+  let middle = switch button {
+  | Well(index) => wellMiddle(layout, index)
+  | _ => Some(barMiddle(layout, button))
+  }
+  switch (middle, optionMiddle(layout, first), optionMiddle(layout, last)) {
+  | (Some(ring), Some(from), Some(to_)) => {
+      let size = switch button {
+      | LineButton => m.line
+      | Well(_) => m.well
+      | _ => m.button
+      }
       let top = from.y -. m.well /. 2. -. out
       let wide = m.well /. 6.
       Some({
         ring,
-        radius: size /. 2. +. m.gap *. 0.45,
+        // The circle of a well is its only mark, so it is larger (Anna, 2026-12-28).
+        radius: size /. 2. +. m.gap *. switch button {
+        | Well(_) => 0.95
+        | _ => 0.45
+        },
         line: {x: ring.x -. wide /. 2., y: ring.y, w: wide, h: top -. ring.y +. out},
         lane: {
           x: layout.place.x +. m.side /. 2.,
@@ -823,6 +888,15 @@ let boardOf = (layout: layout): box => {
     w: layout.width,
     h: high,
   }
+}
+
+/** The copy and the paste of the board, side by side in its middle: their size and
+ * their places. */
+let boardButton = (layout: layout) => Math.min(sideButton(layout.shape), Math.max(0., boardHeight(layout.shape, ~width=layout.width) -. 6.))
+let boardButtonAt = (layout: layout, cell: cell): spot => {
+  let {x, y, w, h} = boardOf(layout)
+  let aside = 0.8 *. boardButton(layout)
+  {x: x +. w /. 2. +. (cell == Extra(PasteBoard) ? aside : -.aside), y: y +. h /. 2.}
 }
 
 /** The width of the handle's zone in its strip. */
@@ -930,10 +1004,20 @@ let helpOf = (cell: cell) =>
     )
   | Tool(Picker) => (
       "Palettes",
-      "Tap to choose where the colors come from: the teacher's colors, the color ring or the paint board.",
+      "Tap to choose where the colors come from: the color ring or the paint board.",
     )
   | Extra(Paper) => ("Paper", "Tap to show the paper options: its color, the pages, their lines and the margin.")
-  | Extra(Palettes) => ("Palette", "Tap to go from the ring of colors to the Teacher colors and the hexagons.")
+  | Extra(Palettes) => ("Ring or hexagons", "Tap to choose what a press on the color opens: the ring of colors or the hexagons.")
+  | Extra(Numbers) => (
+      "Palette",
+      "Four palettes each hold their own wells and paint board. Tap to open their options, or hold and slide to a number.",
+    )
+  | Extra(CopyPalette) => ("Copy the palette", "Tap, then tap a number: all the wells go to that palette. A palette in use asks for a second tap.")
+  | Extra(ResetPalette) => ("Reset the palette", "Tap to put back the wells of a new tray. Undo takes it back.")
+  | Extra(EmptyPalette) => ("Empty the palette", "Tap to clear all the wells of this palette. Undo takes it back.")
+  | Extra(CopyBoard) => ("Copy the paint", "Tap to copy the paint of this board, for the board of another palette.")
+  | Extra(PasteBoard) => ("Paste the paint", "Tap to replace the paint of this board by the copy. Undo takes it back.")
+  | Numbered(_) => ("Palette", "Tap to show the wells and the board of this palette.")
   | Extra(ClearPaper) => ("Clear the paper", "Tap to give the paper back its first color.")
   | Extra(WetPaper) => (
       "Paint or lines",
@@ -969,7 +1053,11 @@ let helpOf = (cell: cell) =>
     )
   | Extra(Sheets) => ("Pages", "Tap to show or hide pages under your drawing.")
   | Extra(Guides) => ("Guide lines", "Tap to show lines, squares or nothing on the pages.")
-  | Extra(Spacing) => ("Line spacing", "Drag up or down to set the space between the guide lines.")
+  | Extra(Spacing) => ("Line spacing", "Tap to bring the guide lines closer, then to go back to the widest.")
+  | Extra(Help) => (
+      "Help",
+      "Tap any part of the tray to read what it does. Tap the question mark to go back to drawing.",
+    )
   | Extra(Margin) => ("Margin", "Tap to go from a wide margin to a narrow one, then to none.")
   | Keep(KeepColor) => (
       "Keep the color",
@@ -990,6 +1078,14 @@ let helpOf = (cell: cell) =>
   | Keep(KeepBrush) => (
       "Keep the brush",
       "A circle shows that the well keeps the brush and how its paint mixes. Tap to give it the pen's, and tap again to take it away.",
+    )
+  | Keep(KeepTeacher) => (
+      "Teacher color",
+      "A circle shows that the well is locked to its teacher color, which stays readable on any page. Tap to lock it or to free it.",
+    )
+  | Keep(KeepZoom) => (
+      "Same size on screen",
+      "A circle shows that the well's line looks as thick on the screen at any zoom. Tap to turn it on or off.",
     )
   | Keep(Clears) => ("Empty the well", "Tap to clear everything the well keeps.")
   | Mixer(mode) => {
@@ -1013,18 +1109,15 @@ let helpOf = (cell: cell) =>
   | Palette(_) | Page | Gap => ("", "")
   }
 
-/** The first tray: the text color, the accent, red, blue and amber, then
+/** The first tray: the Teacher colors, which the person can change, then
  * three lines and a highlighter from the ninth well, where the second row of
  * the first tray started. */
 let first = (): array<option<well>> => {
-  let red = "#e5484dff"
-  let blue = "#3e8ef7ff"
   let amber = "#f5a524ff"
-  let colors = [text, Ink.accent, red, blue, amber]->Array.map(color => Some({color: color}))
   let lines = [1.5, 3., 8.]->Array.map(width => Some({width, opacity: 1.}))
   Array.fromInitializer(~length=wells, index =>
     if index < 5 {
-      colors->Array.getUnsafe(index)
+      Some({color: teacher(index)})
     } else if index >= tubes && index < tubes + 3 {
       lines->Array.getUnsafe(index - tubes)
     } else if index == tubes + 3 {
@@ -1035,6 +1128,9 @@ let first = (): array<option<well>> => {
   )
 }
 
+/** An empty palette. */
+let bare = (): array<option<well>> => Array.make(~length=wells, None)
+
 let isEmpty = (well: well) =>
   well.color == None && well.opacity == None && well.width == None && well.mix == None
 
@@ -1043,15 +1139,38 @@ let isEmpty = (well: well) =>
 let pressureAfter = (well: well, ~pressure) =>
   well.width == None ? pressure : well.pressure == Some(true)
 
+/** The same for the switch zoom, and whether a well turned it on: a line with no
+ * zoom takes back only the zoom of a well, never the one that the person chose. */
+let zoomAfter = (well: well, ~zoom, ~byWell) =>
+  switch well {
+  | {width: _, screenWidth: true} => (true, byWell || !zoom)
+  | {width: _} if byWell => (false, false)
+  | _ => (zoom, byWell)
+  }
+
+/** A well with its lock: the first five wells keep the Teacher color of their
+ * place, and the next two their line. A well of the second row has no lock. */
+let locked = (well: well, index) =>
+  if well.teacher != Some(true) {
+    well
+  } else if index < 5 {
+    {...well, color: teacher(index)}
+  } else {
+    switch fixedLines->Array.find(((at, _)) => at == index) {
+    | Some((_, width)) => {...well, width}
+    | None => {...well, teacher: ?None}
+    }
+  }
+
 /** A well as the tray keeps it. It keeps no drop: wet paper is the whole
- * page's. With no width, its pressure goes. With nothing left in it, it is
+ * page's. With no width, its pressure and its zoom go. With nothing left in it, it is
  * empty. */
 let kept = (well: well) => {
   let well = {...well, drop: ?None, brush: ?(well.mix == None ? None : well.brush)}
   if isEmpty(well) {
     None
   } else if well.width == None {
-    Some({...well, pressure: ?None})
+    Some({...well, pressure: ?None, screenWidth: ?None})
   } else {
     Some(well)
   }
@@ -1469,12 +1588,9 @@ type context = {
   /** The eraser is the tool: a touch on the color or the line button turns
    * it off first. */
   erasing: bool,
-  /** The distance of the page guides, in mm. */
-  spacing: float,
   /** The form of the brush, from 0 to 1, and its angle, in degrees. */
   shape: (float, float),
   color: int => Color.t,
-  fixed: int => bool,
   /** The finger mode: a finger draws, and acts on the tray as the pen.
    * Off, a finger on the tray only moves it. The host's option `finger`
    * turns it on. A finger paints the board, and rests on it to load the
@@ -1513,6 +1629,8 @@ type context = {
   /** In the help mode, the part whose help shows: a tap on it again leaves
    * the help mode. */
   helped: option<cell>,
+  /** The brush options show. */
+  brushRow: bool,
   /** The grid of the mixing modes, where it opens. */
   mixGrid: mixGrid,
   /** How the wet button turns vector lines into pixels now. */
@@ -1994,9 +2112,6 @@ type state =
   | Picking({id: option<int>, center: spot, on: option<string>})
   /** The pen paints on the board, and was last at `last`. */
   | Painting({id: int, last: spot})
-  /** The pen sets the spacing of the guides: it touched at `start`, on the
-   * spacing `base`, and the move gives `value`. */
-  | Spacing({id: int, start: spot, base: float, value: float})
   /** A drag shapes the brush: it touched at `start`, on the shape `base`. */
   | Shaping({id: int, start: spot, base: (float, float)})
   /** The eyedropper waits for the next touch of the pen. `target` is the
@@ -2027,8 +2142,9 @@ type state =
       moved: bool,
     })
   /** In the help mode, the pointer is down on a cell: the lift shows its
-   * help, and a long press leaves the help mode. */
-  | Asking({id: int, cell: cell, start: spot})
+   * help, and a long press leaves the help mode. `takes`: the pointer may give
+   * a well to the pen, as a finger does not in pen mode. */
+  | Asking({id: int, cell: cell, start: spot, takes: bool})
   /** The pointer drags the handle from `start`: the board had `from` rows,
    * and now `rows`. */
   | Resizing({id: int, start: spot, from: int, rows: int})
@@ -2038,6 +2154,8 @@ type state =
   /** The list of the brushes is open, over the touch `at`. `id` is the
    * pointer that slides on it, and `on` the brush under it. */
   | Brushing({id: option<int>, at: spot, on: option<int>})
+  /** The menu of the palettes is open, the same way. */
+  | Numbering({id: option<int>, at: spot, on: option<int>})
 
 type action =
   /** A tap: the pen takes what the well holds, or an empty well takes the
@@ -2075,6 +2193,8 @@ type action =
   | Pixels
   /** The pen takes this brush of the host, by its index, and paints with it. */
   | Brushes(int)
+  /** This palette opens, or takes the copy that waits. */
+  | Opens(int)
   /** The touch on a well ends with no hold: the pen takes the brush of the
    * well. Not at the touch: a switch of brushes soaks the lines, and a hold
    * could not take it back. */
@@ -2096,8 +2216,6 @@ type action =
   /** With `finger`, a finger rests on the board: the brush takes the paint
    * at this point, or the pen's color, for that many ms of load. */
   | Charges(spot, float)
-  /** The page guides take this distance, in mm. */
-  | Spaces(float)
   /** A touch on the shape: the brush that the option shows takes a new outline. */
   | Outlines
   /** The brush takes this form and this angle. */
@@ -2124,8 +2242,6 @@ type action =
   | Restores
   /** A hold on a well opens its options. */
   | OpensWell(int)
-  /** A hold on a locked well opens the paint options, to change the palette. */
-  | OpensPalette
   /** A toggle of the well options: the well whose options show keeps the
    * pen's value, or loses its own. */
   | Keeps(keep)
@@ -2135,9 +2251,6 @@ type action =
   | SizesBoard(int)
   /** The drag on the handle ends: the host hears the size once. */
   | SizedBoard
-  /** A long press on an option starts the help mode, and shows the help of
-   * the option. */
-  | EntersHelp(cell)
   /** In the help mode, a tap shows the help of a cell. */
   | Helps(cell)
   /** In the help mode, a long press leaves it. */
@@ -2155,18 +2268,22 @@ let wellSlop = 16.
 let slopOf = (cell, ~kind=Gesture.Pen) =>
   switch (cell, kind) {
   | (Well(_) | Tool(_) | Extra(_) | Keep(_), Touch) => wellSlop
+  // A drag of the pen on the shape turns it at once. No other option has a
+  // drag, so a pen that rolls keeps its tap and its hold.
+  | (Extra(Shape), Pen) => slop
+  | (Tool(_) | Extra(_) | Keep(_), Pen) => wellSlop
   | _ => slop
   }
 
 /** The well that the touch gives to the pen at once, before the lift: one
- * that holds something, or a fixed one. An empty well, a swatch, or a well
+ * that holds something. An empty well, a swatch, or a well
  * with a selection waits for the lift. */
 let takenAtTouch = (cell, context: context) =>
   switch cell {
   | Well(index)
     if !isSwatch(index) &&
     !context.selected &&
-    (context.fixed(index) || wellAt(context, index)->Option.mapOr(false, well => !isEmpty(well))) =>
+    wellAt(context, index)->Option.mapOr(false, well => !isEmpty(well)) =>
     Some(index)
   | _ => None
   }
@@ -2175,8 +2292,7 @@ let takenAtTouch = (cell, context: context) =>
 let settlesOf = (cell, context: context) =>
   switch takenAtTouch(cell, context) {
   | Some(index)
-    if !context.fixed(index) &&
-    wellAt(context, index)->Option.flatMap(well => well.brush) != None => [Settles(index)]
+    if wellAt(context, index)->Option.flatMap(well => well.brush) != None => [Settles(index)]
   | _ => []
   }
 
@@ -2209,12 +2325,9 @@ let lifts = (menu: menu, context: context) => {
   }
 }
 
-/** The color a well gives the eyedropper: none for a well with no color.
- * Under the Teacher colors, the first row gives its fixed colors. */
+/** The color a well gives the eyedropper: none for a well with no color. */
 let colorAt = (context: context, index) =>
-  context.fixed(index)
-    ? index < 5 ? Some(teacher(index)) : None
-    : wellAt(context, index)->Option.flatMap(well => well.color)
+  wellAt(context, index)->Option.flatMap(well => well.color)
 
 /** The point of the window is on the board of paint. */
 let onBoard = (context: context, at: spot) =>
@@ -2298,9 +2411,16 @@ let rec step = (state: state, event: event, context: context): (state, array<act
   | (_, Down(_, Page) | Hovers(_)) => (state, [])
   // In pen mode, a finger on any part of the tray only moves it, and acts on
   // nothing, but on the four buttons of the bar, undo, the color, the line
-  // and the eraser, and on the handle of the board.
+  // and the eraser, and on the handle of the board. It taps the question
+  // mark too, and in the help mode it taps as the pen does: the help changes nothing of
+  // the pen (Anna, 2026-12-27).
   | (Idle | Picking({id: None}), Down({kind: Touch} as pointer, cell))
-    if !context.finger && cell != Grip && cell != Extra(Drop) && !(bar->Array.some(one => one == cell)) => (
+    if !context.finger &&
+    (!context.help || cell == Bar) &&
+    cell != Grip &&
+    cell != Extra(Drop) &&
+    cell != Extra(Help) &&
+    !(bar->Array.some(one => one == cell)) => (
       Pressing({id: pointer.id, kind: Touch, cell: Bar, start: spotOf(pointer)}),
       [],
     )
@@ -2338,6 +2458,22 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     )
   | (Brushing({id: None}), Down(_)) => step(Idle, event, context)
   | (Brushing({id: Some(id)}), Cancel(pointer)) if pointer.id == id => (Idle, [])
+  // The menu of the palettes, the same way.
+  | (Numbering({id: Some(id), at}), Move(pointer)) if pointer.id == id => (
+      Numbering({id: Some(id), at, on: numberAt(at, spotOf(pointer), ~window=context.window)}),
+      [],
+    )
+  | (Numbering({id: Some(id), at, on}), Up(pointer)) if pointer.id == id =>
+    switch on {
+    | Some(number) => (Idle, [Opens(number)])
+    | None => (Numbering({id: None, at, on: None}), [])
+    }
+  | (Numbering({id: None, at}), Down(pointer, Numbered(number))) => (
+      Numbering({id: Some(pointer.id), at, on: Some(number)}),
+      [],
+    )
+  | (Numbering({id: None}), Down(_)) => step(Idle, event, context)
+  | (Numbering({id: Some(id)}), Cancel(pointer)) if pointer.id == id => (Idle, [])
   // The offer above a button, the same way: a slide onto it and a lift, or a
   // tap.
   | (Offering({id: Some(id), offer}), Move(pointer)) if pointer.id == id => (
@@ -2358,10 +2494,25 @@ let rec step = (state: state, event: event, context: context): (state, array<act
   | (Offering({id: None}), Down(_)) => step(Idle, event, context)
   | (Offering({id: Some(id)}), Cancel(pointer)) if pointer.id == id => (Idle, [])
   // In the help mode, a tap on any cell shows its help and does nothing
-  // else, and a long press leaves the help mode.
+  // else, but on a well, which the pen takes too (Anna, 2026-12-27). A long press
+  // leaves the help mode.
   | (Idle | Picking({id: None}), Down(pointer, cell)) if context.help => (
-      Asking({id: pointer.id, cell, start: spotOf(pointer)}),
+      Asking({
+        id: pointer.id,
+        cell,
+        start: spotOf(pointer),
+        takes: pointer.kind == Pen || context.finger,
+      }),
       [],
+    )
+  // The question mark leaves the help mode at any time.
+  | (Asking({id, cell: Extra(Help)}), Up(pointer)) if pointer.id == id => (Idle, [LeavesHelp])
+  // The line button closes its options at its second tap, and the help with
+  // them (Anna, 2026-12-27).
+  | (Asking({id, cell: LineButton}), Up(pointer))
+    if pointer.id == id && context.helped == Some(LineButton) && context.brushRow => (
+      Idle,
+      [Toggles(BrushRow)],
     )
   // A tap on the part whose help shows leaves the help mode (Anna,
   // 2026-12-22).
@@ -2369,9 +2520,16 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       Idle,
       [LeavesHelp],
     )
-  | (Asking({id, cell}), Up(pointer)) if pointer.id == id => (Idle, [Helps(cell)])
+  | (Asking({id, cell, takes}), Up(pointer)) if pointer.id == id => (
+      Idle,
+      switch takenAtTouch(cell, context) {
+      | Some(index) if takes => [Helps(cell), Takes(index), ...settlesOf(cell, context)]
+      | _ => [Helps(cell)]
+      },
+    )
   | (Asking({id}), Held(held)) if held == id => (Spent({id: id}), [LeavesHelp])
-  | (Asking({id, start}), Move(pointer)) if pointer.id == id && Rings.dist(spotOf(pointer), start) > slop => (
+  // Nothing has a drag in the help mode, so a finger may slide as on a well.
+  | (Asking({id, start}), Move(pointer)) if pointer.id == id && Rings.dist(spotOf(pointer), start) > wellSlop => (
       Spent({id: id}),
       [],
     )
@@ -2473,20 +2631,6 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       [],
     )
   | (Picking({id: None}), Down(pointer, Tool(Picker))) => (Spent({id: pointer.id}), [])
-  // A long press on the palettes starts the help mode, and closes them.
-  | (Picking({id: Some(id), on: None}), Held(held)) if held == id => (
-      Spent({id: id}),
-      [EntersHelp(Tool(Picker))],
-    )
-  | (Spacing({id, start, base, value}), Move(pointer)) if pointer.id == id => {
-      let next = Pages.spacingBy(base, steps(start.y -. pointer.y, spacingStep))
-      (Spacing({id, start, base, value: next}), next == value ? [] : [Spaces(next)])
-    }
-  | (Spacing({id}), Up(pointer)) if pointer.id == id => (Idle, [])
-  | (Spacing({id, base, value}), Cancel(pointer)) if pointer.id == id => (
-      Idle,
-      value == base ? [] : [Spaces(base)],
-    )
   | (Shaping({id, start, base}), Move(pointer)) if pointer.id == id => (
       state,
       [Shapes(shapedBy(base, ~right=pointer.x -. start.x, ~up=start.y -. pointer.y))],
@@ -2519,10 +2663,6 @@ let rec step = (state: state, event: event, context: context): (state, array<act
   | (Pressing({id, kind, cell, start}), Move(pointer)) if pointer.id == id =>
     if Rings.dist(spotOf(pointer), start) <= slopOf(cell, ~kind) {
       (state, [])
-    } else if cell == Extra(Spacing) && (kind == Pen || context.finger) {
-      // The pen, or a finger in finger mode, sets the spacing of the guides from
-      // where it touched.
-      step(Spacing({id, start, base: context.spacing, value: context.spacing}), event, context)
     } else if cell == Extra(Shape) && (kind == Pen || context.docked) {
       step(Shaping({id, start, base: context.shape}), event, context)
     } else if cell == Grip {
@@ -2582,15 +2722,9 @@ let rec step = (state: state, event: event, context: context): (state, array<act
         Open({id, menu: ringed(index, start, context, ~taps=true, ~touch=kind == Touch)}),
         [],
       )
-    | Well(index) if !context.fixed(index) => (
+    | Well(index) => (
         Spent({id: id}),
         takenAtTouch(cell, context) == None ? [OpensWell(index)] : [Restores, OpensWell(index)],
-      )
-    // A well that the Teacher colors lock has no options of its own: a hold
-    // opens the paint options, which hold the palette (Anna, 2026-12-24).
-    | Well(_) => (
-        Spent({id: id}),
-        takenAtTouch(cell, context) == None ? [OpensPalette] : [Restores, OpensPalette],
       )
     // Refused (Anna, 2026-12-26): a hold that turns the width of the eraser.
     // With the eraser on, the line button does.
@@ -2609,8 +2743,8 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     // A hold on the drop opens the list of the brushes (Anna, 2026-12-24).
     // With one brush only, it cleans the brush. Its tap goes to the next level.
     | Extra(Drop) if context.brushes != [] => (Brushing({id: Some(id), at: start, on: None}), [])
+    | Extra(Numbers) => (Numbering({id: Some(id), at: start, on: None}), [])
     | Extra(Drop) => (Spent({id: id}), [Cleans])
-    | cell if isOption(cell) => (Spent({id: id}), [EntersHelp(cell)])
     | _ => (state, [])
     }
   | (Plucking({id, kind, color}), Move(pointer)) if pointer.id == id => {
@@ -2681,6 +2815,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       | Extra(WetPaper) if context.pixels == OnTap => [Pixels]
       | Extra(extra) => [Flips(extra)]
       | Keep(keep) => [Keeps(keep)]
+      | Numbered(number) => [Opens(number)]
       | Board => [Dabs(start, kind)]
       | Grip => [Handles]
       | Mixer(mode) => [Mixes(mode)]
@@ -2888,6 +3023,12 @@ let mixingOf = (state: state) =>
 
 /** The list of the brushes is open: the touch under it, and the brush under
  * the pointer. */
+let numberingOf = (state: state) =>
+  switch state {
+  | Numbering({at, on}) => Some((at, on))
+  | _ => None
+  }
+
 let brushingOf = (state: state) =>
   switch state {
   | Brushing({at, on}) => Some((at, on))
@@ -2961,6 +3102,8 @@ let readWell = (value: JSON.t): option<well> =>
         | Some(String(brush)) if brush != "" => Some(brush)
         | _ => None
         },
+        screenWidth: ?(fields->Dict.get("screenWidth") == Some(Boolean(true)) ? Some(true) : None),
+        teacher: ?(fields->Dict.get("teacher") == Some(Boolean(true)) ? Some(true) : None),
       })
     }
   | _ => None
@@ -2972,9 +3115,34 @@ let readWell = (value: JSON.t): option<well> =>
 let readWells = (value: JSON.t): array<option<well>> =>
   switch value {
   | Array(saved) if saved->Array.length == wells || saved->Array.length == wells + 1 =>
-    saved->Array.slice(~start=0, ~end=wells)->Array.map(readWell)
+    saved
+    ->Array.slice(~start=0, ~end=wells)
+    ->Array.mapWithIndex((saved, index) => readWell(saved)->Option.map(well => locked(well, index)))
   | _ => first()
   }
+
+/** The saved wells of the closed palettes: anything but a list of wells reads as
+ * an empty palette. */
+let readPalettes = (value: JSON.t): array<array<option<well>>> =>
+  switch value {
+  | Array(saved) =>
+    saved
+    ->Array.slice(~start=0, ~end=numbers)
+    ->Array.map(one =>
+      switch one {
+      | Array(cells) if cells->Array.length == wells => readWells(one)
+      | _ => []
+      }
+    )
+  | _ => []
+  }
+
+/** The wells of a tray saved with the Teacher palette, which locked the first
+ * row: each of these wells has its lock now. */
+let teachers = (all: array<option<well>>) =>
+  all->Array.mapWithIndex((well, index) =>
+    index < perRow ? Some(locked({teacher: true}, index)) : well
+  )
 
 /** A saved place, or none: the view then puts the tray in its first corner. */
 let readPlace = (value: JSON.t): option<Ink.place> =>

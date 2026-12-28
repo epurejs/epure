@@ -63,8 +63,9 @@ Feature: Tray
   Refused: one scale for every width, from 0.5 to 32, where the lines of the
   first tray all had dots of about the same size. A well with a line alone is a black dot
   on white. An opacity alone shows as its sign: a circle half filled at that
-  opacity. An empty well is dashed. A selected well has a ring around it:
-  while its options show, or while the eyedropper picks for it.
+  opacity. An empty well is dashed. While its options show, a well lies in a large
+  circle of the color of their lane. Refused (Anna, 2026-12-28): a thin ring with a white
+  gap on it. While the eyedropper picks for a well, it has a ring.
   Refused: the corner signs of the old wells, the opacity written in
   percent and the pressure: the well options show them.
 
@@ -91,8 +92,8 @@ Feature: Tray
 
   A touch on a well chooses it: the pen takes what it holds at once, before
   the lift. A hold on a well edits it: the pen gets back what it held
-  before the touch, the well options open in place of the paint and the
-  brush options, and the well has a ring. An empty well, a swatch, or a
+  before the touch, the well options open above the paint and the
+  brush options, linked to the well, and the well has a ring. An empty well, a swatch, or a
   well with a selection waits for the lift. A finger may slide 16 px on a
   well while it holds it (Anna, 2026-12-24: a finger on the phone slid
   past 6 px, and the hold did nothing). The well
@@ -109,7 +110,7 @@ Feature: Tray
   button. The pressure is on or off: a tap turns it
   over. The pressure gives a well with no line the pen's width.
   Empty clears the well. A tap on a well closes the well options, and the
-  paint and the brush options show again as they were.
+  paint and the brush options stay as they were.
   Refused: a hold that loads the well into the pen, and well options that
   change the pen: a well could not take another's values.
   While a well is selected, what the person changes on the pen goes into it
@@ -147,7 +148,7 @@ Feature: Tray
   struck by a bar, and back to wide. Refused: a margin switch and a
   separate width. Over the
   images of a PDF there is no page. The palette shows its kind, and a tap
-  turns it from the ring to the Teacher colors and the hexagons: nothing
+  turns it from the ring to the hexagons and back: nothing
   else to set.
   Refused: settings for the tray's colors, its fill and its ink as wells:
   crazy hard to set, and a distraction. The tray takes the rule of the
@@ -191,14 +192,17 @@ Feature: Tray
   Refused: the water and the drop in the paint options, since wet paper
   belongs to the line of a well and to the pen, as the pressure.
 
-  A long press on an option starts the help mode. A line under the rows
+  The question mark starts the help mode. A line under the rows
   shows the title of the option and what it does, in one sentence. In the
   help mode, no toggle shows on or off, and the part of the tray chosen has a
   blue background. A tap on any part of the tray, the buttons, the wells,
   the options, the handle or the board, chooses it and shows its help, and
-  does nothing else. A tap on the part whose help shows, or a long press
-  again, leaves the help mode (Anna, 2026-12-22). A long press
-  on redo starts the help mode: redo no longer repeats.
+  does nothing else. A well that holds something also goes to the pen, as out of
+  the help mode (Anna, 2026-12-27). A tap on the part whose help shows, or a long press
+  again, leaves the help mode (Anna, 2026-12-22). The question mark beside
+  the hand starts and leaves it with a tap, and the help closes with the brush
+  options (Anna, 2026-12-27). Refused (Anna, 2026-12-28): a long press on an
+  option for its help.
 
   A press on the color button opens the ring of the pen: its changes go to
   the pen, and to no well. The ring is one band of hues around a center.
@@ -345,21 +349,18 @@ Feature: Tray
   of the window from what it draws, and the scenarios give the pad that
   color.
 
-  The kind of palette, the sign of the palette, is the ring, the Teacher
-  colors or the hexagons; a tap goes from one to the next. Under the ring,
-  every well is free, and a press on the color button opens the ring. Under
-  the Teacher colors, the first row is locked: its first five wells to
-  them, and its last two wells to lines of a fixed width, 1 and 10, with
-  no color. A tap gives them to the pen, and a long press opens the paint
-  options, which hold the palette, to change it (Anna, 2026-12-24: a long
-  press that did nothing looked broken). The other wells stay free, and the press opens the ring. Under the hexagons, a
-  press on the color button opens the hexagons of the fixed colors around
-  the press, in place of the ring: a slide to a hexagon and a lift choose
+  A press on the color button opens the ring or the hexagons: a tap on the sign
+  of the palette goes from one to the other. The hexagons of the fixed colors
+  open around the press: a slide to a hexagon and a lift choose
   its color, and a finger selects with the thin dot above it, as on the
-  ring. The board is no kind of palette: its handle opens it in each. A
-  saved board, or All colors, reads as the ring.
-  Refused: a lock sign on the locked wells. Refused: a board mode, and a board that excluded the Teacher
-  colors.
+  ring. A saved board, or All colors, reads as the ring.
+  A well of the first row can lock on its Teacher color, which follows the theme
+  and the page: above all the black or white of the first well. The lock holds
+  only the color. The last two wells of the row lock their line, 1 and 10.
+  Refused (Anna, 2026-12-28): the Teacher colors as a palette, which locked the
+  whole row. Refused: a lock sign on the locked wells.
+  The tray has four palettes of wells. Their number is the last paint option: a
+  tap opens the palette options, and a hold the menu of the numbers.
   Refused: All colors, a palette of the Picker cell. It opened hexagons, and
   the wells could not reach their width and opacity.
   Refused: the sign of the chosen palette on its cell: the icon of the
@@ -424,7 +425,7 @@ Feature: Tray
   draws, and acts on every part of the tray, with the same features and the
   same gestures as on the iPad: a tap on the color or the line opens its
   row, a press on the color opens the ring at once, a drag on the line is
-  its dial, a tap on a well gives it to the pen, a hold opens its options, a long press on an option is the help, and the handle sizes
+  its dial, a tap on a well gives it to the pen, a hold opens its options, and the handle sizes
   the board. A finger hides what it touches, so its ring is larger, 1.5
   times the pen's on a phone, since the finger needs a wide band there, and
   lies up, and the thin dot just above the finger is the point
@@ -831,15 +832,16 @@ Feature: Tray
 
   # The paint options
 
-  Scenario: The paint options hold the most used first, then the palette, the paper and the rows
+  Scenario: The paint options hold the most used first, then the palette, the paper, the rows and the number
     When the pen taps the color button
-    Then the paint options hold "pick, finger, palette, paper, rows"
+    Then the paint options hold "pick, finger, palette, paper, rows, number"
 
-  Scenario: For a right hand, the most used stand at the left and the rows at the far right
+  Scenario: For a right hand, the most used stand at the left and the number at the far right
     When the pen taps the color button
     Then the option "pick" is in column 1 of line 1 of the options
-    And the option "palette" is in column 5 of line 1 of the options
-    And the option "rows" is in column 7 of line 1 of the options
+    And the option "palette" is in column 4 of line 1 of the options
+    And the option "rows" is in column 6 of line 1 of the options
+    And the option "number" is in column 7 of line 1 of the options
 
   Scenario: A left hand mirrors the paint options
     Given a left hand
@@ -850,8 +852,8 @@ Feature: Tray
     Given the host allows wet paper
     And the host gives the theme switch
     When the pen taps the color button
-    Then the paint options hold "pick, theme, finger, palette, paper, rows"
-    And the option "rows" is in column 7 of line 1 of the options
+    Then the paint options hold "pick, theme, finger, palette, paper, rows, number"
+    And the option "number" is in column 7 of line 1 of the options
 
   # The paper options
 
@@ -880,17 +882,11 @@ Feature: Tray
 
   # The palette
 
-  Scenario: A tap on the palette goes from the ring to the Teacher colors
+  Scenario: A tap on the palette goes from the ring to the hexagons, and back
     Given the pen opened the paint options
-    When the pen taps the option "palette"
-    Then the option "palette" shows "palette T"
-    And the paint options are open
-
-  Scenario: The palette goes from the Teacher colors to the hexagons, then back to the ring
-    Given the pen opened the paint options
-    And the pen tapped the option "palette"
     When the pen taps the option "palette"
     Then the option "palette" shows "palette H"
+    And the paint options are open
     And the pen taps the option "palette"
     And the option "palette" shows "palette R"
 
@@ -986,19 +982,19 @@ Feature: Tray
 
   Scenario: The brush options hold redo, the pressure, the gravity, the zoom and the hand
     When the pen taps the line button
-    Then the brush options hold "redo, pressure, gravity, zoom, hand"
+    Then the brush options hold "redo, pressure, gravity, zoom, help, hand"
 
   Scenario: With wet paper, the brush options hold the drop
     Given the host allows wet paper
     When the pen taps the line button
-    Then the brush options hold "redo, pressure, gravity, drop, zoom, hand"
+    Then the brush options hold "redo, pressure, gravity, drop, zoom, help, hand"
 
   Scenario: On wet paper, the drop lies in the bar and the fill in the brush options
     Given the host allows wet paper
     And the pen paints on wet paper
     When the pen taps the line button
     Then the bar holds "undo, drop, color, line, wet, eraser"
-    And the brush options hold "redo, pressure, gravity, shape, fill, zoom, hand"
+    And the brush options hold "pressure, gravity, shape, fill, zoom, help, hand"
 
   # The shape of gouache, ink and the pencil: a drag up makes the brush
   # irregular, then flat, and a drag to the side turns
@@ -1163,12 +1159,25 @@ Feature: Tray
 
   Scenario: A hold on a well opens its options
     When the pen holds the "red" well
-    Then the well options of the "red" well hold "color, line, opacity, pressure, empty"
+    Then the well options of the "red" well hold "color, line, opacity, pressure, teacher, empty"
 
   Scenario: With wet paper, the well options hold the brush, and no drop
     Given the host allows wet paper
     When the pen holds the "red" well
-    Then the well options of the "red" well hold "color, line, opacity, pressure, brush, empty"
+    Then the well options of the "red" well hold "color, line, opacity, pressure, brush, teacher, empty"
+
+  # The teacher lock and the clearing stand at the far right. The second row has
+  # the zoom in place of the lock (Anna, 2026-12-28).
+
+  Scenario: A well of the second row has the zoom, and no teacher
+    Given the host allows wet paper
+    When the pen holds the "brush 8" well
+    Then the well options of the "brush 8" well hold "color, line, opacity, pressure, brush, zoom, empty"
+
+  Scenario: The clearing stands at the far right, with no brush too
+    When the pen holds the "red" well
+    Then the option "empty" is in column 7 of line 1 of the options
+    And the option "teacher" is in column 6 of line 1 of the options
 
   Scenario: A hold on a well opens no ring
     When the pen holds the "red" well
@@ -1250,13 +1259,32 @@ Feature: Tray
     And the "empty" well is empty
     And the well options of the "empty" well are open
 
-  Scenario: The well options show in place of the paint and the brush options
+  Scenario: The well options show above the paint and the brush options
     Given the pen tapped the color button
     And the pen tapped the line button
     When the pen holds the "red" well
-    Then only the well options of the "red" well show
+    Then the rows of options are "well, brush, paint"
 
-  Scenario: The paint and the brush options come back when the well options close
+  Scenario: The options of a well lie in a lane, linked to the well
+    Given the pen tapped the color button
+    And the pen tapped the line button
+    When the pen holds the "red" well
+    Then the lane of the "red" well holds its options
+    And the lane of the line button holds its options
+    And the lane of the color button holds its options
+
+  Scenario: A well of the second row has its lane too
+    When the pen holds the "brush 8" well
+    Then the lane of the "brush 8" well holds its options
+
+  Scenario: The options of a well close when its row hides
+    Given the pen tapped the color button
+    And the pen held the "brush 8" well
+    And the pen lifted
+    When the pen taps the option "rows"
+    Then no well has its options open
+
+  Scenario: The paint and the brush options stay when the well options close
     Given the pen tapped the color button
     And the pen tapped the line button
     And the pen held the "red" well
@@ -1408,115 +1436,157 @@ Feature: Tray
     Then the well options of the "blue" well are open
     And the "red" well has no ring
 
-  Scenario: A tap on the color opens the paint options in place of the well options
-    Given the pen held the "red" well
+  Scenario: A tap on the color closes the paint options and the well options
+    Given the pen tapped the color button
+    And the pen held the "red" well
+    And the pen lifted
     When the pen taps the color button
-    Then the paint options are open
-    And no well has its options open
+    Then no options show
+
+  Scenario: With the paint options closed, a tap on the color closes the well options
+    Given the pen held the "red" well
+    And the pen lifted
+    When the pen taps the color button
+    Then no options show
+
+  Scenario: A tap on the line closes the brush options, and the well options stay
+    Given the pen tapped the line button
+    And the pen held the "red" well
+    And the pen lifted
+    When the pen taps the line button
+    Then the rows of options are "well"
 
   # The help mode
 
-  Scenario: A long press on an option starts the help mode
+  Scenario: A tap in the help mode shows the help of an option
     Given the pen opened the brush options
-    When the pen holds the option "pressure"
+    And the pen tapped the option "help"
+    When the pen taps the option "pressure"
     Then the help mode is on
     And the help shows "Pressure"
 
   Scenario: The help shows in a line under the rows
     Given the pen opened the brush options
-    When the pen holds the option "pressure"
+    And the pen tapped the option "help"
+    When the pen taps the option "pressure"
     Then the help line lies under the rows
 
   Scenario: The option chosen for help shows in blue
     Given the pen opened the brush options
-    When the pen holds the option "pressure"
+    And the pen tapped the option "help"
+    When the pen taps the option "pressure"
     Then the option "pressure" shows in blue
 
   Scenario: In the help mode, no toggle shows on or off
     Given the pen's pressure is set "on"
     And the pen opened the brush options
-    When the pen holds the option "pressure"
+    And the pen tapped the option "help"
+    When the pen taps the option "pressure"
     Then no toggle shows on or off
 
-  Scenario: A long press on an option turns nothing
+  # Refused: a long press on an option that shows its help (Anna, 2026-12-28).
+
+  Scenario: A long press on an option shows no help, and acts at the lift
     Given the pen's pressure is set "off"
     And the pen opened the brush options
     When the pen holds the option "pressure"
     And the pen lifts
-    Then the pen's pressure is "off"
+    Then the help mode is off
+    And the pen's pressure is "on"
 
   Scenario: In the help mode, a tap on an option shows its help and does nothing else
     Given the pen's pressure is set "off"
     And the pen opened the brush options
-    And the pen held the option "hand"
-    And the pen lifted
+    And the pen tapped the option "help"
     When the pen taps the option "pressure"
     Then the help shows "Pressure"
     And the pen's pressure is "off"
 
   Scenario: In the help mode, a tap on the color shows its help and opens nothing
     Given the pen opened the brush options
-    And the pen held the option "hand"
-    And the pen lifted
+    And the pen tapped the option "help"
     When the pen taps the color button
     Then the help shows "Color"
     And the color button shows in blue
     And the brush options are open
 
-  Scenario: In the help mode, a tap on a well shows its help and gives the pen nothing
+  Scenario: In the help mode, a tap on a well shows its help and gives the well to the pen
     Given the pen opened the brush options
-    And the pen held the option "hand"
-    And the pen lifted
+    And the pen tapped the option "help"
     When the pen taps the "red" well
+    Then the help shows "Well"
+    And the pen has the color of the "red" well
+
+  Scenario: In the help mode, a finger in pen mode reads the help of a well and changes no pen
+    Given the pen opened the brush options
+    And the pen tapped the option "help"
+    When a finger taps the "red" well
     Then the help shows "Well"
     And the pen has the color of the "text" well
 
   Scenario: In the help mode, a drag on the line sets no width
     Given the pen is set to the width 4 at 100%
     And the pen opened the brush options
-    And the pen held the option "hand"
-    And the pen lifted
+    And the pen tapped the option "help"
     When the pen drags the line button by (0,-36)
     Then the pen has the width 4 at 100%
 
   Scenario: In the help mode, a tap on the handle shows its help and opens no board
     Given the pen opened the brush options
-    And the pen held the option "hand"
-    And the pen lifted
+    And the pen tapped the option "help"
     When the pen taps the handle
     Then the help shows "Handle"
     And the picker is "R"
 
   Scenario: A long press again leaves the help mode
     Given the pen opened the brush options
-    And the pen held the option "pressure"
-    And the pen lifted
+    And the pen tapped the option "help"
     When the pen holds the option "hand"
     Then the help mode is off
 
   Scenario: In the help mode, a tap on the part whose help shows leaves the help mode
     Given the pen opened the brush options
-    And the pen held the option "hand"
-    And the pen lifted
+    And the pen tapped the option "help"
+    And the pen tapped the option "hand"
     When the pen taps the option "hand"
     Then the help mode is off
 
-  Scenario: A long press on redo starts the help mode
+  # The question mark: the help with no long press, beside the hand. The help
+  # closes with the brush options (Anna, 2026-12-27).
+
+  Scenario: A tap on the question mark starts the help mode
     Given the pen opened the brush options
-    When the pen holds the option "redo"
-    Then the help shows "Redo"
+    When the pen taps the option "help"
+    Then the help mode is on
+    And the help shows "Help"
 
-  Scenario: A long press on the palette starts the help mode
-    Given the pen opened the paint options
-    When the pen holds the option "palette"
-    Then the help shows "Palette"
+  Scenario: A tap on the question mark leaves the help mode from any part
+    Given the pen opened the brush options
+    And the pen tapped the option "help"
+    And the pen tapped the option "gravity"
+    When the pen taps the option "help"
+    Then the help mode is off
+    And the brush options are open
 
-  Scenario: A long press on a toggle of the well options starts the help mode
-    Given the pen held the "red" well
-    And the pen lifted
-    When the pen holds the option "line"
-    Then the help shows "Keep the line"
-    And the "red" well holds no line
+  Scenario: The help closes with the brush options, at the second tap on the line
+    Given the pen opened the brush options
+    And the pen tapped the option "help"
+    When the pen taps the line button
+    Then the help shows "Line"
+    When the pen taps the line button
+    Then the help mode is off
+    And no options show
+
+  Scenario: In pen mode, a finger tap on the question mark starts the help mode
+    Given the pen opened the brush options
+    When a finger taps the option "help"
+    Then the help mode is on
+
+  Scenario: In the help mode, a finger tap in pen mode shows the help
+    Given the pen opened the brush options
+    And the pen tapped the option "help"
+    When a finger taps the option "pressure"
+    Then the help shows "Pressure"
 
   Scenario: A long press on the paper color opens its ring, not the help
     Given the pen opened the paper options
@@ -1809,7 +1879,7 @@ Feature: Tray
     Given the host allows wet paper
     And a mobile pad in a window of 390 by 844
     When a finger taps the color button
-    Then the paint options hold "pick, palette, paper, rows"
+    Then the paint options hold "pick, palette, paper, rows, number"
 
   Scenario: Mobile, the tray is the floating one, 1.4 times larger
     Given a mobile pad in a window of 390 by 844
@@ -1852,7 +1922,7 @@ Feature: Tray
   Scenario: Mobile shows no finger switch
     Given a mobile pad in a window of 390 by 844
     When a finger taps the line button
-    Then the brush options hold "redo, pressure, gravity, zoom, hand"
+    Then the brush options hold "redo, pressure, gravity, zoom, help, hand"
 
   Scenario: Mobile keeps the finger mode over a saved pen mode
     Given the host saved the pen mode that the person chose
@@ -2078,13 +2148,6 @@ Feature: Tray
     And a finger taps the option "pressure"
     Then the "brush 8" well has the pressure
     And the pen's pressure is "off"
-
-  Scenario: Mobile, a long press of a finger on an option starts the help
-    Given a mobile pad in a window of 390 by 844
-    And a finger tapped the line button
-    When a finger holds the option "gravity"
-    Then the help mode is on
-    And the help shows "Gravity"
 
   Scenario: Mobile, a drag up on the handle makes the board larger
     Given a mobile pad in a window of 390 by 844
@@ -3339,67 +3402,43 @@ Feature: Tray
     When the pen taps the option "guides"
     Then the guides are "none"
 
-  Scenario: A tap on the spacing keeps it
+  # A tap goes to the next spacing. Refused: a drag, which nobody found (Anna,
+  # 2026-12-27).
+
+  Scenario: A tap on the spacing narrows it
     Given the pen opened the paper options
+    When the pen taps the option "spacing"
+    Then the spacing is 7 mm
+    And the option "spacing" shows "spacing 7"
+
+  Scenario: A second tap on the spacing makes it 5 mm
+    Given the pen opened the paper options
+    And the pen tapped the option "spacing"
+    When the pen taps the option "spacing"
+    Then the spacing is 5 mm
+
+  Scenario: A third tap on the spacing goes back to 8 mm
+    Given the spacing is set to 5 mm
+    And the pen opened the paper options
     When the pen taps the option "spacing"
     Then the spacing is 8 mm
 
-  Scenario: A move down from the spacing narrows it by one step for 36 px
-    Given the pen opened the paper options
-    When the pen touches the option "spacing"
-    And the pen moves down 36 px
-    Then the spacing is 7 mm
-
-  Scenario: A move down of 72 px from the spacing makes it 5 mm
-    Given the pen opened the paper options
-    When the pen touches the option "spacing"
-    And the pen moves down 72 px
-    Then the spacing is 5 mm
-
-  Scenario: A move up from the spacing widens it
-    Given the spacing is set to 5 mm
-    And the pen opened the paper options
-    When the pen touches the option "spacing"
-    And the pen moves up 36 px
-    Then the spacing is 7 mm
-
-  Scenario: The spacing stops at 8 mm
-    Given the pen opened the paper options
-    When the pen touches the option "spacing"
-    And the pen moves up 72 px
-    Then the spacing is 8 mm
-
-  Scenario: The spacing shows its value as a sign during the move
-    Given the pen opened the paper options
-    When the pen touches the option "spacing"
-    And the pen moves down 72 px
-    Then the option "spacing" shows "spacing 5"
-
-  Scenario: The lift keeps the spacing
-    Given the pen opened the paper options
-    When the pen touches the option "spacing"
-    And the pen moves down 36 px
-    And the pen lifts
-    Then the spacing is 7 mm
-
-  # A finger on the spacing did nothing (Anna, 2026-12-27).
-
-  Scenario: On mobile, a finger sets the spacing
+  Scenario: On mobile, a finger tap changes the spacing
     Given a mobile pad in a window of 390 by 844
     And a finger tapped the color button
     And a finger tapped the option "paper"
-    When a finger drags the option "spacing" down 40 px
+    When a finger taps the option "spacing"
     Then the spacing is 7 mm
 
-  Scenario: In finger mode, a finger sets the spacing
+  Scenario: In finger mode, a finger tap changes the spacing
     Given the finger mode is turned on
     And the pen opened the paper options
-    When a finger drags the option "spacing" down 72 px
-    Then the spacing is 5 mm
+    When a finger taps the option "spacing"
+    Then the spacing is 7 mm
 
-  Scenario: In pen mode, a finger on the spacing keeps it
+  Scenario: In pen mode, a finger tap on the spacing keeps it
     Given the pen opened the paper options
-    When a finger drags the option "spacing" down 72 px
+    When a finger taps the option "spacing"
     Then the spacing is 8 mm
 
   Scenario: The paper options fit one line of seven
@@ -3461,7 +3500,6 @@ Feature: Tray
     Then the paper option shows an empty sheet
 
   Scenario: A tap on the page color gives it a Teacher color as it shows
-    Given the picker shows the Teacher colors
     And the pen tapped the "red" well
     When the pen taps the swatch "page color"
     Then the "page color" swatch has place 2 of Teacher as it shows
@@ -3529,54 +3567,247 @@ Feature: Tray
     When the desk color is set to "#2f353dff"
     Then the "text" well shows the text color of the dark theme
 
-  # The Teacher colors
+  # The Teacher lock (Anna, 2026-12-28): it belongs to a well of the first row,
+  # and holds only its color. Refused: a palette that locked the whole row.
+
+  Scenario: A new tray has the Teacher colors, unlocked
+    Then the first 5 wells hold the Teacher colors
+    And no well is locked
+
+  Scenario: The first Teacher color is the black or the white of the page
+    When the desk color is set to "#2f353dff"
+    Then the "text" well shows the text color of the dark theme
 
   Scenario: A tap on a Teacher color gives a color that follows the theme
-    Given the picker shows the Teacher colors
     When the pen taps the "red" well
     And the pen draws a line on the page
     Then the line has place 2 of Teacher
 
-  Scenario: A hold on a Teacher color opens the paint options, to change the palette
-    Given the pen tapped the "blue" well
-    And the picker shows the Teacher colors
-    When the pen stays 400 ms on the "red" well
-    Then no ring is open
-    And the paint options are open
-    And no well has its options open
-    And the pen has the color of the "blue" well
+  Scenario: The teacher toggle locks a well to the Teacher color of its place
+    Given the "red" well holds the color "#2f7d31ff"
+    And the pen held the "red" well
+    And the pen lifted
+    When the pen taps the option "teacher"
+    Then the option "teacher" is on
+    And the "red" well holds place 2 of Teacher
 
-  Scenario: A hold on a Teacher color leaves open paint options open
-    Given the picker shows the Teacher colors
-    And the pen tapped the color button
-    When the pen stays 400 ms on the "red" well
-    Then the paint options are open
+  Scenario: A locked well takes no other color
+    Given the "red" well is locked
+    And the pen held the "red" well
+    And the pen lifted
+    And the pen pressed the color button
+    And the pen moved a quarter turn along the band
+    When the pen lifts
+    Then the "red" well holds place 2 of Teacher
 
-  Scenario: The second row keeps its wells under Teacher
-    Given the picker shows the Teacher colors
-    When the pen taps the "brush 8" well
-    Then the pen has the width 8 at 100%
+  Scenario: The lock holds only the color: the well takes a line
+    Given the "text" well is locked
+    And the pen is set to the width 8 at 100%
+    And the pen held the "text" well
+    And the pen lifted
+    When the pen taps the option "line"
+    Then the "text" well holds the width 8
+    And the "text" well holds place 0 of Teacher
 
-  Scenario: Under Teacher, the last two wells of the first row are lines of 1 and 10
-    Given the picker shows the Teacher colors
+  Scenario: A second tap frees the well, which keeps its Teacher color
+    Given the "red" well is locked
+    And the pen held the "red" well
+    And the pen lifted
+    When the pen taps the option "teacher"
+    Then no well is locked
+    And the "red" well holds place 2 of Teacher
+
+  Scenario: The clearing empties a locked well and frees it
+    Given the "red" well is locked
+    And the pen held the "red" well
+    And the pen lifted
+    When the pen taps the option "empty"
+    Then no well is locked
+
+  Scenario: The last two wells of the first row lock a line of 1 and of 10
+    Given the well 5 is locked
+    And the well 6 is locked
     When the pen taps the well 5
     Then the pen has the width 1 at 100%
     And the pen taps the well 6
     And the pen has the width 10 at 100%
 
-  Scenario: Under Teacher, a hold on a fixed line opens the paint options
-    Given the picker shows the Teacher colors
-    When the pen stays 400 ms on the well 6
-    Then the paint options are open
+  Scenario: A hold on a locked well opens its options
+    Given the "red" well is locked
+    When the pen holds the "red" well
+    Then the well options of the "red" well are open
 
-  Scenario: Under Teacher, the last two wells of the second row are free
-    Given the picker shows the Teacher colors
-    When the pen holds the well 13
-    Then the well options of the well 13 are open
+  Scenario: A tray saved with the Teacher palette opens with its first row locked
+    Given the host saved the picker "T"
+    When the host opens the pad again
+    Then 7 wells are locked
+    And the picker is "R"
 
-  Scenario: Under the ring, the last two wells of the first row are free
-    When the pen holds the well 6
-    Then the well options of the well 6 are open
+  Scenario: A lock comes back after a reload
+    Given the "red" well is locked
+    When the host opens the pad again
+    Then 1 well is locked
+
+  # The zoom of a well: the line keeps its width on the screen. A line with no
+  # zoom takes back the zoom of another well, never the one of the switch.
+
+  Scenario: A well with the zoom turns the zoom of the pen on
+    Given the "brush 8" well has the zoom
+    When the pen taps the "brush 8" well
+    Then the switch zoom is "on"
+
+  Scenario: A line with no zoom takes back the zoom that a well gave
+    Given the "brush 8" well has the zoom
+    And the pen tapped the "brush 8" well
+    When the pen taps the "brush 3" well
+    Then the switch zoom is "off"
+
+  Scenario: A line with no zoom keeps the zoom that the person chose
+    Given the pen opened the brush options
+    And the pen tapped the option "zoom"
+    When the pen taps the "brush 3" well
+    Then the switch zoom is "on"
+
+  Scenario: The zoom of the ink options goes into the well whose options show
+    Given the pen held the "brush 8" well
+    And the pen lifted
+    And the pen tapped the line button
+    When the pen taps the last option "zoom"
+    Then the "brush 8" well holds the zoom
+
+  # The four palettes (Anna, 2026-12-28): each has all its wells. The board, the
+  # paper and the pen are the same for all.
+
+  Scenario: The number of the palette opens the palette options
+    Given the pen opened the paint options
+    When the pen taps the option "number"
+    Then the rows of options are "paint, palette"
+    And the palette options hold "palette 1, palette 2, palette 3, palette 4, copy, reset, clear"
+    And the lane of the color button holds its options
+
+  Scenario: The palette options and the paper options show one at a time
+    Given the pen opened the paper options
+    When the pen taps the option "number"
+    Then the rows of options are "paint, palette"
+
+  Scenario: The palette 2 starts empty
+    Given the pen opened the palette options
+    When the pen taps the option "palette 2"
+    Then the option "number" shows "number 2"
+    And all the wells are empty
+
+  Scenario: The palette 1 comes back as it was, with its locks
+    Given the "red" well is locked
+    And the pen opened the palette options
+    And the pen tapped the option "palette 2"
+    When the pen taps the option "palette 1"
+    Then the first 5 wells hold the Teacher colors
+    And 1 well is locked
+
+  Scenario: The copy of a palette goes to the number of the next tap
+    Given the "red" well is locked
+    And the pen opened the palette options
+    And the pen tapped the option "copy"
+    When the pen taps the option "palette 3"
+    Then the option "number" shows "number 3"
+    And the first 5 wells hold the Teacher colors
+    And 1 well is locked
+    And the option "copy" is off
+
+  Scenario: A change in a copy leaves the first palette as it is
+    Given the pen opened the palette options
+    And the pen tapped the option "copy"
+    And the pen tapped the option "palette 2"
+    And the pen tapped the option "clear"
+    When the pen taps the option "palette 1"
+    Then the first 5 wells hold the Teacher colors
+
+  Scenario: A copy onto a palette in use asks for a second tap
+    Given the pen opened the palette options
+    And the pen tapped the option "copy"
+    And the pen tapped the option "palette 2"
+    And the pen tapped the option "copy"
+    When the pen taps the option "palette 1"
+    Then the option "number" shows "number 2"
+    And the pen taps the option "palette 1"
+    And the option "number" shows "number 1"
+
+  Scenario: A second tap on the copy stops it
+    Given the pen opened the palette options
+    And the pen tapped the option "copy"
+    And the pen tapped the option "copy"
+    When the pen taps the option "palette 2"
+    Then all the wells are empty
+
+  # Undo works on the palettes while their options show (Anna, 2026-12-28).
+  # Refused: a second tap on the reset or the clearing, which nobody would find.
+
+  Scenario: Undo gives back the wells that the clearing took
+    Given the pen opened the palette options
+    And the pen tapped the option "clear"
+    When the pen taps the tool "undo"
+    Then the first 5 wells hold the Teacher colors
+
+  Scenario: Undo takes back a reset, and redo gives it again
+    Given the pen opened the palette options
+    And the pen tapped the option "palette 2"
+    And the pen tapped the option "reset"
+    When the pen taps the tool "undo"
+    Then all the wells are empty
+    And the pen redoes the palettes
+    And the first 5 wells hold the Teacher colors
+
+  Scenario: Undo takes back a copy, and opens the palette of before
+    Given the pen opened the palette options
+    And the pen tapped the option "copy"
+    And the pen tapped the option "palette 2"
+    When the pen taps the tool "undo"
+    Then the option "number" shows "number 1"
+    And the palette 2 is empty
+
+  Scenario: With the palette options open, undo leaves the drawing as it is
+    Given the pen draws a line on the page
+    And the pen opened the palette options
+    When the pen taps the tool "undo"
+    Then the page has 1 line
+    And undo has nothing to take back
+
+  Scenario: With the palette options closed, undo works on the drawing again
+    Given the pen draws a line on the page
+    And the pen opened the palette options
+    And the pen tapped the option "clear"
+    And the pen tapped the option "number"
+    When the pen taps the tool "undo"
+    Then the page has 0 lines
+    And all the wells are empty
+
+  Scenario: A hold on the number, a slide and a lift open a palette
+    Given the pen opened the paint options
+    When the pen holds the number and slides to the palette 3
+    And the pen lifts
+    Then the option "number" shows "number 3"
+    And the rows of options are "paint"
+
+  Scenario: A hold on the number with no slide leaves its menu open for a tap
+    Given the pen opened the paint options
+    And the pen held the option "number"
+    And the pen lifted
+    When the pen taps the palette 2 of the menu
+    Then the option "number" shows "number 2"
+
+  Scenario: The palettes come back after a reload
+    Given the pen opened the palette options
+    And the pen tapped the option "palette 2"
+    When the host opens the pad again
+    Then all the wells are empty
+    And the pen opened the palette options
+    And the pen taps the option "palette 1"
+    And the first 5 wells hold the Teacher colors
+
+  Scenario: The other devices of the person get the palettes
+    Given the pen opened the palette options
+    When the pen taps the option "palette 2"
+    Then another device of the person has the palette 2 open, and the wells of the palette 1
 
   # The tray has a place in the window
 
@@ -3925,7 +4156,6 @@ Feature: Tray
     Then the line has the color of the "red" well
 
   Scenario: A Teacher stroke takes the color of the page
-    Given the picker shows the Teacher colors
     And the pen tapped the "red" well
     And the pen drew 1 lines on the page
     When the page gives the purple "#112233ff"

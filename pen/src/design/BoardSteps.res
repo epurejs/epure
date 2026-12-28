@@ -154,6 +154,44 @@ given("a blank pad with a board of paint", ({step}) => {
   let tapsColor = () => taps(PenCell, middle(PenCell))
   step("the pen opened the paint options", tapsColor)
   step("the pen closed the paint options", tapsColor)
+  step("the pen taps the color button", tapsColor)
+  let tapsCell = (cell: Tray.cell) => taps(cell, middle(cell))
+  // The paint options are open: the background opened them.
+  step("the pen opened the palette options", () => {
+    if pad.contents.paintRow == None {
+      tapsColor()
+    }
+    tapsCell(Extra(Numbers))
+  })
+  step("the pen closes the palette options", () => tapsCell(Extra(Numbers)))
+  step("the pen taps the palette {number}", (number: int) => tapsCell(Numbered(number - 1)))
+  step("the palette {number} is open", (number: int) => expect(pad.contents.settings.palette).toBe(number - 1))
+  step("the pen tapped the copy of the board", () => tapsCell(Extra(CopyBoard)))
+  step("the pen taps the paste of the board", () => tapsCell(Extra(PasteBoard)))
+  step("the copy of the board shows", () => expect(Pad.cellMiddle(pad.contents, Extra(CopyBoard)) != None).toBe(true))
+  step("the copy of the board is hidden", () => expect(Pad.cellMiddle(pad.contents, Extra(CopyBoard))).toEqual(None))
+  step("the pen tapped the drop of the bar", () => tapsCell(Extra(Drop)))
+  step("the bar holds {string}", text =>
+    expect(
+      Tray.barCells(Pad.trayShape(pad.contents), ~wet=pad.contents.wet)
+      ->Array.map(cell =>
+        switch cell {
+        | Tool(Undo) => "undo"
+        | Tool(Paint) => "fill"
+        | Extra(Drop) => "drop"
+        | PenCell => "color"
+        | LineButton => "line"
+        | Tool(Eraser) => "eraser"
+        | _ => "other"
+        }
+      )
+      ->Array.join(", "),
+    ).toBe(text)
+  )
+  step("the brush is clean", () => expect(brush()).toEqual({color: None, load: 0.}))
+  step("the brush is full, and the drop is {string}", drop =>
+    expect((brush().load, pad.contents.settings.drop)).toEqual((1., drop))
+  )
   step("the hand is {string}", hand => pad.contents.sets({...pad.contents.settings, hand}))
   step("the pen paints the board from ({number},{number}) to ({number},{number}) and stays down", (x0, y0, x1, y1) => {
     down(Board, onBoard(x0, y0))

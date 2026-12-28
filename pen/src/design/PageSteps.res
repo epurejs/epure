@@ -369,6 +369,11 @@ given("a blank pad with pages", ({step}) => {
     let (theme, tokens) = Pad.inkTheme(pad.contents, line)
     Look.colorOf(line, ~theme, ~tokens)
   }
+  step("the page gives the main color {string}, and {string} on a light paper", (main, paper) => {
+    pad.contents.tokens = {...Ink.noTokens, main}
+    pad.contents.paperTokens = {...Ink.noTokens, main: paper}
+  })
+  step("the line shows the color {string}", color => expect(shown()).toBe(color))
   step("the line shows the text color of the light theme", () =>
     expect(shown()).toBe(Ink.opaque(Pair.first(Ink.text)))
   )

@@ -36,10 +36,10 @@ let guideKinds = ["none", "lines", "squares"]
 /** The distances of the guides, in mm, the narrowest first. */
 let spacings = [5., 7., 8.]
 
-/** The distance some steps away from this one, within the distances. */
-let spacingBy = (spacing, steps) => {
-  let at = Math.Int.max(0, spacings->Array.indexOf(spacing))
-  spacings->Array.getUnsafe(Math.Int.max(0, Math.Int.min(spacings->Array.length - 1, at + steps)))
+/** The next distance of a tap: narrower, then back to the widest. */
+let nextSpacing = spacing => {
+  let at = spacings->Array.indexOf(spacing)
+  spacings->Array.getUnsafe(at > 0 ? at - 1 : Array.length(spacings) - 1)
 }
 let marginWidths = ["normal", "wide"]
 

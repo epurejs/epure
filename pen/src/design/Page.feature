@@ -32,7 +32,8 @@ Feature: Page
   Teacher color its light variant; on a dark page, it shows the colors of
   the dark theme. A stroke on the desk takes the theme of the desk color.
   The page's own colors of a theme reach only the ink that keeps that
-  theme. On the theme's ground, the ink keeps the theme.
+  theme. The host can also give the colors of a light paper in a dark theme.
+  On the theme's ground, the ink keeps the theme.
 
   A host that lays its own images can declare pages: rectangles of any size,
   each with its theme, light or dark. A stroke whose middle is on one takes
@@ -244,6 +245,20 @@ Feature: Page
     And the page gives the main color "#d8d8d8"
     When the pen writes on page 1
     Then the line shows the text color of the light theme
+
+  Scenario: In a dark theme, the host gives the main color of a light paper
+    Given the theme is dark
+    And the page gives the main color "#ffffffff", and "#1c1c1cff" on a light paper
+    And the pen has place 0 of Teacher
+    When the pen writes on page 1
+    Then the line shows the color "#1c1c1c"
+
+  Scenario: In a dark theme, the color of a light paper does not reach the ground
+    Given the theme is dark
+    And the page gives the main color "#ffffffff", and "#1c1c1cff" on a light paper
+    And the pen has place 0 of Teacher
+    When the pen draws a line from (900,300) up to (1000,250)
+    Then the line shows the color "#ffffff"
 
   Scenario: In a dark theme, the ink on the desk keeps the theme
     Given the theme is dark

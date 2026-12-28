@@ -1,7 +1,8 @@
 /* The pad: one sheet of paper, sober. The host gives the tokens, as maia's
  * themes do: --bg, --panel, --muted, --faint, --line, --border, --bad and
  * --mono. --pen-teach-main and --pen-teach-contrast are the page's text and contrast
- * colors, and the pen has its own without them. The tray (the palette) can
+ * colors, and the pen has its own without them. --pen-paper-main and
+ * --pen-paper-contrast are the same on a light paper in a dark theme. The tray (the palette) can
  * have its own colors: --pen-palette-bg, --pen-palette-text, --pen-palette-line,
  * --pen-palette-border and --pen-palette-contrast. Without them, it takes the
  * page's. Every rule holds inside `.scribble`. */
@@ -204,12 +205,14 @@
 /* Docked, the tray is the floating one, 1.4 times larger: its ring too. */
 .scribble .tray--docked .on::after, .scribble .tray--docked .selected::after { inset: -4px; border-width: 2px; }
 .scribble .tray .asked::after { display: none; }
-/* The links from the color and the line buttons to their options: a ring, a
+/* The links from a well, the color and the line buttons to their options: a ring, a
  * line and a lane of one color, 30% of the contrast color for the ink and 15%
  * for the paint. The order of the links is in `TrayView.Links`. */
 .scribble .tray__link { position: absolute; pointer-events: none; }
 .scribble .tray__link--ink { background: color-mix(in srgb, var(--pen-tray-contrast) 30%, var(--pen-tray-panel)); }
 .scribble .tray__link--paint { background: color-mix(in srgb, var(--pen-tray-contrast) 15%, var(--pen-tray-panel)); }
+/* 22% for a well (Anna, 2026-12-28: a line from the well to its options). */
+.scribble .tray__link--well { background: color-mix(in srgb, var(--pen-tray-contrast) 22%, var(--pen-tray-panel)); }
 .scribble .tray__lane { border-radius: 10px; }
 .scribble .tray--docked .tray__lane { border-radius: 14px; }
 .scribble .tray__halo { border-radius: 50%; }
@@ -334,6 +337,11 @@
 .scribble .tray__tune-track { position: relative; height: 4px; margin: 0 7px 6px; border-radius: 2px; background: color-mix(in srgb, currentColor 22%, transparent); pointer-events: none; }
 .scribble .tray__tune-board { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: color-mix(in srgb, currentColor 55%, transparent); }
 .scribble .tray__tune-knob { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--pen-tray-panel, #fff); border: 2px solid currentColor; }
+/* The number of a palette, in a square on the option that shows the open one. */
+.scribble .tray__number { font: 600 16px/1 system-ui, sans-serif; }
+.scribble .tray--docked .tray__number { font-size: 21px; }
+.scribble .tray__number.boxed { display: grid; place-items: center; width: 56%; height: 56%; border: 1.5px solid currentColor; border-radius: 5px; font-size: 13px; }
+.scribble .tray--docked .tray__number.boxed { border-width: 2px; border-radius: 7px; font-size: 17px; }
 .scribble .tray__kind { display: grid; place-items: center; width: 49%; height: 49%; }
 .scribble .tray__kind svg { display: block; width: 100%; height: 100%; }
 .scribble .tray__chip.tray__sheet { width: 32%; height: 43%; border-radius: 2px; }
@@ -363,7 +371,9 @@
 .scribble .tray .tray__handle.in-cell { place-items: center; }
 .scribble .tray .tray__handle.in-cell span { width: 92%; height: 44%; border-radius: 999px; gap: 5px; }
 .scribble .tray .tray__handle.in-cell i { width: 5px; height: 5px; }
-.scribble .tray--docked .tray__board { border-radius: 0; }
+.scribble .tray--docked .tray__board, .scribble .tray--docked .tray__veil { border-radius: 0; }
+/* The veil under the copy and the paste of the board. */
+.scribble .tray__veil { position: absolute; pointer-events: auto; border-radius: 0 0 17px 17px; background: color-mix(in srgb, var(--pen-tray-panel) 45%, transparent); }
 .scribble .tray__handle span { display: flex; gap: 3px; align-items: center; justify-content: center; width: 30px; height: 11px; border-radius: 6px; border: 1px solid var(--tray-edge); background: var(--tray-veil); }
 .scribble .tray__handle i { display: block; width: 2.5px; height: 2.5px; border-radius: 50%; background: var(--tray-ink); }
 /* Docked, the pill is 1.4 times larger, as the whole tray. */

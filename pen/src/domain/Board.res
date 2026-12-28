@@ -20,8 +20,9 @@ let rows = 48
 let width = cell *. Int.toFloat(cols)
 let height = cell *. Int.toFloat(rows)
 
-/** The pixels from the pen to the edge of its brush. */
-let brush = 10.
+/** The pixels from the pen to the edge of its brush. Refused (Anna, 2026-12-28):
+ * 10, too wide to make shades side by side. */
+let brush = 6.
 
 /** The pixels between two touches of the brush along a stroke. */
 let step = 2.

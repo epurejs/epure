@@ -391,16 +391,23 @@ let readsGround = (painter: t) =>
 
 let readsTheme = (painter: t) => {
   let pad = painter.pad
-  let read = name => Ink.readToken(Canvas.cssVar(painter.host, `--pen-teach-${name}`))
-  let tokens: Ink.tokens = {
-    main: read("main"),
-    green: read("green"),
-    purple: read("purple"),
-    orange: read("orange"),
-    contrast: read("contrast"),
+  let tokensOf = (prefix): Ink.tokens => {
+    let read = name => Ink.readToken(Canvas.cssVar(painter.host, `--${prefix}-${name}`))
+    {
+      main: read("main"),
+      green: read("green"),
+      purple: read("purple"),
+      orange: read("orange"),
+      contrast: read("contrast"),
+    }
   }
+  let tokens = tokensOf("pen-teach")
   if tokens != pad.tokens {
     pad.tokens = tokens
+  }
+  let paperTokens = tokensOf("pen-paper")
+  if paperTokens != pad.paperTokens {
+    pad.paperTokens = paperTokens
   }
   readsGround(painter)
 }
@@ -1898,12 +1905,12 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
     dark()
     painter.stops = [
       Tilia.watch(() => (pad.strokes, pad.placed, pad.settings), _ => syncsStrokes(painter)),
-      Tilia.watch(() => (pad.theme, pad.tokens), _ => {
+      Tilia.watch(() => (pad.theme, pad.tokens, pad.paperTokens), _ => {
         dark()
         readsGround(painter)
         syncsStrokes(painter, ~recolors=true)
       }),
-      Tilia.watch(() => (pad.live, pad.points, pad.tail, pad.theme, pad.tokens, pad.settings), _ => {
+      Tilia.watch(() => (pad.live, pad.points, pad.tail, pad.theme, pad.tokens, pad.paperTokens, pad.settings), _ => {
         // A stroke the pen writes now keeps the times of its points.
         pad.live->Option.forEach(live => painter.ribbons.fresh->Set.add(live.id))
         Ribbons.lives(

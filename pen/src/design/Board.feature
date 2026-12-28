@@ -63,7 +63,15 @@ Feature: Board
   20, then 24 px: it was hard to know when to draw and when to pick.
   Refused: a finger's tap on an empty place that lays no dot.
 
-  The lift keeps the load, whatever the drop, so the brush runs out. An empty
+  The brush is 12 px wide (Anna, 2026-12-28). Refused: 20 px, too wide to make
+  shades side by side.
+  While the paint options leave the board free, the drop takes the place of the
+  fill in the bar: it turns the smudge on, and the lift then cleans the brush. The
+  smudge goes with the paint options, or with the board.
+  Each palette has its own board. While the palette options show, a veil on the
+  board holds a copy and a paste, and the board takes no paint.
+
+  The lift keeps the load, but for the smudge, so the brush runs out. An empty
   brush that taps an empty place fills with the pen's color, and puts the
   refill of the brush on.
   Refused: a lift that fills the brush again with the drop "half", since
@@ -103,15 +111,6 @@ Feature: Board
   Background:
     Given a blank pad with a board of paint
     And the pen dragged the handle to show the whole board
-
-  # The board in every kind of palette
-
-  Scenario: Under the Teacher colors, the handle opens the board
-    Given the picker shows the Teacher colors
-    And the pen tapped the handle
-    And the pen tapped the handle
-    Then the board shows
-    And the picker shows "T"
 
   # The handle gives the board its size
 
@@ -269,6 +268,94 @@ Feature: Board
     And the pen tapped the "red" well
     When the pen strokes the board through "(10,20) (280,20) (280,120) (10,120)"
     Then the brush is empty
+
+  # The smudge of the board: the drop in the bar, while the paint options leave
+  # the board free (Anna, 2026-12-28). It goes with the paint options.
+
+  Scenario: With the paint options open, the bar holds the drop in place of the fill
+    Given the pen opened the paint options
+    Then the bar holds "undo, drop, color, line, eraser"
+
+  Scenario: With the paint options closed, the bar holds the fill
+    Then the bar holds "undo, fill, color, line, eraser"
+
+  Scenario: The smudge moves the paint, and the lift cleans it
+    Given the pen laid the "red" well at (60,60) on the board
+    And the pen opened the paint options
+    And the pen tapped the drop of the bar
+    When the pen strokes the board from (60,60) to (100,60)
+    Then the brush is clean
+
+  Scenario: The end of the paint options turns the smudge off
+    Given the pen opened the paint options
+    And the pen tapped the drop of the bar
+    When the pen taps the color button
+    Then the brush is full, and the drop is "half"
+
+  Scenario: The end of the board turns the smudge off
+    Given the pen opened the paint options
+    And the pen tapped the drop of the bar
+    When the pen taps the handle
+    Then the brush is full, and the drop is "half"
+
+  # Each palette has its own board. While the palette options show, a veil on the
+  # board holds a copy and a paste, and the board takes no paint (Anna, 2026-12-28).
+
+  Scenario: Each palette has its own board
+    Given the pen laid the "red" well at (60,60) on the board
+    And the pen opened the palette options
+    When the pen taps the palette 2
+    Then the board is empty at (60,60)
+    And the pen taps the palette 1
+    And the board holds the color of the "red" well at (60,60)
+
+  Scenario: The copy of a board goes to the board of another palette
+    Given the pen laid the "red" well at (60,60) on the board
+    And the pen opened the palette options
+    And the pen tapped the copy of the board
+    And the pen taps the palette 2
+    When the pen taps the paste of the board
+    Then the board holds the color of the "red" well at (60,60)
+
+  Scenario: Undo takes back a paste
+    Given the pen laid the "red" well at (60,60) on the board
+    And the pen opened the palette options
+    And the pen tapped the copy of the board
+    And the pen taps the palette 2
+    And the pen taps the paste of the board
+    When the pen taps the tool "undo"
+    Then the board is empty at (60,60)
+
+  Scenario: While the palette options show, the board takes no paint
+    Given the pen tapped the "red" well
+    And the pen opened the palette options
+    When the pen strokes the board from (60,60) to (100,60)
+    Then the board is empty at (80,60)
+
+  Scenario: The copy and the paste go with the palette options
+    Given the pen opened the palette options
+    Then the copy of the board shows
+    And the pen closes the palette options
+    And the copy of the board is hidden
+
+  Scenario: Undo of a stroke opens the palette of its board
+    Given the pen tapped the "red" well
+    And the pen strokes the board from (60,60) to (100,60)
+    And the pen opened the palette options
+    And the pen taps the palette 2
+    And the pen closes the palette options
+    When the pen taps the tool "undo"
+    Then the palette 1 is open
+    And the board is empty at (80,60)
+
+  Scenario: The boards of the palettes come back after a reload
+    Given the pen laid the "red" well at (60,60) on the board
+    And the pen opened the palette options
+    And the pen taps the palette 2
+    When the host loads the pad again from its settings
+    And the pen opened the palette options
+    And the pen taps the palette 1
+    Then the board holds the color of the "red" well at (60,60)
 
   # Undo
 

@@ -10,7 +10,7 @@ This is `@epure/pen` itself. Its palette is the tray of
 [Wells](#wells-w-a-tray-of-tools): on top, undo, the color, the line and the eraser, and under
 them, rows of wells. Tap a well to take its color, its opacity or its line, and hold the pen on
 a well to open what it keeps. A tap on the color opens the paint options, a hold its ring; a tap
-on the line opens the brush options, a drag its width. A long press on an option shows what it
+on the line opens the brush options, a drag its width. The question mark shows what each part
 does. A hold on the page opens nothing, and the pen draws its dot at the press. The mouse
 counts as the pen. A finger drags the tray, and the pen drags it by its handle, under it. A new
 pad starts with the tray hidden. A finger tap on the page shows it above and to the right of
@@ -38,9 +38,9 @@ them off. On the theme's ground, both keep the theme.
 The paper of the paint options is the desk. Its options, under the paint options, hold the
 pages on or off, the page color, the guides (none, lines or squares), their spacing, the margin
 on or off, and its width (10 % of the width from each edge, or 20 % when wide). The spacing is
-8 mm at first, or 7 or 5 mm. Touch the spacing with the pen, or a finger in finger mode, and move up for a wider spacing or
-down for a narrower one, one step for each 36 px: its lines show the spacing, the guides follow
-at once, and the lift keeps it. A tap does not change it. The lines and the squares cover the whole page, from edge to
+8 mm at first. A tap on the spacing makes it 7 mm, then 5 mm, then 8 mm again: its lines show the
+spacing, and the guides follow at once. Refused: a drag up or down, which nobody found (Anna,
+2026-12-27). The lines and the squares cover the whole page, from edge to
 edge, starting one step from the top and from the left. The margin lines lie over them. A tap on a swatch
 gives it the pen's color, so a Teacher color or a well's color reaches it. A hold on a swatch
 opens the ring of its own color. The pen keeps its own color. A new desk color from its swatch is
@@ -1436,8 +1436,7 @@ sizes read against each other: in the first tray, 1.5 is 18%, 3 is 30%, 8
 is 48% and the highlighter's 16 is 60%. The color shows, and a line never
 looks like a color alone. Refused: one scale from 0.5 to 32, where the lines
 of the first tray had dots of about one size. A color or a line shows at the opacity of the
-well. A well whose options show, or for which the eyedropper picks, has a
-ring around it.
+well. A well for which the eyedropper picks has a ring around it.
 
 Refused: a brush, a width and an opacity in one thing. An opacity set on a
 color then gave the well a width too. Refused: the signs in the corners of
@@ -1457,11 +1456,13 @@ without the pressure.
 ### The well options
 
 A tap on a well chooses it: the pen takes what it holds. A hold on a well,
-150 ms for the pen, edits it: it opens the well options in place of the
-paint and the brush options, the well has a ring, and the pen stays as it
-is. The well options change the well only, never the pen. A well has no ring of colors and nothing
+150 ms for the pen, edits it: it opens the well options above the
+paint and the brush options, linked to the well by a line and a lane (22% of the contrast color), the well lies in a large circle of that color, with no other ring (Anna,
+2026-12-28), and the pen stays as it
+is. Refused (Anna, 2026-12-28): the well options in place of the others. The well options change the well only, never the pen. A well has no ring of colors and nothing
 else. The options are toggles of what the well keeps: its color, its line,
-its opacity, its pressure, its drop with wet paper, then empty.
+its opacity, its pressure, its brush with wet paper, then at the far right its lock on the
+Teacher color (first row) or its zoom (second row), and empty.
 
 - **A toggle that is on**, the well keeps that thing, has the ring;
   off, it has none. Refused: a black background, much too visible.
@@ -1480,14 +1481,20 @@ its opacity, its pressure, its drop with wet paper, then empty.
 - **The pressure** is on or off: a tap turns it over. It gives a well with
   no line the pen's width. A well keeps no drop: the drop is the pen's, in
   the brush options.
-- **Empty** clears the well.
+- **Teacher** locks a well of the first row on the Teacher color of its place, from 0 to 4: a color that
+  follows the theme and the page, above all the black or white of the first well. The lock holds only the
+  color. The last two wells of the row lock their line, 1 and 10. A second tap frees the well, which keeps
+  what it holds. A new tray has the Teacher colors in its first five wells, unlocked.
+- **Zoom** keeps the line of a well of the second row as wide on the screen at any zoom. The well turns the
+  switch zoom on, and a line with no zoom turns it off again, but never a zoom that the person chose.
+- **Empty** clears the well, and frees it.
 
 The color, the line and the opacity show the well's value while it keeps
-one, and the pen's while it does not. A tap on a well closes the well
-options, and the paint and the brush options show again as they were.
+one, and the pen's while it does not. A tap on the color closes the well
+options and the paint options (Anna, 2026-12-28). A tap on a well closes the well
+options, and the paint and the brush options stay as they were.
 Refused: a hold that loads the well into the pen, and well options that
-change the pen: a well could not take another's values. Under the Teacher colors, a hold on a Teacher
-well opens the paint options, to change the palette.
+change the pen: a well could not take another's values.
 
 Refused: the ring of a well and its hexagons, its width and its opacity:
 the pen sets them, and the well takes them. Refused: the eyedropper of a
@@ -1553,38 +1560,42 @@ end. For a right hand, from the left: **pick** (the eyedropper for the pen,
 the pipette of the hexagons; refused: the first sign, which looked like a
 crutch), **fill** (the filled area) and **wet** when the host allows wet
 paper, both only docked, **theme** when the host gives its switch; the empty places; then
-**palette**, **paper** and **rows** at the far right. A left hand mirrors
+**ring or hexagons**, **paper**, **rows** and the number of the **palette** at the far right. A left hand mirrors
 them. Rows: two rows of wells, then one, then none; mobile, one, none, two.
 
 The paper opens its options under the paint options; a second tap closes
-them. The palette shows its kind, and a tap turns it: nothing else to set.
+them.
 
 - **The paper options.** The paper's sign is a sheet filled with the paper
   color, or only its outline with none. Its options: the **paper color**, a
   sheet that a tap gives the pen's color, a tap when it has it already
   clears it, and a hold opens its ring; the **clear** sign, back to the
   first paper; then the **pages**, the **page color** (a swatch, as the
-  paper), the **guides**, their **spacing** (a drag of the pen sets it, 36
-  px a step) and the **margin**, on one line of seven. The margin is one
+  paper), the **guides**, their **spacing** (a tap goes from 8 to 7 to 5 mm
+  and back) and the **margin**, on one line of seven. The margin is one
   sign that a tap turns from wide (20% of the width from each edge) to
   narrow (10%), then to none, its line struck by a bar, and back to wide.
   Refused: a margin switch and a separate width. Over the
   images of a PDF there is no page.
-- **The palette**, one sign that a tap turns from the ring to the
-  Teacher colors and the hexagons:
-  - **Ring**: every well is free; a press on the color button opens the ring.
-  - **Teacher**: the first row is locked: its first five wells to the
-    Teacher colors, and its last two wells to lines of a fixed width, 1 and
-    10, with no color. A tap gives a locked well to the pen; a long press opens
-    the paint options, to change the palette. The other wells stay free.
-  - **Hexagons**: a press on the color button opens the hexagons of the
-    fixed colors around the press, in place of the ring; a slide to a
-    hexagon and a lift choose its color, and a finger selects with the dot
-    above it.
+- **The ring or the hexagons**, one sign that a tap turns: what a press on the color
+  button opens. The hexagons of the fixed colors open around the press; a slide to a
+  hexagon and a lift choose its color, and a finger selects with the dot above it.
+- **The palette**, its number in a square. The tray has four palettes, and each holds all the
+  wells (Anna, 2026-12-28). The paper and the pen are the same for all, and each palette has
+  its own board of paint. A tap on the number
+  opens the palette options, and a hold shows the four numbers above it, to change with one slide.
+  The options: **1**, **2**, **3**, **4**, an empty palette pale; then **copy**, **reset** and **clear**.
+  2, 3 and 4 start empty. Copy waits for a number: the open palette goes there. A number
+  in use shows a question mark, and asks for a second tap. Reset gives the wells of a new tray, and clear
+  takes all the wells away. These three change the wells, never the board. While the palette options show,
+  undo and redo work on the palettes only: the copy, the reset, the clear and the paste. Refused: a second tap on
+  reset or clear that took it back, and an arrow for reset, which looked like undo.
+  The board then has a veil with **copy** and **paste**, to give its paint to the board of another palette, and takes
+  no paint. An undo of a stroke on a board opens the palette of that board.
 
-  The board is no kind of palette: its handle opens it in each, and a saved
-  board reads as the ring. Refused: a lock sign on the locked wells.
-  Refused: a board mode, and a board that excluded the Teacher colors.
+  A saved board reads as the ring. Refused: a board mode. Refused (Anna, 2026-12-28): the Teacher
+  colors as a palette, which locked the whole first row: the lock is now an option of a well. A tray
+  saved with it opens with the ring and its first row locked.
 
 Refused: settings for the tray's colors, its fill and its ink as wells:
 crazy hard to set, and a distraction; the tray takes the rule of the theme.
@@ -1593,12 +1604,12 @@ paper color that cannot be cleared. Refused: the page as an option of its
 own, and its row in place of the paint options: the page settings are the
 paper's. Refused: the hexagons of the palettes around the pen.
 
-**The brush options**, from a tap on the line: **redo** (a tap; its long
-press is the help, so redo no longer repeats), **pressure**, **gravity**,
+**The brush options**, from a tap on the line: **redo** (a tap), **pressure**, **gravity**,
 the **drop** with wet paper (a tap goes from empty to half to full, a hold cleans the brush; the paper stays as
 it is), **zoom** (the setting `screenWidth`), the **finger**,
-a hand that points: the finger mode, and the **hand** at the far end, since it is
-set once (Anna, 2026-12-26). With wet paper they are seven, one line. The line button
+a hand that points: the finger mode, the **question mark** (the help), and the **hand** at the far end, since it is
+set once (Anna, 2026-12-26). With wet paper they are seven, one line. While the pen paints, the shape and the fill
+take the place of redo and the drop: a hold on undo still offers redo. The line button
 sets the width and the opacity of the eraser while the eraser is on. Refused: a second eraser in the brush options,
 useless beside the one of the bar.
 
@@ -1617,8 +1628,8 @@ the croquis's rules for the finger, the ring in the middle of the window
 at a tap on the color, the sheet at a tap on the line and the ring of a
 tube at a hold: the phone uses the mobile tray. Refused: a finger that
 picks a well or turns an option in pen mode: a palm or the hand that holds
-the iPad changed the pen. Only the four buttons of the bar and the handle
-answer it.
+the iPad changed the pen. Only the four buttons of the bar, the handle and
+the help answer it.
 
 The rows of wells and the size of the board are saved, and sync with the
 rest of the tray. The open row of options and the help mode are not saved.
@@ -1634,7 +1645,7 @@ drawing: the host hears it by `onPage`, not with the tray.
 
 ### The help mode
 
-A long press on an option starts the help mode. A line under the rows shows
+The question mark in the brush options starts the help mode. A line under the rows shows
 the title of the option and what it does, for someone new: a short title,
 then one or two plain sentences that say what a tap, and a hold or a drag
 where it has one, does, with no word of the code (no toggle, no drop, no
@@ -1644,7 +1655,12 @@ mode, no toggle shows on or off, and the part chosen has a blue background;
 a well and the color keep their color inside a blue edge. A tap on any
 part of the tray, a button, a well, an option, the handle or the board,
 chooses it and shows its help, and does nothing else: no drag, no dial, no
-paint. A tap on the part whose help shows, or a long press again, leaves the help mode. The paper and the page color
+paint. A well that holds something also goes to the pen (Anna, 2026-12-27). A tap on the part whose help shows, or a long press again, leaves the help mode. The question
+mark leaves it from any part. The help closes with
+the brush options: in the help mode, the first tap on the line shows its help, and the second closes both
+(Anna, 2026-12-27). In pen mode, a finger taps the question mark too, and
+its taps then show the help: that changes nothing of the pen. Refused (Anna, 2026-12-28): a long press on an
+option for its help. It acts at its lift, as a tap. The paper and the page color
 keep their hold for their ring.
 
 ### The ring of the pen
@@ -1798,14 +1814,10 @@ status bar of the iPad. A scroll of the page does not move it. With
 
 ### The palettes and the board
 
-The palettes name what changes the color of a well:
-
-- **R**, the wells.
-- **T** shows the five Teacher colors in place of the first row of wells.
-  They are fixed: a hold on them opens the paint options, to change the palette. A stroke of a Teacher color
-  follows the theme. The wells come back with R or B. The second row keeps
-  its wells.
-- **B** shows the board of paint under the rows.
+The setting `picker` names what a press on the color button opens: **R**, the ring, or **H**, the
+hexagons. **T**, the Teacher colors in place of the first row, and **B**, the board, are gone: a
+saved T locks the wells of the first row, and a saved B opens the board. `palette` and `palettes` hold
+the number of the open palette and the wells of the closed ones, `boards` the paint of the closed ones, and they sync with the wells.
 
 Refused: All colors (P), a palette of the palettes. It opened hexagons, and
 the wells could not reach their width and opacity. A saved P reads as R.
@@ -1896,7 +1908,8 @@ purple and the green stay apart for a reader with protanopia, deuteranopia or
 tritanopia. They are lighter than text: on white, their contrast is between 2.7:1
 and 3.5:1. An app can give each Teacher color with `--pen-teach-main`,
 `--pen-teach-contrast`, `--pen-teach-orange`, `--pen-teach-purple` and
-`--pen-teach-green`, and Teacher then draws with them. A stroke keeps its stored
+`--pen-teach-green`, and Teacher then draws with them. In a dark theme,
+`--pen-paper-main`, `--pen-paper-contrast` and the others give the colors on a light paper. A stroke keeps its stored
 colors for a page that gives none. A Teacher stroke remembers its cell, so a
 drawing follows the theme of the person who reads it. Under Teacher, the first
 ring is the whole choice: a stroke past a color opens no next group.
