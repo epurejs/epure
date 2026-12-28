@@ -9,6 +9,8 @@
 
 module Game = EpureSurface.Game
 module Stage = EpureSurface.Stage
+module Placed = EpureSurface.Placed
+module View = EpureSurface.View
 
 /** The paint areas' mesh. */
 let vertex = `#version 300 es
@@ -18,17 +20,14 @@ in float a_side;
 in float a_half;
 in float a_depth;
 in vec4 a_color;
-uniform vec2 u_origin;
-uniform float u_k;
-uniform vec2 u_size;
+${Placed.glsl}
 uniform vec2 u_offset;
 uniform vec2 u_anchor;
 uniform float u_scale;
 out vec4 v_color;
 void main() {
   vec2 pad = u_anchor + (a_center - u_anchor) * u_scale + u_offset + a_dir * abs(a_side) * a_half * u_scale;
-  vec2 clip = (pad - u_origin) * u_k / u_size * 2.0 - 1.0;
-  gl_Position = vec4(clip.x, -clip.y, a_depth * 2.0 - 1.0, 1.0);
+  gl_Position = placed(pad, a_depth * 2.0 - 1.0);
   v_color = a_color;
 }`
 
@@ -46,9 +45,7 @@ let attributes = ["a_center", "a_dir", "a_side", "a_half", "a_depth", "a_color"]
 let lineVertex = `#version 300 es
 precision highp float;
 precision highp int;
-uniform vec2 u_origin;
-uniform float u_k;
-uniform vec2 u_size;
+${Placed.glsl}
 uniform vec2 u_offset;
 uniform vec2 u_anchor;
 uniform float u_scale;
@@ -57,8 +54,7 @@ out vec4 v_color;
 void main() {
   Spot s = spot(gl_VertexID, u_k, 0.0, u_scale);
   vec2 pad = u_anchor + (s.center - u_anchor) * u_scale + u_offset + s.dir * s.halfWidth;
-  vec2 clip = (pad - u_origin) * u_k / u_size * 2.0 - 1.0;
-  gl_Position = vec4(clip.x, -clip.y, s.depth * 2.0 - 1.0, 1.0);
+  gl_Position = placed(pad, s.depth * 2.0 - 1.0);
   v_color = s.color;
 }`
 
@@ -68,9 +64,7 @@ let frame: (unit => unit) => unit = %raw(`callback => requestAnimationFrame(() =
 type gpu = {vao: Gl.vao, vbo: Gl.buffer, ibo: Gl.buffer, mutable vbytes: int, mutable ibytes: int}
 
 type uniforms = {
-  origin: Gl.location,
-  k: Gl.location,
-  size: Gl.location,
+  at: string => Gl.location,
   offset: Gl.location,
   anchor: Gl.location,
   scale: Gl.location,
@@ -231,22 +225,18 @@ type t = {
   mutable again: bool,
 }
 
-/** Where a frame looks: the pad point at its top left corner, and the
- * pixels for one pad unit. */
-type frame = {x: float, y: float, k: float}
+/** Where a frame looks: a view, at the scale of its pixels. */
+type frame = Placed.frame = {x: float, y: float, k: float, angle?: float}
 
-let viewed = (painter: t): frame => {
-  let view = painter.pad.view
-  {x: view.x, y: view.y, k: view.zoom *. painter.ratio}
-}
+let viewed = (painter: t): frame => Placed.frameOf(painter.pad.view, ~ratio=painter.ratio)
 
-/** The pad's rectangle that a frame of `w` by `h` pixels shows. */
-let viewOf = (frame: frame, ~w, ~h): Ink.bounds => {
-  left: frame.x,
-  top: frame.y,
-  right: frame.x +. Int.toFloat(w) /. frame.k,
-  bottom: frame.y +. Int.toFloat(h) /. frame.k,
-}
+/** The box of the pad around what a frame of `w` by `h` pixels shows. */
+let viewOf = (frame: frame, ~w, ~h): Ink.bounds =>
+  View.seen(Placed.viewOf(frame), ~width=Int.toFloat(w), ~height=Int.toFloat(h))
+
+/** A program draws in this frame. */
+let places = (gl: Gl.t, at, frame: frame, ~w, ~h) =>
+  Placed.sets(gl, at, frame, ~w=Int.toFloat(w), ~h=Int.toFloat(h))
 
 /** A frame, an effect's grown ribbons and a snapshot each ask their own
  * view: the painter keeps this many answers. */
@@ -449,15 +439,12 @@ let effectsOf = (gl: Gl.t) => {
 /** A tile of the backdrop: a quad of the pad, with its image. */
 let backVertex = `#version 300 es
 uniform vec4 u_rect;
-uniform vec2 u_origin;
-uniform float u_k;
-uniform vec2 u_size;
+${Placed.glsl}
 out vec2 v_uv;
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   vec2 pad = u_rect.xy + corner * u_rect.zw;
-  vec2 clip = (pad - u_origin) * u_k / u_size * 2.0 - 1.0;
-  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+  gl_Position = placed(pad, 0.0);
   v_uv = corner;
 }`
 
@@ -515,24 +502,21 @@ let thinnest = 0.75
 let linkVertex = `#version 300 es
 precision highp float;
 uniform highp sampler2D u_links;
-uniform vec2 u_origin;
-uniform float u_k;
-uniform vec2 u_size;
+${Placed.glsl}
 uniform float u_unit;
 out vec2 v_at;
 flat out float v_end;
 void main() {
   vec4 link = texelFetch(u_links, ivec2(gl_InstanceID % 1024, gl_InstanceID / 1024), 0);
-  vec2 way = (link.xy - link.zw) * u_k;
+  vec2 way = turned(link.xy - link.zw) * u_k;
   float far = length(way);
   float disc = 4.0 * u_unit;
   vec2 dir = far > 0.0 ? way / far : vec2(1.0, 0.0);
   v_end = far - min(24.0 * u_unit, far / 2.0);
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   v_at = vec2(mix(-1.0, v_end + disc + 1.0, corner.x), (corner.y * 2.0 - 1.0) * (disc + 1.0));
-  vec2 pixel = (link.zw - u_origin) * u_k + dir * v_at.x + vec2(-dir.y, dir.x) * v_at.y;
-  vec2 clip = pixel / u_size * 2.0 - 1.0;
-  gl_Position = far < 2.0 * disc ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(clip.x, -clip.y, 0.0, 1.0);
+  vec2 pixel = pixelOf(link.zw) + dir * v_at.x + vec2(-dir.y, dir.x) * v_at.y;
+  gl_Position = far < 2.0 * disc ? vec4(2.0, 2.0, 2.0, 1.0) : onPixel(pixel, 0.0);
 }`
 
 /** The line and the disc are one shape, at 50 %: no pixel is darker where they
@@ -606,9 +590,7 @@ let drawsTiles = (painter: t, context: context, tiles: array<Backdrop.tile>, ~ho
   let gl = painter.gl
   let back = context.back
   Gl.useProgram(gl, back.program)
-  Gl.uniform2f(gl, back.at("u_origin"), frame.x, frame.y)
-  Gl.uniform1f(gl, back.at("u_k"), frame.k)
-  Gl.uniform2f(gl, back.at("u_size"), Int.toFloat(w), Int.toFloat(h))
+  places(gl, back.at, frame, ~w, ~h)
   Gl.uniform1i(gl, back.at("u_image"), 0)
   Gl.disable(gl, Gl.depthTest)
   Stage.masks(gl, holed)
@@ -727,9 +709,7 @@ let drawsTilesOfPaint = (painter: t, context: context, ~dry=true, ~frame: frame,
     )
     let uses = (one: backs) => {
       Gl.useProgram(gl, one.program)
-      Gl.uniform2f(gl, one.at("u_origin"), frame.x, frame.y)
-      Gl.uniform1f(gl, one.at("u_k"), frame.k)
-      Gl.uniform2f(gl, one.at("u_size"), Int.toFloat(w), Int.toFloat(h))
+      places(gl, one.at, frame, ~w, ~h)
       Gl.uniform1i(gl, one.at("u_image"), 0)
     }
     let rect = (one: backs, tile: Wet.tile) =>
@@ -782,7 +762,7 @@ let drawsFreshPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) =>
       Gl.enable(gl, Gl.blend)
       Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
       Gl.bindVertexArray(gl, context.fx.empty)
-      tips.draws({x: frame.x, y: frame.y, k: frame.k, w, h})
+      tips.draws({frame, turn: Placed.turnOf(frame.angle), box: viewOf(frame, ~w, ~h), w, h})
     })
   }
 
@@ -799,11 +779,14 @@ let tablesOf = (gl: Gl.t) => {
 }
 
 let uniformsOf = (gl: Gl.t, program) => {
-  let at = name => Gl.uniformLocation(gl, program, name)
+  let places = ["u_origin", "u_k", "u_size", "u_turn"]->Array.map(name => (name, Gl.uniformLocation(gl, program, name)))->Dict.fromArray
+  let at = name =>
+    switch places->Dict.get(name) {
+    | Some(place) => place
+    | None => Gl.uniformLocation(gl, program, name)
+    }
   {
-    origin: at("u_origin"),
-    k: at("u_k"),
-    size: at("u_size"),
+    at,
     offset: at("u_offset"),
     anchor: at("u_anchor"),
     scale: at("u_scale"),
@@ -949,9 +932,7 @@ let drawsArea = (gl: Gl.t, area: Area.t) => {
 
 /** Where a program draws, with no shift. */
 let frames = (gl: Gl.t, u: uniforms, ~frame: frame, ~w, ~h) => {
-  Gl.uniform2f(gl, u.origin, frame.x, frame.y)
-  Gl.uniform1f(gl, u.k, frame.k)
-  Gl.uniform2f(gl, u.size, Int.toFloat(w), Int.toFloat(h))
+  places(gl, u.at, frame, ~w, ~h)
   shiftsBy(gl, u, Ink.noShift)
 }
 
@@ -1088,9 +1069,7 @@ let drawsLinks = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
       links.sent = Some(lines)
     }
     Gl.useProgram(gl, links.program)
-    Gl.uniform2f(gl, links.at("u_origin"), frame.x, frame.y)
-    Gl.uniform1f(gl, links.at("u_k"), frame.k)
-    Gl.uniform2f(gl, links.at("u_size"), Int.toFloat(w), Int.toFloat(h))
+    places(gl, links.at, frame, ~w, ~h)
     let scale = linkScale(pad.view.zoom)
     Gl.uniform1f(gl, links.at("u_unit"), scale *. painter.ratio)
     Gl.uniform1f(gl, links.at("u_wide"), Math.max(scale, thinnest) *. painter.ratio)
@@ -1158,7 +1137,7 @@ let blends = (gl: Gl.t, blend: option<Effect.blend>) =>
   }
 
 /** One pass of an effect, after its program is in use. */
-let drawsPass = (painter: t, context: context, compiled: compiled, pass: Effect.pass, ~frame, ~w, ~h, ~now) => {
+let drawsPass = (painter: t, context: context, compiled: compiled, pass: Effect.pass, ~frame: frame, ~w, ~h, ~now) => {
   let gl = painter.gl
   let pad = painter.pad
   let fx = context.fx
@@ -1180,8 +1159,10 @@ let drawsPass = (painter: t, context: context, compiled: compiled, pass: Effect.
   let tip = vectorIn(pad)->Option.flatMap(live => live.raw->Array.at(-1))
   Gl.uniform1f(gl, at("u_time"), now)
   Gl.uniform1f(gl, at("u_start"), start->Option.getOr(0.))
-  Gl.uniform2f(gl, at("u_origin"), view.x, view.y)
+  Gl.uniform2f(gl, at("u_origin"), frame.x, frame.y)
   Gl.uniform1f(gl, at("u_zoom"), view.zoom)
+  let (cos, sin) = Placed.turnOf(frame.angle)
+  Gl.uniform2f(gl, at("u_turn"), cos, sin)
   Gl.uniform1f(gl, at("u_ratio"), painter.ratio)
   Gl.uniform2f(gl, at("u_size"), Int.toFloat(w), Int.toFloat(h))
   let shiftsFx = shift => shifts(gl, ~offset=at("u_offset"), ~anchor=at("u_anchor"), ~scale=at("u_scale"), shift)
@@ -1285,6 +1266,7 @@ let stageFrame = (frame: frame, ~w, ~h): Stage.frame => {
   k: frame.k,
   w: Int.toFloat(w),
   h: Int.toFloat(h),
+  angle: ?frame.angle,
 }
 
 /** The places of a game, marked in the stencil: the content leaves them out. */
@@ -1328,9 +1310,7 @@ let marksPages = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
   Gl.stencilOp(gl, Gl.keep, Gl.keep, Gl.replace)
   Gl.colorMask(gl, false, false, false, false)
   Gl.useProgram(gl, back.program)
-  Gl.uniform2f(gl, back.at("u_origin"), frame.x, frame.y)
-  Gl.uniform1f(gl, back.at("u_k"), frame.k)
-  Gl.uniform2f(gl, back.at("u_size"), Int.toFloat(w), Int.toFloat(h))
+  places(gl, back.at, frame, ~w, ~h)
   Gl.uniform1i(gl, back.at("u_image"), 0)
   Pad.pagesIn(painter.pad, ~view=viewOf(frame, ~w, ~h))->Array.forEach(({x, y, width, height}) => {
     Gl.uniform4f(gl, back.at("u_rect"), x, y, width, height)
@@ -1475,12 +1455,7 @@ let backdropOf = (ground: Pages.ground): Backdrop.t => {
 let drawsGround = (painter: t, context: context, ~between=() => (), ~clear=false, ~frame, ~w, ~h) => {
   let gl = painter.gl
   let pad = painter.pad
-  let view: Ink.bounds = {
-    left: frame.x,
-    top: frame.y,
-    right: frame.x +. Int.toFloat(w) /. frame.k,
-    bottom: frame.y +. Int.toFloat(h) /. frame.k,
-  }
+  let view = viewOf(frame, ~w, ~h)
   let backdrop = Pad.holdsPdf(pad) ? pad.backdrop : Pad.groundOf(pad, ~view)->Option.map(backdropOf)
   let ground = switch backdrop {
   | Some({paper}) if paper != "" && !clear =>
@@ -1682,7 +1657,7 @@ let shoots = (painter: t, shot: Pad.shot): option<string> =>
   | Some(context) if !Gl.isContextLost(painter.gl) =>
     Gl.offscreen(painter.gl, shot.w, shot.h)->Option.map(off => {
       sendsMeshes(painter, context)
-      let frame = {x: shot.x, y: shot.y, k: shot.k}
+      let frame = {x: shot.x, y: shot.y, k: shot.k, angle: ?shot.angle}
       off.binds()
       prepares(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
       drawsGround(painter, context, ~clear=shot.clear, ~frame, ~w=shot.w, ~h=shot.h)
@@ -1769,8 +1744,9 @@ let reads = (painter: t, context: context, ~px, ~py) => {
   }
   probe->Option.map(probe => {
     sendsMeshes(painter, context)
-    let k = pad.view.zoom *. painter.ratio
-    let frame = {x: pad.view.x +. Int.toFloat(px) /. k, y: pad.view.y +. Int.toFloat(py) /. k, k}
+    let whole = viewed(painter)
+    let {x, y} = View.toPad(Placed.viewOf(whole), {x: Int.toFloat(px), y: Int.toFloat(py)})
+    let frame = {...whole, x, y}
     probe.binds()
     prepares(painter, context, ~frame, ~w=1, ~h=1)
     drawsGround(painter, context, ~frame, ~w=1, ~h=1)

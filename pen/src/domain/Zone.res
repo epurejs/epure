@@ -148,18 +148,12 @@ let drawn = (from: spot, p: spot, ~square, ~pane: Tray.size): Ink.bounds => {
 }
 
 /** A frame of the drawing on the screen, and the frame of a box. */
-let onScreen = (frame: Ink.bounds, view: Gesture.view): Ink.bounds => {
-  left: (frame.left -. view.x) *. view.zoom,
-  top: (frame.top -. view.y) *. view.zoom,
-  right: (frame.right -. view.x) *. view.zoom,
-  bottom: (frame.bottom -. view.y) *. view.zoom,
-}
+let onScreen = (frame: Ink.bounds, view: Gesture.view): Ink.bounds => Gesture.View.boxOn(view, frame)
 
 let frameOf = ({box, view}: step): Ink.bounds => {
-  left: view.x +. box.left /. view.zoom,
-  top: view.y +. box.top /. view.zoom,
-  right: view.x +. box.right /. view.zoom,
-  bottom: view.y +. box.bottom /. view.zoom,
+  let {x: left, y: top} = Gesture.toPad(view, box.left, box.top)
+  let {x: right, y: bottom} = Gesture.toPad(view, box.right, box.bottom)
+  {left, top, right, bottom}
 }
 
 /** The step that shows a proposed frame whole in the `area`, which the tray
@@ -181,11 +175,8 @@ let proposes = (kind, frame: Ink.bounds, ~view: Gesture.view, ~square, ~area: In
       Gesture.smallest,
       Gesture.largest,
     )
-    {
-      Gesture.x: (frame.left +. frame.right -. (area.left +. area.right) /. zoom) /. 2.,
-      y: (frame.top +. frame.bottom -. (area.top +. area.bottom) /. zoom) /. 2.,
-      zoom,
-    }
+    let middle = (box: Ink.bounds): Gesture.spot => {x: (box.left +. box.right) /. 2., y: (box.top +. box.bottom) /. 2.}
+    Gesture.View.holding(~pad=middle(frame), ~at=middle(area), ~zoom, ~angle=0.)
   }
   let box = onScreen(frame, view)
   {box: square ? squared(box) : box, choice: Some(kind), square, view}

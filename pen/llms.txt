@@ -53,6 +53,14 @@ it from ReScript, as `Pen.<Module>`.
 - `Pen.Pad.make` returns a `Pen.Pad.t`. Its labeled arguments are all
   optional: `~settings`, `~onSettings`, `~onTheme`, `~brushes`, `~onBrush`, `~onTap`, `~wet`,
   `~page`, `~pages`, `~onPage`, `~start`, `~zoom` and `~tiles`.
+- `pad.view` is `{x, y, zoom, angle?}`: the pad point at the top left corner of
+  the pane, the CSS pixels for a unit, and how far the pad is turned around
+  that corner, in radians, clockwise on the screen. No `angle` is 0. The
+  person turns the pad with the switch "rotate" (`settings.rotate`). To place
+  your own layer, use `EpureSurface.View`: `toScreen(view, point)`,
+  `toPad(view, spot)` and `degrees(view)`. In CSS, with the origin at the top
+  left: `translate(x, y) rotate(degrees) scale(zoom)`, where x and y are
+  `toScreen(view, {x: 0., y: 0.})`. Never compute it from `x` and `y` alone.
 - `~start=2.` is the first zoom, which `Pen.Check.goesHome` gives back.
   `~zoom=(1., 32.)` gives the smallest and the largest zoom of the pinch;
   without it, they are 0.1 and 32. `~tiles=32` is the most tiles of wet paper,

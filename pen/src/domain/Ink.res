@@ -49,6 +49,8 @@ type settings = {
   pressure: bool,
   /** A finger's width follows the tilt of the phone. */
   gravity: bool,
+  /** Two fingers turn the pad. */
+  rotate: bool,
   /** A new line keeps its width on the screen at any zoom, so a zoom in
    * gives finer lines. Off: the width is in pad units. */
   screenWidth: bool,
@@ -142,6 +144,7 @@ let defaults = {
   opacity: 1.,
   pressure: false,
   gravity: false,
+  rotate: false,
   screenWidth: false,
   normal: 0.1,
   theme: "paper",

@@ -29,13 +29,12 @@ let common = TipShaders.common
  * pencil covers by its amount. Ink darkens what is under it: a canvas cannot
  * multiply, so this is exact on white only. */
 let showVertex = `#version 300 es
-uniform vec4 u_frame;  // the corner of the view, and its size, in pad units
+${EpureSurface.Placed.glsl}
 uniform vec4 u_tile;   // the corner of the tile, its side, and its cells for a unit
 out vec2 v_uv;
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
-  vec2 clip = (u_tile.xy + corner * u_tile.z - u_frame.xy) / u_frame.zw * 2.0 - 1.0;
-  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+  gl_Position = placed(u_tile.xy + corner * u_tile.z, 0.0);
   v_uv = (corner * u_tile.z * u_tile.w + 1.0) / (u_tile.z * u_tile.w + 2.0);
 }`
 
@@ -75,9 +74,9 @@ void main() {
   o = vec4(0.0);
 }`
 
-/** The view that the tiles show in: its corner, its pixels for a unit and its
- * size in pixels. */
-type shown = {x: float, y: float, k: float, w: int, h: int}
+/** The frame that the tiles show in, as `Placed.sets` gives it to a program, the
+ * box of the pad around it, and its size in pixels. */
+type shown = {frame: EpureSurface.Placed.frame, turn: (float, float), box: Ink.bounds, w: int, h: int}
 
 type t = {
   engine: Tip.engine,
@@ -743,15 +742,18 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
     },
     steps: () => steps,
   }
-  const draws = ({ x, y, k, w, h }) => {
+  const draws = ({ frame, turn, box, w, h }) => {
     if (tiles.size === 0) return
     const one = uses("show")
-    gl.uniform4f(one.at("u_frame"), x, y, w / k, h / k)
+    gl.uniform2f(one.at("u_origin"), frame.x, frame.y)
+    gl.uniform1f(one.at("u_k"), frame.k)
+    gl.uniform2f(one.at("u_size"), w, h)
+    gl.uniform2f(one.at("u_turn"), turn[0], turn[1])
     gl.uniform1i(one.at("u_covers"), kind === "Pencil" ? 1 : 0)
     tiles.forEach((tile, key) => {
       const [column, row] = placeOf(key)
       const left = column * SIDE, top = row * SIDE
-      if (left > x + w / k || top > y + h / k || left + SIDE < x || top + SIDE < y) return
+      if (left > box.right || top > box.bottom || left + SIDE < box.left || top + SIDE < box.top) return
       gl.uniform4f(one.at("u_tile"), left, top, SIDE, cells)
       reads(one, "u_paper", 0, tile)
       quad()

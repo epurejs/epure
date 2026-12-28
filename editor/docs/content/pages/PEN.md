@@ -36,11 +36,11 @@ The tray is light or dark after the page color with the pages on, and after the 
 them off. On the theme's ground, both keep the theme.
 
 The paper of the paint options is the desk. Its options, under the paint options, hold the
-pages on or off, the page color, the guides (none, lines or squares), their spacing, the margin
-on or off, and its width (10 % of the width from each edge, or 20 % when wide). The spacing is
-8 mm at first. A tap on the spacing makes it 7 mm, then 5 mm, then 8 mm again: its lines show the
-spacing, and the guides follow at once. Refused: a drag up or down, which nobody found (Anna,
-2026-12-27). The lines and the squares cover the whole page, from edge to
+pages on or off, the page color, the guides (none, lines or squares), the margin (none, normal at
+10 % of the width from each edge, or wide at 20 %) and the spacing of the guides, written in mm:
+5, 7, 8, 12 or 16, and 8 at first. Each choice shows, a tap sets it, and the guides follow at once.
+Refused: one sign that a tap turns to the next choice (Anna, 2026-12-28), and a drag up or down,
+which nobody found. The lines and the squares cover the whole page, from edge to
 edge, starting one step from the top and from the left. The margin lines lie over them. A tap on a swatch
 gives it the pen's color, so a Teacher color or a well's color reaches it. A hold on a swatch
 opens the ring of its own color. The pen keeps its own color. A new desk color from its swatch is
@@ -1567,15 +1567,23 @@ The paper opens its options under the paint options; a second tap closes
 them.
 
 - **The paper options.** The paper's sign is a sheet filled with the paper
-  color, or only its outline with none. Its options: the **paper color**, a
-  sheet that a tap gives the pen's color, a tap when it has it already
-  clears it, and a hold opens its ring; the **clear** sign, back to the
-  first paper; then the **pages**, the **page color** (a swatch, as the
-  paper), the **guides**, their **spacing** (a tap goes from 8 to 7 to 5 mm
-  and back) and the **margin**, on one line of seven. The margin is one
-  sign that a tap turns from wide (20% of the width from each edge) to
-  narrow (10%), then to none, its line struck by a bar, and back to wide.
-  Refused: a margin switch and a separate width. Over the
+  color, or only its outline with none. While its options are open, a disc, a
+  line and a darker lane link them to it. The first line: the **color**, a
+  disc that a tap gives the pen's color, a tap when it has it already clears
+  it, and a hold opens its ring; the **pages**; **turn the paper**; and
+  **no color** at the far right, which gives the first color back and erases
+  no ink. The color is the color of the pages while they show, and else of
+  the paper. Refused (Anna, 2026-12-28): one color for the paper and one for
+  the pages, and a bin to clear, which looks like it erases the
+  drawing. Two lines under them show all the choices of the page. The first: no
+  **guides**, lines or squares, then no **margin**, a normal one (10% of the
+  width from each edge) or a wide one (20%). The second: the **spacing** in
+  mm, 5, 7, 8, 12 or 16. The choice in use has the ring. With no guides, the
+  spacings are pale, and a tap on one shows the lines. Refused (Anna,
+  2026-12-28): one sign for each, that a tap turns to the next choice. The
+  switch **turn the paper**, off at first, lets two fingers turn the paper
+  while they pinch and pan it. Each angle stays at the lift. Off, the
+  paper goes back to 0°. Refused: a small angle that goes to 0° at the lift. The device keeps the switch. Over the
   images of a PDF there is no page.
 - **The ring or the hexagons**, one sign that a tap turns: what a press on the color
   button opens. The hexagons of the fixed colors open around the press; a slide to a

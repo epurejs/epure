@@ -33,14 +33,9 @@ let defaults = {
 }
 
 let guideKinds = ["none", "lines", "squares"]
-/** The distances of the guides, in mm, the narrowest first. */
-let spacings = [5., 7., 8.]
-
-/** The next distance of a tap: narrower, then back to the widest. */
-let nextSpacing = spacing => {
-  let at = spacings->Array.indexOf(spacing)
-  spacings->Array.getUnsafe(at > 0 ? at - 1 : Array.length(spacings) - 1)
-}
+/** The distances of the guides, in mm, the narrowest first: 16 is 8 with an
+ * empty line (Anna, 2026-12-28). */
+let spacings = [5., 7., 8., 12., 16.]
 let marginWidths = ["normal", "wide"]
 
 /** A page is 210 by 297, 800 pad units wide. */

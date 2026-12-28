@@ -164,12 +164,13 @@ let shows = (drawing: drawing, ~window: Case.screen): Pad.t => {
 }
 
 /** The view after the fingers went from `before` to `after`, in the window:
- * the paper stays under them. One finger moves it, two also zoom it. */
+ * the paper stays under them. One finger moves it, two also zoom it and turn
+ * it. Here no switch is needed: nobody writes on the drawing. */
 let moved = (view: Gesture.view, before: array<Gesture.spot>, after: array<Gesture.spot>): Gesture.view => {
-  let middle = (spots: array<Gesture.spot>) => {
+  let middle = (spots: array<Gesture.spot>): Gesture.spot => {
     let count = Int.toFloat(spots->Array.length)
     let sum = pick => spots->Array.reduce(0., (sum, spot) => sum +. pick(spot)) /. count
-    (sum((spot: Gesture.spot) => spot.x), sum((spot: Gesture.spot) => spot.y))
+    {x: sum((spot: Gesture.spot) => spot.x), y: sum((spot: Gesture.spot) => spot.y)}
   }
   let apart = (spots: array<Gesture.spot>) =>
     switch spots {
@@ -177,10 +178,14 @@ let moved = (view: Gesture.view, before: array<Gesture.spot>, after: array<Gestu
     | _ => 0.
     }
   let ratio = apart(before) > 0. && apart(after) > 0. ? apart(after) /. apart(before) : 1.
+  let around = (spots: array<Gesture.spot>) =>
+    switch spots {
+    | [a, b] => Math.atan2(~y=b.y -. a.y, ~x=b.x -. a.x)
+    | _ => 0.
+    }
   let zoom = Math.max(0.02, Math.min(40., view.zoom *. ratio))
-  let (bx, by) = middle(before)
-  let (ax, ay) = middle(after)
-  {x: view.x +. bx /. view.zoom -. ax /. zoom, y: view.y +. by /. view.zoom -. ay /. zoom, zoom}
+  let pad = Gesture.View.toPad(view, middle(before))
+  Gesture.View.holding(~pad, ~at=middle(after), ~zoom, ~angle=Gesture.View.angleOf(view) +. around(after) -. around(before))
 }
 
 /** The finger that moves a drawing: the time of its touch, and its places of
@@ -220,10 +225,10 @@ let lifts = ({places}: slide, ~t): option<(float, Gesture.spot)> =>
  * does not depend on the frames. */
 let glides = (view: Gesture.view, speed: Gesture.spot, ~ms): (Gesture.view, option<Gesture.spot>) => {
   let left = Math.exp(-.ms /. Pad.friction)
-  let far = Pad.friction *. (1. -. left) /. view.zoom
+  let far = Pad.friction *. (1. -. left)
   let slower: Gesture.spot = {x: speed.x *. left, y: speed.y *. left}
   (
-    {...view, x: view.x -. speed.x *. far, y: view.y -. speed.y *. far},
+    Gesture.View.moved(view, {x: speed.x *. far, y: speed.y *. far}),
     Math.hypot(slower.x, slower.y) < Pad.slowest ? None : Some(slower),
   )
 }

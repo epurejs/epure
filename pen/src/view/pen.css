@@ -213,6 +213,8 @@
 .scribble .tray__link--paint { background: color-mix(in srgb, var(--pen-tray-contrast) 15%, var(--pen-tray-panel)); }
 /* 22% for a well (Anna, 2026-12-28: a line from the well to its options). */
 .scribble .tray__link--well { background: color-mix(in srgb, var(--pen-tray-contrast) 22%, var(--pen-tray-panel)); }
+/* The paper, darker than the lane of the paint that it lies in. */
+.scribble .tray__link--paper { background: color-mix(in srgb, var(--pen-tray-contrast) 30%, var(--pen-tray-panel)); }
 .scribble .tray__lane { border-radius: 10px; }
 .scribble .tray--docked .tray__lane { border-radius: 14px; }
 .scribble .tray__halo { border-radius: 50%; }
@@ -342,9 +344,10 @@
 .scribble .tray--docked .tray__number { font-size: 21px; }
 .scribble .tray__number.boxed { display: grid; place-items: center; width: 56%; height: 56%; border: 1.5px solid currentColor; border-radius: 5px; font-size: 13px; }
 .scribble .tray--docked .tray__number.boxed { border-width: 2px; border-radius: 7px; font-size: 17px; }
+.scribble .tray__unit { color: var(--pen-grey-2); font: 12px/1 system-ui, sans-serif; }
+.scribble .tray--docked .tray__unit { font-size: 16px; }
 .scribble .tray__kind { display: grid; place-items: center; width: 49%; height: 49%; }
 .scribble .tray__kind svg { display: block; width: 100%; height: 100%; }
-.scribble .tray__chip.tray__sheet { width: 32%; height: 43%; border-radius: 2px; }
 .scribble .tray__bar { display: block; width: 45%; border-radius: 2px; background: currentColor; }
 /* The help line: a title, and what the part does. */
 .scribble .tray__help { overflow: hidden; font: 12px/1.35 system-ui, sans-serif; }

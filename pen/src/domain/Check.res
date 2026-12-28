@@ -7,8 +7,9 @@ let home = (pad: Pad.t) => pad.firstView
 /** The home button shows while the view is not the first one. */
 let homeShows = (pad: Pad.t) => {
   let {x, y, zoom} = pad.view
+  let turned = Gesture.View.angleOf(pad.view) != 0.
   let first = home(pad)
-  Math.hypot(x -. first.x, y -. first.y) > 1. || Math.abs(zoom -. first.zoom) > 0.01
+  turned || Math.hypot(x -. first.x, y -. first.y) > 1. || Math.abs(zoom -. first.zoom) > 0.01
 }
 
 let goesHome = (pad: Pad.t) => pad.view = home(pad)
@@ -18,7 +19,7 @@ let isEmpty = (pad: Pad.t) => pad.strokes == [] && !Pad.freshly(pad) && pad.pape
 
 /** The pixels of the image for one pad unit: those of the screen at its
  * zoom, with at most 3000 on its longer side. The image is what the screen
- * shows, at its pan and its zoom. */
+ * shows, at its pan, its zoom and its angle. */
 let imageScale = (pad: Pad.t, ~ratio) => {
   let {width, height} = Pad.screenOf(pad)
   Math.min(ratio *. pad.view.zoom, 3000. /. Math.max(1., Math.max(width, height)))

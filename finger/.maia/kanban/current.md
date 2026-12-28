@@ -1,6 +1,6 @@
 ---
-title: Teacher lock, four palettes, and the options of a well
-wip: a-teacher-lock-for-each-well.md
+title: The line distances in a row of the tray
+wip: the-line-distances-in-a-row-of-the-tray.md
 ---
 
-The options of a well end with {teacher} {clear} in the first row, {zoom} {clear} in the second. Teacher locks only the color. They open above the other rows, with a line and a background. The paint options end with {ring, hexagons} {paper} {lines} {1, 2, 3, 4}: the last opens the palette options. No Teacher palette, no long-press help.
+The guides, the margin and the distance of the lines become choices that show, in one or two rows under the paper options. The toggles that go to the next value go away. The distances are written in mm, with one or two larger ones: today Anna leaves an empty line to get more room.

@@ -314,8 +314,8 @@ let game = (play: Game.play<Pad.stroke>): Game.turn => {
   let floor = panelHeight()
   let (last, second, times) = (ref(0.), ref(0.), [])
   let at = ({x, y}: Gesture.pointer): Surface.point => {
-    let view = play.view()
-    {x: view.x +. x /. view.zoom, y: view.y +. y /. view.zoom}
+    let {x, y} = Gesture.toPad(play.view(), x, y)
+    {x, y}
   }
   let under = (pointer): option<string> => {
     let {x, y} = at(pointer)

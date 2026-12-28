@@ -139,14 +139,20 @@ Feature: Tray
   of wells, then one, then none.
   The paper opens its options under the paint options, and a second tap
   closes them. The paper's sign is a sheet,
-  filled with the paper color, or only its outline with none. The paper
-  options: the paper color, a sheet that a tap gives the pen's color, and a
-  tap when it has it already clears it, and a hold opens its ring; the clear
-  sign, back to the first paper; then the pages, their color, the guides,
-  their spacing and the margin, on one line of seven. The margin is one
-  sign that a tap turns from wide to narrow, then to none, the margin line
-  struck by a bar, and back to wide. Refused: a margin switch and a
-  separate width. Over the
+  filled with the paper color, or only its outline with none. While its
+  options are open, a disc, a line and a darker lane link them to it, so no
+  other sign repeats the page. The paper
+  options: the color, a disc that a tap gives the pen's color, and a
+  tap when it has it already clears it, and a hold opens its ring. It is
+  the color of the pages while they show, and else of the paper. Then the
+  pages, the switch that turns the paper, and at the far right the clear
+  sign, back to the first color. Refused (Anna, 2026-12-28): one color for
+  the paper and one for the pages, and a bin to clear. Two lines
+  under them show all the choices of the page: no guides, lines or squares, and
+  no margin, a normal or a wide one; then the distance of the guides, written
+  in mm: 5, 7, 8, 12 or 16. The choice in use has the ring. With no guides,
+  the distances are pale, and a tap on one shows the lines. Refused (Anna,
+  2026-12-28): one sign for each, that a tap turns to the next choice. Over the
   images of a PDF there is no page. The palette shows its kind, and a tap
   turns it from the ring to the hexagons and back: nothing
   else to set.
@@ -643,11 +649,15 @@ Feature: Tray
     Then the lane of the line button holds its options
     And the lane of the color button holds its options
 
-  Scenario: The paper options lie in the lane of the color button
+  # The lane of the paper is 30% of the contrast color, darker than the lane
+  # of the paint around its button (Anna, 2026-12-28). Refused: the paper
+  # options in the lane of the paint, where nothing said that they were the paper's.
+  Scenario: The paper options lie in a lane of their own, linked to the paper
     Given the pen tapped the color button
     When the pen taps the option "paper"
     Then the lane of the color button holds its options
-    And the lane of the color button has 2 lines
+    And the lane of the paper button holds its options
+    And the lane of the paper button has 3 lines
 
   Scenario: A tap on the color closes the paint options and keeps the brush options
     Given the pen tapped the color button
@@ -861,7 +871,11 @@ Feature: Tray
     Given the pen opened the paint options
     When the pen taps the option "paper"
     Then the paper options are open
-    And the paper options hold "paper color, clear paper, pages, page color, guides, spacing, margin"
+    And the paper options hold "paper color, pages, rotate, clear paper, no guides, lines, squares, no margin, normal margin, wide margin, 5 mm, 7 mm, 8 mm, 12 mm, 16 mm, mm"
+
+  Scenario: With a paper color, a tap on the filled sheet is a tap on the paper
+    Given the desk color is set to "#ffe0a0ff"
+    Then no icon of the options takes the tap of its option
 
   Scenario: A second tap on the paper closes its options
     Given the pen opened the paper options
@@ -872,7 +886,20 @@ Feature: Tray
   Scenario: Over the images of a PDF, the paper options hold no page
     Given the host lays the images of a PDF
     And the pen opened the paper options
-    Then the paper options hold "paper color, clear paper"
+    Then the paper options hold "paper color, rotate, clear paper"
+
+  Scenario: With the pages on, the color is the color of the pages
+    Given the pen opened the paper options
+    When the pen taps the option "pages"
+    Then the paper options hold "page color, pages, rotate, clear paper, no guides, lines, squares, no margin, normal margin, wide margin, 5 mm, 7 mm, 8 mm, 12 mm, 16 mm, mm"
+
+  Scenario: With the pages on, the clear sign gives the pages their first color, and keeps the desk
+    Given the desk color is set to "#2f353dff"
+    And the pen tapped the "blue" well
+    And the pen tapped the swatch "page color"
+    When the pen taps the option "clear paper"
+    Then the pages have their first color
+    And the desk is still "#2f353dff"
 
   Scenario: The clear sign gives the paper back its first color
     Given the pen tapped the "blue" well
@@ -3384,93 +3411,117 @@ Feature: Tray
     When the pen taps the option "pages"
     Then the pages are "on"
 
-  Scenario: A tap on the guides shows lines
-    Given the pen opened the paper options
-    When the pen taps the option "guides"
-    Then the guides are "lines"
+  # The guides, the margin and the distance show all their choices (Anna,
+  # 2026-12-28). Refused: a sign that goes to the next choice, and a drag.
 
-  Scenario: A second tap on the guides shows squares
+  Scenario: The choices in use have the ring
     Given the pen opened the paper options
-    And the pen tapped the option "guides"
-    When the pen taps the option "guides"
+    Then the page options in use are "no guides, normal margin, 8 mm"
+
+  Scenario: The paper options fit three lines of seven
+    Given the pen opened the paper options
+    Then the option "paper color" is in column 1 of line 2 of the options
+    And the option "clear paper" is in column 7 of line 2 of the options
+    And the option "no guides" is in column 1 of line 3 of the options
+    And the option "wide margin" is in column 7 of line 3 of the options
+    And the option "5 mm" is in column 1 of line 4 of the options
+    And the option "16 mm" is in column 5 of line 4 of the options
+
+  Scenario: A tap on the lines shows them
+    Given the pen opened the paper options
+    When the pen taps the option "lines"
+    Then the guides are "lines"
+    And the page options in use are "lines, normal margin, 8 mm"
+
+  Scenario: A tap on the squares shows them
+    Given the pen opened the paper options
+    When the pen taps the option "squares"
     Then the guides are "squares"
 
-  Scenario: A third tap on the guides shows none
+  Scenario: A second tap on the squares keeps them
     Given the pen opened the paper options
-    And the pen tapped the option "guides"
-    And the pen tapped the option "guides"
-    When the pen taps the option "guides"
+    And the pen tapped the option "squares"
+    When the pen taps the option "squares"
+    Then the guides are "squares"
+
+  Scenario: A tap on no guides takes the lines away
+    Given the guides are set to "lines"
+    And the pen opened the paper options
+    When the pen taps the option "no guides"
     Then the guides are "none"
 
-  # A tap goes to the next spacing. Refused: a drag, which nobody found (Anna,
-  # 2026-12-27).
-
-  Scenario: A tap on the spacing narrows it
-    Given the pen opened the paper options
-    When the pen taps the option "spacing"
-    Then the spacing is 7 mm
-    And the option "spacing" shows "spacing 7"
-
-  Scenario: A second tap on the spacing makes it 5 mm
-    Given the pen opened the paper options
-    And the pen tapped the option "spacing"
-    When the pen taps the option "spacing"
-    Then the spacing is 5 mm
-
-  Scenario: A third tap on the spacing goes back to 8 mm
-    Given the spacing is set to 5 mm
+  Scenario: A tap on a distance sets it
+    Given the guides are set to "squares"
     And the pen opened the paper options
-    When the pen taps the option "spacing"
-    Then the spacing is 8 mm
+    When the pen taps the option "12 mm"
+    Then the spacing is 12 mm
+    And the guides are "squares"
+    And the paper options are open
 
-  Scenario: On mobile, a finger tap changes the spacing
+  Scenario: With no guides, the distances are pale
+    Given the pen opened the paper options
+    Then the distances are "pale"
+
+  Scenario: With no guides, a tap on a distance shows the lines
+    Given the pen opened the paper options
+    When the pen taps the option "16 mm"
+    Then the spacing is 16 mm
+    And the guides are "lines"
+    And the distances are "clear"
+
+  Scenario: With no guides, a tap on the distance in use shows the lines
+    Given the pen opened the paper options
+    When the pen taps the option "8 mm"
+    Then the spacing is 8 mm
+    And the guides are "lines"
+
+  Scenario: A tap on the word mm changes nothing
+    Given the pen opened the paper options
+    When the pen taps the option "mm"
+    Then the spacing is 8 mm
+    And the guides are "none"
+
+  Scenario: On mobile, a finger tap sets the distance
     Given a mobile pad in a window of 390 by 844
     And a finger tapped the color button
     And a finger tapped the option "paper"
-    When a finger taps the option "spacing"
+    When a finger taps the option "7 mm"
     Then the spacing is 7 mm
 
-  Scenario: In finger mode, a finger tap changes the spacing
+  Scenario: In finger mode, a finger tap sets the distance
     Given the finger mode is turned on
     And the pen opened the paper options
-    When a finger taps the option "spacing"
+    When a finger taps the option "7 mm"
     Then the spacing is 7 mm
 
-  Scenario: In pen mode, a finger tap on the spacing keeps it
+  Scenario: In pen mode, a finger tap on a distance keeps it
     Given the pen opened the paper options
-    When a finger taps the option "spacing"
+    When a finger taps the option "7 mm"
     Then the spacing is 8 mm
 
-  Scenario: The paper options fit one line of seven
+  Scenario: A tap on the wide margin sets it
     Given the pen opened the paper options
-    Then the paper options hold "paper color, clear paper, pages, page color, guides, spacing, margin"
-    And the option "margin" is in column 7 of line 2 of the options
-
-  Scenario: A tap on a narrow margin turns it off
-    Given the pen opened the paper options
-    When the pen taps the option "margin"
-    Then the margin is "off"
-    And the option "margin" shows "margin none"
-
-  Scenario: A tap on no margin gives a wide margin
-    Given the pen opened the paper options
-    And the pen tapped the option "margin"
-    When the pen taps the option "margin"
+    When the pen taps the option "wide margin"
     Then the margin is "on"
     And the margin width is "wide"
-    And the option "margin" shows "margin wide"
 
-  Scenario: A tap on a wide margin gives a narrow one
+  Scenario: A tap on no margin turns it off
     Given the pen opened the paper options
-    And the pen tapped the option "margin"
-    And the pen tapped the option "margin"
-    When the pen taps the option "margin"
-    Then the margin width is "normal"
-    And the option "margin" shows "margin narrow"
+    And the pen tapped the option "wide margin"
+    When the pen taps the option "no margin"
+    Then the margin is "off"
+    And the page options in use are "no guides, no margin, 8 mm"
+
+  Scenario: A tap on the normal margin turns it on again
+    Given the pen opened the paper options
+    And the pen tapped the option "no margin"
+    When the pen taps the option "normal margin"
+    Then the margin is "on"
+    And the margin width is "normal"
 
   Scenario: The host hears a change of the page settings
     Given the pen opened the paper options
-    When the pen taps the option "guides"
+    When the pen taps the option "lines"
     Then the host heard the guides "lines"
 
   Scenario: A tap on the paper gives it the pen's color

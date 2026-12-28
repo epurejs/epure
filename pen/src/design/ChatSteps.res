@@ -185,6 +185,15 @@ given("an empty chat", ({step}) => {
   let goes = (before, after) => view := Chat.moved(view.contents, spots(before), spots(after))
   step("a finger goes from {string} to {string}", goes)
   step("the fingers go from {string} to {string}", goes)
+  step("the drawing is turned by {number}°", (degrees: float) =>
+    expect(Gesture.View.degrees(view.contents)).toBeCloseTo(degrees, ~digits=6)
+  )
+  // The drawing was at (0,0) and zoom 1.
+  step("the paper that was at ({number},{number}) is at ({number},{number})", (x, y, sx: float, sy: float) => {
+    let at = Gesture.View.toScreen(view.contents, {x, y})
+    expect(at.x).toBeCloseTo(sx, ~digits=6)
+    expect(at.y).toBeCloseTo(sy, ~digits=6)
+  })
   // The speed at the lift.
   let speed: ref<option<Gesture.spot>> = ref(None)
   let flicks = (dx, dy, ms, times, ~more=0., ~late=0., rest) => {

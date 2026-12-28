@@ -4,7 +4,7 @@
 
 /** Where a frame looks: the point at its top left corner, the pixels for one
  * unit, and its size in pixels. */
-type frame = {x: float, y: float, k: float, w: float, h: float}
+type frame = {x: float, y: float, k: float, w: float, h: float, angle?: float}
 
 /** The picture of a place: its size in units and in pixels. */
 type picture = {
@@ -58,13 +58,10 @@ let floats = 5
 let holeVertex = `#version 300 es
 precision highp float;
 uniform vec4 u_rect;
-uniform vec2 u_origin;
-uniform float u_k;
-uniform vec2 u_size;
+${Placed.glsl}
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
-  vec2 clip = (u_rect.xy + corner * u_rect.zw - u_origin) * u_k / u_size * 2.0 - 1.0;
-  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+  gl_Position = placed(u_rect.xy + corner * u_rect.zw, 0.0);
 }`
 
 let holeFragment = `#version 300 es
@@ -79,14 +76,11 @@ precision highp float;
 in vec2 a_at;
 in vec2 a_uv;
 in float a_alpha;
-uniform vec2 u_origin;
-uniform float u_k;
-uniform vec2 u_size;
+${Placed.glsl}
 out vec2 v_uv;
 out float v_alpha;
 void main() {
-  vec2 clip = (a_at - u_origin) * u_k / u_size * 2.0 - 1.0;
-  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+  gl_Position = placed(a_at, 0.0);
   v_uv = a_uv;
   v_alpha = a_alpha;
 }`
@@ -191,9 +185,7 @@ let grainVertex = `#version 300 es
 precision highp float;
 uniform sampler2D u_picture;
 uniform vec4 u_rect;
-uniform vec2 u_origin;
-uniform float u_k;
-uniform vec2 u_size;
+${Placed.glsl}
 uniform vec2 u_from;
 uniform vec2 u_pull;
 uniform float u_force;
@@ -216,9 +208,8 @@ void main() {
   vec2 at = start + vec2(cos(turn), sin(turn)) * speed * slow + u_pull * u_age * u_age * 0.35;
   float left = 1.0 - u_age / (0.6 + 0.9 * hash(id + 0.91));
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) - 0.5;
-  vec2 pixel = (at - u_origin) * u_k + corner * u_grain * (0.5 + hash(id + 0.17));
-  vec2 clip = pixel / u_size * 2.0 - 1.0;
-  gl_Position = seen.a > 0.15 && left > 0.0 ? vec4(clip.x, -clip.y, 0.0, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+  vec2 pixel = pixelOf(at) + corner * u_grain * (0.5 + hash(id + 0.17));
+  gl_Position = seen.a > 0.15 && left > 0.0 ? onPixel(pixel, 0.0) : vec4(2.0, 2.0, 2.0, 1.0);
   v_color = seen * clamp(left * 2.0, 0.0, 1.0);
 }`
 
@@ -272,9 +263,8 @@ let make = (gl: Gl.t): t => {
 
 let uses = (gl: Gl.t, {program, at}: program, frame: frame) => {
   Gl.useProgram(gl, program)
-  Gl.uniform2f(gl, at("u_origin"), frame.x, frame.y)
-  Gl.uniform1f(gl, at("u_k"), frame.k)
-  Gl.uniform2f(gl, at("u_size"), frame.w, frame.h)
+  let {x, y, k, w, h, ?angle} = frame
+  Placed.sets(gl, at, {x, y, k, ?angle}, ~w, ~h)
 }
 
 /** Marks the holes in the stencil. What is drawn after `masks` leaves them

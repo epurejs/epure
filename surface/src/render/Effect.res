@@ -41,6 +41,7 @@ uniform vec2 u_offset;
 uniform vec2 u_anchor;
 uniform float u_scale;
 uniform float u_grow;
+${Placed.turning}
 uniform vec3 u_pointer;
 uniform float u_dark;
 // Four numbers of the host's, for its own use, such as a height or a speed.
@@ -77,7 +78,7 @@ vec4 stroke(float seed) {
 
 // A point of the pad on the screen, in CSS pixels from the pad's corner.
 vec2 screenOf(vec2 at) {
-  return (at - u_origin) * u_zoom;
+  return turned(at - u_origin) * u_zoom;
 }
 
 float hash(vec2 p) {
@@ -176,7 +177,7 @@ void main() {
   vec2 at = center + s.dir * (s.halfWidth + u_grow / u_zoom);
   Ink k = Ink(center, s.normal, at, alongOf(s), s.total, s.across, 0.0, s.halfWidth * u_zoom, s.seed, bornOf(s), s.color);
   vertex(k);
-  vec2 clip = (k.at - u_origin) * u_zoom * u_ratio / u_size * 2.0 - 1.0;
+  vec2 clip = screenOf(k.at) * u_ratio / u_size * 2.0 - 1.0;
   gl_Position = vec4(clip.x, -clip.y, s.depth * 2.0 - 1.0, 1.0);
   v_out = s.dir;
   v_center = k.center;
@@ -215,7 +216,7 @@ ${hook}
 void main() {
   Spark s = spark(gl_InstanceID);
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
-  vec2 px = (s.at - u_origin) * u_zoom * u_ratio + corner * s.size * u_ratio;
+  vec2 px = screenOf(s.at) * u_ratio + corner * s.size * u_ratio;
   vec2 clip = px / u_size * 2.0 - 1.0;
   gl_Position = s.life > 0.0 ? vec4(clip.x, -clip.y, 0.0, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
   v_uv = corner;
@@ -248,7 +249,7 @@ out vec2 v_at;
 void main() {
   vec2 clip = vec2(float((gl_VertexID & 1) * 4 - 1), float((gl_VertexID >> 1) * 4 - 1));
   gl_Position = vec4(clip, 0.0, 1.0);
-  v_at = u_origin + vec2(clip.x + 1.0, 1.0 - clip.y) * 0.5 * u_size / (u_ratio * u_zoom);
+  v_at = u_origin + unturned(vec2(clip.x + 1.0, 1.0 - clip.y) * 0.5 * u_size / (u_ratio * u_zoom));
 }`
 
 /** The screen hook reads `below`, premultiplied, and returns a
@@ -258,7 +259,7 @@ let screenFragment = (hook: string) =>
 uniform sampler2D u_below;
 in vec2 v_at;
 vec4 below(vec2 at) {
-  vec2 uv = (at - u_origin) * u_zoom * u_ratio / u_size;
+  vec2 uv = screenOf(at) * u_ratio / u_size;
   return texture(u_below, vec2(uv.x, 1.0 - uv.y));
 }
 ${hook}

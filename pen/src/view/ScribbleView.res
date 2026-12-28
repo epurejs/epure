@@ -7,6 +7,12 @@ open TiliaReact
 
 let number = Ink.number
 
+/** The turn of an SVG shape around a point of the screen, on a turned pad. */
+let turnOf = (view: Gesture.view, x, y) =>
+  Gesture.View.angleOf(view) == 0.
+    ? None
+    : Some(`rotate(${number(Gesture.View.degrees(view))} ${number(x)} ${number(y)})`)
+
 /** The area the finger's loop paints while it circles what it selects. A
  * drag that has not chosen to loop paints nothing. */
 module Scrub = {
@@ -19,11 +25,10 @@ module Scrub = {
         let view = pad.view
         let points =
           path
-          ->Array.map(point =>
-            `${number((point.x -. view.x) *. view.zoom)},${number(
-                (point.y -. view.y) *. view.zoom,
-              )}`
-          )
+          ->Array.map(point => {
+            let {x, y} = Gesture.toScreen(view, point)
+            `${number(x)},${number(y)}`
+          })
           ->Array.join(" ")
         <svg className="scribble__layer">
           <polygon className="scrub" points />
@@ -44,8 +49,8 @@ module Selection = {
         let box = Ink.shiftedBox(bare, Pad.shiftOf(pad))
         let margin = Pad.frameMargin /. pad.view.zoom
         let view = pad.view
-        let left = (box.left -. margin -. view.x) *. view.zoom
-        let top = (box.top -. margin -. view.y) *. view.zoom
+        // The frame turns with the paper, around its top left corner.
+        let {x: left, y: top} = Gesture.View.toScreen(view, {x: box.left -. margin, y: box.top -. margin})
         <>
           <svg className="scribble__layer">
             <rect
@@ -54,6 +59,7 @@ module Selection = {
               y={number(top)}
               width={number((box.right -. box.left +. 2. *. margin) *. view.zoom)}
               height={number((box.bottom -. box.top +. 2. *. margin) *. view.zoom)}
+              transform=?{turnOf(view, left, top)}
             />
             <circle className="selection__handle" cx={number(left)} cy={number(top)} r="5" />
           </svg>
@@ -99,12 +105,12 @@ module Eraser = {
   let make = leaf((~pad: Pad.t) =>
     switch pad.erasing {
     | Some(point) => {
-        let view = pad.view
+        let {x, y} = Gesture.toScreen(pad.view, point)
         <svg className="scribble__layer">
           <circle
             className="eraser"
-            cx={number((point.x -. view.x) *. view.zoom)}
-            cy={number((point.y -. view.y) *. view.zoom)}
+            cx={number(x)}
+            cy={number(y)}
             r={number(Math.max(pad.settings.eraser /. 2. *. Pad.shownZoom(pad), 3.))}
           />
         </svg>
@@ -186,15 +192,33 @@ module Paper = {
   let make = leaf((~pad: Pad.t, ~children) => {
     let view = pad.view
     let size = `calc(var(--paper-dots, 22px) * ${number(view.zoom)})`
-    <div
-      className="scribble__paper"
-      style={{
-        backgroundSize: `${size} ${size}`,
-        backgroundPosition: `${number(-.view.x *. view.zoom)}px ${number(-.view.y *. view.zoom)}px`,
-      }}
-    >
-      children
-    </div>
+    let backgroundSize = `${size} ${size}`
+    let {x, y} = Gesture.View.toScreen(Gesture.View.unturned(view), {x: 0., y: 0.})
+    let place = far => `${number(far +. x)}px ${number(far +. y)}px`
+    if Gesture.View.angleOf(view) == 0. {
+      <div className="scribble__paper" style={{backgroundSize, backgroundPosition: place(0.)}}> children </div>
+    } else {
+      // The dots lie on a sheet that turns around the corner of the pane, and
+      // is large enough at each angle. A host that hides the dots of
+      // `scribble__paper` hides these too.
+      let far = Math.hypot(pad.pane.width, pad.pane.height)
+      <div className="scribble__paper" style={{backgroundImage: "none", overflow: "hidden"}}>
+        <div
+          className="scribble__paper"
+          style={{
+            inset: "auto",
+            left: `${number(-.far)}px`,
+            top: `${number(-.far)}px`,
+            width: `${number(2. *. far)}px`,
+            height: `${number(2. *. far)}px`,
+            backgroundSize,
+            backgroundPosition: place(far),
+            transform: `rotate(${number(Gesture.View.degrees(view))}deg)`,
+          }}
+        />
+        children
+      </div>
+    }
   })
 }
 

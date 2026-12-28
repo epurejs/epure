@@ -114,6 +114,12 @@ Feature: Chat
     When a finger moves 1 px right and 1 px down in each 10 ms, 6 times, and lifts
     Then the drawing does not glide
 
+  Scenario: Two fingers turn the drawing, and the paper stays under them
+    Given the drawing shows (0,0) at zoom 1
+    When the fingers go from "(100,100) (200,100)" to "(150,50) (150,150)"
+    Then the drawing is turned by 90°
+    And the paper that was at (200,100) is at (150,150)
+
   Scenario: Two fingers zoom the drawing, and the paper stays under them
     Given the drawing shows (0,0) at zoom 1
     When the fingers go from "(100,100) (200,100)" to "(50,100) (250,100)"

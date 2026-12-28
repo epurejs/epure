@@ -108,11 +108,9 @@ let mapOf = async (pad: Pad.t): option<Frame.map> =>
     }
   }
 
-/** The box that the screen shows, in pad units. */
-let screenOf = (pad: Pad.t): Ink.bounds => {
-  let {x, y, zoom} = pad.view
-  {left: x, top: y, right: x +. pad.pane.width /. zoom, bottom: y +. pad.pane.height /. zoom}
-}
+/** The box around what the screen shows, in pad units. */
+let screenOf = (pad: Pad.t): Ink.bounds =>
+  EpureSurface.View.seen(pad.view, ~width=pad.pane.width, ~height=pad.pane.height)
 
 /** The person chooses the region of the preview, on the drawing: the pad shows
  * it, and its tray becomes the bar of the region. Answers the frame for the

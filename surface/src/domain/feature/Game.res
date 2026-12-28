@@ -9,8 +9,7 @@ open Model
 
 module World = EpurePhysics.World
 
-/** The plane point at the top left of the pane, and its zoom. */
-type view = {x: float, y: float, zoom: float}
+type view = View.t
 
 type size = {width: float, height: float}
 
@@ -208,7 +207,13 @@ let fits = (rect: rect, pane: size): view => {
  * straight. */
 let between = (a: view, b: view, k): view => {
   let mix = (a, b) => a +. (b -. a) *. k
-  {x: mix(a.x, b.x), y: mix(a.y, b.y), zoom: 1. /. mix(1. /. a.zoom, 1. /. b.zoom)}
+  let angle = mix(View.angleOf(a), View.angleOf(b))
+  {
+    x: mix(a.x, b.x),
+    y: mix(a.y, b.y),
+    zoom: 1. /. mix(1. /. a.zoom, 1. /. b.zoom),
+    angle: ?(angle == 0. ? None : Some(angle)),
+  }
 }
 
 let eases = k => k *. k *. (3. -. 2. *. k)

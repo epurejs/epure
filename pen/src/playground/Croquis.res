@@ -75,6 +75,7 @@ module Guides = {
           />
         let z = Tiles.tunedZoom /. zoom
         <svg className="diagram__guides" ariaLabel=key>
+          <g transform={`rotate(${n(Gesture.View.degrees(pad.view))})`}>
           {items
           ->Array.map(item => rect(ink->Tiles.tileBox(item), ~className="follow", ~key=item.id))
           ->React.array}
@@ -99,6 +100,7 @@ module Guides = {
             </g>
           })
           ->React.array}
+          </g>
         </svg>
       }
     }

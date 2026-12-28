@@ -63,10 +63,14 @@ let cellName = (cell: Tray.cell) =>
   | Extra(Help) => "help"
   | Extra(Fingers) => "finger"
   | Extra(Sheets) => "pages"
+  | Extra(Rotate) => "rotate"
   | Well(index) if index == Tray.pageSwatch => "page color"
-  | Extra(Guides) => "guides"
-  | Extra(Spacing) => "spacing"
-  | Extra(Margin) => "margin"
+  | Rule(Guide("none")) => "no guides"
+  | Rule(Guide(kind)) => kind
+  | Rule(Edge("none")) => "no margin"
+  | Rule(Edge(kind)) => `${kind} margin`
+  | Rule(Every(mm)) => `${mm->Float.toString} mm`
+  | Unit => "mm"
   | Keep(KeepColor) => "color"
   | Keep(KeepLine) => "line"
   | Keep(KeepOpacity) => "opacity"
@@ -748,7 +752,7 @@ given("a blank pad with its first tray", ({step}) => {
       ->Array.find(((one, _, _)) => one == button)
       ->Option.getOrThrow(~message="no link")
     let layout = Pad.trayLayout(pad.contents)
-    let link = Tray.linkOf(layout, button, ~first, ~last)->Option.getOrThrow(~message="no lane")
+    let link = Tray.linkOf(layout, button, ~at=?Pad.optionIndex(pad.contents, button), ~first, ~last)->Option.getOrThrow(~message="no lane")
     (link, Array.fromInitializer(~length=last - first + 1, k => Tray.optionMiddle(layout, first + k)))
   }
   let holdsOptions = button => {
@@ -759,7 +763,7 @@ given("a blank pad with its first tray", ({step}) => {
     })
     expect((ring, line.y == ring.y, line.y +. line.h > lane.y)).toEqual((
       switch button {
-      | Well(_) => Pad.cellMiddle(pad.contents, button)->Option.getOrThrow
+      | Well(_) | Extra(_) => Pad.cellMiddle(pad.contents, button)->Option.getOrThrow
       | _ => Tray.barMiddle(Pad.trayLayout(pad.contents), button)
       },
       true,
@@ -769,8 +773,9 @@ given("a blank pad with its first tray", ({step}) => {
   step("the lane of the {string} well holds its options", name => holdsOptions(Well(indexOf(name))))
   step("the lane of the line button holds its options", () => holdsOptions(LineButton))
   step("the lane of the color button holds its options", () => holdsOptions(PenCell))
-  step("the lane of the color button has {number} lines", (count: int) => {
-    let ({Tray.lane: lane}, _) = laneOf(PenCell)
+  step("the lane of the paper button holds its options", () => holdsOptions(Extra(Paper)))
+  step("the lane of the paper button has {number} lines", (count: int) => {
+    let ({Tray.lane: lane}, _) = laneOf(Extra(Paper))
     expect(Math.round(lane.h /. 36.)->Float.toInt).toBe(count)
   })
   step("the person chose {number} rows of wells", (rows: int) =>
@@ -873,12 +878,19 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen opened the paper options", opensPaper)
   // The paper and the page color are in the paper options.
   let swatchName = name => name == "paper" ? "paper color" : name
-  let holdsSwatch = name => {
+  // The color of the pages shows with the pages.
+  let opensSwatches = name => {
     opensPaper()
+    if name == "page color" && !pad.contents.page.on {
+      tapsOption("pages")
+    }
+  }
+  let holdsSwatch = name => {
+    opensSwatches(name)
     holdsOption(swatchName(name))
   }
   let tapsSwatch = name => {
-    opensPaper()
+    opensSwatches(name)
     tapsOption(swatchName(name))
   }
   step("the host lays the images of a PDF", () =>
@@ -2459,7 +2471,7 @@ given("a blank pad with its first tray", ({step}) => {
       Board,
       ...Tray.paintCells(~themeSwitch=true)->Array.filter(cell => cell != Gap),
       ...Tray.brushCells(~wet=true, ~shaped=true),
-      ...Tray.paperCells(~pages=true),
+      ...Tray.paperCells(~pages=true, ~on=false)->Array.filter(cell => cell != Gap),
       ...Tray.keepCells(~wet=true, ~index=0)->Array.filter(cell => cell != Gap),
       Keep(KeepZoom),
       ...Tray.paletteCells,
@@ -2902,13 +2914,27 @@ given("a blank pad with its first tray", ({step}) => {
   step("the page color is set to {string}", color =>
     pad.contents.setsPage({...pad.contents.page, color})
   )
+  step("the pages have their first color", () => expect(pad.contents.page.color).toBe(Pages.defaults.color))
+  step("the desk is still {string}", desk => expect(pad.contents.page.desk).toBe(desk))
   step("the desk color is set to {string}", desk => pad.contents.setsDesk(desk))
   step("the paper has no color", () => expect(pad.contents.page.desk).toBe(""))
   let paperFace = () =>
-    ReactDOMServer.renderToStaticMarkup(TrayView.optionFace(pad.contents, Well(Tray.deskSwatch)))
+    ReactDOMServer.renderToStaticMarkup(TrayView.optionFace(pad.contents, Extra(Paper)))
   step("the paper option shows a filled sheet", () =>
     expect(paperFace()->String.includes("paper-filled")).toBe(true)
   )
+  step("no icon of the options takes the tap of its option", () => {
+    let cells = [
+      ...TrayView.extras->Array.map(extra => Tray.Extra(extra)),
+      ...TrayView.rules->Array.map(rule => Tray.Rule(rule)),
+      Well(Tray.deskSwatch),
+      Well(Tray.pageSwatch),
+    ]
+    let taking = cells->Array.filter(cell =>
+      ReactDOMServer.renderToStaticMarkup(TrayView.optionFace(pad.contents, cell))->String.includes("data-testid")
+    )
+    expect(taking->Array.map(cellName)).toEqual([])
+  })
   step("the paper option shows an empty sheet", () =>
     expect(paperFace()->String.includes("paper-empty")).toBe(true)
   )
@@ -2927,6 +2953,23 @@ given("a blank pad with its first tray", ({step}) => {
   let onOff = on => on ? "on" : "off"
   step("the pages are {string}", state => expect(onOff(pad.contents.page.on)).toBe(state))
   step("the guides are {string}", guides => expect(pad.contents.page.guides).toBe(guides))
+  step("the page options in use are {string}", text =>
+    expect(
+      Pad.optionCells(pad.contents)
+      ->Array.filter(cell =>
+        switch cell {
+        | Rule(rule) => Pad.ruled(pad.contents, rule)
+        | _ => false
+        }
+      )
+      ->Array.map(cellName)
+      ->Array.join(", "),
+    ).toBe(text)
+  )
+  step("the distances are {string}", state =>
+    expect(Pad.distanceAlone(pad.contents, Every(8.)) ? "pale" : "clear").toBe(state)
+  )
+  step("the guides are set to {string}", guides => pad.contents.setsPage({...pad.contents.page, guides}))
   step("the spacing is {number} mm", spacing => expect(pad.contents.page.spacing).toBe(spacing))
   step("the brush has the form {number} and an angle of {number}", (flat, angle) => {
     let near = (value, expected) => expect(Math.abs(value -. expected) < 0.01).toBe(true)

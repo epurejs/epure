@@ -252,9 +252,12 @@ module Plane = {
       plane.current
       ->Nullable.toOption
       ->Option.map(element => {
-        let places = ({x, y, zoom}: Gesture.view) => {
+        let places = (view: Gesture.view) => {
           let n = Float.toString
-          element->setsTransform(`translate(${n(-.x *. zoom)}px, ${n(-.y *. zoom)}px) scale(${n(zoom)})`)
+          let {x, y} = Gesture.View.toScreen(view, {x: 0., y: 0.})
+          element->setsTransform(
+            `translate(${n(x)}px, ${n(y)}px) rotate(${n(Gesture.View.degrees(view))}deg) scale(${n(view.zoom)})`,
+          )
         }
         places(pad.view)
         Tilia.watch(() => pad.view, places)
@@ -281,13 +284,10 @@ let wheels: (Dom.element, (float, float, float, float, bool) => unit) => (unit =
 let wheeled = (dx, dy, x, y, pinch) => {
   let view = pad.view
   pad.view = if pinch {
-    let zoom = Math.max(
-      Gesture.smallest,
-      Math.min(Gesture.largest, view.zoom *. Math.exp(-.dy /. 100.)),
-    )
-    {x: view.x +. x /. view.zoom -. x /. zoom, y: view.y +. y /. view.zoom -. y /. zoom, zoom}
+    let zoom = Gesture.within(view.zoom *. Math.exp(-.dy /. 100.), ~zooms=Gesture.anyZoom)
+    Gesture.View.about(view, ~at={x, y}, ~zoom)
   } else {
-    {...view, x: view.x +. dx /. view.zoom, y: view.y +. dy /. view.zoom}
+    Gesture.View.moved(view, {x: -.dx, y: -.dy})
   }
 }
 

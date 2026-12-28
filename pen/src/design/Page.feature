@@ -19,7 +19,7 @@ Feature: Page
   The guides are thin grey lines on the screen. They are not ink: the file
   holds no stroke for them. The margin is a line at 10 % of the width from
   each edge, or at 20 % when it is wide. The lines to write on are every
-  8 mm at first, or every 7 or 5 mm. They cover the whole page, from edge to
+  8 mm at first, or every 5, 7, 12 or 16 mm. They cover the whole page, from edge to
   edge: the first is one step under the top edge, and the last is above the
   bottom edge. Squares add columns at the same distance, the first one step
   right of the left edge, from top to bottom. The margin lines lie over
@@ -199,6 +199,11 @@ Feature: Page
     And the spacing becomes 5 mm
     Then each page has 59 lines to write on, every 5 mm, from 5 mm under its top
 
+  Scenario: Lines can be every 16 mm
+    When the guides become "lines"
+    And the spacing becomes 16 mm
+    Then each page has 18 lines to write on, every 16 mm, from 16 mm under its top
+
   Scenario: Squares add columns at the same distance
     When the guides become "squares"
     Then each page has 26 columns, every 8 mm, from 8 mm right of its left edge
@@ -348,13 +353,19 @@ Feature: Page
     When the pad saves its file and opens it again
     Then the page settings read "pages on, page #fdf6e3ff, desk #30343aff, squares every 7 mm, margin at 20 %"
 
+  Scenario: A reopened file keeps lines every 16 mm
+    Given the guides became "lines"
+    And the spacing became 16 mm
+    When the pad saves its file and opens it again
+    Then the page settings read "pages on, page #ffffffff, desk of the theme, lines every 16 mm, margin at 10 %"
+
   Scenario: A reopened file keeps the pages off and no margin
     Given the pages were turned off
     And the margin was turned off
     When the pad saves its file and opens it again
     Then the page settings read "pages off, page #ffffffff, desk of the theme, no guides, no margin"
 
-  Scenario: A file with a spacing other than 5, 7 or 8 mm opens with 8 mm
+  Scenario: A file with a spacing that is no choice opens with 8 mm
     Given the guides became "lines"
     And the spacing became 6 mm
     When the pad saves its file and opens it again

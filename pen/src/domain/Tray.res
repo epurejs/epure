@@ -53,8 +53,7 @@ type tool = Undo | Redo | Eraser | Paint | Picker | PressureTool
 /** The switches of the options: the rows of wells, the eyedropper, the
  * page row, wet paper and the theme in the paint options; the gravity, the
  * drop, the width on the screen, the hand, the width of the eraser and the
- * finger in the brush options; the pages, the guides, their spacing, the
- * margin and its width in the page row. */
+ * finger in the brush options; the pages in the paper options. */
 type extra =
   | Rows
   | Pick
@@ -65,9 +64,8 @@ type extra =
   | Palettes
   | ClearPaper
   | Sheets
-  | Guides
-  | Spacing
-  | Margin
+  /** Two fingers turn the paper. */
+  | Rotate
   | Gravity
   /** The shape of the brush: how flat it is, and its angle. */
   | Shape
@@ -86,6 +84,11 @@ type extra =
    * clipboard, or comes from it. */
   | CopyBoard
   | PasteBoard
+
+/** A choice of the paper options: the kind of the guides, the margin ("none",
+ * "normal" or "wide"), or the distance of the guides in mm. Each shows, and a
+ * tap sets it. Refused (Anna, 2026-12-28): a sign that goes to the next one. */
+type rule = Guide(string) | Edge(string) | Every(float)
 
 /** The copy of a palette: it waits for the number to go to, then for a second
  * tap on a number whose palette is not empty. */
@@ -145,6 +148,10 @@ type cell =
   | Tuner(Tune.knob)
   /** A palette, from 0, in the palette options and in the menu. */
   | Numbered(int)
+  /** A choice of the guides, of the margin or of the distance. */
+  | Rule(rule)
+  /** The word "mm" after the distances: no option. */
+  | Unit
 
 /** A row of options under the wells. A tap on the color opens the paint
  * options, and the page in it opens the page row in their place. A tap on
@@ -328,15 +335,30 @@ let paintCells = (~themeSwitch, ~mobile=false): array<cell> => {
   [...most, ...Array.make(~length=Math.Int.max(free, 0), Gap), ...once]
 }
 
-/** The paper options, under the paint options: the paper color, its
- * clearing, and the page settings when the host lays no backdrop. */
-let paperCells = (~pages): array<cell> => [
-  Well(deskSwatch),
-  Extra(ClearPaper),
-  ...pages
-    ? [Extra(Sheets), Well(pageSwatch), Extra(Guides), Extra(Spacing), Extra(Margin)]
-    : [],
-]
+/** The paper options, under the paint options, in one line: the color, the pages
+ * when the host lays no backdrop, the switch that turns the paper, and at the end the
+ * clearing of the color. The color is that of the pages while they show, and
+ * of the paper else (Anna, 2026-12-28). Refused: two colors, of which one did
+ * nothing with no pages. Two lines follow with the choices of the pages: the guides and
+ * the margin, then the distances. */
+let paperCells = (~pages, ~on): array<cell> => {
+  let color = Well(pages && on ? pageSwatch : deskSwatch)
+  let first = pages ? [color, Extra(Sheets), Extra(Rotate)] : [color, Extra(Rotate)]
+  [
+    ...first,
+    ...Array.make(~length=perRow - 1 - first->Array.length, Gap),
+    Extra(ClearPaper),
+    ...pages
+      ? [
+          ...Pages.guideKinds->Array.map(kind => Rule(Guide(kind))),
+          Gap,
+          ...["none", ...Pages.marginWidths]->Array.map(kind => Rule(Edge(kind))),
+          ...Pages.spacings->Array.map(mm => Rule(Every(mm))),
+          Unit,
+        ]
+      : [],
+  ]
+}
 
 
 /** The palette options, under the paint options: the four palettes, then the
@@ -817,12 +839,14 @@ let optionMiddle = (layout: layout, index: int): option<spot> => {
 type link = {ring: spot, radius: float, line: box, lane: box}
 
 /** The link of a button to its options, from the index of the first one to the
- * index of the last. None when they do not show. */
-let linkOf = (layout: layout, button: cell, ~first: int, ~last: int): option<link> => {
+ * index of the last. `at` is the index of a button that is an option itself, as
+ * the paper. None when they do not show. */
+let linkOf = (layout: layout, button: cell, ~at: option<int>=?, ~first: int, ~last: int): option<link> => {
   let m = metricsOf(layout.shape)
   // Two lanes leave a third of the space between two rows.
   let out = m.space /. 3.
   let middle = switch button {
+  | Extra(_) => at->Option.flatMap(at => optionMiddle(layout, at))
   | Well(index) => wellMiddle(layout, index)
   | _ => Some(barMiddle(layout, button))
   }
@@ -830,7 +854,7 @@ let linkOf = (layout: layout, button: cell, ~first: int, ~last: int): option<lin
   | (Some(ring), Some(from), Some(to_)) => {
       let size = switch button {
       | LineButton => m.line
-      | Well(_) => m.well
+      | Well(_) | Extra(_) => m.well
       | _ => m.button
       }
       let top = from.y -. m.well /. 2. -. out
@@ -840,6 +864,8 @@ let linkOf = (layout: layout, button: cell, ~first: int, ~last: int): option<lin
         // The circle of a well is its only mark, so it is larger (Anna, 2026-12-28).
         radius: size /. 2. +. m.gap *. switch button {
         | Well(_) => 0.95
+        // Its rows are near: the ring stays in its lane.
+        | Extra(_) => 0.
         | _ => 0.45
         },
         line: {x: ring.x -. wide /. 2., y: ring.y, w: wide, h: top -. ring.y +. out},
@@ -1018,7 +1044,7 @@ let helpOf = (cell: cell) =>
   | Extra(CopyBoard) => ("Copy the paint", "Tap to copy the paint of this board, for the board of another palette.")
   | Extra(PasteBoard) => ("Paste the paint", "Tap to replace the paint of this board by the copy. Undo takes it back.")
   | Numbered(_) => ("Palette", "Tap to show the wells and the board of this palette.")
-  | Extra(ClearPaper) => ("Clear the paper", "Tap to give the paper back its first color.")
+  | Extra(ClearPaper) => ("No color", "Tap to give the paper back its first color. Your drawing stays.")
   | Extra(WetPaper) => (
       "Paint or lines",
       "Tap to paint or to draw lines, or with lines selected, to turn them into pixels. Hold to choose how the paint mixes.",
@@ -1052,13 +1078,21 @@ let helpOf = (cell: cell) =>
       "Tap so that your finger draws as the pen does. Tap again so that a finger only moves the page and the tray.",
     )
   | Extra(Sheets) => ("Pages", "Tap to show or hide pages under your drawing.")
-  | Extra(Guides) => ("Guide lines", "Tap to show lines, squares or nothing on the pages.")
-  | Extra(Spacing) => ("Line spacing", "Tap to bring the guide lines closer, then to go back to the widest.")
+  | Extra(Rotate) => (
+      "Turn the paper",
+      "Tap so that two fingers turn the paper. Tap again to put it straight and keep it so.",
+    )
+  | Rule(Guide("none")) => ("No guide lines", "Tap to take the lines or the squares off the pages.")
+  | Rule(Guide("squares")) => ("Squares", "Tap to show squares on the pages.")
+  | Rule(Guide(_)) => ("Lines", "Tap to show lines to write on.")
+  | Rule(Every(_)) | Unit => ("Line spacing", "The space between two lines, in millimeters. Tap a number to choose it.")
   | Extra(Help) => (
       "Help",
       "Tap any part of the tray to read what it does. Tap the question mark to go back to drawing.",
     )
-  | Extra(Margin) => ("Margin", "Tap to go from a wide margin to a narrow one, then to none.")
+  | Rule(Edge("none")) => ("No margin", "Tap to take the margin lines off the pages.")
+  | Rule(Edge("wide")) => ("Wide margin", "Tap to draw the margin lines far from the edges of the pages.")
+  | Rule(Edge(_)) => ("Margin", "Tap to draw the margin lines near the edges of the pages.")
   | Keep(KeepColor) => (
       "Keep the color",
       "A circle shows that the well keeps a color. Tap to give it the pen's color, and tap again to take it away.",
@@ -2195,6 +2229,8 @@ type action =
   | Brushes(int)
   /** This palette opens, or takes the copy that waits. */
   | Opens(int)
+  /** The pages take this choice of guides, of margin or of distance. */
+  | Rules(rule)
   /** The touch on a well ends with no hold: the pen takes the brush of the
    * well. Not at the touch: a switch of brushes soaks the lines, and a hold
    * could not take it back. */
@@ -2267,11 +2303,11 @@ let wellSlop = 16.
  * pixels. */
 let slopOf = (cell, ~kind=Gesture.Pen) =>
   switch (cell, kind) {
-  | (Well(_) | Tool(_) | Extra(_) | Keep(_), Touch) => wellSlop
+  | (Well(_) | Tool(_) | Extra(_) | Keep(_) | Rule(_), Touch) => wellSlop
   // A drag of the pen on the shape turns it at once. No other option has a
   // drag, so a pen that rolls keeps its tap and its hold.
   | (Extra(Shape), Pen) => slop
-  | (Tool(_) | Extra(_) | Keep(_), Pen) => wellSlop
+  | (Tool(_) | Extra(_) | Keep(_) | Rule(_), Pen) => wellSlop
   | _ => slop
   }
 
@@ -2816,6 +2852,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       | Extra(extra) => [Flips(extra)]
       | Keep(keep) => [Keeps(keep)]
       | Numbered(number) => [Opens(number)]
+      | Rule(rule) => [Rules(rule)]
       | Board => [Dabs(start, kind)]
       | Grip => [Handles]
       | Mixer(mode) => [Mixes(mode)]
@@ -2824,7 +2861,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
         | Some(value) => [Tunes(knob, value), Tuned]
         | None => []
         }
-      | Bar | Palette(_) | PenCell | Page | LineButton | Gap | AllPixels | Brusher(_) => []
+      | Bar | Palette(_) | PenCell | Page | LineButton | Gap | Unit | AllPixels | Brusher(_) => []
       },
     )
   | (Tuning({id, knob}), Move(pointer)) if pointer.id == id => (

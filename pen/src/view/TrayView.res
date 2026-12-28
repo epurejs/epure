@@ -327,6 +327,13 @@ let shapeIcon = (~form, ~angle, ~outline) => {
     ->Array.join(" ")
   icon(<polygon points fill="currentColor" stroke="none" />)
 }
+/** A quarter turn, left and right (Anna, 2026-12-28). The sign itself is in the
+ * middle of its box, and not the center of the turn. Refused: one arrow, which looks
+ * like undo or redo, an arc over the top, which looks like headphones, and a
+ * page under the arrows, which is junk at this size: the paper button says
+ * already that all this is the paper. */
+let rotateIcon = path("M2.5 7.25H7.5A9.25 9.25 0 0 1 16.75 16.5V21.5M7.25 2.5L2.5 7.25L7.25 12M12 16.75L16.75 21.5L21.5 16.75")
+
 let gravityIcon = icon(
   <>
     <rect x="8" y="3" width="8" height="15" rx="2" transform="rotate(25 12 10.5)" />
@@ -364,24 +371,29 @@ let pageIcon = icon(
   </>,
 )
 /** The paper: a sheet in the line of the page sign, filled with the paper
- * color, or only its outline while the paper has none. */
+ * color, or only its outline while the paper has none. It has no `data-testid`:
+ * the tray finds the cell of a touch by it, and a filled sheet took the tap of
+ * its option (Anna, 2026-12-28). */
 let paperIcon = (color: option<string>) =>
   <svg className="tray__icon tray__paper" viewBox="0 0 24 24" ariaHidden=true>
     <path
       d="M6.5 3.5H14L18.5 8V19A1.5 1.5 0 0 1 17 20.5H6.5A1.5 1.5 0 0 1 5 19V5A1.5 1.5 0 0 1 6.5 3.5ZM14 3.5V8H18.5"
       fill={color->Option.getOr("none")}
-      dataTestId={color == None ? "paper-empty" : "paper-filled"}
+      className={color == None ? "paper-empty" : "paper-filled"}
     />
   </svg>
-/** The clearing of the paper: the sheet, crossed. */
+/** No color: a disc with a bar. Refused: a bin, which looks like it erases the
+ * drawing (Anna, 2026-12-28). */
 let clearPaperIcon = icon(
-  <path d="M6.5 3.5H14L18.5 8V19A1.5 1.5 0 0 1 17 20.5H6.5A1.5 1.5 0 0 1 5 19V5A1.5 1.5 0 0 1 6.5 3.5ZM9 11L15 17M15 11L9 17" />,
-)
-let pagesIcon = icon(
   <>
-    <path d="M8.5 3.5H17.5A1.5 1.5 0 0 1 19 5V16.5" />
-    <rect x="5" y="6.5" width="11" height="14" rx="1.5" />
+    <circle cx="12" cy="12" r="8" />
+    <path d="M6.5 17.5L17.5 6.5" />
   </>,
+)
+/** The pages: one ends and the next one starts. Refused: two sheets, which look
+ * like a copy (Anna, 2026-12-28). */
+let pagesIcon = path(
+  "M5.5 3V7.5A1.5 1.5 0 0 0 7 9H17A1.5 1.5 0 0 0 18.5 7.5V3M5.5 21V16.5A1.5 1.5 0 0 1 7 15H17A1.5 1.5 0 0 1 18.5 16.5V21",
 )
 let zoomIcon = icon(
   <>
@@ -454,41 +466,25 @@ let rowsIcon = (rows: int) =>
   | _ => icon(<path d="M5 12H19" strokeDasharray="1 3" />)
   }
 
-let pageFrame = <rect x="5.5" y="3.5" width="13" height="17" rx="1.5" />
-
-/** The guides of the pages: lines, squares, or nothing. */
+/** The guides of the pages, with no page around them: lines, closed squares, or
+ * a bar for none. The squares are 16 wide and the lines 14, since a closed shape
+ * looks smaller (Anna, 2026-12-28). */
 let guidesIcon = (guides: string) =>
-  icon(
-    <>
-      pageFrame
-      {switch guides {
-      | "lines" => <path d="M8 8.5H16M8 12H16M8 15.5H16" />
-      | "squares" => <path d="M8 8.5H16M8 12H16M8 15.5H16M10.5 6V18M13.5 6V18" />
-      | _ => React.null
-      }}
-    </>,
-  )
+  switch guides {
+  | "lines" => path("M5 5H19M5 12H19M5 19H19")
+  | "squares" => path("M4 4H20V20H4ZM4 12H20M12 4V20")
+  | _ => path("M6 18L18 6")
+  }
 
-/** The spacing of the guides: three lines as far apart as the spacing. */
-let spacingIcon = (spacing: float) => {
-  let gap = Rings.clamp(spacing *. 0.6, 2., 5.)
-  path(
-    `M6 ${number(12. -. gap)}H18M6 12H18M6 ${number(12. +. gap)}H18`,
-  )
-}
-
-/** The margin of the pages, normal or wide. */
-/** The margin: the page with its margin line, wide or narrow, struck by a
- * bar when there is none. */
-let marginIcon = (~wide, ~none=false) => {
-  let x = wide ? 10.5 : 9.
-  icon(
-    <>
-      pageFrame
-      <path d={`M${number(x)} 3.5V20.5`} />
-      {none ? <path d="M4 20L20 4" /> : React.null}
-    </>,
-  )
+/** The margin: the top and the left side of the page, with the margin line
+ * near the side or far from it, or with no line (Anna, 2026-12-28). */
+let marginIcon = (margin: string) => {
+  let corner = "M19 4H6.5A1.5 1.5 0 0 0 5 5.5V20.5"
+  switch margin {
+  | "normal" => path(`${corner}M9.5 4V20.5`)
+  | "wide" => path(`${corner}M15 4V20.5`)
+  | _ => path(corner)
+  }
 }
 
 /** The paste: a sheet on a clipboard. */
@@ -545,9 +541,7 @@ let extraName = (extra: Tray.extra) =>
   | Palettes => "palettes"
   | ClearPaper => "clear-paper"
   | Sheets => "pages"
-  | Guides => "guides"
-  | Spacing => "spacing"
-  | Margin => "margin"
+  | Rotate => "rotate"
   | Gravity => "gravity"
   | Shape => "shape"
   | WetPaper => "wet"
@@ -572,9 +566,7 @@ let extras: array<Tray.extra> = [
   Palettes,
   ClearPaper,
   Sheets,
-  Guides,
-  Spacing,
-  Margin,
+  Rotate,
   Gravity,
   Shape,
   WetPaper,
@@ -605,6 +597,19 @@ let keepName = (keep: Tray.keep) =>
 
 let keeps: array<Tray.keep> = [KeepColor, KeepLine, KeepOpacity, KeepPressure, KeepBrush, KeepTeacher, KeepZoom, Clears]
 
+let ruleName = (rule: Tray.rule) =>
+  switch rule {
+  | Guide(kind) => `guides-${kind}`
+  | Edge(kind) => `margin-${kind}`
+  | Every(mm) => `every-${number(mm)}`
+  }
+
+let rules: array<Tray.rule> = [
+  ...Pages.guideKinds->Array.map(kind => Tray.Guide(kind)),
+  ...["none", ...Pages.marginWidths]->Array.map(kind => Tray.Edge(kind)),
+  ...Pages.spacings->Array.map(mm => Tray.Every(mm)),
+]
+
 let testIdOf = (cell: Tray.cell) =>
   switch cell {
   | PenCell => "pen"
@@ -622,6 +627,8 @@ let testIdOf = (cell: Tray.cell) =>
   | Brusher(brush) => `b:${brush->Int.toString}`
   | Numbered(number) => `n:${number->Int.toString}`
   | Tuner(knob) => `u:${Tune.nameOf(knob)}`
+  | Rule(rule) => `r:${ruleName(rule)}`
+  | Unit => "unit"
   | Gap => "gap"
   | AllPixels => "all-pixels"
   }
@@ -849,12 +856,8 @@ let optionFace = (pad: Pad.t, cell: Tray.cell) =>
   | Well(index) => {
       let color =
         Tray.shownWell(pad.tray, index, Pad.wellOf(pad, index))->Option.flatMap(well => well.color)
-      index == Tray.deskSwatch
-        ? paperIcon(color->Option.map(Ink.opaque))
-        : <i
-            className="tray__chip tray__sheet"
-            style={{background: color->Option.mapOr("var(--bg, #fff)", Ink.opaque)}}
-          />
+      // A color is a disc, as in the options of a well.
+      <i className="tray__chip" style={{background: color->Option.mapOr("var(--bg, #fff)", Ink.opaque)}} />
     }
   | Extra(extra) =>
     switch extra {
@@ -877,9 +880,7 @@ let optionFace = (pad: Pad.t, cell: Tray.cell) =>
 
     | ClearPaper => clearPaperIcon
     | Sheets => pagesIcon
-    | Guides => guidesIcon(pad.page.guides)
-    | Spacing => spacingIcon(pad.page.spacing)
-    | Margin => marginIcon(~wide=pad.page.marginWidth == "wide", ~none=!pad.page.margin)
+    | Rotate => rotateIcon
     | Gravity => gravityIcon
     | Shape => shapeIcon(~form=pad.settings.brushForm, ~angle=pad.settings.brushAngle, ~outline=pad.outline)
     | WetPaper if Pad.chosenLines(pad) != [] => pixelsIcon
@@ -895,6 +896,10 @@ let optionFace = (pad: Pad.t, cell: Tray.cell) =>
     | CopyBoard => copyIcon
     | PasteBoard => pasteIcon
     }
+  | Rule(Guide(kind)) => guidesIcon(kind)
+  | Rule(Edge(kind)) => marginIcon(kind)
+  | Rule(Every(mm)) => <b className="tray__number"> {React.string(number(mm))} </b>
+  | Unit => <span className="tray__unit"> {React.string("mm")} </span>
   // A copy that waits for a second tap asks on the number.
   | Numbered(number) =>
     <b className="tray__number">
@@ -941,9 +946,12 @@ let optionOn = (pad: Pad.t, cell: Tray.cell) =>
   | Tool(Paint) => pad.settings.tool == "paint"
   | Tool(Picker) => Tray.palettesOf(pad.tray, ~hand=pad.settings.hand) != None
   | Well(index) => Tray.picksFor(pad.tray, index) || pad.wellRow == Some(index)
+  // The disc of its link says that it is open.
+  | Extra(Paper) => false
   | Extra(extra) => Pad.extraSign(pad, extra)->Pair.second
   | Keep(keep) => Pad.wellKeeps(pad, keep)
   | Numbered(number) => number == pad.settings.palette
+  | Rule(rule) => Pad.ruled(pad, rule)
   | _ => false
   }
 
@@ -969,6 +977,7 @@ module Choice = {
       <Cell pad cell at base="tray__option" on={optionOn(pad, cell)} idle={switch cell {
         | Tool(Redo) => !Pad.redoes(pad)
         | Numbered(number) => Pad.isBare(pad, number) && Pad.isUnpainted(pad, number)
+        | Rule(rule) => Pad.distanceAlone(pad, rule)
         | _ => false
         }}>
         {optionFace(pad, cell)}
@@ -1146,10 +1155,11 @@ module Links = {
     let layout = framed(pad)
     let links =
       (pad.help ? [] : Pad.linkedOptions(pad))->Array.filterMap(((button, first, last)) =>
-        Tray.linkOf(layout, button, ~first, ~last)->Option.map(link => (
+        Tray.linkOf(layout, button, ~at=?Pad.optionIndex(pad, button), ~first, ~last)->Option.map(link => (
           switch button {
           | LineButton => "ink"
           | Well(_) => "well"
+          | Extra(_) => "paper"
           | _ => "paint"
           },
           link,
@@ -1160,7 +1170,12 @@ module Links = {
     let halos = links->Array.map(((name, {ring, radius})) => part("halo", name, around(ring, 2. *. radius)))
     // From the last row to the first: the line of the paint goes under the lane
     // of the ink (Anna, 2026-12-26), and both under the lane of the well. Refused: over it, through its options.
-    let parts = links->Array.toReversed->Array.flatMap(((name, {lane, line})) => [
+    // The paper button lies in the lane of the paint: its line goes over it.
+    let (paper, others) = (
+      links->Array.filter(((name, _)) => name == "paper"),
+      links->Array.filter(((name, _)) => name != "paper"),
+    )
+    let parts = [...others->Array.toReversed, ...paper]->Array.flatMap(((name, {lane, line})) => [
       part("lane", name, placeOf(lane)),
       part("stem", name, placeOf(line)),
     ])
@@ -1249,6 +1264,12 @@ let cellOf = (name: string): option<Tray.cell> =>
     name->String.slice(~start=2)->Int.fromString->Option.map(brush => Tray.Brusher(brush))
   } else if name->String.startsWith("n:") {
     name->String.slice(~start=2)->Int.fromString->Option.map(number => Tray.Numbered(number))
+  } else if name == "unit" {
+    Some(Unit)
+  } else if name->String.startsWith("r:") {
+    rules
+    ->Array.find(rule => ruleName(rule) == name->String.slice(~start=2))
+    ->Option.map(rule => Tray.Rule(rule))
   } else if name->String.startsWith("t:") {
     tools
     ->Array.find(tool => toolName(tool) == name->String.slice(~start=2))
@@ -1520,6 +1541,8 @@ let listens = (pad: Pad.t, element: Dom.element, ~fits: unit => unit) => {
 }
 
 
+let setsTransform: (Dom.element, string) => unit = %raw(`(element, value) => { element.style.transform = value }`)
+
 /** The frame of the tray: its place, its size, and its pointers. Docked, it
  * lies at the bottom of the window. */
 module Frame = {
@@ -1531,9 +1554,13 @@ module Frame = {
     let fits = element => {
       let window = Browser.windowSize()
       let box = element->Browser.parent->Browser.rect
-      pad.home = {
+      // Each touch reads the size: only a change draws the tray again.
+      let home: Ink.place = {
         x: pad.settings.hand == "left" ? box.left +. 16. : box.left +. box.width -. Tray.width -. 16.,
         y: box.top +. 16.,
+      }
+      if home != pad.home {
+        pad.home = home
       }
       let insets = Browser.insets()
       if insets != pad.insets {
@@ -1544,8 +1571,23 @@ module Frame = {
       if unit != pad.unit {
         pad.unit = unit
       }
-      pad.fits({width: window.width, height: window.height})
+      if window.width != pad.window.width || window.height != pad.window.height {
+        pad.fits({width: window.width, height: window.height})
+      }
     }
+    // The place is written as it changes, in the event of the finger. React
+    // draws a move after the next frame: the tray was one frame behind the
+    // finger (Anna, 2026-12-28).
+    React.useLayoutEffect0(() =>
+      root.current
+      ->Nullable.toOption
+      ->Option.map(element => {
+        let places = ({x, y}: Ink.place) =>
+          element->setsTransform(`translate3d(${number(x)}px, ${number(y)}px, 0)`)
+        places(Pad.trayPlace(pad))
+        Tilia.watch(() => Pad.trayPlace(pad), places)
+      })
+    )
     // iPadOS may give a small size once, in the app switcher or Split View,
     // and fire no resize after it: the size is read again when the page
     // shows and when a pointer goes down on the tray.
@@ -1570,14 +1612,12 @@ module Frame = {
       ->Nullable.toOption
       ->Option.map(element => listens(pad, element, ~fits=() => fits(element)))
     )
-    let at = Pad.trayPlace(pad)
     let shape = Pad.trayShape(pad)
     let width = Pad.trayWidth(pad)
     <div
       className={`tray${shape.docked ? " tray--docked" : ""}${pad.help ? " tray--help" : ""}`}
       ref={ReactDOM.Ref.domRef(root)}
       style={{
-        transform: `translate3d(${number(at.x)}px, ${number(at.y)}px, 0)`,
         width: px(width),
         height: px(Tray.heightOf(shape, ~width)),
         display: ?(Pad.trayShows(pad) ? None : Some("none")),

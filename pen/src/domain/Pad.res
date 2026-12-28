@@ -30,6 +30,7 @@ type stroke = {
   painted?: bool,
 }
 
+module View = EpureSurface.View
 module Surface = EpureSurface.Surface
 module Game = EpureSurface.Game
 module Tiles = EpureSurface.Tiles
@@ -123,10 +124,10 @@ type size = {width: float, height: float}
 
 /** The frame of a picture of a rectangle of the pad: its corner in pad
  * units, the pixels for one pad unit, and its size in pixels. */
-type shot = {x: float, y: float, k: float, w: int, h: int, clear: bool}
+type shot = {x: float, y: float, k: float, w: int, h: int, clear: bool, angle?: float}
 
 /** With `clear`, the picture leaves out the desk color. */
-let shot = (~x, ~y, ~width, ~height, ~scale, ~clear=false): option<shot> =>
+let shot = (~x, ~y, ~width, ~height, ~scale, ~clear=false, ~angle=?): option<shot> =>
   width > 0. && height > 0. && scale > 0.
     ? Some({
         x,
@@ -135,6 +136,7 @@ let shot = (~x, ~y, ~width, ~height, ~scale, ~clear=false): option<shot> =>
         w: Math.ceil(width *. scale)->Float.toInt,
         h: Math.ceil(height *. scale)->Float.toInt,
         clear,
+        ?angle,
       })
     : None
 
@@ -340,8 +342,8 @@ type t = {
   mutable scrub: array<Ink.point>,
   /** Where the finger is now: the loop keeps a point only every few pixels. */
   mutable scrubTip: option<Ink.point>,
-  /** The view glides on after a quick scroll, at this speed in pad units
-   * per ms. */
+  /** The pad glides on after a quick scroll, down the screen at this speed in
+   * CSS pixels per ms. */
   mutable glide: option<float>,
   /** What the last pen contact did, for a debug view. */
   mutable outcome: string,
@@ -519,6 +521,7 @@ let read = (saved: JSON.t): Ink.settings =>
       eraserOpacity: Ink.readEraserOpacity(json(settings.eraserOpacity)),
       tool: Ink.readTool(json(settings.tool)),
       gravity: json(settings.gravity) == JSON.Boolean(true),
+      rotate: json(settings.rotate) == JSON.Boolean(true),
       screenWidth: json(settings.screenWidth) == JSON.Boolean(true),
       color: Tray.isColor(settings.color) ? settings.color : Tray.text,
       palette: settings.palette >= 0 && settings.palette < Tray.numbers ? settings.palette : 0,
@@ -628,6 +631,7 @@ let deviceFields = [
   "opacity",
   "pressure",
   "gravity",
+  "rotate",
   "mix",
   "brushShape",
   "brushFill",
@@ -1025,12 +1029,9 @@ let crossOf = (pad: t) =>
   switch pad.selectionBox {
   | Some(box) => {
       let {view, pane} = pad
-      let box = Ink.shiftedBox(box, shiftOf(pad))
-      let x =
-        pad.settings.hand == "left"
-          ? (box.left -. view.x) *. view.zoom -. crossGap
-          : (box.right -. view.x) *. view.zoom +. crossGap
-      let y = (box.bottom -. view.y) *. view.zoom +. crossGap
+      let box = View.boxOn(view, Ink.shiftedBox(box, shiftOf(pad)))
+      let x = pad.settings.hand == "left" ? box.left -. crossGap : box.right +. crossGap
+      let y = box.bottom +. crossGap
       let within = (value, low, high) => Math.max(low, Math.min(value, high))
       Some({
         Gesture.x: within(x, crossInset, pane.width -. crossInset),
@@ -1081,9 +1082,8 @@ let pickReach = 4.
 
 /** A point of the window as a point of the pad. */
 let padPointOf = (pad: t, at: Gesture.spot): Ink.point => {
-  x: pad.view.x +. (at.x -. pad.paneAt.x) /. pad.view.zoom,
-  y: pad.view.y +. (at.y -. pad.paneAt.y) /. pad.view.zoom,
-  p: 1.,
+  let {x, y} = View.toPad(pad.view, {x: at.x -. pad.paneAt.x, y: at.y -. pad.paneAt.y})
+  {x, y, p: 1.}
 }
 
 /** The topmost stroke under a point of the window: a paint area that holds
@@ -1681,7 +1681,7 @@ let rowCells = (pad: t, row: Tray.row) =>
   switch row {
   | PaintRow => Tray.paintCells(~themeSwitch=pad.themeSwitch, ~mobile=pad.mobile)
   | BrushRow => Tray.brushCells(~wet=pad.wet, ~soaked=painting(pad) || boardFree(pad), ~shaped=painting(pad))
-  | PaperRow => Tray.paperCells(~pages=!holdsPdf(pad))
+  | PaperRow => Tray.paperCells(~pages=!holdsPdf(pad), ~on=pad.page.on)
   | PaletteRow => Tray.paletteCells
   | WellRow(index) => Tray.keepCells(~wet=pad.wet, ~index)
   | TuneRow(knob) => Tray.tuneCells(knob)
@@ -1752,9 +1752,16 @@ let isBare = (pad: t, number) =>
 /** The cells of the rows of options that show, one row after the other. */
 let optionCells = (pad: t) => openRows(pad)->Array.flatMap(row => rowCells(pad, row))
 
+/** The place of an option among those that show. */
+let optionIndex = (pad: t, cell: Tray.cell) =>
+  switch optionCells(pad)->Array.findIndex(one => one == cell) {
+  | -1 => None
+  | index => Some(index)
+  }
+
 /** The options that open from a well, from the line button and from the color
- * button: the index of the first and of the last, among the cells that show. The paper row
- * goes with the paint options. */
+ * button: the index of the first and of the last, among the cells that show. The
+ * paper options open from the paper, which is an option itself. */
 let linkedOptions = (pad: t): array<(Tray.cell, int, int)> => {
   let from = ref(0)
   let links = []
@@ -1766,7 +1773,8 @@ let linkedOptions = (pad: t): array<(Tray.cell, int, int)> => {
     | (WellRow(index), _) => links->Array.push((Tray.Well(index), first, last))
     | (BrushRow, _) => links->Array.push((Tray.LineButton, first, last))
     | (PaintRow, _) => links->Array.push((Tray.PenCell, first, last))
-    | (PaperRow | PaletteRow, Some((button, start, _))) =>
+    | (PaperRow, _) => links->Array.push((Tray.Extra(Paper), first, last))
+    | (PaletteRow, Some((button, start, _))) =>
       links->Array.setUnsafe(links->Array.length - 1, (button, start, last))
     | _ => ()
     }
@@ -1774,15 +1782,26 @@ let linkedOptions = (pad: t): array<(Tray.cell, int, int)> => {
   links
 }
 
-/** The margin of the pages, as its sign shows it: wide (20% of the width
- * from each edge), narrow (10%), or none. */
-let marginOf = (page: Pages.t) =>
-  !page.margin ? "margin none" : page.marginWidth == "wide" ? "margin wide" : "margin narrow"
+/** The pages have this choice of guides, of margin (wide is 20% of the width
+ * from each edge, normal 10%) or of distance. */
+let ruled = (pad: t, rule: Tray.rule) =>
+  switch rule {
+  | Guide(kind) => pad.page.guides == kind
+  | Edge(kind) => (pad.page.margin ? pad.page.marginWidth : "none") == kind
+  | Every(mm) => pad.page.spacing == mm
+  }
+
+/** A distance while the pages have no guides: it is pale, and a tap on it
+ * shows the lines. */
+let distanceAlone = (pad: t, rule: Tray.rule) =>
+  switch rule {
+  | Every(_) => pad.page.guides == "none"
+  | Guide(_) | Edge(_) => false
+  }
 
 /** The sign of a switch of the options, and whether it is on: a toggle that
- * is on has a thin circle. The rows show how many of them show, the guides
- * and the margin width their kind, the spacing its distance in mm, and the
- * drop its level. */
+ * is on has a thin circle. The rows show how many of them show, and the drop
+ * its level. */
 let extraSign = (pad: t, extra: Tray.extra) =>
   switch extra {
   | Rows => (`rows ${pad.wellRows->Int.toString}`, false)
@@ -1794,8 +1813,6 @@ let extraSign = (pad: t, extra: Tray.extra) =>
   | Palettes => (`palette ${pad.settings.picker}`, false)
   | ClearPaper => ("clear paper", false)
   | Sheets => ("pages", pad.page.on)
-  | Guides => (pad.page.guides == "none" ? "no guides" : pad.page.guides, false)
-  | Spacing => (`spacing ${pad.page.spacing->Float.toString}`, false)
   | Help => ("help", false)
   | Numbers => (`number ${(pad.settings.palette + 1)->Int.toString}`, pad.subRow == Some(PaletteRow))
   | CopyPalette => ("copy", pad.copying != NoCopy)
@@ -1803,8 +1820,8 @@ let extraSign = (pad: t, extra: Tray.extra) =>
   | EmptyPalette => ("clear", false)
   | CopyBoard => ("copy board", false)
   | PasteBoard => ("paste board", false)
-  | Margin => (marginOf(pad.page), false)
   | Gravity => ("gravity", pad.settings.gravity)
+  | Rotate => ("rotate", pad.settings.rotate)
   | Shape => (
       `shape ${pad.settings.brushForm->Float.toString} ${pad.settings.brushAngle->Float.toString}`,
       switch pad.tray {
@@ -1889,10 +1906,18 @@ let inkKey = (pad: t) => {
  * tiles of the paper, on a canvas with no page. */
 let wetCapable = (pad: t) => pad.fingerHost && pad.wet
 
-/** The rectangle of the pad that the screen shows. */
+let middleOf = (pad: t): Gesture.spot => {x: pad.pane.width /. 2., y: pad.pane.height /. 2.}
+
+/** The view with no angle: the middle of the screen stays in its place. */
+let straight = (pad: t) =>
+  View.angleOf(pad.view) == 0. ? pad.view : View.about(pad.view, ~at=middleOf(pad), ~angle=0.)
+
+/** The rectangle of the pad that the screen shows, from its top left corner. On a
+ * turned pad, it is turned around that corner by the angle of the view: see
+ * `View.seen` for the box around it. */
 let screenOf = (pad: t): EpureSurface.Model.rect => {
-  x: pad.view.x,
-  y: pad.view.y,
+  x: View.cornerOf(pad.view).x,
+  y: View.cornerOf(pad.view).y,
   width: pad.pane.width /. pad.view.zoom,
   height: pad.pane.height /. pad.view.zoom,
 }
@@ -1973,6 +1998,7 @@ let takesShared = (pad: t, saved: JSON.t) => {
       opacity: now.opacity,
       pressure: now.pressure,
       gravity: now.gravity,
+      rotate: now.rotate,
       screenWidth: now.screenWidth,
       tool: now.tool,
       finger: now.finger,
@@ -2000,6 +2026,7 @@ let takesDevice = (pad: t, saved: JSON.t) => {
       opacity: held.opacity,
       pressure: held.pressure,
       gravity: held.gravity,
+      rotate: held.rotate,
       tool: held.tool,
       finger: pad.mobile || (pad.fingerHost && !held.fingerChosen) || held.finger,
       fingerChosen: held.fingerChosen,
@@ -2010,6 +2037,9 @@ let takesDevice = (pad: t, saved: JSON.t) => {
     }
     if !pad.mobile {
       pad.boardShut = !held.boardOpen
+    }
+    if !held.rotate {
+      pad.view = straight(pad)
     }
   })
 }
@@ -2060,10 +2090,8 @@ let trayWidth = (pad: t) => Tray.widthOf(trayShape(pad), ~window=pad.window, ~in
  * is one well right of its bottom left corner and one row under it. A left
  * hand mirrors it: above and to the left, one well to the right. */
 let shownAt = (pad: t, spot: Gesture.spot): Ink.place => {
-  let finger: Gesture.spot = {
-    x: pad.paneAt.x +. (spot.x -. pad.view.x) *. pad.view.zoom,
-    y: pad.paneAt.y +. (spot.y -. pad.view.y) *. pad.view.zoom,
-  }
+  let on = View.toScreen(pad.view, spot)
+  let finger: Gesture.spot = {x: pad.paneAt.x +. on.x, y: pad.paneAt.y +. on.y}
   let width = trayWidth(pad)
   let shape = trayShape(pad)
   let high = Tray.heightOf(shape, ~width)
@@ -2178,8 +2206,8 @@ let trayContext = (pad: t): Tray.context => {
 }
 
 /** The picture the mounted painter draws of a rectangle of the pad. */
-let shoot = (pad: t, ~x, ~y, ~width, ~height, ~scale, ~clear=false) =>
-  switch (pad.shoots, shot(~x, ~y, ~width, ~height, ~scale, ~clear)) {
+let shoot = (pad: t, ~x, ~y, ~width, ~height, ~scale, ~clear=false, ~angle=?) =>
+  switch (pad.shoots, shot(~x, ~y, ~width, ~height, ~scale, ~clear, ~angle?)) {
   | (Some(shoots), Some(shot)) => shoots(shot)
   | _ => None
   }
@@ -3002,8 +3030,7 @@ let make = (
     // A tile with paint and dry lines holds two pictures.
     let both = pad.paper.tiles->Dict.valuesToArray->Array.filter(tile => tile.crisp != None && tile.dry != None)
     let room = pad.soakBudget - wet->Set.size - both->Array.length
-    let screen = screenOf(pad)
-    let (cx, cy) = (screen.x +. screen.width /. 2., screen.y +. screen.height /. 2.)
+    let {x: cx, y: cy} = View.toPad(pad.view, middleOf(pad))
     let far = stroke => {
       let box = widthBox(pad, stroke)
       Math.hypot((box.left +. box.right) /. 2. -. cx, (box.top +. box.bottom) /. 2. -. cy)
@@ -3326,7 +3353,13 @@ let make = (
         let gravity = graved(pad)
         // As on dry paper, a finger with the gravity takes the tilt, and the
         // pressure only without it.
-        let settings = {...pad.settings, gravity, pressure: pad.settings.pressure && !gravity}
+        // The hand holds a flat brush by the screen: the paper turns under it.
+        let settings = {
+          ...pad.settings,
+          gravity,
+          pressure: pad.settings.pressure && !gravity,
+          brushAngle: pad.settings.brushAngle -. View.degrees(pad.view),
+        }
         let start = {
           held: pad.brush,
           hex: switch inkNow(pad) {
@@ -3559,7 +3592,9 @@ let make = (
       }
     | Decides(Loop) if pad.hand == Undecided => pad.hand = Circling
     | Decides(_) => ()
-    | Drags(delta) if pad.hand == Scrolling => pad.view = {...pad.view, y: pad.view.y -. delta.y}
+    // A scroll goes up and down the screen, on a turned pad too.
+    | Drags(delta) if pad.hand == Scrolling =>
+      pad.view = View.moved(pad.view, {x: 0., y: View.wayToScreen(pad.view, delta).y})
     | Drags(delta) if pad.hand == Circling || pad.hand == Undecided =>
       switch pad.scrub->Array.at(-1) {
       | Some(last) => {
@@ -3580,7 +3615,7 @@ let make = (
         pad.hand = Lifted
         pad.scrub = []
         if Math.abs(speed.y) > fastest {
-          pad.glide = Some(-.speed.y /. pad.view.zoom)
+          pad.glide = Some(speed.y)
         }
       }
     | Drops(_) if pad.hand != Moving && pad.hand != Sizing => {
@@ -4269,6 +4304,7 @@ let make = (
         setting(pad, {...pad.settings, picker: Tray.pickers->Array.getUnsafe(mod(at + 1, Array.length(Tray.pickers)))})
         refits(pad)
       }
+    | Flips(ClearPaper) if pad.page.on && !holdsPdf(pad) => paging(pad, {...pad.page, color: Pages.defaults.color})
     | Flips(ClearPaper) => desks(pad, "")
     | OpensWell(index) => {
         pad.wellRow = Some(index)
@@ -4383,10 +4419,14 @@ let make = (
       }
     | Flips(Pick) => ()
     | Flips(Sheets) => paging(pad, {...pad.page, on: !pad.page.on})
-    | Flips(Guides) => paging(pad, {...pad.page, guides: next(Pages.guideKinds, pad.page.guides)})
-    // A tap goes to the next spacing, narrower, then back to the widest (Anna,
-    // 2026-12-27). Refused: a drag, which nobody found.
-    | Flips(Spacing) => paging(pad, {...pad.page, spacing: Pages.nextSpacing(pad.page.spacing)})
+    // A tap on the choice in use changes nothing.
+    | Rules(rule) if ruled(pad, rule) && !distanceAlone(pad, rule) => ()
+    | Rules(Guide(guides)) => paging(pad, {...pad.page, guides})
+    | Rules(Edge("none")) => paging(pad, {...pad.page, margin: false})
+    | Rules(Edge(marginWidth)) => paging(pad, {...pad.page, margin: true, marginWidth})
+    // A distance with no guides shows the lines.
+    | Rules(Every(spacing)) =>
+      paging(pad, {...pad.page, spacing, guides: pad.page.guides == "none" ? "lines" : pad.page.guides})
     | Flips(Help) => {
         pad.help = true
         pad.helped = Some(Extra(Help))
@@ -4396,19 +4436,15 @@ let make = (
     // The whole drag shows one outline.
     | Outlines => pad.outline = Date.now()
     | Shapes((brushForm, brushAngle)) => setting(pad, {...pad.settings, brushForm, brushAngle})
-    // The margin goes from wide to narrow, then to none, and back to wide.
-    | Flips(Margin) =>
-      paging(
-        pad,
-        switch marginOf(pad.page) {
-        | "margin wide" => {...pad.page, margin: true, marginWidth: "normal"}
-        | "margin narrow" => {...pad.page, margin: false}
-        | _ => {...pad.page, margin: true, marginWidth: "wide"}
-        },
-      )
     | Flips(Zoom) =>
       setting(pad, {...pad.settings, screenWidth: !pad.settings.screenWidth, zoomChosen: true, zoomWell: false})
     | Flips(Gravity) => setting(pad, {...pad.settings, gravity: !pad.settings.gravity})
+    | Flips(Rotate) => {
+        setting(pad, {...pad.settings, rotate: !pad.settings.rotate})
+        if !pad.settings.rotate {
+          pad.view = straight(pad)
+        }
+      }
     // With brushes of the host, the host turns the brush on or off.
     | Flips(WetPaper) if pad.brushes != [] => {
         let paints = !painting(pad)
@@ -4675,11 +4711,7 @@ let make = (
             penAt := Some((pointer.id, writes))
             if writes {
               if !isWet(pad) && pad.settings.tool != "eraser" {
-                let {view} = pad
-                game.pins({
-                  x: view.x +. pointer.x /. view.zoom,
-                  y: view.y +. pointer.y /. view.zoom,
-                })
+                game.pins((View.toPad(pad.view, Gesture.spotOf(pointer)) :> EpureSurface.Model.point))
               }
               touching
               ->Map.values
@@ -4736,6 +4768,8 @@ let make = (
     stopsGame := stop
     batch(() => {
       letsGo(pad)
+      // What falls goes down the pad: a game plays on a straight one.
+      pad.view = straight(pad)
       pad.playing = true
     })
     let {ink} = kept
@@ -4951,7 +4985,7 @@ let make = (
                 switch event {
                 | Down(pointer) | Move(pointer) | Up(pointer) | Cancel(pointer) => pointer.kind == Touch
                 }
-              let (next, actions) = Gesture.step(pad.gesture, event, pad.view, ~finger=pad.finger, ~zooms=pad.zooms)
+              let (next, actions) = Gesture.step(pad.gesture, event, pad.view, ~finger=pad.finger, ~zooms=pad.zooms, ~turns=pad.settings.rotate)
               if (
                 tagOf(next) != tagOf(pad.gesture) ||
                   actions->Array.some(action =>
@@ -4995,9 +5029,9 @@ let make = (
           () =>
             pad.glide->Option.forEach(
               speed => {
-                let view = {...pad.view, y: pad.view.y +. speed *. ms}
+                let view = View.moved(pad.view, {x: 0., y: speed *. ms})
                 let slower = speed *. Math.exp(-.ms /. friction)
-                pad.glide = Math.abs(slower *. view.zoom) < slowest ? None : Some(slower)
+                pad.glide = Math.abs(slower) < slowest ? None : Some(slower)
                 pad.view = view
               },
             ),
@@ -5029,6 +5063,10 @@ let make = (
           pad.boardShut = !settings.boardOpen
         }
         pad.settings = settings
+        // The host may give a view that is turned: with the switch off, it is not.
+        if !settings.rotate {
+          pad.view = straight(pad)
+        }
         tells(pad)
       }
     ),
@@ -5141,8 +5179,9 @@ let make = (
     image: derived(pad =>
       (~scale) => {
         // A pad that can turn wet gives what the screen shows; another, all its ink.
-        let {x, y, width, height} = wetCapable(pad) ? screenOf(pad) : framed(pad)
-        Promise.resolve(shoot(pad, ~x, ~y, ~width, ~height, ~scale))
+        let screen = wetCapable(pad)
+        let {x, y, width, height} = screen ? screenOf(pad) : framed(pad)
+        Promise.resolve(shoot(pad, ~x, ~y, ~width, ~height, ~scale, ~angle=?(screen ? pad.view.angle : None)))
       }
     ),
     soaks: derived(pad =>
