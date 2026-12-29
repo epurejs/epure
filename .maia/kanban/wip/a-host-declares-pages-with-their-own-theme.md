@@ -17,4 +17,4 @@ Asked by maia's Claude on 2026-12-19, for Anna. Shape settled by Anna the same d
 - [x] `Backdrop.pages`, `Backdrop.pageUnder`, `Pad.inkTheme`, `Pad.inkKey`
 - [x] `pen/llms.txt` and the changelog
 - [x] Build lea
-- [ ] maia declares the page of its shot, and Anna sees it
+- [x] maia declares the page of its shot. The check by Anna is in "Try the pen and the croquis on the iPad"

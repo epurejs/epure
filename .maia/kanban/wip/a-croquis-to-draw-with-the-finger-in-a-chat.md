@@ -6,10 +6,10 @@
 - [x] Build the croquis on the pen's Board, Rings and Color
 - [x] Follow Anna's drawing (`docs/finger/anna-2026-12-20.png`)
 - [x] The gravity works on the phone (Anna)
-- [ ] Try the brush, the line button and the size on the phone (Anna)
-- [ ] Write the fixture for the pen: scenarios of the option for mobile
-- [ ] Put the option in `@epure/pen`, in ReScript
-- [ ] Erase `finger/`, and its line in `pnpm-workspace.yaml`
+- [-] Try the croquis on the phone: the pen took its place, and is tried there
+- [x] Write the fixture for the pen: scenarios of the option for mobile
+- [x] Put the option in `@epure/pen`, in ReScript
+- [x] Erase the croquis from `finger/` (2026-12-26). The folder keeps its kanban and a dev server that shows the chat of the pen
 
 ## Wireframes
 

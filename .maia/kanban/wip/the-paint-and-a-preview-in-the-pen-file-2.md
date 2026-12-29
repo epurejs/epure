@@ -5,8 +5,11 @@
 The format is in the Storage section of `editor/docs/content/pages/PEN.md`. The scenarios are in `File.feature`, `Frame.feature` and `Chat.feature`, in `pen/src/design/`.
 
 ## Plan
-- [ ] Anna checks the previews and the drawings on the iPhone and the iPad
-- [ ] Anna chooses the samples to keep in git: the repository is public, so `pen/samples/` stays out until then
+
+The two steps are now in the card "Try the pen and the croquis on the iPad".
+
+- [-] Anna checks the previews and the drawings on the iPhone and the iPad
+- [-] Anna chooses the samples to keep in git: the repository is public, so `pen/samples/` stays out until then
 
 ## Decisions
 
