@@ -3,9 +3,6 @@
 // board under it. On an iPad, the tray floats. It has wet paper, the gravity and the back guard. The check gives the image of
 // what the screen shows to the chat. It keeps its settings in the browser, under
 // the name of the phone page that it was.
-//
-// A long press on the drop opens the brushes: gouache, the wet paper of the
-// pad, or a brush that paints, ink or pencil (`Tip`). A first try (Anna, 2026-12-23).
 
 open TiliaReact
 
@@ -116,32 +113,11 @@ let traces: string => unit = %raw(`(() => {
   return push
 })()`)
 
-/** The brushes of the page. The first one is the pad alone. */
-let brushKey = "pen.phone.brush"
-let paintsKey = "pen.phone.paints"
-let brushes = ["gouache", "ink", "pencil"]
-let kindOf = name =>
-  switch name {
-  | "ink" => Some(Tip.Ink)
-  | "pencil" => Some(Tip.Pencil)
-  | _ => None
-  }
-
-/** The brush that the page kept. */
-let keptBrush = switch Browser.stored(brushKey) {
-| Some(name) if brushes->Array.includes(name) => name
-| _ => "gouache"
-}
-let onBrush = ref((_, ~paints as _) => ())
-
 let pad = Pad.make(
-  ~brushes,
-  ~onBrush=(name, ~paints) => onBrush.contents(name, ~paints),
   ~settings=onPhone ? settings : floats(settings),
   ~onSettings=settings => Browser.stores(settingsKey, JSON.stringify(settings)),
   ~onTune=logsTune,
   ~onTrace=traces,
-  ~wet=true,
   ~finger=true,
   ~mobile=onPhone,
   // The limits of morse, so its phone page tries them.
@@ -149,67 +125,6 @@ let pad = Pad.make(
   ~zoom=onPhone ? (1., 32.) : Gesture.anyZoom,
   ~tiles=?onPhone ? Some(32) : None,
   ~page={...Pages.defaults, desk: paper},
-)
-
-/** The lines of the brush before soak into the paper. */
-let switching = ref(false)
-
-/** The pad takes this brush. The paint of the brush before goes into the wet
- * paper as its picture, so the drawing stays flat under the next lines. The
- * vector lines stay as they are, above the paint (Anna, 2026-12-24). With
- * `paints` false, the pen draws vector lines, and the brush waits. */
-let takesBrush = (name, ~paints, ~start=false, ~then=() => ()) => {
-  let kind = paints ? kindOf(name) : None
-  let ends = () => {
-    switching := false
-    // As one change: the paper of gouache with another brush is none.
-    Tilia.batch(() => {
-      pad.hostBrush = Some(name)
-      pad.paintsWith = kind
-      pad.glimpse = None
-      // At the start, gouache leaves the paper as it was: wet or dry.
-      let paper = paints && kind == None ? "wet" : "strokes"
-      if pad.settings.paper != paper && !(start && kind == None) {
-        pad.sets({...pad.settings, paper})
-      }
-    })
-    Browser.stores(brushKey, name)
-    Browser.stores(paintsKey, paints ? "yes" : "no")
-    then()
-  }
-  if Pad.freshly(pad) {
-    switching := true
-    pad.flattens(ends)
-  } else {
-    ends()
-  }
-}
-
-/** The paint of the brush goes into the paper, and the brush stays. Then the
- * function runs. */
-let flattens = then =>
-  switch pad.hostBrush {
-  | Some(name) if Pad.freshly(pad) => takesBrush(name, ~paints=true, ~then)
-  | _ => then()
-  }
-
-onBrush :=
-  (
-    (name, ~paints) =>
-      if !switching.contents {
-        takesBrush(name, ~paints)
-      }
-  )
-
-takesBrush(keptBrush, ~paints=Browser.stored(paintsKey) != Some("no"), ~start=true)
-
-// The wet paper is the paper of gouache.
-ignore(
-  Tilia.watch(() => pad.settings.paper == "wet" && pad.paintsWith != None, wet =>
-    if wet && !switching.contents {
-      takesBrush("gouache", ~paints=true)
-    }
-  ),
 )
 
 let sign = (d: string) =>

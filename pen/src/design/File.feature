@@ -101,6 +101,17 @@ Feature: File
     And the file says the format 4
     Then the file does not open
 
+  # A host with pages of its own, as lea over a PDF, moves the paint of each page to
+  # its place in the file, and back.
+
+  Scenario: The paint moves by whole cells and comes back
+    When its rows from 0 to 300 move down by 1000 and back
+    Then no byte of the paint of these rows moved
+
+  Scenario: Moved paint covers the paint under it, and leaves the rest
+    When its paint lies over the paint of another drawing
+    Then each cell shows the upper paint, or the paint under it
+
   Scenario: The pad takes the paint of a file
     When I save it with a loss of 1 and open the file
     And another pad, with paint of its own, loads the file

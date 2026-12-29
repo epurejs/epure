@@ -50,14 +50,14 @@ let cellName = (cell: Tray.cell) =>
   | Extra(Paper) => "paper"
   | Extra(Palettes) => "palette"
   | Extra(ClearPaper) => "clear paper"
-  | Extra(WetPaper) => "wet"
+  | Extra(Blend) => "mix"
   | Tool(Paint) => "fill"
   | Extra(Theme) => "theme"
   | Tool(Redo) => "redo"
   | Tool(PressureTool) => "pressure"
   | Extra(Gravity) => "gravity"
   | Extra(Shape) => "shape"
-  | Extra(Drop) => "drop"
+  | Extra(Style) => "paint"
   | Extra(Zoom) => "zoom"
   | Extra(Hand) => "hand"
   | Extra(Help) => "help"
@@ -139,7 +139,6 @@ let near = (a: Color.t, b: Color.t) => {
 
 given("a blank pad with its first tray", ({step}) => {
   let host = Fixture.host()
-  let wet = ref(false)
   let themed = ref(false)
   let fingers = ref(false)
   let mobile = ref(false)
@@ -148,20 +147,15 @@ given("a blank pad with its first tray", ({step}) => {
   let taken: array<Gesture.spot> = []
   // The page settings the host heard.
   let pageHeard: array<Pages.t> = []
-  // The brushes of the host, and those it heard.
-  let brushes = ref([])
-  let brushesHeard: array<(string, bool)> = []
   let make = () =>
     Pad.make(
-      ~brushes=brushes.contents,
-      ~onBrush=(name, ~paints) => brushesHeard->Array.push((name, paints)),
       ~onPage=page => pageHeard->Array.push(page),
       ~settings=?host.saved,
       ~onSettings=json => {
         host.saved = Some(json)
         host.heard->Array.push(json)
       },
-      ~finger=brushes.contents != [] || fingers.contents,
+      ~finger=fingers.contents,
       ~onTheme=?themed.contents ? Some(_ => ()) : None,
       ~onTap=?takesTaps.contents
         ? Some(
@@ -171,7 +165,6 @@ given("a blank pad with its first tray", ({step}) => {
             },
           )
         : None,
-      ~wet=wet.contents,
       ~mobile=mobile.contents,
     )
   let pad = ref(make())
@@ -378,10 +371,6 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen paints on wet paper with the drop {string}", drop =>
     pad.contents.sets({...pad.contents.settings, paper: "wet", drop})
   )
-  step("the host allows wet paper", () => {
-    wet := true
-    pad := make()
-  })
   step("the host gives the theme switch", () => {
     themed := true
     pad := make()
@@ -688,7 +677,7 @@ given("a blank pad with its first tray", ({step}) => {
   let optionOf = name =>
     [
       ...Pad.optionCells(pad.contents),
-      ...Tray.barCells(Pad.trayShape(pad.contents), ~wet=pad.contents.wet),
+      ...Tray.bar,
     ]
     ->Array.find(cell => cellName(cell) == name)
     ->Option.getOrThrow(~message=`no option ${name} shows`)
@@ -702,22 +691,50 @@ given("a blank pad with its first tray", ({step}) => {
     let cell = optionOf(name)
     stays(cell, optionMiddle(cell), Int.toFloat(Tray.holdOf(cell, Pen)), ~lift=false)
   }
-  // The grid of the mixing modes.
+  // The rectangles of the mix button and of the paint button.
   let mixGrid = () => Tray.mixGridOf(Pad.trayLayout(pad.contents), ~window=pad.contents.window)
+  let styleGrid = () => Tray.styleGridOf(Pad.trayLayout(pad.contents), ~window=pad.contents.window)
   let modeAt = name => {
     let index = Mix.indexOf(name)
-    (index, Tray.mixPlaces(mixGrid())->Array.getUnsafe(index))
+    (index, mixGrid().places->Array.getUnsafe(index))
   }
-  step("the grid of the mixing modes shows {number} modes, the wet button in its corner", (count: float) => {
+  let styleAt = name => {
+    let index = Tray.styles->Array.indexOf(name)
+    (index, styleGrid().places->Array.getUnsafe(index))
+  }
+  let inColumns = (grid: Tray.grid, count: int, name, ~above) => {
+    let button = optionMiddle(optionOf(name))
+    let far = place => above ? button.y -. place : place -. button.y
+    let {places, box, pitch} = grid
+    expect(places->Array.length).toBe(count)
+    expect(places->Array.map(({x}) => x)->Set.fromArray->Set.size).toBe(2)
+    // The first two are the closest, one on each side of the button.
+    let first = places->Array.getUnsafe(0)
+    let second = places->Array.getUnsafe(1)
+    expect(first.y).toBe(second.y)
+    expect((first.x +. second.x) /. 2.).toBeCloseTo(button.x, ~digits=6)
+    expect(far(first.y)).toBeLessThan(1.8 *. pitch)
+    expect(far(first.y)).toBeGreaterThan(pitch /. 2.)
+    places->Array.forEach(({x, y}) => {
+      expect(far(y) >= far(first.y)).toBe(true)
+      expect((x > box.x, x < box.x +. box.w, y > box.y, y < box.y +. box.h)).toEqual((true, true, true, true))
+    })
+    expect(Tray.gridAt(grid, button)).toEqual(None)
+  }
+  step("the mixing modes show {number} options in two columns right above the button {string}", (count: int, name) => {
     expect(Tray.mixingOf(pad.contents.tray) != None).toBe(true)
-    let grid = mixGrid()
-    let places = Tray.mixPlaces(grid)
-    expect(places->Array.length->Int.toFloat).toBe(count)
-    expect(grid.corner).toEqual(Tray.barMiddle(Pad.trayLayout(pad.contents), Extra(WetPaper)))
-    expect(places->Array.some(place => Rings.dist(place, grid.corner) < 1.)).toBe(false)
-    expect(Tray.mixAt(grid, grid.corner)).toEqual(None)
+    inColumns(mixGrid(), count, name, ~above=true)
   })
-  step("the grid of the mixing modes is closed", () => expect(Tray.mixingOf(pad.contents.tray)).toEqual(None))
+  step("the mixing modes show {number} options in two columns right under the button {string}", (count: int, name) => {
+    expect(Tray.mixingOf(pad.contents.tray) != None).toBe(true)
+    inColumns(mixGrid(), count, name, ~above=false)
+  })
+  step("the styles show {number} options in two columns right above the button {string}", (count: int, name) => {
+    expect(Tray.brushingOf(pad.contents.tray) != None).toBe(true)
+    inColumns(styleGrid(), count, name, ~above=true)
+  })
+  step("the mixing modes are closed", () => expect(Tray.mixingOf(pad.contents.tray)).toEqual(None))
+  step("the tray is moved to ({number},{number})", (x, y) => pad.contents.trayAt = Some({x, y}))
   step("the pen slides to the mode {string} and lifts", name => {
     let (_, place) = modeAt(name)
     moves(place)
@@ -727,24 +744,24 @@ given("a blank pad with its first tray", ({step}) => {
     let (index, place) = modeAt(name)
     taps(Mixer(index), place)
   })
-  // The brushes of the host.
-  let brushAt = name => {
-    let index = brushes.contents->Array.indexOf(name)
-    let (at, _) = Tray.brushingOf(pad.contents.tray)->Option.getOrThrow(~message="no list of brushes is open")
-    let places = Tray.brushPlaces(at, ~count=brushes.contents->Array.length, ~window=pad.contents.window)
-    (index, places->Array.getUnsafe(index))
-  }
-  step("the host gives the brushes {string}", names => {
-    wet := true
-    brushes := names->String.split(", ")
+  step("a pad where the finger draws", () => {
+    fingers := true
     pad := make()
-    pad.contents.fits({width: 1024., height: 768.})
   })
-  step("the list of the brushes is open", () =>
-    expect(Tray.brushingOf(pad.contents.tray) != None).toBe(true)
-  )
-  step("the list of the brushes is closed", () =>
-    expect(Tray.brushingOf(pad.contents.tray)).toEqual(None)
+  step("the styles are open", () => expect(Tray.brushingOf(pad.contents.tray) != None).toBe(true))
+  step("the styles are closed", () => expect(Tray.brushingOf(pad.contents.tray)).toEqual(None))
+  let takesStyle = name => {
+    holdsOption("paint")
+    let (_, place) = styleAt(name)
+    moves(place)
+    lifts()
+  }
+  step("the pen takes the style {string}", takesStyle)
+  step("the pen took the style {string}", takesStyle)
+  step("the style of the pen is {string}", name => expect(Pad.styleOf(pad.contents)).toBe(name))
+  step("the brush that waits is {string}", name => expect(Pad.heldBrush(pad.contents)).toBe(name))
+  step("the paint button shows {string}", name =>
+    expect(Pad.extraSign(pad.contents, Style)->Pair.first).toBe(name)
   )
   let laneOf = button => {
     let (_, first, last) =
@@ -806,31 +823,21 @@ given("a blank pad with its first tray", ({step}) => {
     moves(~id=7, ~kind=Touch, {x: x +. dx, y: y +. dy})
     lifts(~id=7, ~kind=Touch)
   })
-  step("the pen slides to the brush {string} and lifts", name => {
-    let (_, place) = brushAt(name)
+  step("the pen slides to the style {string} and lifts", name => {
+    let (_, place) = styleAt(name)
     moves(place)
     lifts()
   })
-  step("the pen taps the brush {string}", name => {
-    let (index, place) = brushAt(name)
+  step("the pen taps the style {string}", name => {
+    let (index, place) = styleAt(name)
     taps(Brusher(index), place)
   })
-  step("the host heard the brush {string}, to paint", name =>
-    expect(brushesHeard).toEqual([(name, true)])
-  )
-  step("the host heard the brush {string}, not to paint", name =>
-    expect(brushesHeard).toEqual([(name, false)])
-  )
   step("the pen turns all the lines into pixels", () => {
     pad.contents.selection = pad.contents.strokes->Array.map(stroke => stroke.id)
-    tapsOption("wet")
+    tapsOption("mix")
   })
-  step("the host heard no brush", () => expect(brushesHeard).toEqual([]))
   step("the brush of the pen is {string} with the mode {string}", (name, mix) => {
-    if name != "" {
-      pad.contents.hostBrush = Some(name)
-    }
-    pad.contents.sets({...pad.contents.settings, mix})
+    pad.contents.sets({...pad.contents.settings, mix, brushName: name})
   })
   step("the {string} well is given the brush {string} with the mode {string}", (name, brush, mix) =>
     gives(name, well => {...well, brush, mix})
@@ -2177,7 +2184,7 @@ given("a blank pad with its first tray", ({step}) => {
   let layout = () => Pad.trayLayout(pad.contents)
   step("the bar holds {string}", text =>
     expect(
-      Tray.barCells(Pad.trayShape(pad.contents), ~wet=pad.contents.wet)
+      Tray.bar
       ->Array.toSorted((a, b) => Tray.barMiddle(layout(), a).x -. Tray.barMiddle(layout(), b).x)
       ->Array.map(cellName)
       ->Array.join(", "),
@@ -2198,7 +2205,7 @@ given("a blank pad with its first tray", ({step}) => {
   ) => expect(fromLeft(cellMiddle(Tool(toolOf(name))))).toBe(x))
   step("the {string} button of the bar is over column {number} of the wells", (name, column: int) => {
     let cell =
-      Tray.barCells(layout().shape, ~wet=pad.contents.wet)
+      Tray.bar
       ->Array.find(cell => cellName(cell) == name)
       ->Option.getOrThrow(~message=`no button ${name} in the bar`)
     expect(Tray.barMiddle(layout(), cell).x).toBeCloseTo(middle(column - 1).x, ~digits=6)
@@ -2313,7 +2320,7 @@ given("a blank pad with its first tray", ({step}) => {
   step("the paint options and the brush options are open, the brush options above", () => {
     expect(rows()).toEqual([BrushRow, PaintRow])
     let paint = Pad.cellMiddle(pad.contents, Extra(Rows))->Option.getOrThrow(~message="no paint options")
-    let brush = Pad.cellMiddle(pad.contents, Tool(Redo))->Option.getOrThrow(~message="no brush options")
+    let brush = Pad.cellMiddle(pad.contents, Tool(PressureTool))->Option.getOrThrow(~message="no brush options")
     expect(brush.y < paint.y).toBe(true)
   })
   step("the paint options hold {string}", text => holds(PaintRow, text))
@@ -2470,9 +2477,9 @@ given("a blank pad with its first tray", ({step}) => {
       Bar,
       Board,
       ...Tray.paintCells(~themeSwitch=true)->Array.filter(cell => cell != Gap),
-      ...Tray.brushCells(~wet=true, ~shaped=true),
+      ...Tray.brushCells(~shaped=true),
       ...Tray.paperCells(~pages=true, ~on=false)->Array.filter(cell => cell != Gap),
-      ...Tray.keepCells(~wet=true, ~index=0)->Array.filter(cell => cell != Gap),
+      ...Tray.keepCells(~index=0)->Array.filter(cell => cell != Gap),
       Keep(KeepZoom),
       ...Tray.paletteCells,
     ]

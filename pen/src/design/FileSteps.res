@@ -13,7 +13,7 @@ let fetched: string => promise<(string, File.bytes)> = %raw(`async url => {
 }`)
 
 given("a drawing with a stroke, paint, a picture of ink and pencil lines", ({step}) => {
-  let pad = Pad.make(~wet=true)
+  let pad = Pad.make()
   pad.fits({width: 1000., height: 800.})
   let at = (x, y) => Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x, ~y)
   pad.takes(Down(at(100., 100.)))
@@ -240,7 +240,7 @@ given("a drawing with a stroke, paint, a picture of ink and pencil lines", ({ste
     expect(File.previewOf(file.contents)).toEqual(None)
   })
 
-  let other = Pad.make(~wet=true, ~settings=%raw(`{paper: "wet"}`))
+  let other = Pad.make(~settings=%raw(`{paper: "wet"}`))
   other.fits({width: 1000., height: 800.})
   // The pen stays inside the window: a tile is 256 units wide.
   let paints = (x, y) => {
@@ -248,6 +248,74 @@ given("a drawing with a stroke, paint, a picture of ink and pencil lines", ({ste
     other.takes(Move(at(x +. 100., y +. 40.)))
     other.takes(Up(at(x +. 200., y)))
   }
+  let sameCell = (a: Wet.t, b: Wet.t, x, y) => {
+    let shows = paper =>
+      switch Wet.cellAt(paper, x, y) {
+      | Some((tile, index)) if Wet.amountOf(tile, index) > 0. || Wet.dried(tile, index) =>
+        let pixels = (one: option<Wet.crisp>) =>
+          one->Option.mapOr([], ({scale, pixels}) =>
+            Array.fromInitializer(~length=4, k =>
+              pixels->Wet.byte(4 * (index / Wet.size * scale * Wet.size * scale + mod(index, Wet.size) * scale) + k)
+            )
+          )
+        Some((
+          Array.fromInitializer(~length=4, k => tile.cells->Wet.float(4 * index + k)),
+          Wet.crisped(tile, index) ? pixels(tile.crisp) : [],
+          Wet.dried(tile, index) ? pixels(tile.dry) : [],
+        ))
+      | _ => None
+      }
+    (shows(a), shows(b))
+  }
+  let moved = ref(Wet.make())
+  step("its rows from {number} to {number} move down by {number} and back", (top: int, bottom: int, dy: int) => {
+    let away = Wet.make()
+    Wet.lays(away, paper, ~top, ~bottom, ~dy)
+    moved := Wet.make()
+    Wet.lays(moved.contents, away, ~dy=-dy)
+  })
+  step("no byte of the paint of these rows moved", () => {
+    let count = ref(0)
+    for y in 0 to 319 {
+      for x in 0 to 767 {
+        let (was, now) = sameCell(paper, moved.contents, x, y)
+        if was != None && y < 300 {
+          count := count.contents + 1
+        }
+        if now != (y < 300 ? was : None) {
+          expect((x, y, now)).toEqual((x, y, y < 300 ? was : None))
+        }
+      }
+    }
+    expect(Int.toFloat(count.contents)).toBeGreaterThan(1000.)
+  })
+  let under = Wet.make()
+  step("its paint lies over the paint of another drawing", () => {
+    for x in 0 to 255 {
+      cell(under, x, 80, {l: 0.3, c: 0.1, h: 200.}, 1.)
+    }
+    moved := Wet.make()
+    Wet.lays(moved.contents, under)
+    Wet.lays(moved.contents, paper)
+  })
+  step("each cell shows the upper paint, or the paint under it", () => {
+    let shown = ref((0, 0))
+    for x in 0 to 255 {
+      let (upper, now) = sameCell(paper, moved.contents, x, 80)
+      let (lower, _) = sameCell(under, moved.contents, x, 80)
+      let (a, b) = shown.contents
+      let painted = Wet.amountAt(paper, x, 80) > 0.
+      shown := (painted ? (a + 1, b) : (a, b + 1))
+      if painted {
+        expect(now).toEqual(upper)
+      } else {
+        let cells = one => one->Option.map(((cells, _, _)) => cells)
+        expect(cells(now)).toEqual(cells(lower))
+      }
+    }
+    let (a, b) = shown.contents
+    expect((a > 0, b > 0)).toEqual((true, true))
+  })
   step("another pad, with paint of its own, loads the file", () => {
     paints(500., 600.)
     expect(other.undoable).toBe(true)

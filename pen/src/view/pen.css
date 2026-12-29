@@ -258,7 +258,7 @@
  * not show enough). */
 .scribble .tray__tool .tray__icon { opacity: .7; }
 /* The refill shows its color as it is. */
-.scribble .tray__tool .tray__icon.tray__refill { opacity: 1; }
+.scribble .tray__tool .tray__icon.tray__style { opacity: 1; }
 .scribble .tray__tool.on .tray__icon { opacity: 1; }
 .scribble .tray__tool.idle { color: var(--tray-ink); }
 .scribble .tray__tool.idle .tray__icon { opacity: .25; }
@@ -308,14 +308,21 @@
 }
 .scribble .tray__mixer.at { background: var(--pen-tray-contrast); color: var(--pen-tray-panel); }
 .scribble .tray__offer.idle .tray__icon { opacity: .25; }
-/* The list of the brushes: their names, over the page. */
-.scribble .tray__brush {
-  position: absolute; z-index: 3; pointer-events: auto; display: grid; place-items: center;
-  border-radius: 20px; background: var(--pen-tray-panel); border: 1px solid var(--tray-edge);
-  color: var(--tray-ink); font: 500 15px/1 system-ui, sans-serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
+/* The options of the paint button and of the mix button: a rectangle of 2 columns. */
+.scribble .tray__menu {
+  position: absolute; z-index: 3; pointer-events: auto; border-radius: 26px;
+  background: var(--pen-tray-panel); border: 1px solid var(--tray-edge); box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
 }
-.scribble .tray .tray__brush.on::after { border-radius: 24px; }
-.scribble .tray__brush.at { background: var(--pen-tray-contrast); color: var(--pen-tray-panel); }
+.scribble .tray__choice {
+  position: absolute; z-index: 3; pointer-events: auto; display: grid; place-items: center; border-radius: 50%;
+  color: var(--tray-ink); font: 500 22px/1 "Times New Roman", Times, serif;
+}
+.scribble .tray__choice .tray__icon { width: 60%; height: 60%; }
+.scribble .tray .tray__choice.on::after { inset: 3px; }
+.scribble .tray__choice.at { background: var(--pen-tray-contrast); color: var(--pen-tray-panel); }
+/* The sign of the mixing mode, on its button. */
+.scribble .tray__mode { font: 500 22px/1 "Times New Roman", Times, serif; pointer-events: none; }
+.scribble .tray__tool.idle .tray__mode { opacity: .35; }
 /* The mixing mode of a well that keeps its brush, in its corner. */
 .scribble .tray__badge {
   position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 15px; height: 15px;

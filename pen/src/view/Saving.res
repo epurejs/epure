@@ -1,6 +1,5 @@
 // The pen file of a mounted pad: its strokes, its paint, and a preview drawn
-// by the pad itself. The paint of the brush in hand goes into the wet paper
-// first: call `pad.flattens` before.
+// by the pad itself. The paint of the brush in hand is in the file too.
 
 /** With `alpha`, the ground is clear, except where the pages or a PDF are.
  * Without, it takes the color around the drawing. A JPEG has no alpha. */
@@ -209,7 +208,7 @@ let encode = async (
     ~withPressure,
     ~withTime,
     ~page=pad.page,
-    ~paper=pad.paper,
+    ~paper=Pad.wholePaper(pad),
     ~loss,
     ~webp,
     ~preview?,

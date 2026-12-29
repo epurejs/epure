@@ -194,6 +194,8 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
   // What the line, or the eraser, changes: the tiles as they were, and the
   // blocks of 32 units, by their place on the pad.
   let open
+  // Of the line under way: see Tip.start.
+  let allows
   const opens = () => { open = { before: new Map(), marks: new Set(), tip: undefined, masks: new Map() } }
   const markOf = (x, y) => (x + 32768) * 65536 + y + 32768
   /** Marks a rectangle of cells of the pad. */
@@ -202,6 +204,8 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
     for (let y = Math.floor(y0 / block); y * block < y1; y++)
       for (let x = Math.floor(x0 / block); x * block < x1; x++) open.marks.add(markOf(x, y))
   }
+  /** The line may paint there: the tile is made, or the paper has room for it. */
+  const allowed = (key) => tiles.has(key) || !allows || allows(key)
   /** The tile, ready for a change: its copy is kept before the first one. */
   const touches = (column, row) => {
     const key = keyOf(column, row)
@@ -264,6 +268,7 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
     const inner = SIDE * cells
     const left = view.x * cells, top = view.y * cells
     inTiles(left + x0, top + y0, left + x1, top + y1, (column, row, x, y, wide, high, inX, inY) => {
+      if (!allowed(keyOf(column, row))) return
       blits(view.papers[0], touches(column, row), x - left, y - top, wide, high, inX, inY)
       if (inX === 1 || inY === 1 || inX + wide > inner || inY + high > inner) view.reach.add(keyOf(column, row))
     })
@@ -505,8 +510,8 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
         let meets = false
         for (let by = Math.floor(y / block); by * block < y + high && !meets; by++)
           for (let bx = Math.floor(x / block); bx * block < x + wide && !meets; bx++) meets = open.marks.has(markOf(bx, by))
-        if (!meets) return
         const key = keyOf(column, row)
+        if (!meets || !allowed(key)) return
         const tile = touches(column, row)
         const mask = maskOf(key)
         const boxes = (one) => gl.uniform4f(one.at("u_box"), column * SIDE - 1 / cells, row * SIDE - 1 / cells, side / cells, side / cells)
@@ -646,6 +651,7 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
       keeps(() => {
         if (tiles.size === 0) { kind = start.kind; setsCells(sharp(kind)) }
         rule = ruleOf(kind)
+        allows = start.allows
         stroke = { ...start, points: undefined, count: 0 }
         tip = undefined
         next = 0

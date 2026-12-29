@@ -100,7 +100,7 @@ let read = async (blob: blob): t => {
  * no copy of them for an undo. */
 let shows = (sample: t, ~window: Case.screen): Pad.t => {
   let {strokes, page, settings, view, screen} = sample.header
-  let pad = Pad.make(~wet=true, ~settings, ~page)
+  let pad = Pad.make(~settings, ~page)
   pad.fits({width: window.width, height: window.height})
   pad.loads(strokes)
   sample.tiles->Array.forEach(tile =>

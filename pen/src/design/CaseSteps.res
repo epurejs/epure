@@ -22,7 +22,7 @@ let line = ms =>
   ])
 
 let make = () => {
-  let pad = Pad.make(~finger=true, ~mobile=true, ~wet=true)
+  let pad = Pad.make(~finger=true, ~mobile=true)
   pad.fits({width: 390., height: 844.})
   pad.sets({...pad.settings, paper: "strokes"})
   pad

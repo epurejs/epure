@@ -86,13 +86,13 @@ let caseOf = ({case, way, variant}) => {
   )
 }
 
-let pad = Pad.make(~wet=true, ~page={...Pages.defaults, desk: "#fffdf7ff"})
+let pad = Pad.make(~page={...Pages.defaults, desk: "#fffdf7ff"})
 pad.fullLoad = fullLoad
 
 /** The box of a case: what its widest ink covers, with a margin, in whole
  * units. */
 let boxOf = (case: Case.t): EpureSurface.Model.rect => {
-  let alone = Pad.make(~wet=true, ~finger=true)
+  let alone = Pad.make(~finger=true)
   let plain =
     case->Case.holding(
       Dict.fromArray([("paper", JSON.String("strokes")), ("pressure", JSON.Boolean(true))]),
@@ -176,8 +176,13 @@ let groundFor = (case: Case.t) =>
 let readies = (pad: Pad.t, drawing: drawing) => {
   let case = caseOf(drawing)
   let player = Case.player(pad, case)
-  pad.paintsWith = drawing.way.paints
   case.settings->Option.forEach(settings => pad.sets(Pad.read(settings)))
+  // The way of the drawing says the brush, not the settings of its case.
+  switch drawing.way.paints {
+  | Some(kind) =>
+    pad.sets({...pad.settings, paper: "strokes", brushOn: true, brushName: kind == Ink ? "ink" : "pencil"})
+  | None => pad.sets({...pad.settings, brushOn: false})
+  }
   pad.brush = None
   if drawing.ground == Painted {
     // Ink mixes with paint of its own only: its ground is that paint.

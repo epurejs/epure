@@ -20,7 +20,7 @@ let lays = (pad: Pad.t, drawing: drawing) =>
  * go through `loads`: it copies them for undo, and nobody draws here. */
 let shows = (drawing: drawing, ~window: Case.screen): Pad.t => {
   let {width, height} = window
-  let pad = Pad.make(~wet=true, ~page=?drawing.page)
+  let pad = Pad.make(~page=?drawing.page)
   pad.fits({width, height})
   pad.loads(drawing.strokes)
   lays(pad, drawing)

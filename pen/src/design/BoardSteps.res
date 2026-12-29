@@ -170,23 +170,9 @@ given("a blank pad with a board of paint", ({step}) => {
   step("the pen taps the paste of the board", () => tapsCell(Extra(PasteBoard)))
   step("the copy of the board shows", () => expect(Pad.cellMiddle(pad.contents, Extra(CopyBoard)) != None).toBe(true))
   step("the copy of the board is hidden", () => expect(Pad.cellMiddle(pad.contents, Extra(CopyBoard))).toEqual(None))
-  step("the pen tapped the drop of the bar", () => tapsCell(Extra(Drop)))
-  step("the bar holds {string}", text =>
-    expect(
-      Tray.barCells(Pad.trayShape(pad.contents), ~wet=pad.contents.wet)
-      ->Array.map(cell =>
-        switch cell {
-        | Tool(Undo) => "undo"
-        | Tool(Paint) => "fill"
-        | Extra(Drop) => "drop"
-        | PenCell => "color"
-        | LineButton => "line"
-        | Tool(Eraser) => "eraser"
-        | _ => "other"
-        }
-      )
-      ->Array.join(", "),
-    ).toBe(text)
+  step("the pen tapped the paint button of the bar", () => tapsCell(Extra(Style)))
+  step("the paint button shows {string}", name =>
+    expect(Pad.extraSign(pad.contents, Style)->Pair.first).toBe(name)
   )
   step("the brush is clean", () => expect(brush()).toEqual({color: None, load: 0.}))
   step("the brush is full, and the drop is {string}", drop =>

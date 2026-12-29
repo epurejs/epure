@@ -49,7 +49,7 @@ let pad = ChatPen.pad
  * the preview read the paper. */
 let flattens = () =>
   Promise.make((resolve, reject) =>
-    ChatPen.flattens(() =>
+    pad.flattens(() =>
       if Pad.freshly(pad) {
         reject(JsError.make("The drawing is too large for the wet paper."))
       } else {

@@ -26,8 +26,8 @@ in its row, next to the icons it sits with.
 
 <table><thead><tr><th></th><th>Name</th><th>What it does</th></tr></thead><tbody>
 <tr><td><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5L4.5 9L8.5 13M4.5 9H14A5 5 0 0 1 14 19H8"/></svg></span></td><td>Undo</td><td>Takes back the last change. A hold keeps taking changes back.</td></tr>
-<tr><td><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5V8.5"/><path d="M7 8.5H17V12H7Z"/><path d="M7 12C6.5 15 6 18 6.5 21.5H17.5C18 18 17.5 15 17 12"/><path d="M10 15V19M14 15V19"/></svg></span></td><td>Fill</td><td>A tap, then a line around a shape: the pen fills it with color. In the bar.</td></tr>
-<tr><td><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5C16.2 7.2 20 11 20 15.2A8 8 0 0 1 4 15.2C4 11 7.8 7.2 12 1.5Z"/><text x="12" y="19.4" text-anchor="middle" fill="currentColor" stroke="none" style="font: 500 11px 'Times New Roman', serif">=</text></svg></span></td><td>Wet paper</td><td>Paints on wet paper, where the colors run and mix; again, dry ink. A hold opens the mixing modes; the drop shows the sign of the mode. In the bar.</td></tr>
+<tr><td><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><g transform="translate(12 12)"><path d="M-3.5 -5V-9.5H3.5V-5"/><path d="M0 10L-6 0L-3.5 -5H3.5L6 0Z"/><path d="M0 8.5V2.5"/></g></svg></span></td><td>Paint</td><td>A hold opens the styles: vector lines, their fill, the pencil, ink and gouache. A tap goes from lines to their fill, or from a brush to its smudge. The button shows the style. In the bar.</td></tr>
+<tr><td><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><text x="12" y="17" text-anchor="middle" fill="currentColor" stroke="none" style="font: 500 18px 'Times New Roman', serif">=</text></svg></span></td><td>Mix</td><td>The sign of the mixing mode. A tap or a hold opens the modes. In the bar.</td></tr>
 <tr><td><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15L13.5 5.5L19.5 11.5L12.5 18.5H7.5ZM9 10L15 16M4.5 21H20"/></svg></span></td><td>Eraser</td><td>Rubs out lines. A hold with the pen and a drag set its width.</td></tr>
 <tr><td><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><g transform="translate(12 12) rotate(45)"><rect x="-3" y="-10" width="6" height="5.5" rx="2.5"/><path d="M-4.5 -4.5H4.5M-2 -4.5V5L0 8.5L2 5V-4.5"/></g></svg></span></td><td>Pick a color</td><td>A tap, then a touch on a well, the board or the drawing: the pen takes the color there.</td></tr>
 <tr><td><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 5A7 7 0 0 1 12 19Z" fill="currentColor"/></svg></span></td><td>Dark page</td><td>A light page or a dark one.</td></tr>
@@ -70,8 +70,8 @@ from one state to the next.
 A long press of a finger on the paper or on the board fills an empty
 brush, and empties a brush with paint, at the same speed.
 
-Anna kept the drop, empty, half or full (2026-12-22): wet paper now has its
-large drop with the sign of its mixing mode. The proposals stay below,
+The paint button took the place of the drop (Anna, 2026-12-29): the tip of each
+brush is full of the color, or empty for the smudge. The proposals stay below,
 each with its three states in the row of the brush options: redo,
 pressure, gravity, the option, the same size on screen and the hand.
 

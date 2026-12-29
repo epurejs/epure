@@ -33,6 +33,13 @@ const pageOf = async () => {
   // A context for each page: the settings of one do not reach another.
   const context = await browser.newContext({ viewport: { width: 420, height: 800 }, deviceScaleFactor: 3 })
   await context.route(/__(trace|tune)/, (route) => route.fulfill({ body: '' }))
+  // WETGPU is the built engine of another version, to draw a reference with it.
+  if (process.env.WETGPU) await context.route(/WetGpu\.mjs/, async (route) => {
+    const served = await (await route.fetch()).text()
+    const imports = served.match(/^import .*$/gm).join('\n')
+    const own = readFileSync(process.env.WETGPU, 'utf8').replace(/^import .*$/gm, '')
+    await route.fulfill({ contentType: 'text/javascript', body: `${imports}\n${own}` })
+  })
   const page = await context.newPage()
   // The buttons change at once: a picture never takes them halfway. Those of
   // the page do not show: the paper under them does.
@@ -52,14 +59,21 @@ const opens = async (page, brush, view = { x: 0, y: 0, zoom: 1 }) => {
   await page.reload()
   await page.waitForFunction(() => document.querySelector('.scribble__surface canvas'), null, { timeout: 8000 })
   await page.evaluate(async ({ brush, view }) => {
-    const { pad, takesBrush } = await import('/src/playground/ChatPen.mjs')
+    const { pad } = await import('/src/playground/ChatPen.mjs')
     const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()))
     const frames = async (n = 3) => { for (let i = 0; i < n; i++) await frame() }
     let clock = 0
     window.the = {
       pad, frame, frames,
-      brush: async (name) => { the.name = name; await new Promise((then) => takesBrush(name, true, undefined, then)); await frames(4) },
-      vector: async () => { await new Promise((then) => takesBrush(the.name, false, undefined, then)); await frames(4) },
+      brush: (name) => the.takes(name, true),
+      vector: () => the.takes(the.name, false),
+      // As the paint button of the tray: the paint of the brush in hand soaks first.
+      takes: async (name, paints) => {
+        the.name = name
+        await new Promise((then) => pad.flattens(then))
+        pad.sets({ ...pad.settings, brushName: name, brushOn: paints && name !== 'gouache', paper: paints && name === 'gouache' ? 'wet' : 'strokes' })
+        await frames(4)
+      },
       undoes: (tool = 'Undo') => {
         const at = { id: 9, kind: 'Pen', x: 0, y: 0 }
         pad.trays({ TAG: 'Down', _0: at, _1: { TAG: 'Tool', _0: tool } })
@@ -111,6 +125,20 @@ const cross = async (page) => page.evaluate(async ([RED, YELLOW, BLUE]) => {
 
 const brushes = ['gouache', 'ink', 'pencil']
 const scenes = {}
+// A phone: 3 lanes, a wide smudge with few points, down two colors and out of them.
+scenes['gouache-fast'] = async (page) => {
+  await opens(page, 'gouache')
+  await page.evaluate(async ([RED, BLUE]) => {
+    const { sets, line, pad } = the
+    sets({ width: 70, pressure: false, drop: 'full' })
+    for (const [color, x] of [[RED, 150], [BLUE, 215]]) {
+      sets({ color }); pad.brush = undefined
+      await line([[x, 60], [x, 200], [x, 330]], { each: 1 })
+    }
+    sets({ drop: 'empty', width: 90 }); pad.brush = { color: undefined, load: 0 }
+    await line([[170, 90], [200, 330], [190, 520], [120, 300], [260, 200], [190, 560]], { each: 2 })
+  }, [RED, BLUE])
+}
 for (const brush of brushes) {
   scenes[`${brush}-cross`] = async (page) => { await opens(page, brush); await cross(page) }
   scenes[`${brush}-half`] = async (page) => {

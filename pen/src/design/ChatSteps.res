@@ -8,7 +8,7 @@ let ipad = (1376., 900.)
 let iphone: Case.screen = {width: 390., height: 844.}
 
 given("an empty chat", ({step}) => {
-  let pad = Pad.make(~wet=true)
+  let pad = Pad.make()
   let (width, height) = ipad
   pad.fits({width, height})
   pad.pane = {width, height}

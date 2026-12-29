@@ -5,7 +5,7 @@ Feature: Phone
   iPad but in the sizes of the croquis, and a finger that draws. The host
   option `finger` holds the rules of a finger on a phone: a finger draws,
   two fingers pan and zoom, a still finger picks a color, a rest on wet
-  paper or on the board loads the brush, a hold on the wet button
+  paper or on the board loads the brush, a hold on the mix button
   offers to turn the vector lines into pixels, and the canvas has no page. The gravity and the back
   guard are options of their own.
   Refused: one option for each finger rule.
@@ -179,6 +179,21 @@ Feature: Phone
   Scenario: The drawing starts at the first zoom of the host
     Given the host starts at zoom 2, with a zoom from 1 to 32
     Then the view shows (0,0) at zoom 2
+
+  # Refused: a start at 100% at the smallest zoom, where a person could not zoom
+  # out (Anna, 2026-12-29).
+
+  Scenario: With no first zoom, the drawing starts at 3 times the smallest zoom of the host
+    Given the host gives a zoom from 1 to 32
+    Then the view shows (0,0) at zoom 3
+
+  Scenario: With no first zoom and a small smallest zoom, the drawing starts at 100%
+    Given the host gives a zoom from 0.1 to 32
+    Then the view shows (0,0) at zoom 1
+
+  Scenario: The first zoom stays in the limits of the host
+    Given the host gives a zoom from 1 to 1.5
+    Then the view shows (0,0) at zoom 1.5
 
   Scenario: A pinch stops at the smallest zoom of the host
     Given the host starts at zoom 2, with a zoom from 1 to 32

@@ -188,20 +188,22 @@ are all optional:
 | `~settings` | the JSON that `onSettings` gave last |
 | `~onSettings` | hears each change of the settings, the wells, the tray and the board |
 | `~onTheme` | shows the Theme switch, and hears `"light"` or `"dark"` |
-| `~brushes` | the names of the brushes of the host, in the list that a long press on the drop opens |
-| `~onBrush` | hears the brush that the person chose, and whether the pen paints or draws vector lines |
 | `~onTap` | hears a tap at a pad point, and returns `true` to take it |
-| `~wet` | allows wet paper in the tray |
 | `~page`, `~pages`, `~onPage` | the page settings, pages on for a new pen, and each change the tray makes |
 
-`pad.paintsWith` is the brush that paints: `Some(Ink)` or
-`Some(Pencil)`, from `Tip`. Its lines are paint from the lift, in tiles over the
-wet paper and under the vector lines: `pad.strokes` holds none of them. With
-`None`, the pen draws vector lines, or paints wet paper. Undo puts the tiles
-back, and paints no line again. `pad.flattens(then)` puts the paint of the brush
-into the wet paper: a host calls it before it changes `paintsWith`. With ink, the
-bar shows the drop and the level of the brush, as on wet paper. The brushes need
-a GPU that draws into float textures: without one, the pen draws vector lines.
+Every pad has all the brushes and all the mixing modes: no argument turns one
+off. The settings keep the style of the pen: `paper` is `"wet"` for gouache, and
+`brushOn` with `brushName` says that the pen paints with `"ink"` or `"pencil"`.
+`Pen.Pad.styleOf(pad)` gives its name. `pad.paintsWith` is `Some(Ink)` or
+`Some(Pencil)` then, from `Tip`. The lines of a brush are paint from the lift, in
+tiles over the wet paper and under the vector lines: `pad.strokes` holds none of
+them. So a host saves the paint too: `Pen.Pad.wholePaper(pad)` is the paper with the
+paint of the brush in hand, for the `~paper` of `Pen.File.encode`, and
+`Pen.File.paperOf` reads it back for `pad.loads(strokes, ~paper)`. `pad.wetted`
+counts the changes of the paint, and `Pen.Check.isEmpty(pad)` knows it. A host that
+lays the drawing elsewhere in its file moves the paint with `Pen.Wet.lays`. The
+brushes need a GPU that draws into float textures: without one, the pen draws
+vector lines.
 
 `<Pen.ScribbleView pad />` draws the pad, the selection and the tray. Its
 other props are `theme`, `mode` (`#cover` or `#glaze`), `effect`,
@@ -224,7 +226,7 @@ draw. A finger selects, moves a selection, scrolls and taps.
 | Function | What it does |
 | --- | --- |
 | `Pen.File.encode(strokes, settings)` | the bytes of a pen file; `~withPressure`, `~withTime`, `~withBoxes`, `~page`, `~paper` (the paint, `pad.paper`), `~loss`, `~webp` and `~preview` are optional |
-| `Pen.Saving.region(pad)` | the person chooses the region of the preview on the drawing: the frame for `~look`, or `None` to go back. Call `pad.flattens` first |
+| `Pen.Saving.region(pad)` | the person chooses the region of the preview on the drawing: the frame for `~look`, or `None` to go back |
 | `Pen.Saving.encode(pad)` | the same for a mounted pad, with its paint and its preview; `~look` sets the width, the format and the frame of the preview, and `~loss` the compression of the paint. Call `pad.flattens` first |
 | `Pen.File.decode(bytes)` | the strokes; it throws on a file that is not of format 2 or 3 |
 | `Pen.File.pageOf(bytes)` | the page settings of a file, or `None` |

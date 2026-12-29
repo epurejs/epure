@@ -30,16 +30,17 @@ given("a blank pad with wet paper", ({step}) => {
   host.saved = Some(Pad.saving({...Ink.defaults, paper: "wet"}, Tray.first(), None))
   let fingers = ref(false)
   let mobile = ref(false)
+  let most = ref(None)
   let make = (~paint=?) =>
     Pad.make(
       ~finger=fingers.contents,
       ~mobile=mobile.contents,
+      ~tiles=?most.contents,
       ~settings=?host.saved,
       ~onSettings=json => {
         host.saved = Some(json)
         host.heard->Array.push(json)
       },
-      ~wet=true,
       ~paint?,
     )
   let pad = ref(make())
@@ -170,6 +171,10 @@ given("a blank pad with wet paper", ({step}) => {
     )
   }
   step("a pad where the finger draws", fingerPad)
+  step("the host allows {number} wet tiles", (count: int) => {
+    most := Some(count)
+    fingerPad()
+  })
   step("a phone's pad", () => {
     mobile := true
     fingerPad()
@@ -303,37 +308,36 @@ given("a blank pad with wet paper", ({step}) => {
       tapsTool(name)
     }
   )
-  // The option wet of the paint options wets the whole page. A tap on the
-  // drop puts the refill off, and a hold puts it on.
-  let holdsDrop = () => {
-    let {x, y} = place()
-    let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x, y}
-    pad.contents.trays(Down(at, Extra(Drop)))
+  // A hold on the paint button, then a tap on a style.
+  let takes = name => {
+    let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: place().x, y: place().y}
+    pad.contents.trays(Down(at, Extra(Style)))
     pad.contents.trays(Held(Fixture.pen))
     pad.contents.trays(Up(at))
+    taps(Brusher(Tray.styles->Array.indexOf(name)), place())
   }
+  // A tap on the paint button goes from the refill to the smudge and back.
   let rec choosesDrop = drop =>
     if pad.contents.settings.drop != drop {
-      taps(Extra(Drop), place())
+      taps(Extra(Style), place())
       choosesDrop(drop)
     }
-  step("the pen taps the drop", () => taps(Extra(Drop), place()))
-  step("the pen holds the drop", holdsDrop)
+  step("the pen taps the paint button", () => taps(Extra(Style), place()))
   let wetsWith = drop => {
-    choosesDrop(drop)
     if pad.contents.settings.paper != "wet" {
-      taps(Extra(WetPaper), place())
+      takes("gouache")
     }
+    choosesDrop(drop)
   }
   step("the pen makes the paper wet with the drop {string}", wetsWith)
   step("the pen made the paper wet with the drop {string}", wetsWith)
   let holdsWet = () => {
     let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: place().x, y: place().y}
-    pad.contents.trays(Down(at, Extra(WetPaper)))
+    pad.contents.trays(Down(at, Extra(Blend)))
     pad.contents.trays(Held(Fixture.pen))
     pad.contents.trays(Up(at))
   }
-  step("the pen taps the wet button", () => taps(Extra(WetPaper), place()))
+  step("the pen taps the mix button", () => taps(Extra(Blend), place()))
   let laysAt = (~load, ~d, percent) => Tune.lays(~shape=Tune.shape, ~fill=0., ~load, ~d, ~opacity=percent /. 100.)
   step("a touch of an empty brush at {number}% lays {number} of its paint at its center and {number} halfway to its edge", (
     percent: float,
@@ -346,48 +350,34 @@ given("a blank pad with wet paper", ({step}) => {
   step("a touch of a full brush lays all its paint at {number}% and at {number}%", (one: float, other: float) =>
     expect((laysAt(~load=1., ~d=0.5, one), laysAt(~load=1., ~d=0.5, other))).toEqual((1., 1.))
   )
-  step("the pen holds the wet button", holdsWet)
+  step("the pen holds the mix button", holdsWet)
   // A hold, a slide to the option above the button, or beside it, and a lift.
   let holdsAndSlides = far => {
     let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: place().x, y: place().y}
     let above = Tray.offerPlace(Pad.trayLayout(pad.contents), PixelsOffer)
-    pad.contents.trays(Down(at, Extra(WetPaper)))
+    pad.contents.trays(Down(at, Extra(Blend)))
     pad.contents.trays(Held(Fixture.pen))
     let to = {...at, x: above.x +. far, y: above.y}
     pad.contents.trays(Move(to))
     pad.contents.trays(Up(to))
   }
-  step("the pen holds the wet button, slides to the pixels above it and lifts", () => holdsAndSlides(0.))
-  step("the pen holds the wet button, slides beside the pixels and lifts", () => holdsAndSlides(-120.))
-  step("the pixels show above the wet button", () =>
+  step("the pen holds the mix button, slides to the pixels above it and lifts", () => holdsAndSlides(0.))
+  step("the pen holds the mix button, slides beside the pixels and lifts", () => holdsAndSlides(-120.))
+  step("the pixels show above the mix button", () =>
     expect(Tray.offering(pad.contents.tray)->Option.map(Pair.first)).toEqual(Some(PixelsOffer))
   )
-  step("the grid of the mixing modes is open", () =>
+  step("the mixing modes are open", () =>
     expect(Tray.mixingOf(pad.contents.tray) != None).toBe(true)
   )
-  step("the wet button turns no line into pixels", () =>
+  step("the mix button turns no line into pixels", () =>
     expect(Pad.chosenLines(pad.contents)).toEqual([])
   )
   let allPixels = () => {
     pad.contents.selection = pad.contents.strokes->Array.map(stroke => stroke.id)
-    taps(Extra(WetPaper), place())
+    taps(Extra(Blend), place())
   }
   step("the pen turns all the lines into pixels", allPixels)
   step("the pen turned all the lines into pixels", allPixels)
-  let kindOf = name =>
-    switch name {
-    | "ink" => Some(Tip.Ink)
-    | "pencil" => Some(Tip.Pencil)
-    | "gouache" => None
-    | name => throw(Failure(`no brush ${name}`))
-    }
-  // As the page of the phone does at a change of brush.
-  let takes = name => {
-    let pad = pad.contents
-    pad.flattens(() => ())
-    pad.paintsWith = kindOf(name)
-    pad.sets({...pad.settings, paper: name == "gouache" ? "wet" : "strokes"})
-  }
   step("the pen takes the brush {string}", takes)
   step("the pen took the brush {string}", takes)
   let steps = ref(0)
@@ -395,7 +385,7 @@ given("a blank pad with wet paper", ({step}) => {
   step("no line is painted again", () => expect(tips.contents.engine.steps()).toBe(steps.contents))
   step("the brush holds {number} line(s) of {string}", (count: int, name) => {
     expect(tips.contents.lines()->Array.filter(line => line.points != [])->Array.length).toBe(count)
-    expect(tips.contents.engine.held()).toEqual(kindOf(name))
+    expect(tips.contents.engine.held()).toEqual(Tip.kindOf(name))
   })
   let lastTip = () => (tips.contents.lines()->Array.at(-1)->Option.getOrThrow).start
   step("the tip of the last line started clean", () => {
@@ -598,13 +588,13 @@ given("a blank pad with wet paper", ({step}) => {
   })
   step("the paper is dry", () =>
     if pad.contents.settings.paper == "wet" {
-      taps(Extra(WetPaper), place())
+      takes("vector")
     }
   )
   step("the paper is that of a phone", () => {
     mobile := true
     pad := make()
-    expect(pad.contents.paper.lanes).toBe(1)
+    expect(pad.contents.paper.lanes).toBe(3)
   })
   step("the drop is {string}", drop => pad.contents.sets({...pad.contents.settings, drop}))
   step("the paper is {string}", paper => expect(pad.contents.settings.paper).toBe(paper))
@@ -612,6 +602,14 @@ given("a blank pad with wet paper", ({step}) => {
   step("the host clears the pad", () => pad.contents.clears())
   step("the host loads the pad again with its paint", () => pad := make(~paint=Pad.paint(pad.contents)))
 
+  step("a message says that the paper is full", () =>
+    expect(pad.contents.notice->Option.getOr("")->String.startsWith("The paper is full")).toBe(true)
+  )
+  let whole = ref(Wet.make())
+  step("a host saves the whole paper", () => whole := Pad.wholePaper(pad.contents))
+  step("the saved paper holds paint at ({number},{number})", (x, y) =>
+    expect(Wet.at(whole.contents, {x, y}) != None).toBe(true)
+  )
   step("the paper has no tile", () => expect(pad.contents.paper.tiles->Dict.keysToArray).toEqual([]))
   step("the paper has {number} tile(s)", (count: int) =>
     expect(pad.contents.paper.tiles->Dict.keysToArray->Array.length).toBe(count)

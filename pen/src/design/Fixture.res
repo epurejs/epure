@@ -260,9 +260,23 @@ module Tips = {
           steps := steps.contents + more->Array.length
           laid := Math.Int.max(count, laid.contents)
           let last = lines.contents->Array.length - 1
+          // As the GPU: no paint where the paper has no room.
+          let fits = (line: tipLine, points) =>
+            switch line.start.allows {
+            | None => points
+            | Some(allows) =>
+              points->Array.filter(((x, y, r)) =>
+                Wet.tilesIn({left: x -. r, top: y -. r, right: x +. r, bottom: y +. r})->Array.every((
+                  (column, row),
+                ) => {
+                  let key = Wet.keyOf(column, row)
+                  keys()->Array.includes(key) || allows(key)
+                })
+              )
+            }
           lines :=
             lines.contents->Array.mapWithIndex((line, index) =>
-              index == last ? {...line, points: more->Array.reduce(line.points, joins)} : line
+              index == last ? {...line, points: fits(line, more->Array.reduce(line.points, joins))} : line
             )
         },
         level: () => 1.,

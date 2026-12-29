@@ -39,6 +39,17 @@
 
 type kind = Ink | Pencil
 
+/** The brushes of every pen (Anna, 2026-12-29: no setting limits what people can
+ * do). Gouache is the wet paper of the pad, with no kind here. */
+let names = ["pencil", "ink", "gouache"]
+
+let kindOf = (name: string) =>
+  switch name {
+  | "ink" => Some(Ink)
+  | "pencil" => Some(Pencil)
+  | _ => None
+  }
+
 /** The color of a paint as its density. */
 let densityOf = (color: Color.t) =>
   Color.linear(color.l, color.c, color.h)->Array.map(value =>
@@ -217,6 +228,8 @@ type start = {
   opacity: float,
   /** The tip keeps the paint it had at the end of the line before. */
   keeps: bool,
+  /** The line may make this tile, by its key: false once the paper has no room. */
+  allows?: string => bool,
 }
 
 /** What an act changed, as it was: the GPU holds it. */

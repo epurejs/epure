@@ -65,8 +65,8 @@ Feature: Board
 
   The brush is 12 px wide (Anna, 2026-12-28). Refused: 20 px, too wide to make
   shades side by side.
-  While the paint options leave the board free, the drop takes the place of the
-  fill in the bar: it turns the smudge on, and the lift then cleans the brush. The
+  While the paint options leave the board free, a tap on the paint button
+  turns the smudge on, and the lift then cleans the brush. The
   smudge goes with the paint options, or with the board.
   Each palette has its own board. While the palette options show, a veil on the
   board holds a copy and a paste, and the board takes no paint.
@@ -272,29 +272,29 @@ Feature: Board
   # The smudge of the board: the drop in the bar, while the paint options leave
   # the board free (Anna, 2026-12-28). It goes with the paint options.
 
-  Scenario: With the paint options open, the bar holds the drop in place of the fill
+  Scenario: With the paint options open, the paint button shows gouache
     Given the pen opened the paint options
-    Then the bar holds "undo, drop, color, line, eraser"
+    Then the paint button shows "gouache"
 
-  Scenario: With the paint options closed, the bar holds the fill
-    Then the bar holds "undo, fill, color, line, eraser"
+  Scenario: With the paint options closed, the paint button shows the style of the pen
+    Then the paint button shows "vector"
 
   Scenario: The smudge moves the paint, and the lift cleans it
     Given the pen laid the "red" well at (60,60) on the board
     And the pen opened the paint options
-    And the pen tapped the drop of the bar
+    And the pen tapped the paint button of the bar
     When the pen strokes the board from (60,60) to (100,60)
     Then the brush is clean
 
   Scenario: The end of the paint options turns the smudge off
     Given the pen opened the paint options
-    And the pen tapped the drop of the bar
+    And the pen tapped the paint button of the bar
     When the pen taps the color button
     Then the brush is full, and the drop is "half"
 
   Scenario: The end of the board turns the smudge off
     Given the pen opened the paint options
-    And the pen tapped the drop of the bar
+    And the pen tapped the paint button of the bar
     When the pen taps the handle
     Then the brush is full, and the drop is "half"
 

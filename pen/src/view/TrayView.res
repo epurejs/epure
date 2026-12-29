@@ -422,23 +422,43 @@ let fillIcon = icon(
   </>,
 )
 
-/** The refill of the brush, a toggle (Anna, 2026-12-23): a drop full of the
- * color it refills with at each lift, or the smudge, a smear with no drop.
- * The color is the last one set, and not the one the brush took. Refused: a
- * drop half full, and a full one for paint without end; a brush with a drop
- * at its tip. */
-let dropIcon = (drop: string, color: string) =>
-  drop == "empty"
-    ? <svg className="tray__icon" viewBox="0 0 24 24" ariaHidden=true>
-        <path d="M5 16.5C8 9 12 17 19 7.5" style={{strokeWidth: "5.5", opacity: "0.35"}} />
-        <path d="M5 16.5C8 9 12 17 19 7.5" />
-      </svg>
-    : <svg className="tray__icon tray__refill" viewBox="0 0 24 24" ariaHidden=true>
-        <path d=wetPath style={{fill: color}} />
-      </svg>
-
-/** Dry paper, on the wet paper toggle: a pen (Anna, 2026-12-23). */
-let dryIcon = icon(<path d="M5 19L6.2 14.8L15.5 5.5A2.1 2.1 0 0 1 18.5 8.5L9.2 17.8ZM13.8 7.2L16.8 10.2" />)
+/** The style of the paint button (Anna, 2026-12-29): a curve with its two
+ * handles, a filled shape, a pencil, a nib or a flat brush. The tip has the color of the
+ * pen. With no `tip`, the brush only smudges: its tip is empty, over a smear.
+ * Refused: a drop for the refill, and a toggle for wet paper. */
+let styleIcon = (style: string, ~tip: option<string>) => {
+  let fill: JsxDOMStyle.t = {fill: tip->Option.getOr("none")}
+  let hollow: JsxDOMStyle.t = tip == None ? {} : {stroke: "var(--pen-tray-panel)"}
+  <svg className="tray__icon tray__style" viewBox="0 0 24 24" ariaHidden=true>
+    <g transform={tip == None ? "translate(12 9.5)" : "translate(12 12)"}>
+      {switch style {
+      | "vector" =>
+        <>
+          <path d="M-7 4C-6.5 -4.5 6.5 4.5 7 -4" />
+          <path d="M-9.5 4H-4.5V9H-9.5ZM4.5 -9H9.5V-4H4.5Z" />
+        </>
+      | "fill" => <path d="M-8 2C-9 -5 -3 -9 2 -7C5 -6 9 -5 8.5 0C8 4 5 4 3 7C0 10 -7 8 -8 2Z" style=fill />
+      | "pencil" =>
+        <>
+          <path d="M-9 9L-7 3L4.5 -8.5L8.5 -4.5L-3 7ZM2 -6L6 -2" />
+          <path d="M-9 9L-7 3L-3 7Z" style=fill />
+        </>
+      | "ink" =>
+        <>
+          <path d="M-3.5 -5V-9.5H3.5V-5" />
+          <path d="M0 10L-6 0L-3.5 -5H3.5L6 0Z" style=fill />
+          <path d="M0 8.5V2.5M0 -.5A1.5 1.5 0 1 0 .01 -.5" style=hollow />
+        </>
+      | _ =>
+        <>
+          <path d="M-1.5 -2V-10H1.5V-2M-5.5 2V-2H5.5V2" />
+          <path d="M-5.5 2H5.5V9C3.5 7.5 2 10.5 0 9C-2 7.5 -3.5 10.5 -5.5 9Z" style=fill />
+        </>
+      }}
+      {tip == None ? <path d="M-9 13C-6 11 -3 15 0 13S6 11 9 13" /> : React.null}
+    </g>
+  </svg>
+}
 
 /** Wet paper: a large drop with the sign of the mixing mode inside (Anna,
  * 2026-12-22). */
@@ -544,8 +564,8 @@ let extraName = (extra: Tray.extra) =>
   | Rotate => "rotate"
   | Gravity => "gravity"
   | Shape => "shape"
-  | WetPaper => "wet"
-  | Drop => "drop"
+  | Blend => "mix"
+  | Style => "style"
   | Fingers => "finger"
   | Help => "help"
   | Numbers => "numbers"
@@ -569,8 +589,8 @@ let extras: array<Tray.extra> = [
   Rotate,
   Gravity,
   Shape,
-  WetPaper,
-  Drop,
+  Blend,
+  Style,
   Fingers,
   Help,
   Numbers,
@@ -883,9 +903,10 @@ let optionFace = (pad: Pad.t, cell: Tray.cell) =>
     | Rotate => rotateIcon
     | Gravity => gravityIcon
     | Shape => shapeIcon(~form=pad.settings.brushForm, ~angle=pad.settings.brushAngle, ~outline=pad.outline)
-    | WetPaper if Pad.chosenLines(pad) != [] => pixelsIcon
-    | WetPaper => Pad.painting(pad) ? mixDropIcon(Mix.modeOf(pad.settings.mix).sign) : dryIcon
-    | Drop => dropIcon(Pad.smudgeless(pad) ? "half" : pad.settings.drop, cssOf(pad, pad.settings.color))
+    | Blend if Pad.chosenLines(pad) != [] => pixelsIcon
+    | Blend =>
+      <span className="tray__mode"> {React.string(Mix.modeOf(pad.settings.mix).sign)} </span>
+    | Style => styleIcon(Pad.styleShown(pad), ~tip=Pad.smudges(pad) ? None : Some(cssOf(pad, pad.settings.color)))
     | Fingers => fingerIcon
     | Help => helpIcon
     | Numbers =>
@@ -923,7 +944,7 @@ let optionFace = (pad: Pad.t, cell: Tray.cell) =>
       | KeepPressure => pressureIcon
       | KeepBrush => {
           let mix = kept ? held->Option.flatMap(well => well.mix)->Option.getOr(pad.settings.mix) : pad.settings.mix
-          let brush = kept ? held->Option.flatMap(well => well.brush) : pad.hostBrush
+          let brush = kept ? held->Option.flatMap(well => well.brush) : Some(Pad.heldBrush(pad))
           <>
             {mixDropIcon(Mix.modeOf(mix).sign)}
             {brush->Option.mapOr(React.null, brush =>
@@ -959,7 +980,7 @@ let optionOn = (pad: Pad.t, cell: Tray.cell) =>
  * with the share done. */
 let soakingRing = (pad: Pad.t, cell: Tray.cell) =>
   switch (cell, pad.soaking) {
-  | (Extra(WetPaper), Some(done)) =>
+  | (Extra(Blend), Some(done)) =>
     <svg className="tray__soaking" viewBox="0 0 40 40">
       <circle cx="20" cy="20" r="18" pathLength="100" strokeDasharray={`${number(Math.max(5., done *. 100.))} 100`} />
     </svg>
@@ -999,7 +1020,10 @@ module BarOption = {
   let make = leaf((~pad: Pad.t, ~cell: Tray.cell) => {
     let layout = framed(pad)
     <div
-      className={classOf(pad, "tray__round tray__tool", cell, ~on=optionOn(pad, cell))}
+      className={classOf(pad, "tray__round tray__tool", cell, ~on=optionOn(pad, cell)) ++ (
+        // The modes mix paint: with vector lines, the mode waits.
+        cell == Extra(Blend) && !Pad.painting(pad) && Pad.chosenLines(pad) == [] ? " idle" : ""
+      )}
       dataTestId={testIdOf(cell)}
       style={around(Tray.barMiddle(layout, cell), Tray.sideButton(layout.shape))}
     >
@@ -1205,10 +1229,10 @@ module Body = {
         : React.null}
       <Links pad />
       <Round pad tool=Undo />
-      <BarOption key={testIdOf(Tray.barSlot(shape))} pad cell={Tray.barSlot(shape)} />
+      <BarOption pad cell=Extra(Style) />
       <ColorButton pad />
       <LineButton pad />
-      {pad.wet && Tray.inBar(shape, Extra(WetPaper)) ? <BarOption pad cell=Extra(WetPaper) /> : React.null}
+      <BarOption pad cell=Extra(Blend) />
       <Round pad tool=Eraser />
       {Array.fromInitializer(~length=Tray.shown, index =>
         <Well key={index->Int.toString} pad index />
@@ -1240,7 +1264,7 @@ let cellOf = (name: string): option<Tray.cell> =>
     Some(Grip)
   } else if name == "all-pixels" {
     Some(AllPixels)
-  } else if name == "bar" || name == "panel" {
+  } else if name == "bar" || name == "panel" || name == "menu" {
     Some(Bar)
   } else if name == "pen" {
     Some(PenCell)
@@ -1317,35 +1341,53 @@ module Palettes = {
 }
 
 
-/** The grid of the mixing modes, while a long press on wet paper holds it
- * open: rounds with a math sign, the current mode with a ring, the mode
- * under the pointer filled. Its places are the window's, as the pointers'. */
+/** The options of the paint button or of the mix button: a rectangle of 2
+ * columns over the page, the option in use with a ring, the one under the
+ * pointer filled. Its places are the window's, as the pointers'. */
+module Grid = {
+  @react.component
+  let make = (~pad: Pad.t, ~grid: Tray.grid, ~on: option<int>, ~current: int, ~titles, ~cellOf, ~faceOf) => {
+    let corner = frameCorner(pad)
+    let {x, y, w, h} = grid.box
+    <>
+      <div
+        className="tray__menu"
+        dataTestId="menu"
+        style={placeOf({x: x -. corner.x, y: y -. corner.y, w, h})}
+      />
+      {grid.places
+      ->Array.mapWithIndex((place, index) =>
+        <div
+          key={index->Int.toString}
+          className={`tray__choice${index == current ? " on" : ""}${on == Some(index) ? " at" : ""}`}
+          dataTestId={testIdOf(cellOf(index))}
+          title={titles->Array.getUnsafe(index)}
+          style={around({x: place.x -. corner.x, y: place.y -. corner.y}, grid.pitch)}
+        >
+          {faceOf(index)}
+        </div>
+      )
+      ->React.array}
+    </>
+  }
+}
+
+/** The mixing modes, while the mix button has them open. */
 module MixGrid = {
   @react.component
   let make = leaf((~pad: Pad.t) =>
     switch Tray.mixingOf(pad.tray) {
     | None => React.null
-    | Some(on) => {
-        let grid = Tray.mixGridOf(Pad.trayLayout(pad), ~window=pad.window)
-        let corner = frameCorner(pad)
-        let current = Mix.indexOf(pad.settings.mix)
-        <>
-          {Tray.mixPlaces(grid)
-          ->Array.mapWithIndex((place, index) => {
-            let mode = Mix.modes->Array.getUnsafe(index)
-            <div
-              key={mode.name}
-              className={`tray__mixer${index == current ? " on" : ""}${on == Some(index) ? " at" : ""}`}
-              dataTestId={testIdOf(Mixer(index))}
-              title={mode.title}
-              style={around({x: place.x -. corner.x, y: place.y -. corner.y}, grid.size)}
-            >
-              {React.string(mode.sign)}
-            </div>
-          })
-          ->React.array}
-        </>
-      }
+    | Some(on) =>
+      <Grid
+        pad
+        grid={Tray.mixGridOf(Pad.trayLayout(pad), ~window=pad.window)}
+        on
+        current={Mix.indexOf(pad.settings.mix)}
+        titles={Mix.modes->Array.map(mode => mode.title)}
+        cellOf={index => Tray.Mixer(index)}
+        faceOf={index => React.string((Mix.modes->Array.getUnsafe(index)).sign)}
+      />
     }
   )
 }
@@ -1374,35 +1416,24 @@ module Offer = {
   )
 }
 
-/** The list of the brushes, while a long press on the drop holds it open: the
- * brush of the pen with a ring, the one under the pointer filled. */
+/** The styles, while a hold on the paint button has them open. */
 module BrushList = {
   @react.component
   let make = leaf((~pad: Pad.t) =>
     switch Tray.brushingOf(pad.tray) {
     | None => React.null
-    | Some((at, on)) => {
-        let corner = frameCorner(pad)
-        let {width, height} = Tray.brushSize
-        Tray.brushPlaces(at, ~count=pad.brushes->Array.length, ~window=pad.window)
-        ->Array.mapWithIndex((place, index) => {
-          let name = pad.brushes->Array.getUnsafe(index)
-          let current = pad.hostBrush == Some(name) ? " on" : ""
-          <div
-            key={name}
-            className={`tray__brush${current}${on == Some(index) ? " at" : ""}`}
-            dataTestId={testIdOf(Brusher(index))}
-            style={placeOf({
-              x: place.x -. corner.x -. width /. 2.,
-              y: place.y -. corner.y -. height /. 2.,
-              w: width,
-              h: height,
-            })}
-          >
-            {React.string(name)}
-          </div>
-        })
-        ->React.array
+    | Some(on) => {
+        let styles = Tray.styles
+        <Grid
+          pad
+          grid={Tray.styleGridOf(Pad.trayLayout(pad), ~window=pad.window)}
+          on
+          current={styles->Array.indexOf(Pad.styleOf(pad))}
+          titles=styles
+          cellOf={index => Tray.Brusher(index)}
+          faceOf={index =>
+            styleIcon(styles->Array.getUnsafe(index), ~tip=Some(cssOf(pad, pad.settings.color)))}
+        />
       }
     }
   )

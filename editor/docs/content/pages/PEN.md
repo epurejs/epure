@@ -235,13 +235,13 @@ wet paper and `mobile`. Refused: one option for each finger rule.
   at the lightest pressure until then (Anna's case 6, 2026-12-23): the hard first
   ms make no dot. The brush bench, `brush.html` on the dev
   server, tries the rules of the brush on a spiral, at once.
-- **Mixing modes.** A long press on wet paper opens a grid of ten modes, each a round with a
-  math sign; the drop shows the sign of the mode. Each touch mixes the cell toward what the mode
+- **Mixing modes.** The mix button shows the sign of the mode. A hold or a tap opens the ten modes in
+  a rectangle of 2 columns right above it, each a math sign. Each touch mixes the cell toward what the mode
   makes of the paint and of the cell before the stroke: over, multiply, add, subtract, lighten,
   darken, difference, pigment, hue, grain. Each cell keeps one layer of paint. Refused: the
   modes of the edges, which needed a second layer, too slow live.
-- **Lines become pixels only when the person asks** (Anna, 2026-12-24). The switch to wet converts
-  nothing: the vector lines stay above the paint. While lines are selected, the wet button shows
+- **Lines become pixels only when the person asks** (Anna, 2026-12-24). The switch to a brush converts
+  nothing: the vector lines stay above the paint. While lines are selected, the mix button shows
   the squares of a line, and a tap turns these lines alone into pixels. With no
   selection, a hold on the button shows that option above it, on the phone and the iPad, while the
   pen draws vector lines: a slide there and a lift, or a tap, turns all the lines into pixels
@@ -1038,10 +1038,10 @@ from the prototype below in a few rules:
   way. The color button shows that load. The paper takes the paint rules of
   [Board](#board-b-paint-on-the-page): a load of 0.95 or more lays pure
   paint and takes none (the board: a half), and under it the brush takes more
-  and more of the paint under it. A full brush is empty after 1000 × (width / 100)^0.3 pad units. The drop
-  is the refill on wet paper, a toggle (Anna, 2026-12-23). With the smudge, each lift cleans the brush, and the tip of ink too (Anna, 2026-12-26). Refused: a brush that stays dirty.
-  With the refill, each lift fills the brush with the last color set, which the drop shows. A tap
-  goes from one to the other, and a hold cleans the brush. A color chosen in the tray, a tap on the
+  and more of the paint under it. A full brush is empty after 1000 × (width / 100)^0.3 pad units. The
+  refill is a toggle (Anna, 2026-12-23): a tap on the paint button. With the smudge, each lift cleans the brush, and the tip of ink too (Anna, 2026-12-26). Refused: a brush that stays dirty.
+  With the refill, each lift fills the brush with the last color set, which the tip of the
+  paint button shows. A tap goes from one to the other. A color chosen in the tray, a tap on the
   board and a long press that fills the brush put the refill on. Refused: a lift that empties the
   brush, and a third level with paint that never runs out.
 - **The brush is as wide as the width,** with no limit. Refused: a brush
@@ -1107,9 +1107,9 @@ strokes of ink are sharp above it.
   back keeps them on their side. A dot has no way, so a tap of the smudge changes nothing. The
   tray shows the mean color, and the next stroke starts with it. Refused: one color for the
   whole brush, a round blur. Refused: 8 lanes, where a thin line fell between two. To tune:
-  `lanes` in `Tune.res`. On a mobile pad, the whole brush is one lane, since 24 were too slow on
-  a phone (Anna, 2026-12-27): a smudge along lines mixes them there. `wet.html?lanes=1` compares
-  and times it.
+  `lanes` in `Tune.res`. On a mobile pad, the brush has 3 lanes, since 24 were too slow on
+  a phone. Refused: one lane, which mixed all that lay under the brush (Anna, 2026-12-29).
+  `wet.html?lanes=3` compares and times it.
 - **At 100%, a brush that mixes is wet** on wet paper: it takes the paint and lays it farther
   on. It gets drier with the opacity, down to 50%, where a touch lays 20% at its center and
   nothing at its edge (Anna, 2026-12-26). Refused: a dry brush at each opacity.
@@ -1350,7 +1350,7 @@ Refused: settings for the tray's colors.
 
 **Floating or mobile.** On the iPad and the desktop, the tray floats, two
 rows of wells, at about 0.7 of the croquis's sizes, since a pen needs no
-large touch zones: the color is 38 px, undo, the fill, the drop and the eraser 30, the line 48, a
+large touch zones: the color is 38 px, undo, the paint button, the mix button and the eraser 30, the line 48, a
 well 30, on a tray as wide as the board, 288 px, padded 8, with 6 between
 the rows. The wells and the options lie on one grid: one cell size, the
 well's, and one pitch; an option that is on has its ring on its edge. A phone
@@ -1365,10 +1365,8 @@ pill as wide as the cell. Refused: the pill alone over the top of the
 board, which a finger could not drag, and a strip between the panel and
 the board. The floating tray never docks: it stops at the edge of the window, keeps its handle in its
 strip, and any drag moves it away. Refused (Anna, 2026-12-24): a tray that stuck to the bottom of
-the iPad, with its handle in the last well. The fill and wet paper lie only in the bar: no option repeats. On wet paper, the drop
-takes the fill's place in the bar, and the fill goes to the brush options (Anna,
-2026-12-22: she changes the drop all the time there). The switch to wet paper always puts
-the drop half, the default, with the finger too. The sizes are px times the size unit, as the croquis's rem, so a phone
+the iPad, with its handle in the last well. The paint button and the mix button lie only in the bar: no option repeats. A brush
+chosen in the styles always has the refill on. The sizes are px times the size unit, as the croquis's rem, so a phone
 that asks for the desktop site keeps the same size on the glass. Docked is
 only meaningful on a phone, so the option is named `mobile`. Refused: the
 name `docked`.
@@ -1531,15 +1529,21 @@ well: the pen picks, and the well takes the pen's color.
   the pen back. Refused: a hold on the eraser that turned its width, with no opacity.
 
 **The floating bar.** Floating, the bar takes the seven columns of the
-wells (Anna, 2026-12-21): undo over the first, **the fill** over the
-second, the color and the line together in the middle, **the drop** over
-the sixth when the host allows wet paper, and the eraser over the last. The
-fill and the drop leave the paint options. A tap on the fill chooses the
-filled area: draw around a shape, and the pen fills it. A tap on the drop
-switches the page between dry and wet paper, and its ring turns while the
-paper soaks. The four side buttons are as wide as a well, 30 px. Docked,
-on a phone, the bar keeps its four buttons, and the fill and the drop stay
-in the paint options.
+wells (Anna, 2026-12-21): undo over the first, **the paint button** over the
+second, the color and the line together in the middle, **the mix button** over
+the sixth, and the eraser over the last. The four side buttons are as wide as a well,
+30 px. Docked, on a phone, the bar is the same.
+
+**The paint button** (Anna, 2026-12-29). Every pen has all the styles and all the mixing
+modes, with no option of the host: no setting limits the creativity of people. A hold opens
+the styles in a rectangle of 2 columns right above the button, the first ones the closest
+to it: vector lines, their fill, the pencil, ink and gouache. A slide and a lift, or a tap,
+choose. A tap on the button goes from the vector lines to their fill, or from a brush that
+paints to its smudge. The button shows the style: the tip has the color of the pen, and an
+empty tip over a smear smudges. The pencil has no smudge. The settings keep the brush. A
+host limits only the zoom out and the number of wet tiles, for the performance of a phone.
+Refused: a toggle for wet paper beside a list of brushes, arcs around the button, whose first
+symbols were too far from it, and a host that chooses the brushes.
 
 ### The options
 
@@ -1613,11 +1617,10 @@ own, and its row in place of the paint options: the page settings are the
 paper's. Refused: the hexagons of the palettes around the pen.
 
 **The brush options**, from a tap on the line: **redo** (a tap), **pressure**, **gravity**,
-the **drop** with wet paper (a tap goes from empty to half to full, a hold cleans the brush; the paper stays as
-it is), **zoom** (the setting `screenWidth`), the **finger**,
+**zoom** (the setting `screenWidth`), the **finger**,
 a hand that points: the finger mode, the **question mark** (the help), and the **hand** at the far end, since it is
-set once (Anna, 2026-12-26). With wet paper they are seven, one line. While the pen paints, the shape and the fill
-take the place of redo and the drop: a hold on undo still offers redo. The line button
+set once (Anna, 2026-12-26). They fit in one line. While the pen paints, the shape and the fill
+of the brush take the place of redo: a hold on undo still offers redo. The line button
 sets the width and the opacity of the eraser while the eraser is on. Refused: a second eraser in the brush options,
 useless beside the one of the bar.
 

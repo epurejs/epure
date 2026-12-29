@@ -114,7 +114,7 @@
   - The dot of a finger's ring moves as the finger, on the ring and on the square. The ring opens where the finger reaches every color, so with little room under the finger, the dot starts off its color. On a phone, the ring is 1.5 times the pencil's, not 1.8, and its square is 148 px.
   - The eraser has an opacity, the setting `eraserOpacity`. On wet paper, a stroke takes at most its opacity off, and its edge gets softer as the opacity goes down. While the eraser is on, the line button sets its width and its opacity; the hold on the eraser is gone. `Wet.wipe` takes `~opacity` and `~before`.
   - The ring of the color opens right above the pen or the finger's dot, always at the same place, with the color of the pen under it: the hues turn, and red is no longer at 3 o'clock. Near an edge of the window, it moves only as far as it must.
-  - On a mobile pad, a brush that mixes is one lane and not 24, which was too slow on a phone: it leaves no lines. `WetGpu.make` takes `~lanes`, and a paper holds its `lanes`.
+  - On a mobile pad, a brush that mixes has 3 lanes and not 24, which was too slow on a phone. `WetGpu.make` takes `~lanes`, and a paper holds its `lanes`.
   - Add a question mark beside the hand, which starts and leaves the help mode. The help closes with the brush options. In the help mode, a tap on a well shows its help and gives the well to the pen. While the pen paints, redo leaves the brush options: a hold on undo offers it.
   - Remove the Teacher palette. A well of the first row locks on its Teacher color with a toggle of its options, and only its color. A new tray has the Teacher colors, unlocked, and a tray saved with the Teacher palette opens with its first row locked.
   - Add four palettes, each with its wells and its board, with options to copy, reset and clear the wells, and a copy and a paste on the board. Undo works on them while these options show. The settings hold `palette`, `palettes` and `boards`, and `Pad.sharedOf` gives them.
@@ -131,9 +131,17 @@
   - Show the brush options above the paint options, and link the color and the line buttons to their options: a ring, a line and a lane of one color.
   - The pressure of the pencil has a slow noise, so lines on one spot end black. Remove oil: `Tip.kind` has `Ink` and `Pencil`.
   - Let a host limit a drawing with three arguments of `Pad.make`: `~start`, the first zoom, `~zoom`, the smallest and the largest zoom, and `~tiles`, the most tiles of wet paper. On a full paper, the brush paints only where the paper is wet, and a message says so.
+  - Without `~start`, a drawing starts at 100%, or at 3 times the smallest zoom of the host when that is closer, so a person can always zoom out.
+  - The touches of a brush on wet paper read a tile and draw into another texture, for the torn blocks of a fast smudge on a phone. A tile that a brush paints takes 0.5 MiB more on the GPU, for 12 tiles at most.
   - Fix a pad that shows a drawing of wet paper: it sent each visible tile to the GPU again in each frame, so a pan had glitches.
   - Turn the paper: with the switch "rotate" of the paper options, off at first, two fingers turn the pad while they pinch and pan it. Each angle stays at the lift, and the switch off puts the pad straight. The view gives the host the `angle`, in radians, clockwise. `EpureSurface.View` is the one module that turns a point, for the gestures, the views and the shaders.
   - Fix the paper option on a paper with a color: its filled sheet took the tap, so the paper options did not open.
   - Move the tray in the same frame as the finger: it was one frame behind.
   - Link the paper options to the paper button by a disc, a line and a lane of their own. One color in place of two: of the pages while they show, and else of the paper. New signs for the pages and for "no color", which is at the far right.
   - Add `Viewer`, which shows the drawing of a pen file in a host: it glides after a quick finger, two fingers zoom it and turn it, and a cover shows while it loads. `Viewing` holds its moves and `drawingOf`.
+  - Every pen has all the brushes and all the mixing modes. Breaking: `Pad.make` has no `~wet`, `~brushes` or `~onBrush`, and `pad.hostBrush` goes. The settings keep the brush (`brushName`, `brushOn`), and `pad.paintsWith` follows them. A host must save the paint.
+  - New bar: the paint button takes the place of the fill and the drop, and the mix button that of wet paper. A hold on the paint button opens vector lines, their fill, the pencil, ink and gouache in 2 columns right above it. A tap goes from lines to their fill, or from a brush to its smudge. The mix button opens the mixing modes the same way.
+  - Add `Pad.wholePaper`, the paper with the paint of the brush in hand, with no change to the pad. `Saving.encode` uses it: call no `flattens` before.
+  - Add `Wet.lays`, which lays rows of a paper over another one, moved by whole cells.
+  - The WebP codec works in Node.
+  - A page with paint alone has a blank page after it, as a page with lines.

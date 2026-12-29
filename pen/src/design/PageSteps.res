@@ -69,22 +69,16 @@ given("a blank pad with pages", ({step}) => {
     pad.contents.loads(File.decode(bytes))
   }
   // With `finger`: a phone's pad, which allows wet paper and lays no pages.
-  step("a pad where the finger draws", () => pad := Pad.make(~finger=true, ~wet=true))
+  step("a pad where the finger draws", () => pad := Pad.make(~finger=true))
   step("the pane is {number} by {number} px", (width, height) => pad.contents.pane = {width, height})
   step("the view is at ({number},{number}) with zoom {number}", (x, y, zoom) =>
     pad.contents.view = {x, y, zoom}
   )
-  // A tap of the pen on the option wet of the paint options.
-  let wets = () =>
-    if pad.contents.settings.paper != "wet" {
-      let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: 0., y: 0.}
-      pad.contents.trays(Down(at, Extra(WetPaper)))
-      pad.contents.trays(Up(at))
-    }
+  let wets = () => pad.contents.sets({...pad.contents.settings, paper: "wet"})
   let pixels = () => {
     pad.contents.selection = pad.contents.strokes->Array.map(stroke => stroke.id)
     let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: 0., y: 0.}
-    pad.contents.trays(Down(at, Extra(WetPaper)))
+    pad.contents.trays(Down(at, Extra(Blend)))
     pad.contents.trays(Up(at))
   }
   step("the lines become pixels", pixels)

@@ -106,6 +106,12 @@ type settings = {
   /** "strokes" or "wet": a tap on a well with a drop makes it wet, and a
    * tap on a brush with no drop makes it "strokes". */
   paper: string,
+  /** The brush that paints, or that will when the pen paints again: a name of
+   * `Tip.names`. */
+  brushName: string,
+  /** On dry paper, the pen paints with `brushName`, ink or the pencil. Else it
+   * draws vector lines. On wet paper, the brush is gouache. */
+  brushOn: bool,
   /** The finger mode: a finger draws as the pen. Off, a finger scrolls, and
    * only moves the tray. */
   finger: bool,
@@ -168,6 +174,8 @@ let defaults = {
   brushForm: 0.15,
   brushAngle: 0.,
   paper: "strokes",
+  brushName: "gouache",
+  brushOn: false,
   finger: false,
   fingerChosen: false,
   zoomChosen: false,

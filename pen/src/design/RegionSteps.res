@@ -6,7 +6,7 @@ given("a narrow pad with a floating tray", ({step}) => {
   // 400 px wide and 800 high.
   let (width, height) = (400., 800.)
   let make = (~mobile) => {
-    let pad = Pad.make(~wet=true, ~mobile)
+    let pad = Pad.make(~mobile)
     pad.pane = {width, height}
     pad.fits({width, height})
     pad.trayHidden = false

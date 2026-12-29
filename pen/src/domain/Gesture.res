@@ -178,6 +178,11 @@ let anyZoom: zooms = (smallest, largest)
 
 let within = (zoom, ~zooms as (least, most): zooms) => Math.max(least, Math.min(most, zoom))
 
+/** The first zoom of a pad whose host gives none: 100%, or 3 times the smallest
+ * zoom when that is closer, so a person has room to zoom out (Anna, 2026-12-29).
+ * Refused: twice, too little room; 4 times, where wet paint looks softer. */
+let startOf = ((least, _): zooms) => Math.max(1., 3. *. least)
+
 let toPad = (view: view, x, y): spot => View.toPad(view, {x, y})
 
 /** The place of a point of the ink on the screen. */

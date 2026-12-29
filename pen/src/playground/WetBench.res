@@ -63,6 +63,10 @@ let paints = (paper: Wet.t) => {
   let out = smudge({x: 200., y: 300.}, {x: 200., y: 400.})
   let into = smudge({x: 260., y: 400.}, {x: 260., y: 290.})
   let light = smudge({x: 300., y: 280.}, {x: 340., y: 360.}, ~opacity=0.6)
+  // A fast finger: a wide smudge down two colors and out of them, in long steps.
+  ignore(strokes(paper, red, {x: 520., y: 40.}, {x: 520., y: 330.}, ~radius=40.))
+  ignore(strokes(paper, blue, {x: 590., y: 330.}, {x: 590., y: 40.}, ~radius=40.))
+  let fast = strokes(paper, {color: None, load: 0.}, {x: 540., y: 60.}, {x: 580., y: 420.}, ~radius=44., ~model, ~step=90.)
   // The eraser at 30% and at 70%, there and back in one stroke.
   [(0.3, 80.), (0.7, 160.)]->Array.forEach(((opacity, x)) => {
     let kept = Dict.make()
@@ -75,7 +79,7 @@ let paints = (paper: Wet.t) => {
   let nib = Nib.make(~form=0.86, ~angle=40., ~time=Some(9000.))
   let flat = strokes(paper, blue, {x: 300., y: 440.}, {x: 120., y: 500.}, ~radius=20., ~nib)
   let smear = strokes(paper, {color: None, load: 0.}, {x: 150., y: 420.}, {x: 180., y: 540.}, ~radius=20., ~nib, ~model)
-  [uneven, flat, smear, one, two, three, four, there, back, out, into, light]
+  [uneven, flat, smear, one, two, three, four, there, back, out, into, light, fast]
 }
 
 let hueGap = (a, b) => Math.abs(Float.mod(a -. b +. 540., 360.) -. 180.)

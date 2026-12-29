@@ -91,7 +91,7 @@ Feature: Wet paper
 
   With the option `finger`, vector lines become pixels only when the person
   asks (Anna, 2026-12-24): the switch to wet converts nothing, and the
-  vector lines stay above the paint. While lines are selected, the wet button
+  vector lines stay above the paint. While lines are selected, the mix button
   shows the squares of a line, and a tap turns these lines alone into
   pixels. With no selection, on the phone and the iPad (Anna, 2026-12-26), a
   hold on the button offers to turn all the lines into pixels, while the pen draws
@@ -390,25 +390,18 @@ Feature: Wet paper
   Scenario: The refill is on at the start
     Then the brush drops "half" after a stroke
 
-  Scenario: A tap on the drop cleans the brush, and the refill goes off
+  Scenario: A tap on the paint button cleans the brush, and the refill goes off
     Given the pen tapped the "red" well
-    When the pen taps the drop
+    When the pen taps the paint button
     Then the brush holds no paint
     And the brush drops "empty" after a stroke
 
-  Scenario: A hold on the drop cleans a dirty brush with the refill off
-    Given the drop is "empty"
-    And the brush holds the color of the "red" well with a load of 0.5
-    When the pen holds the drop
-    Then the brush holds no paint
-    And the brush drops "empty" after a stroke
-
-  Scenario: A tap on the empty drop fills the brush with the last color set, and the refill goes on
+  Scenario: A tap on the paint button of the smudge fills the brush with the last color set, and the refill goes on
     Given the pen tapped the "blue" well
     And the pen drew through "(10,10) (60,10)"
     And the drop is "empty"
     And the brush holds the color of the "red" well with a load of 0.2
-    When the pen taps the drop
+    When the pen taps the paint button
     Then the brush holds the color of the "blue" well with a full load
     And the brush drops "half" after a stroke
 
@@ -506,10 +499,10 @@ Feature: Wet paper
     Then the paper at (40,115) holds between 0.05 and 0.95 of paint
     And the paper is bare at (70,115)
 
-  # On a phone, the brush is one lane, with no lines (Anna, 2026-12-27): 24 lanes
-  # were too slow there.
+  # On a phone, the brush has 3 lanes: 24 were too slow there. Refused: one lane,
+  # which mixed the two lines (Anna, 2026-12-29).
 
-  Scenario: On a phone, a wide smudge along two lines mixes them
+  Scenario: On a phone, a wide smudge along two lines keeps each on its side
     Given the paper is that of a phone
     And the setting "width" is 8
     And the pen tapped the "red" well
@@ -520,8 +513,10 @@ Feature: Wet paper
     And the drop is "empty"
     And the brush holds the color of the "blue" well with a load of 0
     When the pen draws through "(55,20) (55,110)"
-    Then the paper at (55,75) holds between 0.03 and 0.9 of paint
-    And the paper at (40,75) holds between 0.03 and 0.9 of paint
+    Then the paper at (40,75) holds between 0.03 and 0.95 of paint
+    And the paper holds the color of the "red" well at (40,75)
+    And the paper at (70,75) holds between 0.03 and 0.95 of paint
+    And the paper holds the color of the "blue" well at (70,75)
 
   # Transparent is a color for a brush that mixes (Anna, 2026-12-26): the smudge
   # always, and the refill once it met paint. Refused: a
@@ -855,12 +850,12 @@ Feature: Wet paper
     And the pen drew through "(10,30) (60,30)"
     And the pen drew through "(10,60) (60,60)"
     And the stroke through (35,30) is selected
-    When the pen taps the wet button
+    When the pen taps the mix button
     Then the pad has 1 stroke
     And the paper is "wet"
     And the paper holds the color of the "red" well at (35,30)
     And the paper is bare at (35,60)
-    And the wet button turns no line into pixels
+    And the mix button turns no line into pixels
 
   Scenario: On wet paper, the pixels button leaves the paper wet
     Given a pad where the finger draws
@@ -868,40 +863,40 @@ Feature: Wet paper
     And the pen drew through "(10,30) (60,30)"
     And the pen made the paper wet with the drop "half"
     And the stroke through (35,30) is selected
-    When the pen taps the wet button
+    When the pen taps the mix button
     Then the pad has 0 strokes
     And the paper is "wet"
 
-  Scenario: On the phone, a hold on the wet button and a slide up turn all the lines into paint
+  Scenario: On the phone, a hold on the mix button and a slide up turn all the lines into paint
     Given a phone's pad
     And the paper is dry
     And the pen tapped the "red" well
     And the pen drew through "(10,30) (60,30)"
     And the pen drew through "(10,60) (60,60)"
-    When the pen holds the wet button, slides to the pixels above it and lifts
+    When the pen holds the mix button, slides to the pixels above it and lifts
     Then the pad has 0 strokes
     And the paper is "wet"
     And the paper holds the color of the "red" well at (35,30)
     And the paper holds the color of the "red" well at (35,60)
 
-  Scenario: On the iPad, a hold on the wet button and a slide up turn all the lines into paint
+  Scenario: On the iPad, a hold on the mix button and a slide up turn all the lines into paint
     Given a pad where the finger draws
     And the paper is dry
     And the pen tapped the "red" well
     And the pen drew through "(10,30) (60,30)"
     And the pen drew through "(10,60) (60,60)"
-    When the pen holds the wet button, slides to the pixels above it and lifts
+    When the pen holds the mix button, slides to the pixels above it and lifts
     Then the pad has 0 strokes
     And the paper is "wet"
     And the paper holds the color of the "red" well at (35,30)
     And the paper holds the color of the "red" well at (35,60)
 
-  Scenario: On the phone, a hold on the wet button alone changes no line
+  Scenario: On the phone, a hold on the mix button alone changes no line
     Given a phone's pad
     And the paper is dry
     And the pen drew through "(10,30) (60,30)"
-    When the pen holds the wet button
-    Then the pixels show above the wet button
+    When the pen holds the mix button
+    Then the pixels show above the mix button
     And the pad has 1 stroke
     And the paper is "strokes"
 
@@ -909,17 +904,17 @@ Feature: Wet paper
     Given a phone's pad
     And the paper is dry
     And the pen drew through "(10,30) (60,30)"
-    When the pen holds the wet button, slides beside the pixels and lifts
+    When the pen holds the mix button, slides beside the pixels and lifts
     Then the pad has 1 stroke
 
-  Scenario: On the phone, a hold on the wet button of wet paper opens the mixing modes
+  Scenario: On the phone, a hold on the mix button of wet paper opens the mixing modes
     Given a phone's pad
     And the paper is dry
     And the pen drew through "(10,30) (60,30)"
     And the pen made the paper wet with the drop "half"
-    When the pen holds the wet button
+    When the pen holds the mix button
     Then the pad has 1 stroke
-    And the grid of the mixing modes is open
+    And the mixing modes are open
 
   Scenario: The pixels change no pixel of the screen
     Given a pad where the finger draws
@@ -1038,6 +1033,32 @@ Feature: Wet paper
     And the pen drew through "(10,40) (110,40)"
     When the host loads the pad again with its paint
     Then the paper holds paint at (60,40)
+
+  Scenario: On a full paper, ink paints only where the paper has room
+    Given the host allows 2 wet tiles
+    And the pen took the brush "ink"
+    And the pen drew through "(100,100) (300,100)"
+    When the pen draws through "(100,200) (100,400)"
+    Then the paint of the brush shows at (100,220)
+    And the paint of the brush is bare at (100,350)
+    And a message says that the paper is full
+
+  Scenario: On a full paper, the pencil goes over the wet tiles alone
+    Given the host allows 2 wet tiles
+    And the pen drew through "(100,100) (300,100)"
+    And the pen took the brush "pencil"
+    When the pen draws through "(100,200) (100,400)"
+    Then the paint of the brush shows at (100,220)
+    And the paint of the brush is bare at (100,350)
+
+  Scenario: The paper of a file has the paint of the brush in hand, and the pad stays as it is
+    Given a pad where the finger draws
+    And the pen took the brush "ink"
+    And the pen drew through "(10,40) (110,40)"
+    When a host saves the whole paper
+    Then the saved paper holds paint at (60,40)
+    And the paint of the brush shows at (60,40)
+    And the paper is bare at (60,40)
 
   # The pencil is dry (Anna, 2026-12-24: the gouache took its color as if it
   # was paint). Its lines lie over the paint in a picture of their own. A brush

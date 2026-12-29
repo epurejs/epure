@@ -8,7 +8,8 @@
 // and its dry lines in another.
 // The brush is one texel of RGBA32F: its color, -1 in the lightness for no
 // color, and its load. A second texel holds its amount. Two brush texels take turns, and a scratch texture
-// holds the cells as they were under a touch.
+// holds the cells as they were under the eraser. A tile that a brush paints has a
+// spare: the touches read the tile and draw into the spare, then the two swap.
 //
 // A touch is three draws: the brush takes the paint under its center, the
 // brush lays its paint in the cells of its rectangle, and the brush spends
@@ -189,8 +190,10 @@ void main() {
  * and an amount. A brush that mixes shows the mean of its lanes in the first two. */
 let most = 32
 let mostLaned = 2
-/** With one lane, as on a phone, a touch reads less: more go at once. */
+/** With one lane, a touch reads less: more go at once. With a few, as on a phone,
+ * each touch reads through those before it, so four at once cost less than eight. */
 let mostSingle = 8
+let mostFew = 4
 let laneReads = Tune.reads
 
 let touches = `
@@ -513,7 +516,8 @@ void main() {
     cell = lays(cell, before, mid, dabAt(j), fromAt(j), paintOf(j, mid, mixes), load, smearOf(load, mixes), strideOf(j), mixes, touched);
     if (share >= TRACE) left *= 1.0 - share;
   }
-  if (!touched) discard;
+  // The paint goes into another texture, so a cell with no touch goes there too.
+  if (!touched && u_crisp >= 1) discard;
   if (u_crisp == 2) {
     if (left >= 1.0) discard;
     vec4 had = texelFetch(u_dry, texel, 0);
@@ -622,7 +626,7 @@ let keeperOf = GlKeeps.make
  * mixes has this many lanes, as the `Tune.model` of the strokes. */
 let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
   if (!gl.getExtension("EXT_color_buffer_float")) return undefined
-  const mostHeld = lanes === 1 ? mostSingle : mostLaned
+  const mostHeld = lanes === 1 ? mostSingle : lanes <= 4 ? mostFew : mostLaned
   const rows = 2 + lanes
   const places = 2 + lanes * laneReads
   const sized = (source) => source.replace("#version 300 es\n", "#version 300 es\n#define LANE_COUNT " + lanes + "\n#define MOST_LANED " + mostHeld + "\n")
@@ -708,11 +712,55 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
     ...(out[4] < 0 ? {} : { amount: out[4] }),
   })
 
+  // The touches read a tile and draw into its spare, then the two change places.
+  // Refused: a copy of the tile, and a draw into the tile itself. On a phone, the
+  // GPU works in small blocks, and a fast wide smudge showed torn blocks there
+  // (Anna, 2026-12-29). "stale" is what the last touches changed in the tile and
+  // not in the spare; null when all of the spare is old.
+  const SPARES = 12
+  const dropsSpare = (held) => {
+    if (!held.spare) return
+    gl.deleteTexture(held.spare)
+    gl.deleteFramebuffer(held.spareTarget)
+    held.spare = null
+    held.spareTarget = null
+    held.stale = null
+  }
+  const spareOf = (held) => {
+    // The last used goes to the end, and the first ones go.
+    spares.delete(held)
+    spares.add(held)
+    if (!held.spare) {
+      held.spare = textureOf(gl.RGBA16F, SIZE, SIZE, gl.NEAREST)
+      held.spareTarget = targetOf(held.spare)
+      held.stale = null
+    }
+    if (!held.stale) {
+      blit(held.target, held.spareTarget, SIZE)
+      held.stale = { x0: SIZE, y0: SIZE, x1: -1, y1: -1 }
+    }
+  }
+  const swaps = (held, stale) => {
+    ;[held.paint, held.spare] = [held.spare, held.paint]
+    ;[held.target, held.spareTarget] = [held.spareTarget, held.target]
+    held.stale = stale
+  }
+  const trimsSpares = () => {
+    for (const held of spares) {
+      if (spares.size <= SPARES) return
+      spares.delete(held)
+      dropsSpare(held)
+    }
+  }
+
   // A tile's textures go with its tile.
+  const spares = new Set()
   const gone = new FinalizationRegistry((held) => {
+    spares.delete(held)
     if (gl.isContextLost()) return
     gl.deleteTexture(held.paint)
     gl.deleteFramebuffer(held.target)
+    dropsSpare(held)
     if (held.crisp) {
       gl.deleteTexture(held.crisp)
       gl.deleteFramebuffer(held.crispTarget)
@@ -765,7 +813,7 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
   const makes = (scale, dry) =>
     keeps(() => {
       const paint = textureOf(gl.RGBA16F, SIZE, SIZE, gl.NEAREST)
-      const held = { paint, target: targetOf(paint), crisp: null, crispTarget: null, scale: 0, dry: null, dryTarget: null, dryScale: 0 }
+      const held = { paint, target: targetOf(paint), spare: null, spareTarget: null, stale: null, crisp: null, crispTarget: null, scale: 0, dry: null, dryTarget: null, dryScale: 0 }
       crispOf(held, scale)
       dryOf(held, dry)
       const handle = { held }
@@ -798,6 +846,7 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
   const writes = (handle, cells, crisp, dry) =>
     keeps(() => {
       const held = handle.held
+      held.stale = null
       gl.activeTexture(gl.TEXTURE0)
       gl.bindTexture(gl.TEXTURE_2D, held.paint)
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIZE, SIZE, gl.RGBA, gl.FLOAT, cells)
@@ -959,19 +1008,15 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
       }))
     parts.forEach((part) => {
       const held = part.handle.held
-      const w = part.x1 - part.x0 + 1
-      const h = part.y1 - part.y0 + 1
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, held.target)
-      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, scratchTarget)
-      gl.blitFramebuffer(part.x0, part.y0, part.x1 + 1, part.y1 + 1, part.x0, part.y0, part.x1 + 1, part.y1 + 1, gl.COLOR_BUFFER_BIT, gl.NEAREST)
-      bindsUnit(0, scratch)
+      spareOf(held)
+      const was = held.paint
+      bindsUnit(0, was)
       bindsUnit(1, chain.texture)
-      // The tile before the stroke: the scratch when it is the tile itself,
-      // which the lay below changes.
-      const before = part.before === part.handle ? scratch : part.before?.held.paint
-      bindsUnit(2, before ?? scratch)
-      const lays = (target, crisp, scale) =>
-        draws(programs.lay, target, part.x0 * scale, part.y0 * scale, w * scale, h * scale, (at) => {
+      // The tile before the stroke: the tile itself, as it is before the lay.
+      const before = part.before === part.handle ? was : part.before?.held.paint
+      bindsUnit(2, before ?? was)
+      const lays = (target, crisp, scale, box = part) =>
+        draws(programs.lay, target, box.x0 * scale, box.y0 * scale, (box.x1 - box.x0 + 1) * scale, (box.y1 - box.y0 + 1) * scale, (at) => {
           touchUniforms(at, count, first)
           gl.uniform1i(at("u_old"), 0)
           gl.uniform1i(at("u_before"), 2)
@@ -991,7 +1036,15 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
       const old = part.before === part.handle ? null : part.before?.held
       bindsUnit(4, under.texture)
       bindsUnit(5, covers && old?.dry && old.dryScale === held.dryScale ? old.dry : under.texture)
-      lays(held.target, 0, 1)
+      // The spare also takes what the touches before these changed.
+      const { stale } = held
+      lays(held.spareTarget, 0, 1, {
+        x0: Math.min(part.x0, stale.x0),
+        y0: Math.min(part.y0, stale.y0),
+        x1: Math.max(part.x1, stale.x1),
+        y1: Math.max(part.y1, stale.y1),
+      })
+      swaps(held, { x0: part.x0, y0: part.y0, x1: part.x1, y1: part.y1 })
       if (held.crisp) lays(held.crispTarget, 1, held.scale)
       if (covers) lays(held.dryTarget, 2, held.dryScale)
     })
@@ -1003,11 +1056,13 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
       // A brush that may mix goes on in small pieces: its lanes cost more.
       const most = all.some((dab) => dab.laned) ? mostHeld : MOST
       for (let start = 0; start < all.length; start += most) piece(all.slice(start, start + most))
+      trimsSpares()
     })
   const wipes = (wipe) =>
     keeps(() => {
       wipe.parts.forEach((part) => {
         const held = part.handle.held
+        held.stale = null
         const w = part.x1 - part.x0 + 1
         const h = part.y1 - part.y0 + 1
         // Under 100%, the shader reads the tile as it is, in a copy, and as it
@@ -1088,6 +1143,7 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
         gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, held.crispTarget)
         gl.blitFramebuffer(x0 * scale, high - y0 * scale, x1 * scale, high - y1 * scale,
           part.x0 * scale, part.y0 * scale, (part.x1 + 1) * scale, (part.y1 + 1) * scale, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+        held.stale = null
         bindsUnit(0, held.crisp)
         draws(programs.mean, held.target, part.x0, part.y0, part.x1 - part.x0 + 1, part.y1 - part.y0 + 1, (at) => {
           gl.uniform1i(at("u_crisp"), 0)

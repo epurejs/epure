@@ -30,7 +30,6 @@ let pad = Pad.make(
   ~settings,
   ~onSettings=settings => Browser.stores(settingsKey, JSON.stringify(settings)),
   ~pages=true,
-  ~wet=true,
   ~mobile,
 )
 

@@ -273,8 +273,6 @@ type t = {
   /** The edges of the window that the system covers, as the view gives
    * them: the tray stays inside the rest. */
   mutable insets: Tray.insets,
-  /** The host allows wet paper: a well can then hold a drop. */
-  wet: bool,
   /** The finger mode, as the settings keep it: one finger draws, as the pen
    * does, and acts on the tray. */
   finger: bool,
@@ -352,16 +350,10 @@ type t = {
   mutable touchesFrozen: bool,
   /** The host chooses the theme: the Theme switch shows only then. */
   themeSwitch: bool,
-  /** The names of the brushes that the host gives, for the list that a long
-   * press on the drop opens. Empty with the wet brush only. */
-  brushes: array<string>,
-  /** The brush of `brushes` that paints, or that will when the pen paints
-   * again. The host sets the first one, and the tray the next ones. */
-  mutable hostBrush: option<string>,
   /** The brush that paints now, by the rules of `Tip`: its lines are paint, over
    * the wet paper and under the vector lines. None for the pen's vector lines,
    * and for the wet paper of the pad. */
-  mutable paintsWith: option<Tip.kind>,
+  paintsWith: option<Tip.kind>,
   /** The load of a brush that is full, from 0 to 1: 1, or less for a bench,
    * whose lines are too short to empty a full brush. */
   mutable fullLoad: float,
@@ -547,6 +539,8 @@ let read = (saved: JSON.t): Ink.settings =>
       brushForm: Ink.readForm(json(settings.brushForm)),
       brushAngle: Ink.readAngle(json(settings.brushAngle)),
       paper: settings.paper == "wet" ? "wet" : "strokes",
+      brushName: Tip.names->Array.includes(settings.brushName) ? settings.brushName : "gouache",
+      brushOn: json(settings.brushOn) == JSON.Boolean(true),
       finger: json(settings.finger) == JSON.Boolean(true),
       fingerChosen: json(settings.fingerChosen) == JSON.Boolean(true),
       zoomChosen: json(settings.zoomChosen) == JSON.Boolean(true),
@@ -638,6 +632,8 @@ let deviceFields = [
   "brushPick",
   "brushForm",
   "brushAngle",
+  "brushName",
+  "brushOn",
   "screenWidth",
   "tool",
   "finger",
@@ -1413,11 +1409,11 @@ let sameColor = (pad: t, a: string, b: string) =>
 
 /** The brush has a level and a drop: on wet paper, or with a host's brush
  * that has them. */
-let leveled = (pad: t) => pad.wet && (pad.settings.paper == "wet" || pad.paintsWith == Some(Ink))
+let leveled = (pad: t) => pad.settings.paper == "wet" || pad.paintsWith == Some(Ink)
 
 /** The pen paints: on wet paper, or with a brush of the host. Else it draws
  * vector lines. */
-let painting = (pad: t) => pad.wet && (pad.settings.paper == "wet" || pad.paintsWith != None)
+let painting = (pad: t) => pad.settings.paper == "wet" || pad.paintsWith != None
 
 /** The paint of the brush in hand, when a painter holds it. */
 let tipsOf = (pad: t) => pad.box.kept.tips
@@ -1431,27 +1427,33 @@ let inkLevels = (pad: t) => pad.paintsWith == Some(Ink)
 
 /** The selected vector lines, which the pixels button turns into paint. */
 let chosenLines = (pad: t) =>
-  pad.wet && pad.fingerHost && pad.selection != [] ? selected(pad) : []
+  pad.fingerHost && pad.selection != [] ? selected(pad) : []
 
-/** What turns vector lines into pixels on the wet button: a tap, while lines
+/** What turns vector lines into pixels on the mix button: a tap, while lines
  * are selected, or a hold, for all of them, while the pen draws vector lines
  * (Anna, 2026-12-26: on the iPad too, as on the phone). */
 let pixelsBy = (pad: t): Tray.pixels =>
   if chosenLines(pad) != [] {
     OnTap
-  } else if pad.wet && pad.fingerHost && !painting(pad) && pad.selection == [] {
+  } else if pad.fingerHost && !painting(pad) && pad.selection == [] {
     OnHold
   } else {
     Never
   }
 
-/** The brush of the host has no level: the drop shows only to open the list
- * of the brushes. */
+/** The pencil has no level. */
 let levelless = (pad: t) => pad.paintsWith != None && !inkLevels(pad)
 
-/** The drop of the bar has no smudge: the pen paints with a brush that has none,
+/** The paint button has no smudge: the pen paints with a brush that has none,
  * and the board is not free. */
 let smudgeless = (pad: t) => levelless(pad) && (pad.paintRow == None || pad.boardShut)
+
+/** The brush that paints, or that will when the pen paints again. */
+let heldBrush = (pad: t) => pad.settings.paper == "wet" ? "gouache" : pad.settings.brushName
+
+/** The style of the pen, a name of `Tray.styles`. */
+let styleOf = (pad: t) =>
+  painting(pad) ? heldBrush(pad) : pad.settings.tool == "paint" ? "fill" : "vector"
 
 /** The pen's color as paint. */
 let penPaint = (pad: t) => Color.ofHex(shownColor(pad, penColor(pad)))
@@ -1677,13 +1679,21 @@ let liveWell = (pad: t, index: int): option<Tray.well> => {
  * and the drop of the bar turns its smudge on. */
 let boardFree = (pad: t) => pad.paintRow != None && !pad.boardShut
 
+/** The style that the paint button shows: gouache while the pen draws lines and
+ * the board is free, since the tap then turns the smudge of the board. */
+let styleShown = (pad: t) => boardFree(pad) && !painting(pad) ? "gouache" : styleOf(pad)
+
+/** The paint button shows an empty tip: the brush only smudges. */
+let smudges = (pad: t) =>
+  pad.settings.drop == "empty" && (painting(pad) || boardFree(pad)) && !smudgeless(pad)
+
 let rowCells = (pad: t, row: Tray.row) =>
   switch row {
   | PaintRow => Tray.paintCells(~themeSwitch=pad.themeSwitch, ~mobile=pad.mobile)
-  | BrushRow => Tray.brushCells(~wet=pad.wet, ~soaked=painting(pad) || boardFree(pad), ~shaped=painting(pad))
+  | BrushRow => Tray.brushCells(~soaked=painting(pad) || boardFree(pad), ~shaped=painting(pad))
   | PaperRow => Tray.paperCells(~pages=!holdsPdf(pad), ~on=pad.page.on)
   | PaletteRow => Tray.paletteCells
-  | WellRow(index) => Tray.keepCells(~wet=pad.wet, ~index)
+  | WellRow(index) => Tray.keepCells(~index)
   | TuneRow(knob) => Tray.tuneCells(knob)
   }
 
@@ -1829,8 +1839,8 @@ let extraSign = (pad: t, extra: Tray.extra) =>
       | _ => false
       },
     )
-  | WetPaper => chosenLines(pad) != [] ? ("pixels", false) : ("wet", painting(pad))
-  | Drop => (pad.settings.drop == "empty" && !smudgeless(pad) ? "smudge" : "refill", false)
+  | Blend => (chosenLines(pad) != [] ? "pixels" : `mix ${pad.settings.mix}`, false)
+  | Style => (smudges(pad) ? `${styleShown(pad)} smudge` : styleShown(pad), false)
   | Fingers => ("finger", pad.finger)
   }
 
@@ -1856,9 +1866,11 @@ let wellKeeps = (pad: t, keep: Tray.keep) =>
 /** The pages show while the host lays no image. */
 let pagesOf = (pad: t) =>
   if !holdsPdf(pad) && pad.page.on {
-    indexed(pad).pages
-    ->Map.keys
-    ->Array.fromIterator
+    // The paint counts as the lines do: a page with paint has a blank one after it.
+    pad.wetted->ignore
+    let painted =
+      pad.paper.tiles->Dict.valuesToArray->Array.map(({row}) => Pages.pageAt((Int.toFloat(row) +. 0.5) *. Wet.side))
+    [...indexed(pad).pages->Map.keys->Array.fromIterator, ...painted]
     ->Array.reduce(0, (last, page) => Math.Int.max(last, page)) + 1
   } else {
     0
@@ -1904,7 +1916,7 @@ let inkKey = (pad: t) => {
 
 /** With `finger`, a host that allows wet paper soaks the ink into the
  * tiles of the paper, on a canvas with no page. */
-let wetCapable = (pad: t) => pad.fingerHost && pad.wet
+let wetCapable = (pad: t) => pad.fingerHost
 
 let middleOf = (pad: t): Gesture.spot => {x: pad.pane.width /. 2., y: pad.pane.height /. 2.}
 
@@ -1967,7 +1979,6 @@ let trayShape = (pad: t): Tray.shape => {
   icons: openRows(pad)->Array.map(row => rowCells(pad, row)->Array.length),
   help: pad.help,
   board: boardRows(pad),
-  soaked: painting(pad) || boardFree(pad),
 }
 
 /** The tray inside the window less its insets, or at its bottom when it is
@@ -2006,6 +2017,8 @@ let takesShared = (pad: t, saved: JSON.t) => {
       zoomChosen: now.zoomChosen,
       zoomWell: now.zoomWell,
       boardOpen: now.boardOpen,
+      brushName: now.brushName,
+      brushOn: now.brushOn,
     }
   })
 }
@@ -2034,6 +2047,8 @@ let takesDevice = (pad: t, saved: JSON.t) => {
       zoomChosen: held.zoomChosen,
       zoomWell: held.zoomWell,
       boardOpen: held.boardOpen,
+      brushName: held.brushName,
+      brushOn: held.brushOn,
     }
     if !pad.mobile {
       pad.boardShut = !held.boardOpen
@@ -2117,8 +2132,7 @@ let cellMiddle = (pad: t, cell: Tray.cell): option<Gesture.spot> => {
   let layout = trayLayout(pad)
   switch cell {
   | Tool(Undo | Eraser) | PenCell | LineButton => Some(Tray.barMiddle(layout, cell))
-  | cell if Tray.inBar(layout.shape, cell) && (cell != Extra(WetPaper) || pad.wet) =>
-    Some(Tray.barMiddle(layout, cell))
+  | cell if Tray.inBar(cell) => Some(Tray.barMiddle(layout, cell))
   | Grip => Some(Tray.handleMiddle(layout))
   | Extra(CopyBoard | PasteBoard) => boardMenu(pad) ? Some(Tray.boardButtonAt(layout, cell)) : None
   | Bar => Some(Tray.barSpace(layout))
@@ -2163,7 +2177,6 @@ let paintsBoardAt = (pad: t, at: Gesture.spot) =>
 let trayContext = (pad: t): Tray.context => {
   hand: pad.settings.hand,
   gaps: pad.settings.gaps,
-  wet: pad.wet,
   window: pad.window,
   wells: [
     ...pad.wells,
@@ -2198,9 +2211,9 @@ let trayContext = (pad: t): Tray.context => {
   help: pad.help,
   helped: pad.helped,
   brushRow: pad.brushRow,
-  brushes: pad.brushes,
   pixels: pixelsBy(pad),
   mixGrid: Tray.mixGridOf(trayLayout(pad), ~window=pad.window),
+  styleGrid: Tray.styleGridOf(trayLayout(pad), ~window=pad.window),
   tuneTrack: Tray.tuneTrackOf(trayLayout(pad)),
   safe: trayWidth(pad) *. Tray.safeShare,
 }
@@ -2402,19 +2415,32 @@ let rastersOf = (pad: t, strokes: array<stroke>, ~only) => {
       })
 }
 
-/** The paint of the paper as text, for the host to keep. */
-let paint = (pad: t) =>
-  switch tipsOf(pad) {
-  | Some(tips) if tips.keys() != [] => {
-      // The paint of the brush in hand goes into a copy of the paper.
-      let copy: Wet.t = {...pad.paper, tiles: pad.paper.tiles->Dict.mapValues(Wet.copy), engine: ref(pad.paper.engine.contents), full: ref(false)}
-      rastersOf(pad, [], ~only=Some([]))->Option.forEach(rasters =>
-        rasters->Array.forEach(raster => Wet.soaks(copy, Dict.make(), raster))
-      )
-      Wet.encode(copy)
+/** The paper with all its paint, for a file: the paint of the brush in hand goes
+ * into copies of the tiles that it touches, and the pad stays as it is. The other
+ * tiles are those of the pad, so a file does not compress them again. The list of the
+ * tiles is a copy: a pad that takes another drawing does not change it. */
+let wholePaper = (pad: t): Wet.t =>
+  switch rastersOf(pad, [], ~only=Some([])) {
+  | None => {...pad.paper, tiles: Dict.fromArray(pad.paper.tiles->Dict.toArray)}
+  | Some(rasters) => {
+      let touched = rasters->Array.map(({x, y}) => Wet.keyOf(x / Wet.size, y / Wet.size))
+      let copy: Wet.t = {
+        ...pad.paper,
+        tiles: Dict.fromArray(
+          pad.paper.tiles
+          ->Dict.toArray
+          ->Array.map(((key, tile)) => (key, touched->Array.includes(key) ? Wet.copy(tile) : tile)),
+        ),
+        engine: ref(pad.paper.engine.contents),
+        full: ref(false),
+      }
+      rasters->Array.forEach(raster => Wet.soaks(copy, Dict.make(), raster))
+      copy
     }
-  | _ => Wet.encode(pad.paper)
   }
+
+/** The paint of the paper as text, for the host to keep. */
+let paint = (pad: t) => Wet.encode(wholePaper(pad))
 
 /** The share of the ink's size that the page leaves around it. */
 let pageMargin = 0.05
@@ -2487,10 +2513,6 @@ let make = (
   ~settings: option<JSON.t>=?,
   ~onSettings: JSON.t => unit=_ => (),
   ~onTheme: option<string => unit>=?,
-  // A tap on the Brush switch: the host goes to its next brush, and sets
-  // `hostBrush`.
-  ~brushes: array<string>=[],
-  ~onBrush: (string, ~paints: bool) => unit=(_, ~paints as _) => (),
   ~onTap: option<Gesture.spot => bool>=?,
   // Each change of a curve of the brush, as a line: the phone page logs it
   // on its server, for the tries.
@@ -2498,25 +2520,24 @@ let make = (
   // Each step of the tray and of the gestures, as a line: the phone page
   // logs it on its server, to find what a device did. Temporary.
   ~onTrace: option<string => unit>=?,
-  ~wet: bool=false,
   ~finger: bool=false,
   ~mobile: bool=false,
   ~page: option<Pages.t>=?,
   ~pages: bool=false,
   ~onPage: Pages.t => unit=_ => (),
   ~paint: option<string>=?,
-  // The first zoom, and the smallest one with the largest one (morse,
+  // The first zoom, by default `Gesture.startOf`, and the smallest one with the largest one (morse,
   // 2026-12-28: a phone slowed down on a drawing of ten screens).
-  ~start: float=1.,
+  ~start: option<float>=?,
   ~zoom as zooms: Gesture.zooms=Gesture.anyZoom,
   // The most tiles of wet paper, of 256 by 256 pad units. Past them, the
   // brush paints only where the paper is wet.
   ~tiles as mostTiles: option<int>=?,
 ): t => {
-  let firstView = {...origin, zoom: Gesture.within(start, ~zooms)}
+  let firstView = {...origin, zoom: Gesture.within(start->Option.getOr(Gesture.startOf(zooms)), ~zooms)}
   let (wells, trayAt) = readTray(settings)
   let board = readBoard(settings)
-  // A phone paints with one lane: 24 were too slow there (Anna, 2026-12-27).
+  // A phone paints with 3 lanes: 24 were too slow there (Anna, 2026-12-29).
   let papered = () => {
     let paper = Wet.make(~lanes=mobile ? Tune.phoneLanes : Tune.lanes, ~most=?mostTiles)
     paint->Option.forEach(text =>
@@ -2776,6 +2797,11 @@ let make = (
         patch
       }
     }
+  let tellsFull = (pad: t) =>
+    if pad.paper.full.contents {
+      pad.paper.full := false
+      pad.notice = Some("The paper is full. The brush paints only where the paper is wet. Undo or erase to get room.")
+    }
   let layers = (pad: t): array<Surface.layer> => [
     {
       name: wetLayer,
@@ -2792,10 +2818,7 @@ let make = (
       ends: () => {
         let patch = soaked.contents->Option.filter(patch => Dict.keysToArray(patch) != [])
         soaked := None
-        if pad.paper.full.contents {
-          pad.paper.full := false
-          pad.notice = Some("The paper is full. The brush paints only where the paper is wet. Undo or erase to get room.")
-        }
+        tellsFull(pad)
         // A tile that the eraser left bare goes.
         if wiping.contents != None {
           patch->Option.forEach(patch => Wet.dropsBare(pad.paper, patch))
@@ -2813,7 +2836,11 @@ let make = (
         kept.tips->Option.forEach(tips =>
           tips.wipes({x: a.x, y: a.y}, {x: b.x, y: b.y}, Math.max(width /. 2., 1.))
         ),
-      ends: () => kept.tips->Option.flatMap(tips => tips.ends()->Option.map(patch => tipChange(tips, patch))),
+      ends: () => {
+        let change = kept.tips->Option.flatMap(tips => tips.ends()->Option.map(patch => tipChange(tips, patch)))
+        tellsFull(pad)
+        change
+      },
       clears: () => kept.tips->Option.flatMap(tips => tips.clears()->Option.map(patch => tipChange(tips, patch))),
     },
   ]
@@ -3272,6 +3299,22 @@ let make = (
   // its first pressure is known: Safari's first value is too hard, and paint
   // that is laid does not get thinner, so a gentle line started with a blob
   // (Anna, 2026-12-24).
+  // The limit of wet tiles counts the tiles of the brush in hand with those of the
+  // paper: they become one paper.
+  let roomsFor = (pad: t, tips: Tip.engine, key, ~most) => {
+    let {tiles} = pad.paper
+    if tiles->Dict.has(key) {
+      true
+    } else {
+      let fresh = tips.keys()
+      let more = fresh->Array.filter(key => !(tiles->Dict.has(key)))->Array.length
+      let fits = fresh->Array.includes(key) || tiles->Dict.keysToArray->Array.length + more < most
+      if !fits {
+        pad.paper.full := true
+      }
+      fits
+    }
+  }
   let tipped = (pad: t, tips: Tip.engine, kind: Tip.kind): Surface.brush<lineStart, Ink.point> => {
     let levels = kind == Ink
     let start = ref(None)
@@ -3294,6 +3337,7 @@ let make = (
           | (Some(left), Some(_)) => Math.abs(load -. left) < 1e-6
           | _ => false
           },
+          allows: ?(pad.paper.most->Option.map(most => key => roomsFor(pad, tips, key, ~most))),
         })
       },
       goes: (raw, ~lifted) =>
@@ -3849,8 +3893,7 @@ let make = (
   // host's wet paper, a drop changes nothing.
   let wetted = (pad: t, settings: Ink.settings, drop: option<string>): Ink.settings =>
     switch drop {
-    | Some(drop) if pad.wet => {...unfilled(pad, settings), paper: "wet", drop}
-    | Some(_) => settings
+    | Some(drop) => {...unfilled(pad, settings), paper: "wet", drop}
     | None => {...settings, paper: "strokes"}
     }
   // The pen takes what a well holds, and keeps the rest. A tap also gives
@@ -3953,16 +3996,43 @@ let make = (
     ...well,
     width: well.width->Option.getOr(pad.settings.width),
   }
-  // The pen takes a brush of the host, and the host hears it. While the pen
-  // draws vector lines, a well only gives the brush for the next time that
-  // it paints: a tap on a well never changes the paper.
+  // The refill goes on, and a clean brush fills.
+  let refills = (pad: t) =>
+    if pad.settings.drop == "empty" {
+      pad.brush = None
+      setting(pad, {...pad.settings, drop: "half"})
+    }
+  // The pen takes a brush. With `paints` false it draws vector lines, and the
+  // brush waits for the next time that it paints: a tap on a well never changes
+  // the paper. The paint of the brush before goes into the wet paper as its
+  // picture, so the drawing stays flat under the next lines. The vector lines
+  // stay as they are, above the paint (Anna, 2026-12-24).
   let chooses = (pad: t, brush: string, ~paints) =>
-    if pad.soaking == None && pad.brushes->Array.includes(brush) {
+    if (
+      pad.soaking == None &&
+      Tip.names->Array.includes(brush) &&
+      (brush != heldBrush(pad) || paints != painting(pad))
+    ) {
       if paints && !painting(pad) && pad.settings.tool == "paint" {
         setting(pad, unfilled(pad, pad.settings))
       }
-      pad.hostBrush = Some(brush)
-      onBrush(brush, ~paints)
+      let ends = () => {
+        pad.glimpse = None
+        setting(
+          pad,
+          {
+            ...pad.settings,
+            brushName: brush,
+            brushOn: paints && brush != "gouache",
+            paper: paints && brush == "gouache" ? "wet" : "strokes",
+          },
+        )
+      }
+      if freshly(pad) {
+        soaks(pad, [], ~then=ends)
+      } else {
+        ends()
+      }
     }
   // While a well is selected, what the person changes on the pen goes into
   // the well at once, and turns its toggle on: the color, the line, the
@@ -3980,7 +4050,7 @@ let make = (
             now.screenWidth != settings.screenWidth && index >= Tray.perRow
               ? now.screenWidth ? {...lined(pad, well), screenWidth: true} : {...well, screenWidth: ?None}
               : well
-          let well = now.mix != settings.mix ? {...well, mix: now.mix, brush: ?pad.hostBrush} : well
+          let well = now.mix != settings.mix ? {...well, mix: now.mix, brush: heldBrush(pad)} : well
           now.pressure != settings.pressure
             ? now.pressure ? {...lined(pad, well), pressure: true} : {...well, pressure: ?None}
             : well
@@ -4193,13 +4263,14 @@ let make = (
     | Acts(Undo) if palettesShow(pad) => undoesPalettes(pad)
     | Acts(Redo) if palettesShow(pad) => redoesPalettes(pad)
     | Acts(Undo | Redo) if pad.soaking != None => ()
-    | (Flips(WetPaper) | Pixels) if pad.soaking != None => ()
+    | (Flips(Blend) | Brushes(_) | Pixels) if pad.soaking != None => ()
     // The person makes pixels to paint on them: the pen then paints, with its
     // last brush (Anna, 2026-12-24).
     | Pixels =>
       pixels(pad, ~then=() =>
         if !painting(pad) {
-          appliesTray(pad, Flips(WetPaper))
+          refills(pad)
+          chooses(pad, heldBrush(pad), ~paints=true)
         }
       )
     | Acts(Undo) => {
@@ -4220,19 +4291,31 @@ let make = (
       }
     | Mixes(mode) => setting(pad, {...pad.settings, mix: (Mix.modes->Array.getUnsafe(mode)).name})
     | Brushes(index) =>
-      pad.brushes[index]->Option.forEach(brush => {
-        chooses(pad, brush, ~paints=true)
-        // As the other changes of the pen, it goes into the well whose
-        // options show.
-        pad.wellRow->Option.forEach(index =>
-          changesWell(pad, index, well => {...well, mix: pad.settings.mix, brush: ?pad.hostBrush})
-        )
-      })
+      Tray.styles[index]->Option.forEach(style =>
+        switch style {
+        | "vector" | "fill" => {
+            setting(pad, {...pad.settings, tool: style == "fill" ? "paint" : "ink"})
+            chooses(pad, heldBrush(pad), ~paints=false)
+          }
+        | brush => {
+            if pad.settings.tool == "eraser" {
+              setting(pad, {...pad.settings, tool: "ink"})
+            }
+            refills(pad)
+            chooses(pad, brush, ~paints=true)
+            // As the other changes of the pen, it goes into the well whose
+            // options show.
+            pad.wellRow->Option.forEach(index =>
+              changesWell(pad, index, well => {...well, mix: pad.settings.mix, brush})
+            )
+          }
+        }
+      )
     | Settles(index) =>
       wellOf(pad, index)
       ->Option.flatMap(well => well.brush)
       ->Option.forEach(brush =>
-        if pad.hostBrush != Some(brush) {
+        if heldBrush(pad) != brush {
           chooses(pad, brush, ~paints=painting(pad))
         }
       )
@@ -4353,9 +4436,9 @@ let make = (
           // The brush and its mixing mode are one option.
           | KeepBrush =>
             changesWell(pad, index, well =>
-              well.mix == Some(settings.mix) && well.brush == pad.hostBrush
+              well.mix == Some(settings.mix) && well.brush == Some(heldBrush(pad))
                 ? {...well, mix: ?None, brush: ?None}
-                : {...well, mix: settings.mix, brush: ?pad.hostBrush}
+                : {...well, mix: settings.mix, brush: heldBrush(pad)}
             )
           }
         }
@@ -4404,18 +4487,16 @@ let make = (
         }
         refits(pad)
       }
-    // A tap goes from the refill to the smudge, and back (Anna, 2026-12-23).
+    // A tap on the paint button goes from the vector lines to their fill, and back.
+    | Flips(Style) if !painting(pad) && !boardFree(pad) =>
+      setting(pad, {...pad.settings, tool: pad.settings.tool == "paint" ? "ink" : "paint"})
+    // With a brush, it goes from the refill to the smudge, and back (Anna, 2026-12-23).
     // The refill fills the brush at once, and the smudge cleans it.
-    | Flips(Drop) if smudgeless(pad) => ()
-    | Flips(Drop) => {
+    | Flips(Style) if smudgeless(pad) => ()
+    | Flips(Style) => {
         let drop = next(Tray.drops, pad.settings.drop)
         pad.brush = drop == "empty" ? Some({color: None, load: 0.}) : None
         setting(pad, {...pad.settings, drop})
-      }
-    // A hold cleans the brush, also a dirty one with the drop empty.
-    | Cleans => {
-        pad.brush = Some({color: None, load: 0.})
-        setting(pad, {...pad.settings, drop: "empty"})
       }
     | Flips(Pick) => ()
     | Flips(Sheets) => paging(pad, {...pad.page, on: !pad.page.on})
@@ -4445,22 +4526,8 @@ let make = (
           pad.view = straight(pad)
         }
       }
-    // With brushes of the host, the host turns the brush on or off.
-    | Flips(WetPaper) if pad.brushes != [] => {
-        let paints = !painting(pad)
-        if paints {
-          setting(pad, {...pad.settings, drop: "half"})
-        }
-        pad.hostBrush
-        ->Option.orElse(pad.brushes[0])
-        ->Option.forEach(brush => chooses(pad, brush, ~paints))
-      }
-    | Flips(WetPaper) =>
-      setting(
-        pad,
-        // The switch to wet always puts the refill on (Anna, 2026-12-22).
-        wetted(pad, pad.settings, pad.settings.paper == "wet" ? None : Some("half")),
-      )
+    // The mix button opens its modes: the tray does it.
+    | Flips(Blend) => ()
     | Flips(Hand) =>
       setting(pad, {...pad.settings, hand: flipped(pad.settings.hand, "right", "left")})
     | Flips(Theme) => onTheme->Option.forEach(tell => tell(flipped(pad.theme, "light", "dark")))
@@ -4878,7 +4945,6 @@ let make = (
     helped: None,
     window: {width: 1024., height: 768.},
     insets: Tray.noInsets,
-    wet,
     // A phone has no pen: its finger mode is always on.
     finger: derived(pad => pad.mobile || pad.settings.finger),
     fingerHost: finger,
@@ -4900,7 +4966,7 @@ let make = (
       | Some(Object(fields)) => fields->Dict.get("paper") != None
       | _ => false
       }
-      let settings = mobile && wet && !keepsPaper ? {...settings, paper: "wet"} : settings
+      let settings = mobile && !keepsPaper ? {...settings, paper: "wet"} : settings
       // With `mobile`, the finger draws at the start, and a line keeps its
       // width on the screen, unless the person chose otherwise.
       finger
@@ -4935,9 +5001,9 @@ let make = (
     scrub: [],
     scrubTip: None,
     themeSwitch: onTheme != None,
-    brushes,
-    hostBrush: brushes[0],
-    paintsWith: None,
+    paintsWith: derived(pad =>
+      pad.settings.brushOn && pad.settings.paper != "wet" ? Tip.kindOf(pad.settings.brushName) : None
+    ),
     fullLoad: 1.,
     brushing: derived(pad => () => batch(() => brushing(pad))),
     forgets: derived(pad =>
@@ -4956,7 +5022,7 @@ let make = (
                 pad.glide = None
                 // A touch on the page closes the hexagons of the palettes.
                 switch pad.tray {
-                | Picking({id: None}) | Brushing({id: None}) | Numbering({id: None}) | Offering({id: None}) => pad.tray = Idle
+                | Picking({id: None}) | Brushing({id: None}) | Mixing({id: None}) | Numbering({id: None}) | Offering({id: None}) => pad.tray = Idle
                 | _ => ()
                 }
               }

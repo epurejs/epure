@@ -23,7 +23,6 @@ module Page = {
     let pad = React.useMemo0(() => {
       let pad = Pad.make(
         ~settings=?case.settings,
-        ~wet=true,
         ~finger=case.finger->Option.getOr(false),
         ~mobile=case.mobile->Option.getOr(false),
         ~page={...Pages.defaults, desk: "#fffdf7ff"},

@@ -1,10 +1,8 @@
 Feature: Tray
 
-  The tray is the pen's palette, in the style of the croquis. On top, four
-  buttons only: undo, the color, the line and the eraser. Floating, the bar
-  takes the columns of the wells, and adds the fill and, with wet paper, the
-  drop: undo, the fill, the color and the line together, the drop and the
-  eraser. The side buttons have the size of a well (Anna, 2026-12-21).
+  The tray is the pen's palette, in the style of the croquis. On top, six
+  buttons only, on the columns of the wells: undo, the paint button, the color
+  and the line together, the mix button and the eraser (Anna, 2026-12-29). The side buttons have the size of a well (Anna, 2026-12-21).
   Floating, each option stands under the middle of a well. Under them lie
   rows of wells, seven a row, on the tray's white: no box and no paper under
   them. Then the rows of options, the help line, and the board of paint.
@@ -20,7 +18,7 @@ Feature: Tray
   well does not show. With no row of wells, it has its strip between the
   panel and the board. A drag up on it makes the docked board larger. With no wells, a
   drag up on the eraser does the same (Anna, 2026-12-26).
-  Refused: the strip between the panel and the board under a row of wells. The fill and wet paper lie in the bar,
+  Refused: the strip between the panel and the board under a row of wells. The paint button and the mix button lie in the bar,
   docked too: an option shows only once. The handle lies at the right
   edge, inside the side of the panel, and a left hand mirrors it to the
   left edge. Refused: the pill of the handle over
@@ -43,8 +41,8 @@ Feature: Tray
   line. A line's pressure is on, or the line has none. A tap on a line with
   the pressure turns the pen's pressure on, and a tap on a line with none
   turns it off. A well holds no drop, and a tap on a well leaves the paper
-  as it is: wet paper is the whole page's, or none, from the option wet of
-  the paint options, and the drop is the pen's, in the brush options. A
+  as it is: wet paper is the whole page's, or none, from the style of
+  the pen, and the drop is the pen's, a tap on the paint button. A
   saved well with a drop reads with none. A saved well with the pressure
   off reads as a well with no pressure, and so does one with the pressure
   and no width.
@@ -130,8 +128,7 @@ Feature: Tray
   paint options, their icons of one size, seven a line, in the style of undo
   and the eraser. A row of more than seven icons goes on to a second line,
   and each row starts on a line of its own. The paint options, one line of
-  seven: the most used first, on the strong side, the pick, the filled
-  area, wet paper when the host allows it, the theme when the host gives
+  seven: the most used first, on the strong side, the pick, the theme when the host gives
   its switch and the finger; then the empty places; then the things set once, at the far
   end, the palette, the paper and the rows of wells. For a right hand the
   pick is at the left and the rows at the far right; a left hand mirrors
@@ -165,11 +162,10 @@ Feature: Tray
   paper's. Refused: the hexagons of the palettes around the pen: the kind
   of palette is the sign of the palette.
   The brush options: redo, the pressure, the gravity, the shape of the brush while
-  a brush paints, the drop
-  when the host allows wet paper, the width on the screen (the switch
-  "zoom") and the hand: with wet paper, one line of seven. The finger is a paint
-  option (Anna, 2026-12-26: the shape had no room). A tap
-  on the drop cleans the brush, and a hold fills it and keeps it filled. The width and the opacity of the
+  a brush paints, the fill of the
+  brush then, the width on the screen (the switch
+  "zoom") and the hand: one line of seven. The finger is a paint
+  option (Anna, 2026-12-26: the shape had no room).  The width and the opacity of the
   eraser are the line button while the eraser is on: the eraser keeps its own.
   Refused: a second eraser in the brush options, useless beside the one of
   the bar.
@@ -189,8 +185,7 @@ Feature: Tray
   Refused: the croquis's rules for the finger, the ring in the middle of the
   window at a tap on the color, the sheet at a tap on the line and the ring
   of a tube at a hold: the phone uses the mobile tray.
-  On wet paper, the drop takes the place of the fill in the bar, and a finger
-  taps and holds it too. The buttons of the tray allow a slide of 16 px, as a
+  A finger taps and holds the paint button and the mix button too. The buttons of the tray allow a slide of 16 px, as a
   well does (Anna, 2026-12-25: past 6 px, the tap and the hold did nothing).
   Refused: a finger that picks a well or turns an option in pen mode: a palm
   or a finger that holds the iPad changed the pen. Only the four buttons of
@@ -570,19 +565,16 @@ Feature: Tray
     Then the pen's pressure is "on"
 
   Scenario: A tap on a line keeps the wet paper
-    Given the host allows wet paper
-    And the pen paints on wet paper
+    Given the pen paints on wet paper
     When the pen taps the "brush 8" well
     Then the paper is "wet"
 
   Scenario: A tap on a line keeps the dry paper
-    Given the host allows wet paper
     When the pen taps the "brush 3" well
     Then the paper is "strokes"
 
   Scenario: A tap on a color alone keeps the wet paper
-    Given the host allows wet paper
-    And the pen paints on wet paper
+    Given the pen paints on wet paper
     When the pen taps the "red" well
     Then the paper is "wet"
 
@@ -607,22 +599,17 @@ Feature: Tray
     When the pen taps the "red" well
     Then the color button shows the color of the "red" well
 
-  # The bar: undo, the color, the line and the eraser; floating, the fill
-  # and the drop too
+  # The bar: undo, the paint button, the color, the line, the mix button and the
+  # eraser
 
-  Scenario: The floating bar holds undo, the fill, the color, the line and the eraser
-    Then the bar holds "undo, fill, color, line, eraser"
+  Scenario: The bar holds the paint button and the mix button
+    Then the bar holds "undo, paint, color, line, mix, eraser"
     And the bar is above the wells
 
-  Scenario: With wet paper, the floating bar holds the drop
-    Given the host allows wet paper
-    Then the bar holds "undo, fill, color, line, wet, eraser"
-
   Scenario: Floating, the side buttons of the bar stand over the columns of the wells
-    Given the host allows wet paper
     Then the "undo" button of the bar is over column 1 of the wells
-    And the "fill" button of the bar is over column 2 of the wells
-    And the "wet" button of the bar is over column 6 of the wells
+    And the "paint" button of the bar is over column 2 of the wells
+    And the "mix" button of the bar is over column 6 of the wells
     And the "eraser" button of the bar is over column 7 of the wells
 
   Scenario: A tap on the color opens the paint options
@@ -858,9 +845,8 @@ Feature: Tray
     When the pen taps the color button
     Then the option "pick" lies right of the option "rows"
 
-  Scenario: With wet paper and the theme, the paint options fill one line of seven
-    Given the host allows wet paper
-    And the host gives the theme switch
+  Scenario: With the theme, the paint options fill one line of seven
+    Given the host gives the theme switch
     When the pen taps the color button
     Then the paint options hold "pick, theme, finger, palette, paper, rows, number"
     And the option "number" is in column 7 of line 1 of the options
@@ -961,8 +947,7 @@ Feature: Tray
     And the options lie under the bar
 
   Scenario: Every option has one size, seven a line
-    Given the host allows wet paper
-    And the host gives the theme switch
+    Given the host gives the theme switch
     When the pen taps the color button
     Then every option is 30 px wide, seven a line
 
@@ -983,23 +968,15 @@ Feature: Tray
     Then the pen has the color of the "blue" well
     And the eyedropper is off
 
-  Scenario: A tap on the drop of the bar makes the pen paint on wet paper
-    Given the host allows wet paper
-    When the pen taps the button "wet" of the bar
-    Then the paper is "wet"
-    And the button "wet" of the bar is on
-
-  Scenario: The change to wet paper turns the fill off
-    Given the host allows wet paper
-    And the pen tapped the button "fill" of the bar
-    When the pen taps the button "wet" of the bar
-    Then the paper is "wet"
-    And the tool is "ink"
-
-  Scenario: A tap on the fill of the bar chooses the filled area
-    When the pen taps the button "fill" of the bar
+  Scenario: A tap on the paint button goes from the vector lines to their fill
+    When the pen taps the button "paint" of the bar
     Then the tool is "paint"
-    And the button "fill" of the bar is on
+    And the style of the pen is "fill"
+
+  Scenario: A second tap on the paint button goes back to the vector lines
+    Given the pen tapped the button "paint" of the bar
+    When the pen taps the button "paint" of the bar
+    Then the style of the pen is "vector"
 
   Scenario: A toggle that is off has no circle
     Given the pen opened the paint options
@@ -1011,16 +988,10 @@ Feature: Tray
     When the pen taps the line button
     Then the brush options hold "redo, pressure, gravity, zoom, help, hand"
 
-  Scenario: With wet paper, the brush options hold the drop
-    Given the host allows wet paper
+  Scenario: While the pen paints, the brush options hold the shape and the fill
+    Given the pen paints on wet paper
     When the pen taps the line button
-    Then the brush options hold "redo, pressure, gravity, drop, zoom, help, hand"
-
-  Scenario: On wet paper, the drop lies in the bar and the fill in the brush options
-    Given the host allows wet paper
-    And the pen paints on wet paper
-    When the pen taps the line button
-    Then the bar holds "undo, drop, color, line, wet, eraser"
+    Then the bar holds "undo, paint, color, line, mix, eraser"
     And the brush options hold "pressure, gravity, shape, fill, zoom, help, hand"
 
   # The shape of gouache, ink and the pencil: a drag up makes the brush
@@ -1031,24 +1002,21 @@ Feature: Tray
     Then the brush has the form 0.15 and an angle of 0
 
   Scenario: A drag up on the shape makes the brush flat, and a drag to the right turns it
-    Given the host allows wet paper
-    And the pen paints on wet paper
+    Given the pen paints on wet paper
     And the pen tapped the line button
     When the pen touches the option "shape"
     And the pen moves by (30,-80)
     Then the brush has the form 0.55 and an angle of 30
 
   Scenario: A drag down on the shape makes the brush a circle
-    Given the host allows wet paper
-    And the pen paints on wet paper
+    Given the pen paints on wet paper
     And the pen tapped the line button
     When the pen touches the option "shape"
     And the pen moves by (0,60)
     Then the brush has the form 0 and an angle of 0
 
   Scenario: The option shows one outline for the whole drag, new at each touch
-    Given the host allows wet paper
-    And the pen paints on wet paper
+    Given the pen paints on wet paper
     And the pen tapped the line button
     When the pen touches the option "shape"
     Then the option "shape" shows a new outline
@@ -1056,37 +1024,34 @@ Feature: Tray
     Then the option "shape" shows the same outline
 
   Scenario: The angle of the brush turns round after 90 degrees
-    Given the host allows wet paper
-    And the pen paints on wet paper
+    Given the pen paints on wet paper
     And the pen tapped the line button
     When the pen touches the option "shape"
     And the pen moves by (100,-80)
     Then the brush has the form 0.55 and an angle of -80
 
-  Scenario: The switch to wet paper gives the drop half
-    Given the host allows wet paper
-    And the pen paints on wet paper with the drop "empty"
-    And the pen tapped the option "wet"
-    When the pen taps the option "wet"
+  Scenario: A brush chosen after the smudge paints
+    Given the pen paints on wet paper with the drop "empty"
+    When the pen takes the style "ink"
     Then the pen's drop is "half"
+    And the paint button shows "ink"
 
-  Scenario: On wet paper, a tap on the empty drop of the bar makes it half
-    Given the host allows wet paper
-    And the pen paints on wet paper with the drop "empty"
-    When the pen taps the option "drop"
+  Scenario: With a brush that smudges, a tap on the paint button makes it paint
+    Given the pen paints on wet paper with the drop "empty"
+    When the pen taps the option "paint"
     Then the pen's drop is "half"
+    And the paint button shows "gouache"
 
-  Scenario: On wet paper, a tap on the half drop of the bar makes it empty
-    Given the host allows wet paper
-    And the pen paints on wet paper with the drop "half"
-    When the pen taps the option "drop"
+  Scenario: With a brush that paints, a tap on the paint button makes it smudge
+    Given the pen paints on wet paper with the drop "half"
+    When the pen taps the option "paint"
     Then the pen's drop is "empty"
+    And the paint button shows "gouache smudge"
 
-  Scenario: On wet paper, a hold on the drop of the bar empties it
-    Given the host allows wet paper
-    And the pen paints on wet paper
-    When the pen holds the option "drop"
-    Then the pen's drop is "empty"
+  Scenario: The pencil has no smudge
+    Given the pen took the style "pencil"
+    When the pen taps the option "paint"
+    Then the paint button shows "pencil"
 
   Scenario: A tap on redo gives back what undo took
     Given the pen drew 1 lines on the page
@@ -1106,21 +1071,7 @@ Feature: Tray
     When the pen taps the option "gravity"
     Then the option "gravity" is on
 
-  Scenario: A second tap on the drop goes back to the refill
-    Given the host allows wet paper
-    And the pen opened the brush options
-    And the pen tapped the option "drop"
-    When the pen taps the option "drop"
-    Then the pen's drop is "half"
-
-  Scenario: The drop keeps the paper dry
-    Given the host allows wet paper
-    And the pen opened the brush options
-    When the pen taps the option "drop"
-    Then the paper is "strokes"
-
-  Scenario: With wet paper, the brush options fit one line of seven
-    Given the host allows wet paper
+  Scenario: The brush options fit one line of seven
     When the pen taps the line button
     Then the option "hand" is in column 7 of line 1 of the options
 
@@ -1186,22 +1137,16 @@ Feature: Tray
 
   Scenario: A hold on a well opens its options
     When the pen holds the "red" well
-    Then the well options of the "red" well hold "color, line, opacity, pressure, teacher, empty"
-
-  Scenario: With wet paper, the well options hold the brush, and no drop
-    Given the host allows wet paper
-    When the pen holds the "red" well
     Then the well options of the "red" well hold "color, line, opacity, pressure, brush, teacher, empty"
 
   # The teacher lock and the clearing stand at the far right. The second row has
   # the zoom in place of the lock (Anna, 2026-12-28).
 
   Scenario: A well of the second row has the zoom, and no teacher
-    Given the host allows wet paper
     When the pen holds the "brush 8" well
     Then the well options of the "brush 8" well hold "color, line, opacity, pressure, brush, zoom, empty"
 
-  Scenario: The clearing stands at the far right, with no brush too
+  Scenario: The clearing stands at the far right
     When the pen holds the "red" well
     Then the option "empty" is in column 7 of line 1 of the options
     And the option "teacher" is in column 6 of line 1 of the options
@@ -1251,18 +1196,15 @@ Feature: Tray
     Then the well options of the "red" well are open
     And the pen has the color of the "blue" well
 
-  Scenario: In finger mode, a finger hold on the drop that moves 12 px acts
-    Given the host allows wet paper
-    And the pen paints on wet paper
+  Scenario: In finger mode, a finger hold on the paint button that moves 12 px acts
+    Given the pen paints on wet paper
     And the finger mode is turned on
-    When a finger moves 12 px on the option "drop" and stays there 330 ms
-    Then the pen's drop is "empty"
+    When a finger moves 12 px on the option "paint" and stays there 330 ms
+    Then the styles are open
 
-  Scenario: In pen mode, a finger hold on the drop acts
-    Given the host allows wet paper
-    And the pen paints on wet paper
-    When a finger moves 0 px on the option "drop" and stays there 330 ms
-    Then the pen's drop is "empty"
+  Scenario: In pen mode, a finger hold on the paint button acts
+    When a finger moves 0 px on the option "paint" and stays there 330 ms
+    Then the styles are open
 
   Scenario: In finger mode, a finger that moves 24 px on a well opens nothing, and gives it to the pen
     Given the finger mode is turned on
@@ -1657,149 +1599,180 @@ Feature: Tray
   Scenario: The line keeps its white face
     Then the rule ".tray__line" sets "background" to "#fff"
 
-  # The mixing modes of wet paper
+  # The mix button
   #
-  # Wet paper shows the sign of its mixing mode inside a large drop. A long
-  # press on it opens a grid of rows of 4 rounds, the wet button in its corner
-  # toward the middle of the window, each round a mode with its math sign: a
-  # slide onto a mode and a lift, or a tap on a mode, gives it to the brush.
-  # The help mode starts from the other options. See `Mix` and Wet.feature.
+  # It shows the sign of its mixing mode. A hold or a tap opens a rectangle of 2
+  # columns right above it, each option a mode with its math sign, the first ones
+  # the closest to the button (Anna, 2026-12-29). A slide onto a mode and a lift, or a
+  # tap on a mode, gives it to the brush. With vector lines, the button is pale and the
+  # mode waits, and a hold offers to turn the lines into pixels. See `Mix` and
+  # Wet.feature. Refused: arcs around the button, with their first symbols too far
+  # from it, and a grid of 4 columns with the button in its corner.
 
-  Scenario: A long press on wet paper opens the grid of the mixing modes
-    Given the host allows wet paper
-    When the pen holds the option "wet"
-    Then the grid of the mixing modes shows 10 modes, the wet button in its corner
+  Scenario: A hold on the mix button opens the mixing modes right above it
+    Given the tray is moved to (300,600)
+    When the pen holds the option "mix"
+    Then the mixing modes show 10 options in two columns right above the button "mix"
+
+  Scenario: A tap on the mix button opens the mixing modes too
+    Given the tray is moved to (300,600)
+    When the pen taps the option "mix"
+    Then the mixing modes show 10 options in two columns right above the button "mix"
+
+  Scenario: With the tray at the top of the window, the mixing modes open under the button
+    Given the tray is moved to (100,0)
+    When the pen holds the option "mix"
+    Then the mixing modes show 10 options in two columns right under the button "mix"
 
   Scenario: A slide onto a mode and a lift give it to the brush
-    Given the host allows wet paper
-    And the pen held the option "wet"
+    Given the pen held the option "mix"
     When the pen slides to the mode "pigment" and lifts
     Then the mixing mode of the pen is "pigment"
-    And the grid of the mixing modes is closed
+    And the mixing modes are closed
 
-  Scenario: A lift on wet paper keeps the grid open, and a tap on a mode gives it
-    Given the host allows wet paper
-    And the pen held the option "wet"
+  Scenario: A lift keeps the modes open, and a tap on a mode gives it
+    Given the pen held the option "mix"
     And the pen lifted
     When the pen taps the mode "grain"
     Then the mixing mode of the pen is "grain"
-    And the grid of the mixing modes is closed
+    And the mixing modes are closed
 
-  Scenario: A touch out of the grid closes it and keeps the mode
-    Given the host allows wet paper
-    And the pen held the option "wet"
+  Scenario: A touch out of the modes closes them and keeps the mode
+    Given the pen held the option "mix"
     And the pen lifted
     When the pen taps the button "undo" of the bar
-    Then the grid of the mixing modes is closed
+    Then the mixing modes are closed
     And the mixing mode of the pen is "over"
 
-  # The brushes of the host
+  # The paint button
   #
-  # A host can give brushes, by name: gouache, which is the wet paper of the
-  # pad, ink and the pencil on the phone page. A long press on the drop opens their
-  # list: a slide onto a brush and a lift, or a tap on it, gives it to the pen,
-  # which then paints. The tap on wet paper goes from the brush to vector lines
-  # and back. With no brushes, a long press on the drop cleans the brush.
+  # Every pen has all the styles, with no option of the host (Anna, 2026-12-29: "No
+  # setting to limit people's creativity"). A hold on the button opens them the same way:
+  # vector lines, their fill, the pencil, ink and gouache, which is the wet paper
+  # of the pad. A tap goes from the vector lines to their fill, or from a brush that
+  # paints to its smudge. Refused: a toggle for wet paper beside the brushes.
+  #
+  # The button shows the style: the tip has the color of the pen, and an empty tip
+  # over a smear smudges. The settings keep the brush.
   #
   # A well keeps the brush and its mixing mode as one option. A tap on it gives
   # both to the pen. The paper is the whole page's: while the pen draws vector
-  # lines, the brush of the well waits until the pen paints. The host hears the
+  # lines, the brush of the well waits until the pen paints. The pen takes the
   # brush at the lift, since a switch soaks the lines, and a hold could not
   # take it back.
 
-  Scenario: A long press on the drop opens the brushes
-    Given the host gives the brushes "gouache, ink, pencil"
-    And the pen paints on wet paper
-    When the pen holds the option "drop"
-    Then the list of the brushes is open
+  Scenario: A hold on the paint button opens the styles right above it
+    Given the tray is moved to (300,600)
+    When the pen holds the option "paint"
+    Then the styles show 5 options in two columns right above the button "paint"
 
-  Scenario: A slide onto a brush and a lift give it to the pen
-    Given the host gives the brushes "gouache, ink, pencil"
-    And the pen paints on wet paper
-    And the pen held the option "drop"
-    When the pen slides to the brush "pencil" and lifts
-    Then the host heard the brush "pencil", to paint
-    And the list of the brushes is closed
+  Scenario: A slide onto the fill and a lift give it to the pen
+    Given the pen held the option "paint"
+    When the pen slides to the style "fill" and lifts
+    Then the style of the pen is "fill"
+    And the paint button shows "fill"
+    And the styles are closed
 
-  Scenario: A lift keeps the list open, and a tap on a brush gives it
-    Given the host gives the brushes "gouache, ink, pencil"
-    And the pen paints on wet paper
-    And the pen held the option "drop"
+  Scenario: A slide onto the pencil and a lift give it to the pen
+    Given the pen held the option "paint"
+    When the pen slides to the style "pencil" and lifts
+    Then the style of the pen is "pencil"
+    And the paint button shows "pencil"
+    And the styles are closed
+
+  Scenario: A slide onto ink and a lift give it to the pen
+    Given the pen held the option "paint"
+    When the pen slides to the style "ink" and lifts
+    Then the style of the pen is "ink"
+    And the paint button shows "ink"
+    And the styles are closed
+
+  Scenario: A slide onto gouache and a lift give it to the pen
+    Given the pen held the option "paint"
+    When the pen slides to the style "gouache" and lifts
+    Then the style of the pen is "gouache"
+    And the paint button shows "gouache"
+    And the styles are closed
+
+  Scenario: A lift keeps the styles open, and a tap on a style gives it
+    Given the pen held the option "paint"
     And the pen lifted
-    When the pen taps the brush "ink"
-    Then the host heard the brush "ink", to paint
-    And the list of the brushes is closed
+    When the pen taps the style "ink"
+    Then the style of the pen is "ink"
+    And the styles are closed
 
-  Scenario: A touch out of the list closes it and keeps the brush
-    Given the host gives the brushes "gouache, ink, pencil"
-    And the pen paints on wet paper
-    And the pen held the option "drop"
+  Scenario: A touch out of the styles closes them and keeps the style
+    Given the pen held the option "paint"
     And the pen lifted
     When the pen taps the button "undo" of the bar
-    Then the list of the brushes is closed
-    And the host heard no brush
+    Then the styles are closed
+    And the style of the pen is "vector"
+
+  Scenario: The vector lines come back after a brush
+    Given the pen took the style "ink"
+    When the pen takes the style "vector"
+    Then the style of the pen is "vector"
+    And the paper is "strokes"
+
+  Scenario: The pencil comes back with the saved settings
+    Given the pen took the style "pencil"
+    When the host loads the pad again from its settings
+    Then the style of the pen is "pencil"
 
   Scenario: The brush of a well holds its mixing mode too
-    Given the host gives the brushes "gouache, ink, pencil"
-    And the brush of the pen is "ink" with the mode "multiply"
+    Given the brush of the pen is "ink" with the mode "multiply"
     And the pen held the "red" well
     When the pen taps the option "brush"
     Then the "red" well holds the brush "ink" with the mode "multiply"
     And the option "brush" is on
 
   Scenario: A second tap takes the brush of the well away
-    Given the host gives the brushes "gouache, ink, pencil"
-    And the pen held the "red" well
+    Given the pen held the "red" well
     And the pen tapped the option "brush"
     When the pen taps the option "brush"
     Then the "red" well holds no brush
 
   Scenario: A new mixing mode goes into the well whose options show
-    Given the host allows wet paper
-    And the pen held the "red" well
-    And the pen held the option "wet"
+    Given the pen held the "red" well
+    And the pen held the option "mix"
     When the pen slides to the mode "pigment" and lifts
     Then the "red" well holds the mode "pigment"
 
   Scenario: A tap on a well gives the pen its brush and its mode
-    Given the host gives the brushes "gouache, ink, pencil"
-    And the pen paints on wet paper
+    Given the pen paints on wet paper
     And the "blue" well is given the brush "ink" with the mode "add"
     When the pen taps the "blue" well
-    Then the host heard the brush "ink", to paint
+    Then the style of the pen is "ink"
     And the mixing mode of the pen is "add"
 
   Scenario: On vector lines, the brush of a well waits
-    Given the host gives the brushes "gouache, ink, pencil"
-    And the "blue" well is given the brush "ink" with the mode "add"
+    Given the "blue" well is given the brush "ink" with the mode "add"
     When the pen taps the "blue" well
-    Then the host heard the brush "ink", not to paint
+    Then the style of the pen is "vector"
+    And the brush that waits is "ink"
     And the mixing mode of the pen is "add"
 
   Scenario: After the change to pixels, the pen paints with its last brush
-    Given the host gives the brushes "gouache, ink, pencil"
+    Given a pad where the finger draws
     And the brush of the pen is "ink" with the mode "over"
     And the pen drew 1 lines on the page
     When the pen turns all the lines into pixels
-    Then the host heard the brush "ink", to paint
+    Then the style of the pen is "ink"
 
   Scenario: A hold on a well changes no brush and no mode
-    Given the host gives the brushes "gouache, ink, pencil"
-    And the pen paints on wet paper
+    Given the pen paints on wet paper
     And the "blue" well is given the brush "ink" with the mode "add"
     When the pen holds the "blue" well
-    Then the host heard no brush
+    Then the style of the pen is "gouache"
     And the mixing mode of the pen is "over"
 
   Scenario: A well with no brush keeps the mode of the pen
-    Given the host allows wet paper
-    And the brush of the pen is "" with the mode "multiply"
+    Given the brush of the pen is "gouache" with the mode "multiply"
     When the pen taps the "blue" well
     Then the mixing mode of the pen is "multiply"
 
   Scenario: The brush of a well comes back with the saved settings
-    Given the host gives the brushes "gouache, ink, pencil"
-    And the brush of the pen is "ink" with the mode "multiply"
+    Given the brush of the pen is "ink" with the mode "multiply"
     And the pen held the "red" well
     And the pen tapped the option "brush"
     When the host loads the pad again from its settings
@@ -1845,9 +1818,8 @@ Feature: Tray
     And the picker is "R"
     And the handle lies over the board
 
-  Scenario: Mobile starts on wet paper, where the host allows it
-    Given the host allows wet paper
-    And a mobile pad in a window of 390 by 844
+  Scenario: Mobile starts on wet paper
+    Given a mobile pad in a window of 390 by 844
     Then the paper is "wet"
 
   Scenario: Mobile, with no wells, a drag up on the eraser opens the board
@@ -1903,8 +1875,7 @@ Feature: Tray
     And the board reaches the bottom of the window
 
   Scenario: Mobile, the paint options show neither the fill nor wet paper: they lie in the bar
-    Given the host allows wet paper
-    And a mobile pad in a window of 390 by 844
+    Given a mobile pad in a window of 390 by 844
     When a finger taps the color button
     Then the paint options hold "pick, palette, paper, rows, number"
 
@@ -1920,11 +1891,11 @@ Feature: Tray
     Then the color button is 133 px wide
     And a well is 105 px wide
 
-  # 24 lanes were too slow on a phone (Anna, 2026-12-27).
+  # 24 lanes were too slow on a phone. Refused: one lane (Anna, 2026-12-29).
 
-  Scenario: Mobile, a brush that mixes is one lane
+  Scenario: Mobile, a brush that mixes has 3 lanes
     Given a mobile pad in a window of 390 by 844
-    Then a brush that mixes has 1 lanes
+    Then a brush that mixes has 3 lanes
 
   Scenario: On the iPad, a brush that mixes has 24 lanes
     Then a brush that mixes has 24 lanes
@@ -1949,7 +1920,7 @@ Feature: Tray
   Scenario: Mobile shows no finger switch
     Given a mobile pad in a window of 390 by 844
     When a finger taps the line button
-    Then the brush options hold "redo, pressure, gravity, zoom, help, hand"
+    Then the brush options hold "pressure, gravity, shape, fill, zoom, help, hand"
 
   Scenario: Mobile keeps the finger mode over a saved pen mode
     Given the host saved the pen mode that the person chose
@@ -2850,8 +2821,7 @@ Feature: Tray
     Then the color button shows the color of the "red" well
 
   Scenario: On wet paper, the color button shows half a load
-    Given the host allows wet paper
-    And the pen paints on wet paper with the drop "empty"
+    Given the pen paints on wet paper with the drop "empty"
     And the pen tapped the "red" well
     When the pen draws a line 132 long on the page without lifting
     Then the color button shows a load of 50% in its circle
@@ -3330,7 +3300,7 @@ Feature: Tray
     Then the host heard the tool "ink"
 
   Scenario: A tap on paint chooses the filled area
-    When the pen taps the button "fill" of the bar
+    When the pen taps the button "paint" of the bar
     Then the tool is "paint"
 
   Scenario: A tap on undo takes the last stroke away
@@ -3395,7 +3365,6 @@ Feature: Tray
     Then a new width is on the screen
 
   Scenario: Wet paper is off at the start
-    Given the host allows wet paper
     Then the paper is "strokes"
 
   # The page row
@@ -4519,8 +4488,7 @@ Feature: Tray
     Then the pen has the width 6 at 100%
 
   Scenario: On wet paper, the width of the pen keeps no limit
-    Given the host allows wet paper
-    And the pen paints on wet paper
+    Given the pen paints on wet paper
     And the pen opened the width of the pen
     When the pen moves up 310 px
     Then the line shows the width 2560
@@ -4556,7 +4524,7 @@ Feature: Tray
     Then the pen has the width 16 at 35%
 
   Scenario: A reload keeps the paint tool
-    Given the pen tapped the button "fill" of the bar
+    Given the pen tapped the button "paint" of the bar
     When the host loads the pad again from its settings
     Then the tool is "paint"
 
@@ -4581,8 +4549,7 @@ Feature: Tray
     Then the device keeps "color, width, opacity, pressure, tool, gravity, finger, fingerChosen, screenWidth, zoomChosen, boardOpen, tray, trayHidden"
 
   Scenario: The rows, the drop and the paper of another device come, and the pen stays
-    Given the host allows wet paper
-    And the pen's pressure is set "off"
+    Given the pen's pressure is set "off"
     When another device sends 1 rows of wells, the drop "empty", wet paper and the pressure on
     Then the tray shows 1 rows of wells
     And the pen's drop is "empty"
@@ -4639,8 +4606,7 @@ Feature: Tray
     Then the "red" well holds the opacity 40%
 
   Scenario: A reload keeps wet paper
-    Given the host allows wet paper
-    And the host saved the paper "wet"
+    Given the host saved the paper "wet"
     When the host loads the pad again from its settings
     Then the paper is "wet"
 
@@ -4727,8 +4693,7 @@ Feature: Tray
     Then the pen has the width 4096 at 100%
 
   Scenario: On wet paper, the line button keeps no limit
-    Given the host allows wet paper
-    And the pen paints on wet paper
+    Given the pen paints on wet paper
     And the pen is set to the width 64 at 100%
     When the pen drags the line button by (0,-60)
     Then the pen has the width 256 at 100%

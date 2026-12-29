@@ -22,7 +22,6 @@ given("the phone page", ({step}) => {
     let pad = Pad.make(
       ~finger=true,
       ~mobile=true,
-      ~wet=true,
       ~onSettings=json => {
         host.saved = Some(json)
         host.heard->Array.push(json)
@@ -184,6 +183,9 @@ given("the phone page", ({step}) => {
   step("the host starts at zoom {number}, with a zoom from {number} to {number}", (start, least, most) => {
     current := made(~start, ~zoom=(least, most))
   })
+  step("the host gives a zoom from {number} to {number}", (least, most) => {
+    current := made(~zoom=(least, most))
+  })
   let pinchesIn = () =>
     Fixture.pinches(current.contents, (10., 300.), (380., 300.), (194.5, 300.), (195.5, 300.))
   step("two fingers pinch together as far as they can", pinchesIn)
@@ -217,7 +219,7 @@ given("the phone page", ({step}) => {
       },
     )
     current.contents.selection = current.contents.strokes->Array.map(stroke => stroke.id)
-    taps(Extra(WetPaper))
+    taps(Extra(Blend))
   })
   step("{number} line stays ink", count => {
     expect(current.contents.strokes->Array.length).toBe(count)

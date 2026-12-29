@@ -155,9 +155,9 @@ let smears = (~load) => Math.max(0., Math.min(1., (mixed -. load) /. (mixed -. w
 let lanes = 24
 let across = 0.95
 
-/** On a phone, the whole brush is one lane, with no lines: 24 lanes were too slow
- * there (Anna, 2026-12-27). */
-let phoneLanes = 1
+/** On a phone, 3 lanes: 24 were too slow there (Anna, 2026-12-29). Refused: one
+ * lane, which mixed all that lay under the brush. */
+let phoneLanes = 3
 
 /** Where the middle of a lane lies from the center, in radii. */
 let laneAt = (index, ~lanes) => ((Int.toFloat(index) +. 0.5) /. Int.toFloat(lanes) *. 2. -. 1.) *. across

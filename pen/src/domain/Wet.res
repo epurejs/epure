@@ -1527,6 +1527,101 @@ let soaks = (paper: t, kept: patch, raster: raster) =>
     }
   }
 
+/** A picture at another sharpness: each pixel from the nearest one. */
+let sharpened = (old: crisp, scale): crisp =>
+  if old.scale == scale {
+    old
+  } else {
+    let wide = size * scale
+    let pixels = Uint8Array.fromLength(wide * wide * 4)
+    for y in 0 to wide - 1 {
+      for x in 0 to wide - 1 {
+        let from = 4 * (y * old.scale / scale * size * old.scale + x * old.scale / scale)
+        for k in 0 to 3 {
+          pixels->setByte(4 * (y * wide + x) + k, old.pixels->byte(from + k))
+        }
+      }
+    }
+    {scale, pixels}
+  }
+
+/** The pixels of a cell go from a picture to another one of the same sharpness. */
+let copiesCell = (from: crisp, index, to: crisp, at) => {
+  let wide = size * from.scale
+  let corner = index => index / size * from.scale * wide + mod(index, size) * from.scale
+  for v in 0 to from.scale - 1 {
+    for k in 0 to 4 * from.scale - 1 {
+      to.pixels->setByte(4 * (corner(at) + v * wide) + k, from.pixels->byte(4 * (corner(index) + v * wide) + k))
+    }
+  }
+}
+
+/** The paint of `from` goes over that of `to`, moved down by `dy` whole cells:
+ * only its rows from `top` to `bottom`, the last one out. A cell with paint takes the
+ * place of the cell under it. No byte of the paint changes, so a file can move its
+ * paint back. `to` is a paper of its own, with no view. */
+let lays = (to: t, from: t, ~top=?, ~bottom=?, ~dy=0) =>
+  from.tiles->Dict.forEach(tile => {
+    let first = tile.row * size
+    let start = Math.Int.max(first, top->Option.getOr(first))
+    let last = Math.Int.min(first + size, bottom->Option.getOr(first + size)) - 1
+    if start <= last {
+      cpu(tile)
+      // The rows go to one tile, or to two.
+      for row in floor(Int.toFloat(start + dy) /. side) to floor(Int.toFloat(last + dy) /. side) {
+        let key = keyOf(tile.column, row)
+        let had = to.tiles->Dict.get(key)
+        let into = had->Option.getOr(tileMade(tile.column, row))
+        cpu(into)
+        // The two pictures take the sharpness of the finer one.
+        let pair = (a: option<crisp>, b: option<crisp>) =>
+          switch (a, b) {
+          | (Some(a), b) => {
+              let scale = Math.Int.max(a.scale, b->Option.mapOr(1, b => b.scale))
+              let onto = switch b {
+              | Some(b) => sharpened(b, scale)
+              | None => {scale, pixels: Uint8Array.fromLength(size * scale * size * scale * 4)}
+              }
+              (Some(sharpened(a, scale)), Some(onto))
+            }
+          | (None, b) => (None, b)
+          }
+        let (crisp, crispInto) = pair(tile.crisp, into.crisp)
+        let (dry, dryInto) = pair(tile.dry, into.dry)
+        let found = ref(false)
+        for cy in Math.Int.max(start, row * size - dy) to Math.Int.min(last, (row + 1) * size - dy - 1) {
+          for x in 0 to size - 1 {
+            let index = (cy - first) * size + x
+            let at = (cy + dy - row * size) * size + x
+            if amountOf(tile, index) > 0. {
+              found := true
+              for k in 0 to 3 {
+                into.cells->setFloat(4 * at + k, tile.cells->float(4 * index + k))
+              }
+              switch (crisp, crispInto) {
+              | (Some(crisp), Some(onto)) => copiesCell(crisp, index, onto, at)
+              | _ => blanks(crispInto, at)
+              }
+            }
+            if dried(tile, index) {
+              found := true
+              switch (dry, dryInto) {
+              | (Some(dry), Some(onto)) => copiesCell(dry, index, onto, at)
+              | _ => ()
+              }
+            }
+          }
+        }
+        if found.contents {
+          into.crisp = crispInto
+          into.dry = dryInto
+          changes(into)
+          to.tiles->Dict.set(key, into)
+        }
+      }
+    }
+  })
+
 /** Every tile goes. */
 let clears = (paper: t) => paper.tiles->Dict.keysToArray->Array.forEach(key => paper.tiles->Dict.delete(key))
 

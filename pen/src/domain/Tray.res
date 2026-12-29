@@ -69,8 +69,10 @@ type extra =
   | Gravity
   /** The shape of the brush: how flat it is, and its angle. */
   | Shape
-  | WetPaper
-  | Drop
+  /** The mix button: how the paint mixes. */
+  | Blend
+  /** The paint button: vector lines, their fill, or a brush. */
+  | Style
   | Fingers
   /** The help mode: the way in with no long press. */
   | Help
@@ -94,12 +96,12 @@ type rule = Guide(string) | Edge(string) | Every(float)
  * tap on a number whose palette is not empty. */
 type copying = NoCopy | CopyWaits | CopyAsks(int)
 
-/** How the wet button turns vector lines into pixels: by a tap, while lines
+/** How the mix button turns vector lines into pixels: by a tap, while lines
  * are selected; by a hold; or not. */
 type pixels = Never | OnTap | OnHold
 
 /** What a hold on a button of the bar shows above it: redo over undo, and
- * the change of all the lines into pixels over the wet button. */
+ * the change of all the lines into pixels over the mix button. */
 type offer = RedoOffer | PixelsOffer
 
 /** The toggles of the well options: what the well keeps, and the clearing
@@ -135,12 +137,12 @@ type cell =
   | LineButton
   /** An empty place in a row of options, which sets two groups apart. */
   | Gap
-  /** The option above the wet button that turns all the lines into pixels. */
+  /** The option above the mix button that turns all the lines into pixels. */
   | AllPixels
-  /** A mixing mode of the grid that a long press on wet paper opens: its
+  /** A mixing mode of the grid that the mix button opens: its
    * index in `Mix.modes`. */
   | Mixer(int)
-  /** A brush of the list that a long press on the drop opens: its index in
+  /** A style of the paint button: its index in
    * the brushes of the host. */
   | Brusher(int)
   /** The row of a curve of the brush: its title, its curve and its
@@ -221,9 +223,9 @@ let shapedBy = ((form, angle), ~right, ~up) => (
 )
 
 /** The cells of the bar, from the left: undo, the color, the line and the
- * eraser. A left hand mirrors it. The floating tray adds the fill and the
- * drop of wet paper (Anna, 2026-12-21): they leave the paint options. */
-let bar: array<cell> = [Tool(Undo), Tool(Paint), PenCell, LineButton, Extra(WetPaper), Tool(Eraser)]
+ * eraser. A left hand mirrors it. The paint button and the
+ * mix button lie there too (Anna, 2026-12-29). */
+let bar: array<cell> = [Tool(Undo), Extra(Style), PenCell, LineButton, Extra(Blend), Tool(Eraser)]
 
 /** The hexagons of the center, in their order. A swatch of the page row
  * holds only a color. */
@@ -236,8 +238,8 @@ let choices = (~swatch, ~bare=false) =>
     [Fixed, Eyedropper, Shades, Width, Opacity, Options]
   }
 
-/** The options: the drop shows when the host allows wet paper. */
-let optionChoices = (~wet) => wet ? [Pressure, Drop] : [Pressure]
+/** The options of a line. */
+let optionChoices = [Pressure, Drop]
 
 let dropChoices = [Opt(Empty), Opt(Half)]
 
@@ -376,14 +378,14 @@ let paletteCells: array<cell> = [
  * of the eraser is the hold on the eraser of the bar. The help lies beside the
  * hand (Anna, 2026-12-27). While the pen paints, the line is full: redo leaves
  * it, since a hold on undo offers it too. */
-let brushCells = (~wet, ~soaked=false, ~shaped=false): array<cell> => {
+let brushCells = (~soaked=false, ~shaped=false): array<cell> => {
   let most = [
     ...soaked && shaped ? [] : [Tool(Redo)],
     Tool(PressureTool),
     Extra(Gravity),
     ...shaped ? [Extra(Shape)] : [],
-    // On wet paper, the drop lies in the bar, and the fill here.
-    ...soaked ? [Tool(Paint)] : wet ? [Extra(Drop)] : [],
+    // While the pen paints, the fill of the brush lies here.
+    ...soaked ? [Tool(Paint)] : [],
     Extra(Zoom),
   ]
   let free = perRow - 2 - Array.length(most)
@@ -392,15 +394,14 @@ let brushCells = (~wet, ~soaked=false, ~shaped=false): array<cell> => {
 
 /** The well options: what the well keeps, and the clearing of the well. A
  * well keeps no drop: wet paper is the whole page's, or none. It keeps the
- * brush and its mixing mode as one option, when the host allows wet paper
- * (Anna, 2026-12-24). At the far end, the lock on the Teacher color for the
+ * brush and its mixing mode as one option (Anna, 2026-12-24). At the far end, the lock on the Teacher color for the
  * first row, or the zoom for the second, then the clearing (Anna, 2026-12-28). */
-let keepCells = (~wet, ~index): array<cell> => [
+let keepCells = (~index): array<cell> => [
   Keep(KeepColor),
   Keep(KeepLine),
   Keep(KeepOpacity),
   Keep(KeepPressure),
-  wet ? Keep(KeepBrush) : Gap,
+  Keep(KeepBrush),
   Keep(index < perRow ? KeepTeacher : KeepZoom),
   Keep(Clears),
 ]
@@ -503,9 +504,6 @@ type shape = {
   help: bool,
   board: int,
   unit: float,
-  /** The paper is wet: the drop takes the fill's place in the bar, and the
-   * fill goes to the brush options. */
-  soaked?: bool,
 }
 
 let closed = {docked: false, rows: 2, icons: [], help: false, board: 0, unit: 1.}
@@ -630,34 +628,17 @@ let columnAt = (layout: layout, column: int, size: float) => {
 
 let columnX = (layout: layout, column: int, size: float) => mirrors(layout, columnAt(layout, column, size))
 
-/** The fill and the drop lie in the bar. */
-/** The bar's place after undo: the fill, or on wet paper the drop, which
- * Anna changes all the time there (2026-12-22); the fill then lies in the
- * brush options. The same while the paint options leave the board free, for its
- * smudge (Anna, 2026-12-28). */
-let barSlot = (shape: shape) => shape.soaked == Some(true) ? Extra(Drop) : Tool(Paint)
-
-let inBar = (shape: shape, cell: cell) => cell == barSlot(shape) || cell == Extra(WetPaper)
-
-/** The cells of the bar that show: the drop only with wet paper. */
-let barCells = (shape: shape, ~wet) =>
-  bar->Array.filter(cell =>
-    switch cell {
-    | Tool(Paint) => true
-    | Extra(WetPaper) => wet && inBar(shape, cell)
-    | _ => true
-    }
-  )->Array.map(cell => cell == Tool(Paint) ? barSlot(shape) : cell)
+let inBar = (cell: cell) => cell == Extra(Style) || cell == Extra(Blend)
 
 /** The size of the round buttons at the sides of the bar: undo and the
- * eraser, and floating, the fill and the drop. Floating, a well's. */
+ * eraser, the paint button and the mix button. Floating, a well's. */
 let sideButton = (shape: shape) => metricsOf(shape).well
 
 /** The middle of a button of the bar: undo at the left, the eraser at the
  * right, the color and the line in the middle. Undo, the color and the
  * eraser stand on the bottom line of the line button. Floating, the side
  * buttons take the columns of the wells (Anna, 2026-12-21): undo the first,
- * the fill the second, the drop the sixth and the eraser the last; the
+ * the paint button the second, the mix button the sixth and the eraser the last; the
  * color and the line stay together in the middle. */
 let barMiddle = (layout: layout, cell: cell): spot => {
   let m = metricsOf(layout.shape)
@@ -670,10 +651,10 @@ let barMiddle = (layout: layout, cell: cell): spot => {
   let edgeOr = (index, x) => (column(index)->Option.getOr(x), low -. side /. 2.)
   let (x, y) = switch cell {
   | Tool(Undo) => edgeOr(0, left +. m.edge +. m.button /. 2.)
-  | Tool(Paint) | Extra(Drop) => edgeOr(1, left +. m.edge +. m.button /. 2.)
+  | Tool(Paint) | Extra(Style) => edgeOr(1, left +. m.edge +. m.button /. 2.)
   | PenCell => (middle -. pair /. 2. +. m.button /. 2., low -. m.line /. 2.)
   | LineButton => (middle +. pair /. 2. -. m.line /. 2., low -. m.line /. 2.)
-  | Extra(WetPaper) => edgeOr(perRow - 2, left +. layout.width -. m.edge -. m.button /. 2.)
+  | Extra(Blend) => edgeOr(perRow - 2, left +. layout.width -. m.edge -. m.button /. 2.)
   | _ => edgeOr(perRow - 1, left +. layout.width -. m.edge -. m.button /. 2.)
   }
   {x: mirrors(layout, x), y}
@@ -686,54 +667,60 @@ let offerPlace = (layout: layout, offer: offer): spot => {
     layout,
     switch offer {
     | RedoOffer => Tool(Undo)
-    | PixelsOffer => Extra(WetPaper)
+    | PixelsOffer => Extra(Blend)
     },
   )
   let far = Math.max(1.5 *. sideButton(layout.shape), 52.)
   {x, y: y -. far < sideButton(layout.shape) /. 2. ? y +. far : y -. far}
 }
 
-/** The grid of the mixing modes, which a long press on the wet button
- * opens: rows of 4 rounds, the wet button in its corner, toward the middle
- * of the window (Anna, 2026-12-22: a grid that takes the room). `dx` and
- * `dy` say where it grows from the corner. */
-type mixGrid = {corner: spot, pitch: float, size: float, dx: float, dy: float}
+/** The options of the paint button and of the mix button: a rectangle of 2
+ * columns right above its button, the first ones the closest to it (Anna,
+ * 2026-12-29). Under the button with no room above. `box` is the rectangle.
+ * Refused: arcs around the button, whose first symbols were too far from it, and a
+ * grid of 4 columns with the button in its corner. */
+type grid = {places: array<spot>, pitch: float, box: box}
 
-/** The rows of the grid: the modes and the wet button, 4 a row. */
-let mixRows = (Array.length(Mix.modes) + 1 + 3) / 4
-
-let mixGridOf = (layout: layout, ~window: size): mixGrid => {
-  let m = metricsOf(layout.shape)
-  let corner = barMiddle(layout, Extra(WetPaper))
-  let size = m.well *. 1.2
-  let pitch = size +. m.space *. 1.5
-  let span = Int.toFloat(mixRows - 1) *. pitch +. size /. 2.
+let gridOf = (layout: layout, cell: cell, ~count: int, ~window: size): grid => {
+  let center = barMiddle(layout, cell)
+  let side = sideButton(layout.shape)
+  let pitch = Math.max(side *. 1.1, 44.)
+  let rows = (count + 1) / 2
+  let pad = 3.
+  let (w, h) = (2. *. pitch +. 2. *. pad, Int.toFloat(rows) *. pitch +. 2. *. pad)
+  let far = side /. 2. +. 7.
+  let up = center.y -. far -. h >= 0.
+  let x = Rings.clamp(center.x, w /. 2., Math.max(w /. 2., window.width -. w /. 2.))
+  let way = up ? -1. : 1.
   {
-    corner,
     pitch,
-    size,
-    dx: corner.x > window.width /. 2. ? -1. : 1.,
-    dy: corner.y -. span > 0. ? -1. : 1.,
+    box: {x: x -. w /. 2., y: up ? center.y -. far -. h : center.y +. far, w, h},
+    places: Array.fromInitializer(~length=count, index => {
+      let place: spot = {
+        x: x +. (mod(index, 2) == 0 ? -0.5 : 0.5) *. pitch,
+        y: center.y +. way *. (far +. pad +. (Int.toFloat(index / 2) +. 0.5) *. pitch),
+      }
+      place
+    }),
   }
 }
 
-/** The middle of each mode in the grid: in rows from the far side, the
- * corner of the wet button left out. */
-let mixPlaces = (grid: mixGrid): array<spot> =>
-  Array.fromInitializer(~length=Array.length(Mix.modes), index => {
-    let (row, column) = (index / 4, mod(index, 4))
-    let place: spot = {
-      x: grid.corner.x +. grid.dx *. Int.toFloat(3 - column) *. grid.pitch,
-      y: grid.corner.y +. grid.dy *. Int.toFloat(mixRows - 1 - row) *. grid.pitch,
-    }
-    place
-  })
-
-/** The mode under a point of the window, in the grid. */
-let mixAt = (grid: mixGrid, p: spot) =>
-  mixPlaces(grid)
-  ->Array.findIndex(place => Rings.dist(place, p) <= grid.pitch /. 2.)
+/** The option of a rectangle under a point of the window. */
+let gridAt = (grid: grid, p: spot) =>
+  grid.places
+  ->Array.findIndex(place =>
+    Math.abs(p.x -. place.x) <= grid.pitch /. 2. && Math.abs(p.y -. place.y) <= grid.pitch /. 2.
+  )
   ->(index => index < 0 ? None : Some(index))
+
+let mixGridOf = (layout: layout, ~window) =>
+  gridOf(layout, Extra(Blend), ~count=Array.length(Mix.modes), ~window)
+
+/** The styles of the paint button. */
+let styles = ["vector", "fill", ...Tip.names]
+
+let styleGridOf = (layout: layout, ~window) =>
+  gridOf(layout, Extra(Style), ~count=Array.length(styles), ~window)
 
 /** The menu of the palettes, which a hold on their number opens: a row of rounds
  * over the touch, or under it with no room above, inside the window. */
@@ -754,30 +741,6 @@ let numberPlaces = (at: spot, ~window: size): array<spot> => {
 let numberAt = (at: spot, p: spot, ~window) =>
   numberPlaces(at, ~window)
   ->Array.findIndex(place => Math.abs(p.x -. place.x) <= numberPitch /. 2. && Math.abs(p.y -. place.y) <= numberPitch /. 2.)
-  ->(index => index < 0 ? None : Some(index))
-
-/** The list of the brushes, which a long press on the drop opens: a column of
- * names over the touch, or under it with no room above, inside the window. */
-let brushSize: size = {width: 92., height: 40.}
-let brushPitch = 46.
-
-let brushPlaces = (at: spot, ~count: int, ~window: size): array<spot> => {
-  let half = brushSize.width /. 2. +. 4.
-  let x = Rings.clamp(at.x, half, Math.max(half, window.width -. half))
-  let reach = Int.toFloat(count) *. brushPitch +. brushSize.height
-  let way = at.y -. reach > 0. ? -1. : 1.
-  Array.fromInitializer(~length=count, index => {
-    let place: spot = {x, y: at.y +. way *. (Int.toFloat(index) *. brushPitch +. 54.)}
-    place
-  })
-}
-
-/** The brush of the list under a point of the window. */
-let brushAt = (at: spot, p: spot, ~count, ~window) =>
-  brushPlaces(at, ~count, ~window)
-  ->Array.findIndex(place =>
-    Math.abs(p.x -. place.x) <= brushSize.width /. 2. && Math.abs(p.y -. place.y) <= brushPitch /. 2.
-  )
   ->(index => index < 0 ? None : Some(index))
 
 /** The pitch of the wells: from one column to the next, and from one row to
@@ -1045,9 +1008,9 @@ let helpOf = (cell: cell) =>
   | Extra(PasteBoard) => ("Paste the paint", "Tap to replace the paint of this board by the copy. Undo takes it back.")
   | Numbered(_) => ("Palette", "Tap to show the wells and the board of this palette.")
   | Extra(ClearPaper) => ("No color", "Tap to give the paper back its first color. Your drawing stays.")
-  | Extra(WetPaper) => (
-      "Paint or lines",
-      "Tap to paint or to draw lines, or with lines selected, to turn them into pixels. Hold to choose how the paint mixes.",
+  | Extra(Blend) => (
+      "How the paint mixes",
+      "Tap to choose how the paint mixes with what is under it. With lines selected, a tap turns them into paint.",
     )
   | Tool(Paint) => ("Fill", "Tap, then draw around a shape: the pen fills it with color.")
   | Extra(Theme) => ("Dark page", "Tap to switch between a light page and a dark one.")
@@ -1064,9 +1027,9 @@ let helpOf = (cell: cell) =>
       "Shape of the brush",
       "Drag up for an uneven brush, then a flat one, and down for a round one. Drag left or right to turn it.",
     )
-  | Extra(Drop) => (
-      "Paint in the brush",
-      "Tap to go from new paint after each line to a brush that only smudges. Hold to choose the brush, or to clean it when you have only one.",
+  | Extra(Style) => (
+      "Paint",
+      "Hold to choose lines, a filled shape or a brush. Tap to go from lines to a filled shape, or to make the brush paint or only smudge.",
     )
   | Extra(Zoom) => (
       "Same size on screen",
@@ -1138,7 +1101,14 @@ let helpOf = (cell: cell) =>
       "Pickup",
       "How much of the paper's color enters the brush at each touch along a stroke: the more as it empties.",
     )
-  | Brusher(_) => ("Brush", "Tap to paint with this brush.")
+  | Brusher(style) =>
+    switch styles[style] {
+    | Some("vector") => ("Lines", "Tap to draw lines that you can move and change later.")
+    | Some("fill") => ("Fill", "Tap, then draw around a shape: the pen fills it with color.")
+    | Some("pencil") => ("Pencil", "Tap to draw with a pencil. The paper shows through its lines.")
+    | Some("ink") => ("Ink", "Tap to paint with ink. It takes the color that it crosses.")
+    | _ => ("Gouache", "Tap to paint with gouache. It mixes with the wet paint under it.")
+    }
   | AllPixels => ("Lines to pixels", "Tap to turn all your lines into paint.")
   | Palette(_) | Page | Gap => ("", "")
   }
@@ -1606,7 +1576,6 @@ let marked = (menu: menu, at: spot, ~touch, ~center: spot, ~window: size) => {
 type context = {
   hand: string,
   gaps: bool,
-  wet: bool,
   window: size,
   /** The wells, the swatches, then the pen as a well. */
   wells: array<option<well>>,
@@ -1665,12 +1634,12 @@ type context = {
   helped: option<cell>,
   /** The brush options show. */
   brushRow: bool,
-  /** The grid of the mixing modes, where it opens. */
-  mixGrid: mixGrid,
-  /** How the wet button turns vector lines into pixels now. */
+  /** The rectangle of the mixing modes, where it opens. */
+  mixGrid: grid,
+  /** How the mix button turns vector lines into pixels now. */
   pixels: pixels,
-  /** The brushes of the host, by name: none when it has only its own. */
-  brushes: array<string>,
+  /** The rectangle of the styles, where it opens. */
+  styleGrid: grid,
   /** The slider of the curves of the brush: its left and right x. */
   tuneTrack: (float, float),
   /** The safe zone of the line button on each side, in pixels: a sixth of
@@ -2074,7 +2043,7 @@ let moves = (menu: menu, p: spot, context: context): menu => {
     | Some((Item(Shades), _)) =>
       Squaring({square: squareFor(menu, menu.before, p, context), value: menu.before})
     | Some((Item(Options), at)) =>
-      Choosing({form: formOf(at, optionChoices(~wet=context.wet), ~hand), on: None})
+      Choosing({form: formOf(at, optionChoices, ~hand), on: None})
     | Some((Item(Drop), at)) => Choosing({form: formOf(at, dropChoices, ~hand), on: None})
     | Some((Item(on), _)) => Choosing({form, on: Some(on)})
     | _ => Choosing({form, on: None})
@@ -2185,9 +2154,9 @@ type state =
   /** The grid of the mixing modes is open. `id` is the pointer that slides
    * on it, and `on` the mode under it. */
   | Mixing({id: option<int>, on: option<int>})
-  /** The list of the brushes is open, over the touch `at`. `id` is the
-   * pointer that slides on it, and `on` the brush under it. */
-  | Brushing({id: option<int>, at: spot, on: option<int>})
+  /** The rectangle of the styles is open. `id` is the pointer that slides on
+   * it, and `on` the style under it. */
+  | Brushing({id: option<int>, on: option<int>})
   /** The menu of the palettes is open, the same way. */
   | Numbering({id: option<int>, at: spot, on: option<int>})
 
@@ -2216,8 +2185,6 @@ type action =
   | Pressures(int, bool)
   | Acts(tool)
   | Flips(extra)
-  /** A hold on the drop: the brush is clean, and does not refill. */
-  | Cleans
   /** The picker becomes this palette. */
   | Picks(string)
   /** The brush takes this mixing mode, by its index in `Mix.modes`. */
@@ -2225,7 +2192,7 @@ type action =
   /** The selected vector lines become pixels, or all of them with none
    * selected. */
   | Pixels
-  /** The pen takes this brush of the host, by its index, and paints with it. */
+  /** The pen takes this style, by its index in `styles`. */
   | Brushes(int)
   /** This palette opens, or takes the copy that waits. */
   | Opens(int)
@@ -2454,7 +2421,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     if !context.finger &&
     (!context.help || cell == Bar) &&
     cell != Grip &&
-    cell != Extra(Drop) &&
+    cell != Extra(Style) &&
     cell != Extra(Help) &&
     !(bar->Array.some(one => one == cell)) => (
       Pressing({id: pointer.id, kind: Touch, cell: Bar, start: spotOf(pointer)}),
@@ -2463,7 +2430,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
   // The grid of the mixing modes: a slide onto a mode and a lift, or a tap
   // on a mode, chooses it. A touch elsewhere closes it.
   | (Mixing({id: Some(id)}), Move(pointer)) if pointer.id == id => (
-      Mixing({id: Some(id), on: mixAt(context.mixGrid, spotOf(pointer))}),
+      Mixing({id: Some(id), on: gridAt(context.mixGrid, spotOf(pointer))}),
       [],
     )
   | (Mixing({id: Some(id), on}), Up(pointer)) if pointer.id == id =>
@@ -2474,22 +2441,18 @@ let rec step = (state: state, event: event, context: context): (state, array<act
   | (Mixing({id: None}), Down(pointer, Mixer(mode))) => (Mixing({id: Some(pointer.id), on: Some(mode)}), [])
   | (Mixing({id: None}), Down(_)) => step(Idle, event, context)
   | (Mixing({id: Some(id)}), Cancel(pointer)) if pointer.id == id => (Idle, [])
-  // The list of the brushes, the same way.
-  | (Brushing({id: Some(id), at}), Move(pointer)) if pointer.id == id => (
-      Brushing({
-        id: Some(id),
-        at,
-        on: brushAt(at, spotOf(pointer), ~count=Array.length(context.brushes), ~window=context.window),
-      }),
+  // The styles, the same way.
+  | (Brushing({id: Some(id)}), Move(pointer)) if pointer.id == id => (
+      Brushing({id: Some(id), on: gridAt(context.styleGrid, spotOf(pointer))}),
       [],
     )
-  | (Brushing({id: Some(id), at, on}), Up(pointer)) if pointer.id == id =>
+  | (Brushing({id: Some(id), on}), Up(pointer)) if pointer.id == id =>
     switch on {
-    | Some(brush) => (Idle, [Brushes(brush)])
-    | None => (Brushing({id: None, at, on: None}), [])
+    | Some(style) => (Idle, [Brushes(style)])
+    | None => (Brushing({id: None, on: None}), [])
     }
-  | (Brushing({id: None, at}), Down(pointer, Brusher(brush))) => (
-      Brushing({id: Some(pointer.id), at, on: Some(brush)}),
+  | (Brushing({id: None}), Down(pointer, Brusher(style))) => (
+      Brushing({id: Some(pointer.id), on: Some(style)}),
       [],
     )
   | (Brushing({id: None}), Down(_)) => step(Idle, event, context)
@@ -2766,21 +2729,19 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     // With the eraser on, the line button does.
     // Refused (Anna, 2026-12-26): a hold that repeats undo.
     | Tool(Undo) => (Offering({id: Some(id), offer: RedoOffer, on: false}), [])
-    // While the pen draws vector lines, a hold on the wet button
+    // While the pen draws vector lines, a hold on the mix button
     // offers to turn them all into pixels, above it (Anna, 2026-12-26). Refused:
     // a hold that did it at once, which nothing showed. While lines are selected, only its tap
-    // does. Else a hold opens the grid of the mixing modes.
-    | Extra(WetPaper) if context.pixels == OnHold => (
+    // does. Else a hold opens the mixing modes.
+    | Extra(Blend) if context.pixels == OnHold => (
         Offering({id: Some(id), offer: PixelsOffer, on: false}),
         [],
       )
-    | Extra(WetPaper) if context.pixels == OnTap => (state, [])
-    | Extra(WetPaper) => (Mixing({id: Some(id), on: None}), [])
-    // A hold on the drop opens the list of the brushes (Anna, 2026-12-24).
-    // With one brush only, it cleans the brush. Its tap goes to the next level.
-    | Extra(Drop) if context.brushes != [] => (Brushing({id: Some(id), at: start, on: None}), [])
+    | Extra(Blend) if context.pixels == OnTap => (state, [])
+    | Extra(Blend) => (Mixing({id: Some(id), on: None}), [])
+    // A hold on the paint button opens its styles (Anna, 2026-12-29).
+    | Extra(Style) => (Brushing({id: Some(id), on: None}), [])
     | Extra(Numbers) => (Numbering({id: Some(id), at: start, on: None}), [])
-    | Extra(Drop) => (Spent({id: id}), [Cleans])
     | _ => (state, [])
     }
   | (Plucking({id, kind, color}), Move(pointer)) if pointer.id == id => {
@@ -2843,12 +2804,17 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     | menu => (Open({id, menu}), [])
     }
   | (Open({id, menu}), Up(pointer)) if pointer.id == id => (Idle, lifts(menu, context))
+  // A tap on the mix button opens its modes, unless lines are selected.
+  | (Pressing({id, cell: Extra(Blend)}), Up(pointer)) if pointer.id == id && context.pixels != OnTap => (
+      Mixing({id: None, on: None}),
+      [],
+    )
   | (Pressing({id, kind, cell, start}), Up(pointer)) if pointer.id == id => (
       Idle,
       switch cell {
       | Well(index) => takenAtTouch(cell, context) == None ? [Takes(index)] : settlesOf(cell, context)
       | Tool(tool) => [Acts(tool)]
-      | Extra(WetPaper) if context.pixels == OnTap => [Pixels]
+      | Extra(Blend) if context.pixels == OnTap => [Pixels]
       | Extra(extra) => [Flips(extra)]
       | Keep(keep) => [Keeps(keep)]
       | Numbered(number) => [Opens(number)]
@@ -3051,14 +3017,14 @@ let palettesOf = (state: state, ~hand) =>
   | _ => None
   }
 
-/** The grid of the mixing modes is open, with the mode under the pointer. */
+/** The rectangle of the mixing modes is open, with the mode under the pointer. */
 let mixingOf = (state: state) =>
   switch state {
   | Mixing({on}) => Some(on)
   | _ => None
   }
 
-/** The list of the brushes is open: the touch under it, and the brush under
+/** The menu of the palettes is open: the touch under it, and the palette under
  * the pointer. */
 let numberingOf = (state: state) =>
   switch state {
@@ -3066,9 +3032,10 @@ let numberingOf = (state: state) =>
   | _ => None
   }
 
+/** The rectangle of the styles is open, with the style under the pointer. */
 let brushingOf = (state: state) =>
   switch state {
-  | Brushing({at, on}) => Some((at, on))
+  | Brushing({on}) => Some(on)
   | _ => None
   }
 
