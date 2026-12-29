@@ -1,7 +1,6 @@
 ---
 title: Release minidoc with nested lists
 tags: release, minidoc, editor
-order: -2
 wip: release-minidoc-with-nested-lists.md
 ---
 
