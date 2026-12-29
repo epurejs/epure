@@ -37,3 +37,7 @@ Anna said yes to the drawing (2026-12-28). It is `.maia/drawings/paper-rows-6.pn
 - The host lays a backdrop: the two rows do not show.
 - In pen mode, a finger tap on a choice changes nothing. In finger mode and on mobile, it sets it.
 - A file with 16 mm opens with 16 mm. A file with 6 mm opens with 8 mm.
+
+## State
+
+2026-12-29: the two rows are built, tested in the pen and in lea, and committed in `8797bc2`, which also holds later work on the tray. No one has looked at them on a screen yet. On a phone 664 px high, with the board open, the tray takes 460 px. Next: Anna tries the rows on the iPad, then the card is done.
