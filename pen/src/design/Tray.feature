@@ -185,7 +185,7 @@ Feature: Tray
   Refused: the croquis's rules for the finger, the ring in the middle of the
   window at a tap on the color, the sheet at a tap on the line and the ring
   of a tube at a hold: the phone uses the mobile tray.
-  A finger taps and holds the paint button and the mix button too. The buttons of the tray allow a slide of 16 px, as a
+  A finger taps, holds and drags the paint button too, and taps and holds the mix button. The buttons of the tray allow a slide of 16 px, as a
   well does (Anna, 2026-12-25: past 6 px, the tap and the hold did nothing).
   Refused: a finger that picks a well or turns an option in pen mode: a palm
   or a finger that holds the iPad changed the pen. Only the four buttons of
@@ -1196,14 +1196,14 @@ Feature: Tray
     Then the well options of the "red" well are open
     And the pen has the color of the "blue" well
 
-  Scenario: In finger mode, a finger hold on the paint button that moves 12 px acts
+  Scenario: In finger mode, a finger hold on the paint button that moves 12 px opens the styles
     Given the pen paints on wet paper
     And the finger mode is turned on
     When a finger moves 12 px on the option "paint" and stays there 330 ms
     Then the styles are open
 
-  Scenario: In pen mode, a finger hold on the paint button acts
-    When a finger moves 0 px on the option "paint" and stays there 330 ms
+  Scenario: In pen mode, a finger drag from the paint button opens the styles
+    When a finger moves 24 px on the option "paint" and stays there 330 ms
     Then the styles are open
 
   Scenario: In finger mode, a finger that moves 24 px on a well opens nothing, and gives it to the pen
@@ -1614,6 +1614,16 @@ Feature: Tray
     When the pen holds the option "mix"
     Then the mixing modes show 10 options in two columns right above the button "mix"
 
+  Scenario: The mixing modes have the order of Anna
+    Given the tray is moved to (300,600)
+    When the pen holds the option "mix"
+    Then the mixing modes show these rows, from the top:
+      | grain   | pigment    |
+      | lighten | darken     |
+      | hue     | multiply   |
+      | add     | subtract   |
+      | over    | difference |
+
   Scenario: A tap on the mix button opens the mixing modes too
     Given the tray is moved to (300,600)
     When the pen taps the option "mix"
@@ -1647,9 +1657,11 @@ Feature: Tray
   # The paint button
   #
   # Every pen has all the styles, with no option of the host (Anna, 2026-12-29: "No
-  # setting to limit people's creativity"). A hold on the button opens them the same way:
-  # vector lines, their fill, the pencil, ink and gouache, which is the wet paper
-  # of the pad. A tap goes from the vector lines to their fill, or from a brush that
+  # setting to limit people's creativity"). A drag from the button opens them at once, and
+  # the lift chooses: vector lines, their fill, the pencil, ink, gouache, which is the wet
+  # paper of the pad, and the smudge, which is the brush in use. Each keeps its place.
+  # A long press opens them too. Refused (Anna, 2026-12-29): a long press alone, which was
+  # awkward, and the last brush beside the smudge, since a place that changes is confusing. A tap goes from the vector lines to their fill, or from a brush that
   # paints to its smudge. Refused: a toggle for wet paper beside the brushes.
   #
   # The button shows the style: the tip has the color of the pen, and an empty tip
@@ -1661,48 +1673,96 @@ Feature: Tray
   # brush at the lift, since a switch soaks the lines, and a hold could not
   # take it back.
 
-  Scenario: A hold on the paint button opens the styles right above it
+  Scenario: A drag from the paint button opens the styles right above it
     Given the tray is moved to (300,600)
+    When the pen drags out of the option "paint"
+    Then the styles show 6 options in two columns right above the button "paint"
+    And the styles show these rows, from the top:
+      | vector  | fill   |
+      | pencil  | ink    |
+      | gouache | smudge |
+
+  Scenario: For a left hand, the smudge is on the left
+    Given the person has the hand "left"
+    And the tray is moved to (300,600)
+    When the pen drags out of the option "paint"
+    Then the styles show these rows, from the top:
+      | fill   | vector  |
+      | ink    | pencil  |
+      | smudge | gouache |
+
+  Scenario: A long press on the paint button opens the styles too, and its lift is no tap
     When the pen holds the option "paint"
-    Then the styles show 5 options in two columns right above the button "paint"
+    Then the styles are open
+    When the pen lifts
+    Then the styles are open
+    And the style of the pen is "vector"
+
+  Scenario: After a long press, a slide onto a style and a lift give it to the pen
+    Given the pen held the option "paint"
+    When the pen slides to the style "ink" and lifts
+    Then the style of the pen is "ink"
+    And the styles are closed
+
+  Scenario: A slide onto the smudge makes the brush in use smudge
+    Given the pen took the style "ink"
+    When the pen takes the style "smudge"
+    Then the paint button shows "ink smudge"
+
+  Scenario: From vector lines, the smudge takes the last brush
+    Given the pen took the style "ink"
+    And the pen took the style "vector"
+    When the pen takes the style "smudge"
+    Then the paint button shows "ink smudge"
+
+  Scenario: After the pencil, the smudge is the one of gouache
+    Given the pen took the style "pencil"
+    When the pen takes the style "smudge"
+    Then the paint button shows "gouache smudge"
+
+  Scenario: A tap after the smudge paints with the same brush
+    Given the pen took the style "ink"
+    And the pen took the style "smudge"
+    When the pen taps the option "paint"
+    Then the paint button shows "ink"
 
   Scenario: A slide onto the fill and a lift give it to the pen
-    Given the pen held the option "paint"
+    Given the pen dragged out of the option "paint"
     When the pen slides to the style "fill" and lifts
     Then the style of the pen is "fill"
     And the paint button shows "fill"
     And the styles are closed
 
   Scenario: A slide onto the pencil and a lift give it to the pen
-    Given the pen held the option "paint"
+    Given the pen dragged out of the option "paint"
     When the pen slides to the style "pencil" and lifts
     Then the style of the pen is "pencil"
     And the paint button shows "pencil"
     And the styles are closed
 
   Scenario: A slide onto ink and a lift give it to the pen
-    Given the pen held the option "paint"
+    Given the pen dragged out of the option "paint"
     When the pen slides to the style "ink" and lifts
     Then the style of the pen is "ink"
     And the paint button shows "ink"
     And the styles are closed
 
   Scenario: A slide onto gouache and a lift give it to the pen
-    Given the pen held the option "paint"
+    Given the pen dragged out of the option "paint"
     When the pen slides to the style "gouache" and lifts
     Then the style of the pen is "gouache"
     And the paint button shows "gouache"
     And the styles are closed
 
-  Scenario: A lift keeps the styles open, and a tap on a style gives it
-    Given the pen held the option "paint"
+  Scenario: A lift on no style keeps the styles open, and a tap on a style gives it
+    Given the pen dragged out of the option "paint"
     And the pen lifted
     When the pen taps the style "ink"
     Then the style of the pen is "ink"
     And the styles are closed
 
   Scenario: A touch out of the styles closes them and keeps the style
-    Given the pen held the option "paint"
+    Given the pen dragged out of the option "paint"
     And the pen lifted
     When the pen taps the button "undo" of the bar
     Then the styles are closed

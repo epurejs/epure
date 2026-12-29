@@ -298,6 +298,10 @@ let profile = (~rim, ~load, ~dpx, ~radius) => {
   (1. -. Math.pow(r, ~exp=sharpness(~load))) *. fading(~load)
 }
 
+/** The rim of a brush of this radius, in cells: a brush of about one pixel has a
+ * sharp one, or it draws pale pixels at its sides (Anna, 2026-12-29). */
+let rimAt = (rim, ~radius) => Math.min(rim, Math.max(0.5, 2. *. radius))
+
 /** The share of a cell at `dpx` from the center that a disc of `radius`
  * covers: with a rim, it fades over the rim's px, half in, half out. */
 let covers = (model: model, ~dpx, ~radius) =>
@@ -364,6 +368,9 @@ float tuneEnding(float load) {
 }
 float tuneNarrows(float load) {
   return mix(1.0, ${narrowest->Float.toString}, tuneEnding(load));
+}
+float tuneRim(float rim, float radius) {
+  return min(rim, max(0.5, 2.0 * radius));
 }
 float tuneProfile(float rim, float load, float dpx, float wide) {
   float t = tuneEnding(load);

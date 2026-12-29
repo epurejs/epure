@@ -76,18 +76,23 @@ let boxOf = (pad: Pad.t) =>
   | (ink, paint) => ink->Option.orElse(paint)
   }
 
-let shot = async (pad: Pad.t, box: Ink.bounds, ~scale, ~width, ~height, ~color: option<string>=?) =>
+/** The picture of a frame, turned as the drawing is. */
+let shot = async (pad: Pad.t, box: Ink.bounds, ~scale, ~width, ~height, ~color: option<string>=?) => {
+  let angle = Gesture.View.angleOf(pad.view)
+  let {x, y} = Frame.cornerOf(box, ~angle)
   switch pad->Pad.shoot(
-    ~x=box.left,
-    ~y=box.top,
+    ~x,
+    ~y,
     ~width=box.right -. box.left,
     ~height=box.bottom -. box.top,
     ~scale,
     ~clear=color == None,
+    ~angle,
   ) {
   | Some(png) => Some(await lays(png, width, height, color))
   | None => None
   }
+}
 
 let pixels = value => Math.Int.max(1, Math.round(value)->Float.toInt)
 
@@ -96,20 +101,24 @@ let mapOf = async (pad: Pad.t): option<Frame.map> =>
   switch boxOf(pad) {
   | None => None
   | Some(box) => {
+      let angle = Gesture.View.angleOf(pad.view)
+      let box = Frame.turnedBox(box, ~angle)
       let (wide, high) = (box.right -. box.left, box.bottom -. box.top)
       let scale = Math.min(0.5, studied /. Math.max(wide, high))
       let (width, height) = (pixels(wide *. scale), pixels(high *. scale))
       let color = paperOf(pad)
-      (await shot(pad, box, ~scale, ~width, ~height, ~color))->Option.map(canvas => {
+      (await shot(pad, Frame.ofTurned(box, ~angle), ~scale, ~width, ~height, ~color))->Option.map(canvas => {
         let (bytes, paper) = pixelsOf(canvas, color)
-        Frame.mapOf(bytes, ~width, ~height, ~paper, ~left=box.left, ~top=box.top, ~scale)
+        Frame.mapOf(bytes, ~width, ~height, ~paper, ~left=box.left, ~top=box.top, ~scale, ~angle)
       })
     }
   }
 
-/** The box around what the screen shows, in pad units. */
-let screenOf = (pad: Pad.t): Ink.bounds =>
-  EpureSurface.View.seen(pad.view, ~width=pad.pane.width, ~height=pad.pane.height)
+/** The frame of what the screen shows. */
+let screenOf = (pad: Pad.t): Ink.bounds => {
+  let {width, height} = pad.pane
+  Gesture.View.toPad(pad.view, {x: width /. 2., y: height /. 2.})->Zone.sized(width /. pad.view.zoom, height /. pad.view.zoom)
+}
 
 /** The person chooses the region of the preview, on the drawing: the pad shows
  * it, and its tray becomes the bar of the region. Answers the frame for the
@@ -120,7 +129,8 @@ let region = async (pad: Pad.t, ~look=usual): option<Frame.t> => {
   let choose = (frame: Frame.t) =>
     map->Option.flatMap(map => Frame.choose(map, frame, ~narrow=Int.toFloat(look.width) /. 2.))
   // A drawing where the map sees nothing, as white on white, shows its box.
-  let all = boxOf(pad)->Option.getOr(screenOf(pad))
+  let angle = Gesture.View.angleOf(pad.view)
+  let all = boxOf(pad)->Option.mapOr(screenOf(pad), box => Frame.turnedBox(box, ~angle)->Frame.ofTurned(~angle))
   let or = frame => choose(frame)->Option.getOr(all)
   let (close, fill, whole) = (or(Close), or(Fill), or(Whole))
   let frame = (kind: Zone.kind) =>
@@ -187,7 +197,7 @@ let preview = async (
   }
 }
 
-/** The pen file of the pad, with its paint and its preview. `look` says the
+/** The pen file of the pad, with its paint, its preview and its angle. `look` says the
  * size, the type and the frame of the preview: `None` writes none. `loss` and
  * `webp` are those of `File.encode`. */
 let encode = async (
@@ -212,5 +222,6 @@ let encode = async (
     ~loss,
     ~webp,
     ~preview?,
+    ~angle=Gesture.View.angleOf(pad.view),
   )
 }

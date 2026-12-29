@@ -31,10 +31,13 @@ given("a blank pad with wet paper", ({step}) => {
   let fingers = ref(false)
   let mobile = ref(false)
   let most = ref(None)
+  let cells = ref(None)
   let make = (~paint=?) =>
     Pad.make(
       ~finger=fingers.contents,
       ~mobile=mobile.contents,
+      // The finger draws on a screen of 2 pixels for a unit, and the pen of 1.
+      ~scale=?(cells.contents),
       ~tiles=?most.contents,
       ~settings=?host.saved,
       ~onSettings=json => {
@@ -94,13 +97,13 @@ given("a blank pad with wet paper", ({step}) => {
   let holdsWell = (color, name) => expect(Fixture.apart(color, wellPaint(name))).toBeLessThan(0.01)
   let holdsMix = (color, one, other) => expect(Fixture.mixes(color, wellPaint(one), wellPaint(other))).toEqual((true, true))
 
-  // With `finger`, a painter that draws the screen by hand, two pixels on a
-  // side of a pad unit: the paint as the view shows it, then the lines, each
+  // With `finger`, a painter that draws the screen by hand, one pixel for each cell
+  // of the paper: the paint as the view shows it, then the lines, each
   // pixel inside a line taking its color. It keeps the last picture it gave.
-  let scale = 2
   let tips = ref(Fixture.Tips.make())
   let screen = (~x, ~y, ~columns, ~rows, ~only: option<array<string>>=?, ~alone=false, ~fresh=true) => {
     let pad = pad.contents
+    let scale = pad.paper.scale.contents
     let wide = columns * scale
     let pixels = Uint8Array.fromLength(wide * rows * scale * 4)
     let drawn = Pad.shown(pad)->Array.filter(stroke => only->Option.mapOr(true, ids => ids->Array.includes(stroke.id)))
@@ -110,26 +113,11 @@ given("a blank pad with wet paper", ({step}) => {
     })
     for py in 0 to rows * scale - 1 {
       for px in 0 to wide - 1 {
-        let cx = x + px / scale
-        let cy = y + py / scale
         let at = 4 * (py * wide + px)
         let shown = [0, 0, 0, 0]
-        switch Wet.cellAt(pad.paper, cx, cy) {
-        | Some((tile, index)) if !alone => {
-            let crisp = switch tile.crisp {
-            | Some({scale: s, pixels}) if s == scale => {
-                let side = Wet.size * scale
-                let from = 4 * ((index / Wet.size * scale + mod(py, scale)) * side + mod(index, Wet.size) * scale + mod(px, scale))
-                [0, 1, 2, 3]->Array.map(k => pixels->Wet.byte(from + k))
-              }
-            | _ => [0, 0, 0, 0]
-            }
-            let alpha = crisp->Array.getUnsafe(3)
-            let paint = Wet.screenBytes(tile, index)
-            for k in 0 to 3 {
-              shown->Array.setUnsafe(k, crisp->Array.getUnsafe(k) + paint->Array.getUnsafe(k) * (255 - alpha) / 255)
-            }
-          }
+        switch Wet.cellAt(pad.paper, x * scale + px, y * scale + py) {
+        | Some((tile, index)) if !alone =>
+          Wet.screenBytes(tile, index)->Array.forEachWithIndex((value, k) => shown->Array.setUnsafe(k, value))
         | _ => ()
         }
         let point: Ink.point = {
@@ -157,6 +145,9 @@ given("a blank pad with wet paper", ({step}) => {
   let shot: ref<option<Wet.raster>> = ref(None)
   let fingerPad = () => {
     fingers := true
+    if cells.contents == None {
+      cells := Some(2)
+    }
     pad := make()
     // A small pane: the painter of the scenarios draws each pixel by hand.
     pad.contents.pane = {width: 120., height: 80.}
@@ -164,7 +155,7 @@ given("a blank pad with wet paper", ({step}) => {
     pad.contents.box.kept.tips = Some(tips.contents.engine)
     pad.contents.rasters = Some(
       (~x, ~y, ~columns, ~rows, ~only, ~alone, ~fresh) => {
-        let raster: Wet.raster = {x, y, columns, rows, scale, pixels: screen(~x, ~y, ~columns, ~rows, ~only?, ~alone, ~fresh)}
+        let raster: Wet.raster = {x, y, columns, rows, scale: pad.contents.paper.scale.contents, pixels: screen(~x, ~y, ~columns, ~rows, ~only?, ~alone, ~fresh)}
         shot := Some(raster)
         Some(raster)
       },
@@ -174,6 +165,24 @@ given("a blank pad with wet paper", ({step}) => {
   step("the host allows {number} wet tiles", (count: int) => {
     most := Some(count)
     fingerPad()
+  })
+  step("a screen with {number} pixels for a unit", (count: int) => {
+    cells := Some(count)
+    pad := make()
+  })
+  step("the paint of the column {number} is {number} cells high", (x: float, count: int) => {
+    let {paper} = pad.contents
+    let k = Int.toFloat(paper.scale.contents)
+    let found = Array.fromInitializer(~length=Float.toInt(60. *. k), y => y)->Array.filter(y =>
+      Wet.amountAt(paper, Float.toInt(x *. k), y) > 0.1
+    )
+    expect(found->Array.length).toBe(count)
+  })
+  step("the paint of the column {number} is about {number} units high", (x: float, high: float) => {
+    let {paper} = pad.contents
+    let k = Int.toFloat(paper.scale.contents)
+    let sum = Array.fromInitializer(~length=Float.toInt(60. *. k), y => Wet.amountAt(paper, Float.toInt(x *. k), y))
+    expect(Math.abs(sum->Array.reduce(0., (a, b) => a +. b) /. k -. high)).toBeLessThan(0.8)
   })
   step("a phone's pad", () => {
     mobile := true
@@ -308,12 +317,13 @@ given("a blank pad with wet paper", ({step}) => {
       tapsTool(name)
     }
   )
-  // A hold on the paint button, then a tap on a style.
+  // A drag from the paint button that stops on no style, then a tap on a style.
   let takes = name => {
     let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: place().x, y: place().y}
     pad.contents.trays(Down(at, Extra(Style)))
-    pad.contents.trays(Held(Fixture.pen))
-    pad.contents.trays(Up(at))
+    let beside = {...at, x: at.x -. 20.}
+    pad.contents.trays(Move(beside))
+    pad.contents.trays(Up(beside))
     taps(Brusher(Tray.styles->Array.indexOf(name)), place())
   }
   // A tap on the paint button goes from the refill to the smudge and back.
@@ -422,15 +432,17 @@ given("a blank pad with wet paper", ({step}) => {
     draws(text)
     takes("gouache")
   })
+  let cellOf = (x, y) => {
+    let {paper} = pad.contents
+    Wet.cellAt(paper, x * paper.scale.contents, y * paper.scale.contents)
+  }
   let lineAt = (x, y) =>
-    Wet.cellAt(pad.contents.paper, x, y)->Option.flatMap(((tile, index)) =>
-      tile.dry->Option.map(({scale, pixels}) =>
-        Int.toFloat(pixels->Wet.byte(4 * (index / Wet.size * scale * Wet.size * scale + mod(index, Wet.size) * scale) + 3)) /. 255.
-      )
+    cellOf(x, y)->Option.flatMap(((tile, index)) =>
+      tile.dry->Option.map(({pixels}) => Int.toFloat(pixels->Wet.byte(4 * index + 3)) /. 255.)
     )->Option.getOr(0.)
   step("where the paint is whole, no dry line shows along the row {number}", (y: int) => {
     let whole = Array.fromInitializer(~length=100, x => x + 10)->Array.filter(x =>
-      Wet.cellAt(pad.contents.paper, x, y)->Option.mapOr(false, ((tile, index)) => Wet.amountOf(tile, index) > 0.99)
+      cellOf(x, y)->Option.mapOr(false, ((tile, index)) => Wet.amountOf(tile, index) > 0.99)
     )
     expect(whole->Array.length > 20).toBe(true)
     expect(whole->Array.filter(x => lineAt(x, y) > 0.02)).toEqual([])
@@ -448,7 +460,7 @@ given("a blank pad with wet paper", ({step}) => {
     let sum = ref(0.)
     pad.contents.paper.tiles->Dict.forEach(tile => {
       Wet.cpu(tile)
-      for index in 0 to Wet.size * Wet.size - 1 {
+      for index in 0 to Wet.countOf(tile.scale) / 4 - 1 {
         sum := sum.contents +. Wet.amountOf(tile, index)
       }
     })
@@ -613,9 +625,6 @@ given("a blank pad with wet paper", ({step}) => {
   step("the paper has no tile", () => expect(pad.contents.paper.tiles->Dict.keysToArray).toEqual([]))
   step("the paper has {number} tile(s)", (count: int) =>
     expect(pad.contents.paper.tiles->Dict.keysToArray->Array.length).toBe(count)
-  )
-  step("the paper has {number} tiles with a picture", (count: int) =>
-    expect(Pad.pictured(pad.contents)->Array.length).toBe(count)
   )
   step("the stroke through ({number},{number}) is selected", (x, y) => {
     let found = pad.contents.strokes->Array.filter(stroke => {

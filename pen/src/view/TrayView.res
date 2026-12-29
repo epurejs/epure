@@ -1416,7 +1416,7 @@ module Offer = {
   )
 }
 
-/** The styles, while a hold on the paint button has them open. */
+/** The styles, while a drag from the paint button, or a hold on it, has them open. */
 module BrushList = {
   @react.component
   let make = leaf((~pad: Pad.t) =>
@@ -1428,11 +1428,14 @@ module BrushList = {
           pad
           grid={Tray.styleGridOf(Pad.trayLayout(pad), ~window=pad.window)}
           on
-          current={styles->Array.indexOf(Pad.styleOf(pad))}
+          current={styles->Array.indexOf(Pad.smudges(pad) ? "smudge" : Pad.styleOf(pad))}
           titles=styles
           cellOf={index => Tray.Brusher(index)}
           faceOf={index =>
-            styleIcon(styles->Array.getUnsafe(index), ~tip=Some(cssOf(pad, pad.settings.color)))}
+            switch styles->Array.getUnsafe(index) {
+            | "smudge" => styleIcon(Pad.smudgeBrush(pad), ~tip=None)
+            | style => styleIcon(style, ~tip=Some(cssOf(pad, pad.settings.color)))
+            }}
         />
       }
     }

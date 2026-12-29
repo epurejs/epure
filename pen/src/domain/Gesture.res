@@ -207,6 +207,18 @@ let pointOf = (view: view, pointer: pointer): Ink.point => {
 
 let middle = (a: spot, b: spot): spot => {x: (a.x +. b.x) /. 2., y: (a.y +. b.y) /. 2.}
 
+/** Two fingers that only pan tremble, and the line between them turns by about a
+ * degree: the pad does not follow. From `trembles` on, it follows more and more,
+ * and from `turning` on, it turns as the fingers do, with no jump (Anna,
+ * 2026-12-29: the pan was jittery). In radians. */
+let trembles = 1.5 *. Math.Constants.pi /. 180.
+let turning = 4. *. Math.Constants.pi /. 180.
+let steadied = turn => {
+  let turn = View.normal(turn)
+  let t = Math.max(0., Math.min(1., (Math.abs(turn) -. trembles) /. (turning -. trembles)))
+  turn *. t *. t *. (3. -. 2. *. t)
+}
+
 /** The view that keeps the pad point under the fingers' first middle
  * under their middle now, at the zoom their spread gives. With `turns`, the
  * line between the fingers turns the pad too. */
@@ -214,9 +226,14 @@ let pinched = (view: view, a0: spot, b0: spot, a1: spot, b1: spot, ~zooms: zooms
   let around = (a: spot, b: spot) => Math.atan2(~y=b.y -. a.y, ~x=b.x -. a.x)
   let apart = (a: spot, b: spot) => Math.max(1., Math.hypot(a.x -. b.x, a.y -. b.y))
   let zoom = within(view.zoom *. apart(a1, b1) /. apart(a0, b0), ~zooms)
-  let turn = turns ? around(a1, b1) -. around(a0, b0) : 0.
+  let turn = turns ? steadied(around(a1, b1) -. around(a0, b0)) : 0.
   View.holding(~pad=View.toPad(view, middle(a0, b0)), ~at=middle(a1, b1), ~zoom, ~angle=View.angleOf(view) +. turn)
 }
+
+/** The view after two fingers on a trackpad, or a wheel: they slide the paper by
+ * `way`, in CSS pixels, or pinch it by the factor `by` around the pointer `at`. */
+let rolled = (view: view, ~at: spot, ~way: spot, ~by, ~zooms: zooms=anyZoom) =>
+  by == 1. ? View.moved(view, way) : View.about(view, ~at, ~zoom=within(view.zoom *. by, ~zooms))
 
 /** The view inside the limits of the zoom, with the same middle in the pane. */
 let limited = (view: view, ~pane as (width, height), ~zooms) => {

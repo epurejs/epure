@@ -47,7 +47,7 @@ let original: ref<option<array<Pad.stroke>>> = ref(None)
 /** Keeps the drawing in the browser's storage, as the file: never while
  * the meter shows the ink several times. */
 let saves = async () => if original.contents == None {
-  let bytes = await File.encode(pad.strokes, pad.settings, ~page=pad.page)
+  let bytes = await File.encode(pad.strokes, pad.settings, ~page=pad.page, ~angle=Gesture.View.angleOf(pad.view))
   Keeping.stores(drawingKey, bytes)->ignore
   let kib = Int.toFloat(bytes->File.byteCount) /. 1024.
   says(`${pad.strokes->Array.length->Int.toString} strokes · ${kib->Float.toFixed(~digits=1)} KiB`)
@@ -55,7 +55,7 @@ let saves = async () => if original.contents == None {
 
 Keeping.stored(drawingKey)->Option.forEach(bytes =>
   try {
-    pad.loads(File.decode(bytes))
+    pad.loads(File.decode(bytes), ~angle=File.angleOf(bytes))
     File.pageOf(bytes)->Option.forEach(pad.setsPage)
   } catch {
   | _ => ()
@@ -66,7 +66,7 @@ Keeping.stored(drawingKey)->Option.forEach(bytes =>
  * page settings, and never while a pen or a finger is down. */
 Keeping.watches(
   pad,
-  ~changes=() => [Keeping.any(pad.strokes), Keeping.any(pad.page)],
+  ~changes=() => [Keeping.any(pad.strokes), Keeping.any(pad.page), Keeping.any(pad.view.angle)],
   ~saves=() => saves()->ignore,
 )
 

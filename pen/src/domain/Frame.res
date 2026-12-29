@@ -5,7 +5,8 @@
 /** `Close` shows the place where the most happens. `Fill` keeps the most of
  * the drawing with the least empty paper. `Whole` keeps all the drawing, less
  * its stray touches. `Box` is a frame that a person or a host chose, in pad
- * units. */
+ * units. On a turned drawing, a frame is turned by the same angle around its own
+ * middle (Anna, 2026-12-29): with no angle, it still shows the same place. */
 type t = Close | Fill | Whole | Box(Ink.bounds)
 
 /** The longest side of the map, in spots. */
@@ -39,6 +40,29 @@ type map = {
   left: float,
   top: float,
   spot: float,
+  /** How far the picture of the map was turned, in radians: `left` and `top` are
+   * then on the drawing turned around (0,0). */
+  angle: float,
+}
+
+/** The box around a box of the drawing, on the drawing turned around (0,0). */
+let turnedBox = (box: Ink.bounds, ~angle) => Gesture.View.boxOn({x: 0., y: 0., zoom: 1., angle}, box)
+
+/** A box on the drawing turned around (0,0), as a frame. */
+let ofTurned = (box: Ink.bounds, ~angle): Ink.bounds =>
+  if angle == 0. {
+    box
+  } else {
+    let middle: Gesture.spot = {x: (box.left +. box.right) /. 2., y: (box.top +. box.bottom) /. 2.}
+    let {x, y} = Gesture.View.turned(middle, -.angle)
+    let (w, h) = ((box.right -. box.left) /. 2., (box.bottom -. box.top) /. 2.)
+    {left: x -. w, top: y -. h, right: x +. w, bottom: y +. h}
+  }
+
+/** The point of the drawing at the top left corner of a frame. */
+let cornerOf = ({left, top, right, bottom}: Ink.bounds, ~angle): Gesture.spot => {
+  let way = Gesture.View.turned({x: (left -. right) /. 2., y: (top -. bottom) /. 2.}, -.angle)
+  {x: (left +. right) /. 2. +. way.x, y: (top +. bottom) /. 2. +. way.y}
 }
 
 let get = (values: array<float>, index) => values->Array.getUnsafe(index)
@@ -62,7 +86,7 @@ let linear = Array.fromInitializer(~length=256, Color.toLinear)
 
 /** The map of a picture of the drawing: RGBA bytes on the color `paper`, with
  * `scale` pixels for a pad unit and its corner at (`left`, `top`). */
-let mapOf = (bytes: Uint8Array.t, ~width, ~height, ~paper: (int, int, int), ~left, ~top, ~scale): map => {
+let mapOf = (bytes: Uint8Array.t, ~width, ~height, ~paper: (int, int, int), ~left, ~top, ~scale, ~angle=0.): map => {
   let per = Math.max(1., Int.toFloat(Math.Int.max(width, height)) /. Int.toFloat(long))
   let spots = pixels => Math.ceil(Int.toFloat(pixels) /. per)->Float.toInt
   let (w, h) = (spots(width), spots(height))
@@ -149,7 +173,7 @@ let mapOf = (bytes: Uint8Array.t, ~width, ~height, ~paper: (int, int, int), ~lef
   )
   let alone = Array.make(~length=w * h, 0.)
   Pair.second(heaviest.contents)->Array.forEach(spot => alone->Array.setUnsafe(spot, kept->get(spot)))
-  {w, h, interest: kept, alone, room, left, top, spot: per /. scale}
+  {w, h, interest: kept, alone, room, left, top, spot: per /. scale, angle}
 }
 
 /** What a rule reads of a frame: the share of the drawing in it, the share of
@@ -238,18 +262,18 @@ let choose = (map: map, frame: t, ~narrow): option<Ink.bounds> => {
   | (_, Some((_, (x, y, a, b)))) => {
       let left = map.left +. Int.toFloat(x) *. map.spot
       let top = map.top +. Int.toFloat(y) *. map.spot
-      Some({left, top, right: left +. Int.toFloat(a) *. map.spot, bottom: top +. Int.toFloat(b) *. map.spot})
+      let box: Ink.bounds = {left, top, right: left +. Int.toFloat(a) *. map.spot, bottom: top +. Int.toFloat(b) *. map.spot}
+      Some(ofTurned(box, ~angle=map.angle))
     }
   | (_, None) => None
   }
 }
 
 /** The view that shows a frame whole, in the middle of a window. */
-let viewOf = (box: Ink.bounds, ~width, ~height): Gesture.view => {
-  let zoom = Math.min(width /. (box.right -. box.left), height /. (box.bottom -. box.top))
-  {
-    x: (box.left +. box.right) /. 2. -. width /. 2. /. zoom,
-    y: (box.top +. box.bottom) /. 2. -. height /. 2. /. zoom,
-    zoom,
-  }
-}
+let viewOf = (box: Ink.bounds, ~width, ~height, ~angle=0.): Gesture.view =>
+  Gesture.View.holding(
+    ~pad={x: (box.left +. box.right) /. 2., y: (box.top +. box.bottom) /. 2.},
+    ~at={x: width /. 2., y: height /. 2.},
+    ~zoom=Math.min(width /. (box.right -. box.left), height /. (box.bottom -. box.top)),
+    ~angle,
+  )

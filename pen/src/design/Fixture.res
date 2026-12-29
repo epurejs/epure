@@ -340,16 +340,15 @@ let readiesWebp: unit => promise<unit> = %raw(`(() => {
 })()`)
 
 /** The most that a byte of the paint moved between these tiles, of 255: what
- * the screen shows of each cell, and each pixel of the pictures. */
-let farthest = (before: array<Wet.tile>, after: array<Wet.tile>, ~kinds=[Layers.Cells, Crisp, Dry]) => {
+ * the screen shows of each cell, and each pixel of the dry lines. */
+let farthest = (before: array<Wet.tile>, after: array<Wet.tile>, ~kinds=[Layers.Cells, Dry]) => {
   let most = ref(0)
   let bytes = (tiles: array<Wet.tile>, one: Wet.tile, kind) =>
     tiles
     ->Array.find(tile => tile.column == one.column && tile.row == one.row)
     ->Option.flatMap(tile =>
       switch kind {
-      | Layers.Crisp => tile.crisp->Option.map(crisp => crisp.pixels)
-      | Dry => tile.dry->Option.map(dry => dry.pixels)
+      | Layers.Dry => tile.dry->Option.map(dry => dry.pixels)
       | _ => Some(Layers.cellsOf(tile))
       }
     )

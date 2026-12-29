@@ -66,12 +66,13 @@ let closes = (pad: Pad.t, ~keeps) =>
     ends(keeps ? Some(Zone.frameOf(zone.now)) : None)
   })
 
-/** Opens the region on the close frame. A frame is straight, so a turned pad is
- * straight until the region closes. `frame` gives the frame of each kind,
+/** Opens the region on the close frame. A turned pad stays turned, and the
+ * frame is straight on the screen. Refused (Anna, 2026-12-29): a pad that goes
+ * straight for the region, since the angle is part of the drawing. `frame` gives the frame of each kind,
  * in pad units. */
 let opens = (pad: Pad.t, ~frame: Zone.kind => Ink.bounds, ~ends: option<Ink.bounds> => unit) => {
   closes(pad, ~keeps=false)
-  let now = Zone.proposes(Close, frame(Close), ~view=Pad.straight(pad), ~square=false, ~area=areaOf(pad))
+  let now = Zone.proposes(Close, frame(Close), ~view=pad.view, ~square=false, ~area=areaOf(pad))
   let origin = {...pad.view, zoom: pad.view.zoom}
   shows(pad, {zone: Zone.start(now), origin, frame, ends}, Zone.start(now))
 }

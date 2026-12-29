@@ -2,8 +2,10 @@ open EpureVitest
 
 // Steps for File.feature. WebP is the real codec, as the chat uses it.
 
+// One patch for all: a new one copies the whole tile for each cell.
+let kept = Dict.make()
 let cell = (paper, x, y, color: Color.t, amount) => {
-  let (tile, index) = Wet.writable(paper, Dict.make(), x, y)
+  let (tile, index) = Wet.writable(paper, kept, x, y)
   Wet.sets(tile, index, color, amount)
 }
 
@@ -12,8 +14,8 @@ let fetched: string => promise<(string, File.bytes)> = %raw(`async url => {
   return [blob.type, new Uint8Array(await blob.arrayBuffer())]
 }`)
 
-given("a drawing with a stroke, paint, a picture of ink and pencil lines", ({step}) => {
-  let pad = Pad.make()
+given("a drawing from an iPad, with a stroke, paint, lines turned into pixels and pencil lines", ({step}) => {
+  let pad = Pad.make(~scale=2)
   pad.fits({width: 1000., height: 800.})
   let at = (x, y) => Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x, ~y)
   pad.takes(Down(at(100., 100.)))
@@ -29,7 +31,7 @@ given("a drawing with a stroke, paint, a picture of ink and pencil lines", ({ste
         c: Int.toFloat(mod(x, 9)) *. 0.03,
         h: Int.toFloat(x * 9 / 2),
       }
-      cell(paper, 60 + x, 60 + y, color, Int.toFloat(1 + mod(x * 7 + y, 100)) /. 100.)
+      cell(paper, 120 + x, 120 + y, color, Int.toFloat(1 + mod(x * 7 + y, 100)) /. 100.)
     }
   }
   // Each pixel holds no more color than alpha, as the painter gives them.
@@ -73,9 +75,9 @@ given("a drawing with a stroke, paint, a picture of ink and pencil lines", ({ste
 
   step("a drawing with a stroke, and tiles with no paint", () => {
     Wet.clears(paper)
-    paper.tiles->Dict.set("0,0", Wet.tileMade(0, 0))
-    let blank = Wet.tileMade(1, 0)
-    blank.crisp = Some({scale: 2, pixels: Uint8Array.fromLength(512 * 512 * 4)})
+    paper.tiles->Dict.set("0,0", Wet.tileMade(0, 0, ~scale=2))
+    let blank = Wet.tileMade(1, 0, ~scale=2)
+    blank.dry = Some({pixels: Uint8Array.fromLength(Wet.countOf(2))})
     paper.tiles->Dict.set("1,0", blank)
   })
   step("I save it with a loss of {number}", async loss => await saves(~loss))
@@ -98,8 +100,8 @@ given("a drawing with a stroke, paint, a picture of ink and pencil lines", ({ste
     expect(pictures->Array.length > 0).toBe(true)
     expect(pictures->Array.every(layer => layer.coding == 2)).toBe(true)
   })
-  step("no byte of the pictures moved", () =>
-    expect(Fixture.farthest(before, after(), ~kinds=[Crisp, Dry])).toBe(0)
+  step("no byte of the pencil lines moved", () =>
+    expect(Fixture.farthest(before, after(), ~kinds=[Dry])).toBe(0)
   )
   step("no byte of the paint moved by more than {number}", (loss: int) =>
     expect(Fixture.farthest(before, after()) <= loss).toBe(true)
@@ -108,7 +110,7 @@ given("a drawing with a stroke, paint, a picture of ink and pencil lines", ({ste
     let tile = opened.contents.tiles->Dict.getUnsafe("0,0")
     let first = paper.tiles->Dict.getUnsafe("0,0")
     let far = ref(0.)
-    for index in 0 to Wet.cellCount - 1 {
+    for index in 0 to Wet.countOf(2) - 1 {
       let was = first.cells->Wet.float(index)
       far := Math.max(far.contents, Math.abs(tile.cells->Wet.float(index) -. was) /. Math.max(1e-4, was))
     }
@@ -128,12 +130,31 @@ given("a drawing with a stroke, paint, a picture of ink and pencil lines", ({ste
     await opens()
     expect(Fixture.farthest(first, after())).toBe(0)
   })
-  step("a cell under the picture has the mean color of its pixels", () => {
-    let mean = (paper: Wet.t) => Wet.at(paper, {x: 605.5, y: 44.5})->Option.getOrThrow
-    let (was, amount) = mean(paper)
-    let (color, now) = mean(opened.contents)
-    expect(now).toBeCloseTo(amount, ~digits=1)
-    expect(color.l).toBeCloseTo(was.l, ~digits=1)
+  step("a line turned into pixels keeps the color of each pixel", () => {
+    let was = Wet.at(paper, {x: 605.25, y: 44.75})->Option.getOrThrow
+    let now = Wet.at(opened.contents, {x: 605.25, y: 44.75})->Option.getOrThrow
+    expect(Pair.second(now)).toBeCloseTo(Pair.second(was), ~digits=1)
+    expect(Pair.first(now).l).toBeCloseTo(Pair.first(was).l, ~digits=1)
+  })
+  // A tile of a pen before 2026-12-29: a cell for a unit, and a picture of 2 by 2
+  // pixels in the cells that no brush touched.
+  let old = ref(Wet.tileMade(0, 0))
+  step("a tile with one cell for a unit, and a small picture in some of them", () => {
+    let cells = Uint8Array.fromLength(Wet.countOf(1))
+    let crisp = Uint8Array.fromLength(Wet.countOf(2))
+    // The unit (3, 5) is grey. The unit (4, 5) has one black pixel, its last.
+    [128, 128, 128, 255]->Array.forEachWithIndex((value, k) => cells->Wet.setByte(4 * (5 * 256 + 3) + k, value))
+    crisp->Wet.setByte(4 * (11 * 512 + 9) + 3, 255)
+    old := Layers.tileOf(~column=0, ~row=0, [{kind: Cells, scale: 1, bytes: cells}, {kind: Crisp, scale: 2, bytes: crisp}])
+  })
+  step("it has {number} by {number} cells for a unit", (scale: int, _: int) => expect(old.contents.scale).toBe(scale))
+  step("each pixel of the picture is a cell, and each old cell is {number} cells", (count: int) => {
+    let paper = Wet.make(~scale=2)
+    paper.tiles->Dict.set("0,0", old.contents)
+    let painted = (x, y) =>
+      [(0, 0), (1, 0), (0, 1), (1, 1)]->Array.filter(((dx, dy)) => Wet.amountAt(paper, 2 * x + dx, 2 * y + dy) > 0.)
+    expect(painted(3, 5)->Array.length).toBe(count)
+    expect(painted(4, 5)).toEqual([(1, 1)])
   })
 
   step("I save it twice", async () => {
@@ -252,16 +273,9 @@ given("a drawing with a stroke, paint, a picture of ink and pencil lines", ({ste
     let shows = paper =>
       switch Wet.cellAt(paper, x, y) {
       | Some((tile, index)) if Wet.amountOf(tile, index) > 0. || Wet.dried(tile, index) =>
-        let pixels = (one: option<Wet.crisp>) =>
-          one->Option.mapOr([], ({scale, pixels}) =>
-            Array.fromInitializer(~length=4, k =>
-              pixels->Wet.byte(4 * (index / Wet.size * scale * Wet.size * scale + mod(index, Wet.size) * scale) + k)
-            )
-          )
         Some((
           Array.fromInitializer(~length=4, k => tile.cells->Wet.float(4 * index + k)),
-          Wet.crisped(tile, index) ? pixels(tile.crisp) : [],
-          Wet.dried(tile, index) ? pixels(tile.dry) : [],
+          tile.dry->Option.mapOr([], ({pixels}) => Array.fromInitializer(~length=4, k => pixels->Wet.byte(4 * index + k))),
         ))
       | _ => None
       }
@@ -276,23 +290,24 @@ given("a drawing with a stroke, paint, a picture of ink and pencil lines", ({ste
   })
   step("no byte of the paint of these rows moved", () => {
     let count = ref(0)
-    for y in 0 to 319 {
-      for x in 0 to 767 {
+    // In cells: two for a unit.
+    for y in 0 to 639 {
+      for x in 0 to 1535 {
         let (was, now) = sameCell(paper, moved.contents, x, y)
-        if was != None && y < 300 {
+        if was != None && y < 600 {
           count := count.contents + 1
         }
-        if now != (y < 300 ? was : None) {
-          expect((x, y, now)).toEqual((x, y, y < 300 ? was : None))
+        if now != (y < 600 ? was : None) {
+          expect((x, y, now)).toEqual((x, y, y < 600 ? was : None))
         }
       }
     }
     expect(Int.toFloat(count.contents)).toBeGreaterThan(1000.)
   })
-  let under = Wet.make()
+  let under = Wet.make(~scale=2)
   step("its paint lies over the paint of another drawing", () => {
-    for x in 0 to 255 {
-      cell(under, x, 80, {l: 0.3, c: 0.1, h: 200.}, 1.)
+    for x in 0 to 511 {
+      cell(under, x, 150, {l: 0.3, c: 0.1, h: 200.}, 1.)
     }
     moved := Wet.make()
     Wet.lays(moved.contents, under)
@@ -300,16 +315,16 @@ given("a drawing with a stroke, paint, a picture of ink and pencil lines", ({ste
   })
   step("each cell shows the upper paint, or the paint under it", () => {
     let shown = ref((0, 0))
-    for x in 0 to 255 {
-      let (upper, now) = sameCell(paper, moved.contents, x, 80)
-      let (lower, _) = sameCell(under, moved.contents, x, 80)
+    for x in 0 to 511 {
+      let (upper, now) = sameCell(paper, moved.contents, x, 150)
+      let (lower, _) = sameCell(under, moved.contents, x, 150)
       let (a, b) = shown.contents
-      let painted = Wet.amountAt(paper, x, 80) > 0.
+      let painted = Wet.amountAt(paper, x, 150) > 0.
       shown := (painted ? (a + 1, b) : (a, b + 1))
       if painted {
         expect(now).toEqual(upper)
       } else {
-        let cells = one => one->Option.map(((cells, _, _)) => cells)
+        let cells = one => one->Option.map(((cells, _)) => cells)
         expect(cells(now)).toEqual(cells(lower))
       }
     }
@@ -330,7 +345,7 @@ given("a drawing with a stroke, paint, a picture of ink and pencil lines", ({ste
   })
   step("there is nothing to undo", () => expect(other.undoable).toBe(false))
   step("that pad paints past the budget of undo, then undoes it all", () => {
-    let count = 24
+    let count = 8
     for index in 0 to count - 1 {
       // Over the corner of four tiles, each time.
       paints(156., 220. +. Int.toFloat(index))

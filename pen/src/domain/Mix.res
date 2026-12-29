@@ -32,6 +32,11 @@ let modes: array<mode> = [
 
 let over = "over"
 
+/** The modes as their rectangle shows them, two in a row, from the row the closest to
+ * the button (Anna, 2026-12-29). The list above keeps its own order: a stroke and the
+ * GPU know a mode by its place there. */
+let shown = ["over", "difference", "add", "subtract", "hue", "multiply", "lighten", "darken", "grain", "pigment"]
+
 let indexOf = (name: string) => Math.Int.max(0, modes->Array.findIndex(mode => mode.name == name))
 
 let modeOf = (name: string) => modes->Array.getUnsafe(indexOf(name))

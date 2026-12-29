@@ -139,6 +139,20 @@ scenes['gouache-fast'] = async (page) => {
     await line([[170, 90], [200, 330], [190, 520], [120, 300], [260, 200], [190, 560]], { each: 2 })
   }, [RED, BLUE])
 }
+// The largest zoom: two colors that a smudge mixed. Each cell is one flat square.
+scenes['gouache-near'] = async (page) => {
+  await opens(page, 'gouache')
+  await page.evaluate(async ([RED, BLUE]) => {
+    const { sets, line, pad } = the
+    sets({ width: 5, pressure: false, drop: 'full', color: BLUE }); pad.brush = undefined
+    await line([[103, 104], [106, 107], [104, 110], [108, 112], [109, 117]], { each: 1 })
+    sets({ width: 4, color: RED }); pad.brush = undefined
+    await line([[106, 113], [107, 117], [104, 120]], { each: 1 })
+    sets({ drop: 'empty', width: 5 }); pad.brush = { color: undefined, load: 0 }
+    await line([[103, 103], [107, 112], [104, 121], [111, 118]], { each: 1 })
+    pad.view = { x: 100, y: 101, zoom: 32 }
+  }, [RED, BLUE])
+}
 for (const brush of brushes) {
   scenes[`${brush}-cross`] = async (page) => { await opens(page, brush); await cross(page) }
   scenes[`${brush}-half`] = async (page) => {

@@ -153,8 +153,10 @@ let pressedTip = (tips: tips, ~force) => {
 }
 
 /** The points of a line, with the radius of the tip at each. The settings
- * hold the width of the line, and say if it feels the pressure. */
-let pointsOf = (raw: array<Ink.point>, settings: Ink.settings, ~tips: option<tips>=?) => {
+ * hold the width of the line, and say if it feels the pressure. The thinnest tip
+ * is one cell of the paper wide, with `scale` cells for a pad unit. */
+let pointsOf = (raw: array<Ink.point>, settings: Ink.settings, ~scale=1, ~tips: option<tips>=?) => {
+  let thinnest = 0.5 /. Int.toFloat(scale)
   let felt = Ink.felt(raw)
   let turns = Nib.turns(raw)
   let start = raw[0]->Option.flatMap(point => point.t)->Option.getOr(0.)
@@ -178,7 +180,7 @@ let pointsOf = (raw: array<Ink.point>, settings: Ink.settings, ~tips: option<tip
     {
       x: point.x,
       y: point.y,
-      r: Math.max(0.5, width /. 2.),
+      r: Math.max(thinnest, width /. 2.),
       t: point.t->Option.getOr(start),
       flow,
       turn: turns->Array.getUnsafe(index),

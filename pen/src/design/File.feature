@@ -13,11 +13,11 @@ Feature: File
   each save loses more.
 
   Background:
-    Given a drawing with a stroke, paint, a picture of ink and pencil lines
+    Given a drawing from an iPad, with a stroke, paint, lines turned into pixels and pencil lines
 
   Scenario: The paint comes back
     When I save it with a loss of 0 and open the file
-    Then no byte of the pictures moved
+    Then no byte of the pencil lines moved
     And the cells are the same to the precision of the GPU
     And the file gives the stroke
 
@@ -38,9 +38,14 @@ Feature: File
     When I save it with no WebP and open the file
     Then no byte of the paint moved by more than 1
 
-  Scenario: A brush can mix the ink of a picture again
+  Scenario: A line turned into pixels comes back as sharp
     When I save it with a loss of 1 and open the file
-    Then a cell under the picture has the mean color of its pixels
+    Then a line turned into pixels keeps the color of each pixel
+
+  Scenario: Paint of an older pen opens with the finer resolution
+    Given a tile with one cell for a unit, and a small picture in some of them
+    Then it has 2 by 2 cells for a unit
+    And each pixel of the picture is a cell, and each old cell is 4 cells
 
   Scenario: Only a tile that changed is compressed again
     When I save it twice

@@ -1,6 +1,6 @@
 # Wet storage
 
-> **Under review: not the format.** The paint in the pen file is built, the rest is not. The format in use is the [Storage](./pen.html#storage) section of the Pen page. A choice made here goes there.
+> **Under review: not the format.** The paint in the pen file is built, the rest is not. The format in use is the [Storage](./pen.html#storage) section of the Pen page. A choice made here goes there. Since 2026-12-29, a cell of paint is one pixel of the screen, and a tile has no picture of its ink: the sizes below are of before.
 
 ## The proposal: wet tiles
 

@@ -468,12 +468,14 @@ let make = leaf((
             pad.takes(Cancel(at))
           }
         let unblocks = Browser.blocksGestures(element)
+        let unrolls = Browser.rolls(element, (x, y, dx, dy, by) => pad.rolls(~at={x, y}, ~way={x: dx, y: dy}, ~by))
         element->Browser.listen("pointerdown", down, {"passive": false})
         element->Browser.listen("pointermove", move, {"passive": false})
         element->Browser.listen("pointerup", up, {"passive": false})
         element->Browser.listen("pointercancel", cancel, {"passive": false})
         () => {
           unblocks()
+          unrolls()
           element->Browser.unlisten("pointerdown", down)
           element->Browser.unlisten("pointermove", move)
           element->Browser.unlisten("pointerup", up)

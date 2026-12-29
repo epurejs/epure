@@ -11,7 +11,10 @@ Feature: Turn
   code that turns a point.
   Refused: a small angle that goes to 0° at the lift, tried at 10° and at
   20°: it came too soon (Anna, 2026-12-28).
-  Refused: an angle in the pen file, which keeps no view.
+  The angle is part of the drawing (Anna, 2026-12-29: "However I leave it is how it
+  stays and how it is saved"). The file keeps it, the preview shows it, and the drawing
+  opens with it. A new angle goes in the file at the next save. Refused: a file with
+  no angle, and a pad that goes straight for the region of the preview.
 
   Points in parentheses are points of the screen, 1000 by 800.
 
@@ -29,6 +32,20 @@ Feature: Turn
     When two fingers turn by 40°
     Then the pad is turned by 40°
     And the paper stayed under the two fingers
+
+  # Refused: a pad that follows each tremble of the fingers: a pan shook the whole
+  # screen (Anna, 2026-12-29).
+
+  Scenario: Two fingers that tremble do not turn the pad
+    Given "rotate" is on
+    When two fingers turn by 1°
+    Then the pad is turned by 0°
+
+  Scenario: The pad starts to turn with no jump
+    Given "rotate" is on
+    When two fingers turn by 40° in steps of 0.1°
+    Then no step turned the pad by more than 0.3°
+    And the pad is turned by 40°
 
   Scenario: The pad turns past a half turn
     Given "rotate" is on
@@ -97,14 +114,46 @@ Feature: Turn
     When the pencil leans to 120° on the screen
     Then it leans to 30° on the paper
 
-  # What needs a straight pad
+  # The angle is part of the drawing
 
-  Scenario: The region of the preview is straight, then the angle comes back
+  Scenario: The region of the preview keeps the angle
     Given "rotate" is on
     And the pad was turned by 40°
     When the region of the preview opens
-    Then the pad is turned by 0°
+    Then the pad is turned by 40°
+    And its frame is 200 by 100 around the point (100,50) of the paper
     When the region of the preview closes
+    Then the pad is turned by 40°
+
+  Scenario: The region that the person draws is the one of the preview
+    Given "rotate" is on
+    And the pad was turned by 90°
+    And the region of the preview opened
+    When one finger draws a region from (600,700) to (800,780)
+    Then the corner of the preview is at (600,700) on the screen
+
+  Scenario: A file keeps the angle of the drawing
+    Given "rotate" is on
+    And the pad was turned by 40°
+    When the drawing is saved and opens again
+    Then the opened drawing is turned by 40°
+
+  Scenario: A new angle goes in the file
+    Given a drawing that was saved at 40° is open
+    And "rotate" is on
+    When two fingers turn by 20° and lift
+    And the drawing is saved and opens again
+    Then the opened drawing is turned by 60°
+
+  Scenario: The viewer shows the frame of the preview at the angle of the drawing
+    Given a drawing was saved at 90° with a preview of 200 by 100 around the point (300,400)
+    When the viewer shows it on a screen of 400 by 800
+    Then the viewer is turned by 90° at zoom 2
+    And the point (300,400) of the paper is in the middle of the viewer
+
+  Scenario: A turned drawing stays turned with the switch off
+    Given a drawing that was saved at 40° is open
+    When the person takes another color
     Then the pad is turned by 40°
 
   Scenario: No other code of the pen places a point

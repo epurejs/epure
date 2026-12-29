@@ -49,7 +49,7 @@ stays out of the history. The file keeps these settings, so
 a reload and a reopened file keep them. A file from an older pen opens with the pages the host
 asks for, white, no guides and a normal margin, on the theme's ground.
 
-Wet paper is in the pen: the play page lays paint in cells of one pad unit, under the ink. The
+Wet paper is in the pen: the play page lays paint in cells, one for each pixel of the screen at 100%, under the ink. The
 option wet of the paint options makes the whole page wet, and a second tap makes it dry. A well
 holds no drop. Refused: a drop in a well, which made the paper wet or dry at each tap on a well:
 wet paper is the whole page's, or none.
@@ -193,6 +193,8 @@ wet paper and `mobile`. Refused: one option for each finger rule.
 
 - **A finger draws**, as the pen does, and two fingers pan and zoom. A finger then never
   scrolls, circles or drags the tray. The pencil still writes.
+- **On a computer,** a pinch on the trackpad zooms the drawing around the pointer, and two fingers
+  that slide move it. Command and the wheel zoom too. The page of the browser does not zoom.
 - **The take-back.** A second finger within 250 ms of the first touch takes the stroke of the
   first back, since it was the start of a pinch. A later second finger ends the stroke, and
   the stroke stays.
@@ -237,17 +239,17 @@ wet paper and `mobile`. Refused: one option for each finger rule.
   server, tries the rules of the brush on a spiral, at once.
 - **Mixing modes.** The mix button shows the sign of the mode. A hold or a tap opens the ten modes in
   a rectangle of 2 columns right above it, each a math sign. Each touch mixes the cell toward what the mode
-  makes of the paint and of the cell before the stroke: over, multiply, add, subtract, lighten,
-  darken, difference, pigment, hue, grain. Each cell keeps one layer of paint. Refused: the
+  makes of the paint and of the cell before the stroke. From the row the closest to the button: over and
+  difference, add and subtract, hue and multiply, lighten and darken, grain and pigment (Anna, 2026-12-29). Each cell keeps one layer of paint. Refused: the
   modes of the edges, which needed a second layer, too slow live.
 - **Lines become pixels only when the person asks** (Anna, 2026-12-24). The switch to a brush converts
   nothing: the vector lines stay above the paint. While lines are selected, the mix button shows
   the squares of a line, and a tap turns these lines alone into pixels. With no
   selection, a hold on the button shows that option above it, on the phone and the iPad, while the
   pen draws vector lines: a slide there and a lift, or a tap, turns all the lines into pixels
-  (Anna, 2026-12-26). The pixels lie in the tiles that the ink meets, at the
-  sharpness of the screen at zoom 1. A zoom past it shows them. A brush mixes only the cells it
-  touches. The pen then paints, with its last brush. The change is one moment of undo. Refused: a switch to wet that turned all the ink into
+  (Anna, 2026-12-26). The pixels lie in the tiles that the ink meets, and each pixel is a
+  cell of paint, as gouache lays it: 2 by 2 for a pad unit on an iPad, 3 by 3 on a phone. A zoom
+  shows them as squares. Refused (Anna, 2026-12-29): larger cells with a small picture in each. The pen then paints, with its last brush. The change is one moment of undo. Refused: a switch to wet that turned all the ink into
   paint. It takes three frames: a ring turns and fills around the wet option, and the pad
   takes no stroke meanwhile. See [Wet storage](./wet-storage.html).
 - **The canvas has no page** (Anna, 2026-12-23): the whole canvas is paper, and the paint goes
@@ -256,7 +258,8 @@ wet paper and `mobile`. Refused: one option for each finger rule.
   first stroke, on a desk of its own, where the paint stopped.
 - **The eraser takes away a tile that it leaves bare.** With the eraser on, a touch on the
   color button turns it off, then opens the ring.
-- **A budget of 100 tiles with a picture,** about 2.75 MiB each on the GPU. A line in tiles
+- **A budget of 100 tiles of paint,** 2 MB each on the GPU of an iPad, and of 60 on a phone, 4.5 MB
+  each. A line in tiles
   already wet always soaks, for free. The other lines soak while the budget has room, the
   nearest the middle of the screen first; the rest stay ink, and a message says how many for
   four seconds. Refused (Anna, 2026-12-23): a zone that a finger moved, with a check and a cross.
@@ -1022,8 +1025,8 @@ In the pen of the Demo, the option wet of the paint options makes the paper wet:
 from the prototype below in a few rules:
 
 - **On the GPU.** The mix of the brush into the paint runs in shaders when
-  the GPU can draw into float textures: each tile of 256 by 256 cells is a
-  texture, and the brush stays on the GPU during a stroke and comes back at
+  the GPU can draw into float textures: each tile of 256 by 256 pad units is a
+  texture with a texel for each cell, and the brush stays on the GPU during a stroke and comes back at
   the lift. A piece of a stroke is a few passes, whatever its number of
   touches: one follows the brush through the touches, one lays them on each
   tile. The cells come back to the CPU only when something reads them: the
@@ -1205,7 +1208,7 @@ has an opacity, on wet paper:
   stroke takes more: at 30%, one leaves 70% of the paint, and two leave 49%.
 - **Its edge is hard at 100%,** and softer as the opacity goes down. At 30% and under, it
   fades from its center to its edge, so a few strokes along the edge of a drawing blur it.
-- **The pictures of soaked ink and the dry pencil lines** fade by the same share.
+- **The dry pencil lines** fade by the same share.
 - **The vector lines, the paint of the brushes on dry paper and the board** know no opacity:
   the eraser takes all.
 
@@ -1535,15 +1538,19 @@ the sixth, and the eraser over the last. The four side buttons are as wide as a 
 30 px. Docked, on a phone, the bar is the same.
 
 **The paint button** (Anna, 2026-12-29). Every pen has all the styles and all the mixing
-modes, with no option of the host: no setting limits the creativity of people. A hold opens
-the styles in a rectangle of 2 columns right above the button, the first ones the closest
-to it: vector lines, their fill, the pencil, ink and gouache. A slide and a lift, or a tap,
-choose. A tap on the button goes from the vector lines to their fill, or from a brush that
+modes, with no option of the host: no setting limits the creativity of people. A drag from
+the button opens the styles at once, in a rectangle of 2 columns right above it. From the
+row the closest to it: gouache and the smudge, the pencil and ink, vector lines and their
+fill. Each keeps its place, and a left hand has the mirror. A long press opens them too.
+The lift chooses; a lift on no
+style leaves them open for a tap. The smudge is the brush in use, or gouache after the
+pencil. A tap on the button goes from the vector lines to their fill, or from a brush that
 paints to its smudge. The button shows the style: the tip has the color of the pen, and an
 empty tip over a smear smudges. The pencil has no smudge. The settings keep the brush. A
 host limits only the zoom out and the number of wet tiles, for the performance of a phone.
 Refused: a toggle for wet paper beside a list of brushes, arcs around the button, whose first
-symbols were too far from it, and a host that chooses the brushes.
+symbols were too far from it, a host that chooses the brushes, a long press alone to open the styles, and
+the last brush beside the smudge, since a place that changes is confusing.
 
 ### The options
 
@@ -1586,7 +1593,8 @@ them.
   spacings are pale, and a tap on one shows the lines. Refused (Anna,
   2026-12-28): one sign for each, that a tap turns to the next choice. The
   switch **turn the paper**, off at first, lets two fingers turn the paper
-  while they pinch and pan it. Each angle stays at the lift. Off, the
+  while they pinch and pan it. A tremble of the fingers, up to 1.5°, turns nothing. Each angle stays at the lift, and it is part of
+  the drawing: the file and the preview keep it (Anna, 2026-12-29). Turned off, the
   paper goes back to 0°. Refused: a small angle that goes to 0° at the lift. The device keeps the switch. Over the
   images of a PDF there is no page.
 - **The ring or the hexagons**, one sign that a tap turns: what a press on the color
@@ -2074,6 +2082,7 @@ so a small negative number stays small.
 | 6 | The page settings. Flags (pages on: 1, margin on: 2, a desk color: 4), the page color, the desk color when its flag is set, then the guides (none, lines, squares) as a place in that list, the spacing in mm (5, 7 or 8; any other value reads as 8), and the margin width (normal, wide) as a place in that list |
 | 7 | The preview, always the first part. Its type (JPEG 0, PNG 1, WebP 2), its width and height in pixels, its frame (left, top, right, bottom, in quarters of a pad unit), then the file of the picture |
 | 8 | The tile table. For each tile: its column, its row and its number of layers. For each layer: its kind, its scale, its coding (raw 0, deflate 1, WebP 2) and its byte length |
+| 9 | The angle at which the person left the drawing, clockwise, in hundredths of a degree. A straight drawing has no such part |
 
 An app skips a part with a tag that it does not know. It can read the band table and
 decompress only the bands that it shows. A file from an older pen has no band boxes, no
@@ -2190,19 +2199,21 @@ a difference.
 
 ### Paint
 
-The paint of wet paper is in tiles of 256 by 256 cells, one cell for each pad unit. A tile
-in the file has up to three layers, and a layer with nothing in it is left out.
+The paint of wet paper is in tiles of 256 by 256 pad units, with 1, 2 or 3 cells on a side of a
+unit: the "scale", from the screen that made the drawing. The paint keeps it on another device. A tile
+in the file has up to two layers, and a layer with nothing in it is left out.
 
 | Kind | Layer |
 |---|---|
 | 1 | The cells with no loss: four half floats for each cell (lightness, chroma, hue, amount) |
-| 2 | The cells as a picture of 256 by 256, in the colors of the screen |
-| 3 | The picture of the ink that soaked, with `scale` pixels on a side of a cell |
-| 4 | The dry lines of the pencil, over the paint, with `scale` pixels on a side of a cell |
+| 2 | The cells as a picture, in the colors of the screen, with one cell for a unit |
+| 3 | The same, with `scale` cells on a side of a unit |
+| 4 | The dry lines of the pencil, over the paint, with a pixel for each cell |
 
-The pictures are RGBA, and their colors are multiplied by their alpha. A cell that shows its
-picture is not in the layer of cells: the reader takes the mean of its pixels. A reader skips
-a kind that it does not know.
+The pictures are RGBA, and their colors are multiplied by their alpha. A reader skips
+a kind that it does not know. A file of before 2026-12-29 can hold the kinds 2 and 3 in one tile:
+large cells, and a sharper picture of the ink over some of them. It opens with cells of the finer
+scale, and an older pen opens the files of now.
 
 - **The loss is 1 by default.** Each byte goes to the nearest step of 3, so it moves by 1 of
   255 at most. A second save changes nothing more. `~loss=0` keeps the paint as it is, and a
@@ -2232,6 +2243,11 @@ The preview is a small picture at the start of the file. `File.previewOf` reads 
 first bytes, so a chat or a list of files does not read the drawing. It also gives the frame,
 the part of the drawing that the preview shows, so an app can open the drawing in the same
 frame (`Frame.viewOf`).
+
+`File.angleOf` gives the angle of the drawing, in radians. The preview is a picture at this
+angle, and its frame is turned by it around its own middle. The region that the person
+chooses at a save lies on the turned drawing (Anna, 2026-12-29). Refused: a drawing that
+goes straight at the save.
 
 `Saving.encode(pad)` writes the file of a mounted pad with its paint and its preview. `~look`
 sets the preview:

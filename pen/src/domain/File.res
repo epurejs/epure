@@ -565,7 +565,8 @@ let writesPage = (out: writer, page: Pages.t) => {
  * `paper` is the paint of wet paper. No byte of it changes by more than
  * `loss`, of 255: 1 by default, and 0 keeps the paint as it is. WebP
  * compresses it. With `~webp=None`, deflate does: the file is then about 1.6
- * times larger. Do not paint while it runs. `Saving.preview` makes the `preview`. */
+ * times larger. Do not paint while it runs. `Saving.preview` makes the `preview`. `angle` is
+ * how far the person left the drawing turned, in radians. */
 let encode = async (
   strokes: array<Pad.stroke>,
   settings: Ink.settings,
@@ -577,6 +578,7 @@ let encode = async (
   ~loss=1,
   ~webp: option<Webp.encoder>=Some(Webp.encode),
   ~preview: option<preview>=?,
+  ~angle=0.,
 ): bytes => {
   let prepared = prepares(strokes, settings)
   let (inkTable, inks) = tableOf(prepared->Array.map(one => one.ink), inkKey)
@@ -651,6 +653,13 @@ let encode = async (
     writesPage(pagePart, page)
     parts->Array.push((6, ofInts(pagePart)))
   })
+  // In hundredths of a degree. An older pen skips the part.
+  let turn = Math.round(angle *. 18000. /. Math.Constants.pi)->Float.toInt
+  if turn != 0 {
+    let turnPart: writer = []
+    zigzag(turnPart, turn)
+    parts->Array.push((9, ofInts(turnPart)))
+  }
   let paint = switch paper {
   | Some(paper) => {
       let (table, data) = await writesTiles(paper, ~loss, ~webp)
@@ -757,6 +766,8 @@ type table = {
   widths: array<float>,
   bands: array<band>,
   page: option<Pages.t>,
+  /** In radians. A straight drawing has no such part. */
+  angle: float,
   tiles: array<tile>,
   data: bytes,
 }
@@ -796,6 +807,7 @@ let table = (data: bytes): table => {
   let entries = ref([])
   let boxes = ref([])
   let page = ref(None)
+  let angle = ref(0.)
   let placed: ref<array<tile>> = ref([])
   let parts = readsVarint(r)
   for _ in 1 to parts {
@@ -826,6 +838,7 @@ let table = (data: bytes): table => {
         boxes.contents->Array.push(readsBox(r))
       }
     | 6 => page := Some(readsPage(r))
+    | 9 => angle := Int.toFloat(readsZigzag(r)) *. Math.Constants.pi /. 18000.
     | 8 =>
       placed :=
         Array.fromInitializer(~length=readsVarint(r), _ => {
@@ -859,7 +872,7 @@ let table = (data: bytes): table => {
       {...layer, offset: start}
     }),
   })
-  {inks: inks.contents, brushes: brushes.contents, widths: widths.contents, bands, page: page.contents, tiles, data}
+  {inks: inks.contents, brushes: brushes.contents, widths: widths.contents, bands, page: page.contents, angle: angle.contents, tiles, data}
 }
 
 /** The bands that meet a view. A band with no box may meet any view. */
@@ -875,7 +888,7 @@ let tilesIn = (file: table, view: Ink.bounds) =>
 
 /** One tile of paint, decompressed. A layer of a kind that this pen does
  * not know is not shown. */
-let readsTile = async (file: table, tile: tile, ~webp: Webp.decoder=Webp.decode): Wet.tile => {
+let readsTile = async (file: table, tile: tile, ~scale=?, ~webp: Webp.decoder=Webp.decode): Wet.tile => {
   let layers = []
   for index in 0 to tile.layers->Array.length - 1 {
     let {kind, scale, coding, length, offset} = tile.layers->Array.getUnsafe(index)
@@ -904,16 +917,22 @@ let readsTile = async (file: table, tile: tile, ~webp: Webp.decoder=Webp.decode)
     | None => ()
     }
   }
-  Layers.tileOf(~column=tile.column, ~row=tile.row, layers)
+  Layers.tileOf(~column=tile.column, ~row=tile.row, ~scale?, layers)
 }
 
-/** All the paint of a file: bare paper from an older pen. */
+/** All the paint of a file: bare paper from an older pen. The paper has the scale of
+ * the file, on any device. A file whose paint has one cell for a unit, as before
+ * 2026-12-29, takes the scale of this screen. */
 let paperOf = async (data: bytes, ~webp: Webp.decoder=Webp.decode): Wet.t => {
   let file = table(data)
-  let paper = Wet.make()
+  let finest = file.tiles->Array.reduce(1, (most, tile) =>
+    tile.layers->Array.reduce(most, (most, layer) => Math.Int.max(most, layer.scale))
+  )
+  let scale = finest > 1 ? finest : Wet.ofScreen()
+  let paper = Wet.make(~scale)
   for index in 0 to file.tiles->Array.length - 1 {
-    let tile = await readsTile(file, file.tiles->Array.getUnsafe(index), ~webp)
-    paper.tiles->Dict.set(Wet.keyOf(tile.column, tile.row), tile)
+    let tile = await readsTile(file, file.tiles->Array.getUnsafe(index), ~scale, ~webp)
+    paper.tiles->Dict.set(Wet.keyOf(tile.column, tile.row), Wet.sharpened(tile, scale))
   }
   paper
 }
@@ -1091,6 +1110,10 @@ let decode = (data: bytes): array<Pad.stroke> => {
 
 /** The page settings of a file: a file from an older pen has none. */
 let pageOf = (data: bytes): option<Pages.t> => table(data).page
+
+/** How far the person left the drawing turned, in radians, clockwise: 0 in a file from
+ * an older pen. The frame of the preview is turned by it, around its middle. */
+let angleOf = (data: bytes) => table(data).angle
 
 let toBase64: bytes => string = %raw(`bytes => {
   let text = ""

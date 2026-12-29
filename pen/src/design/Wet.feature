@@ -6,11 +6,14 @@ Feature: Wet paper
   paper wet or dry at each tap on a well: wet paper is the whole page's,
   or none. On wet paper,
   the pen lays paint, not strokes. The paint lies under the ink, in square
-  cells of one pad unit. A cell is 3 by 3 pixels of the screen on a phone,
-  2 by 2 on an iPad, and more with a zoom. The view smooths the edge
-  between two cells to about one pixel (Anna, 2026-12-25: the edges showed
-  steps). Refused: cells of half a unit, 4 times the memory. The cells come in
-  tiles of 256 by 256, made where the brush first lays paint.
+  cells, and a cell is one pixel of the screen at 100%: 3 by 3 cells for a pad
+  unit on a phone, 2 by 2 on an iPad. All inks have this resolution, and a line
+  turned into pixels too (Anna, 2026-12-29). A zoom shows the cells as squares.
+  Refused, all by Anna on 2026-12-29: one cell for a unit, with a small picture in
+  the cells of a line turned into pixels, so that gouache had half its pixels;
+  an edge that the view smooths, which tore mixed paint at a large zoom; a
+  blend of the cells. A drawing keeps its resolution on another device. The cells come in
+  tiles of 256 by 256 units, made where the brush first lays paint.
 
   The brush has a color and a load. It is one brush with the board: a
   stroke on the board spends the load that the paper gets, and the other
@@ -62,7 +65,7 @@ Feature: Wet paper
   brush; a refill with the color the brush held at the lift.
 
   The eraser takes the paint off its band. A tile that it leaves bare goes,
-  its picture of ink too, so it no longer counts in the budget (Anna,
+  so it no longer counts in the budget (Anna,
   2026-12-23). With the eraser on, a touch on the color button turns
   it off, then opens the ring, and the line button sets the eraser. Undo and redo bring the paint
   back. When the paper dries, the paint stays, and new ink lies above it.
@@ -100,12 +103,12 @@ Feature: Wet paper
   once, which nothing showed. The pen then paints, with its last brush. Refused: a pen that
   still drew vector lines after it. Refused: a switch to wet that turned
   all the ink into paint. The ink becomes
-  pixels in the tiles that it meets, and only there, at the sharpness of
-  the screen at zoom 1, whatever the zoom: a zoom past it shows the pixels.
-  A brush mixes only the cells it touches.
+  pixels in the tiles that it meets, and only there: each is a cell of
+  paint, whatever the zoom, and a brush mixes it as it mixes gouache.
 
-  A tile with a picture costs about 2.75 MiB of the GPU at 3 pixels for a
-  pad unit, and the paper holds 100 of them at most. A line whose tiles are
+  A tile costs 2 MB of the GPU with 2 by 2 cells for a pad unit, and 4.5 MB
+  with 3 by 3. Lines make tiles up to 100 on an iPad, and up to 60 on a phone,
+  with the tiles of gouache among them. A line whose tiles are
   all wet already costs nothing: it always soaks (Anna, 2026-12-23). The
   other lines soak while the budget has room, the nearest the middle of the
   screen first; the rest stay ink, and the pad says how many: "The phone
@@ -155,7 +158,56 @@ Feature: Wet paper
     Then the pad has 0 strokes
     And the paper holds the color of the "red" well at (35,10)
 
-  Scenario: The paint lies in cells of one pad unit
+  Scenario: On an iPad, the paint lies in cells of half a unit
+    Given a screen with 2 pixels for a unit
+    And the pen tapped the "red" well
+    And the setting "width" is 0.5
+    When the pen draws through "(10.25,10.25) (40.25,10.25)"
+    Then the paper is bare at (20.25,10.75)
+
+  Scenario: The thinnest brush draws a line of one pixel, with 1 for a unit
+    Given a screen with 1 pixels for a unit
+    And the pen tapped the "red" well
+    And the setting "width" is 1
+    When the pen draws through "(10,10.5) (40,10.5)"
+    Then the paint of the column 20 is 1 cells high
+
+  Scenario: The thinnest brush draws a line of one pixel, with 2 for a unit
+    Given a screen with 2 pixels for a unit
+    And the pen tapped the "red" well
+    And the setting "width" is 0.5
+    When the pen draws through "(10,10.25) (40,10.25)"
+    Then the paint of the column 20 is 1 cells high
+
+  Scenario: The thinnest brush draws a line of one pixel, with 3 for a unit
+    Given a screen with 3 pixels for a unit
+    And the pen tapped the "red" well
+    And the setting "width" is 0.33
+    When the pen draws through "(10,10.16667) (40,10.16667)"
+    Then the paint of the column 20 is 1 cells high
+
+  Scenario: A line is as wide as its width, with 1 pixels for a unit
+    Given a screen with 1 pixels for a unit
+    And the setting "width" is 12
+    And the pen tapped the "red" well
+    When the pen draws through "(10,30) (40,30)"
+    Then the paint of the column 20 is about 12 units high
+
+  Scenario: A line is as wide as its width, with 2 pixels for a unit
+    Given a screen with 2 pixels for a unit
+    And the setting "width" is 12
+    And the pen tapped the "red" well
+    When the pen draws through "(10,30) (40,30)"
+    Then the paint of the column 20 is about 12 units high
+
+  Scenario: A line is as wide as its width, with 3 pixels for a unit
+    Given a screen with 3 pixels for a unit
+    And the setting "width" is 12
+    And the pen tapped the "red" well
+    When the pen draws through "(10,30) (40,30)"
+    Then the paint of the column 20 is about 12 units high
+
+  Scenario: The paint lies in cells of one unit, with one pixel for a unit
     Given the pen tapped the "red" well
     When the pen taps at (10.2,10.2)
     Then the paper at (10.8,10.8) holds the same paint as at (10.2,10.2)
@@ -771,7 +823,7 @@ Feature: Wet paper
     And the pen made the paper wet with the drop "half"
     And the pen tapped the tool "eraser"
     When the pen draws through "(0,30) (70,30)"
-    Then the paper has 0 tiles with a picture
+    Then the paper has 0 tiles
 
   Scenario: Undo takes back the paint of the last stroke
     Given the pen tapped the "red" well
@@ -952,7 +1004,7 @@ Feature: Wet paper
     And the pen drew through "(3000,30) (3050,30)"
     When the pen turns all the lines into pixels
     Then the pad has 0 strokes
-    And the paper has 2 tiles with a picture
+    And the paper has 2 tiles
     And the paper holds the color of the "red" well at (3025,30)
     And the paper is bare at (1500,30)
 
@@ -1225,7 +1277,7 @@ Feature: Wet paper
     And the pen drew through "(1200,30) (1250,30)"
     When the pen turns all the lines into pixels
     Then the pad has 1 stroke
-    And the paper has 4 tiles with a picture
+    And the paper has 4 tiles
     And the paper is bare at (1225,30)
     And the pad says "The phone holds no more wet paper. 1 line stays ink."
 
@@ -1243,7 +1295,7 @@ Feature: Wet paper
     When the pen turns all the lines into pixels
     Then the pad has 1 stroke
     And the paper holds the color of the "blue" well at (35,60)
-    And the paper has 1 tiles with a picture
+    And the paper has 1 tiles
     And the pad says "The phone holds no more wet paper. 1 line stays ink."
 
   Scenario: Within the budget, the pad says nothing

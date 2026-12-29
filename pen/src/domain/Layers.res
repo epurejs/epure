@@ -1,12 +1,14 @@
-// The layers of a wet tile, as the bytes that the pen file compresses: its
-// cells, its picture and its dry lines. A cell that shows its picture is in no
-// layer of cells: a reader takes the mean of its pixels, as the soak does.
+// The layers of a wet tile, as the bytes that the pen file compresses: its cells
+// and its dry lines. The cells of a paper with 2 or 3 cells for a unit go in the
+// layer `Crisp`, which an older pen draws as sharp: it held a picture of ink over
+// larger cells until 2026-12-29. Such a file still opens: its two layers become
+// cells of the finer scale.
 
 /** `Halves` are the cells as the GPU holds them, for a file with no loss.
  * `Cells` are the same cells as a picture, in the colors of the screen. */
 type kind = Halves | Cells | Crisp | Dry
 
-/** `scale` pixels on a side of a cell. The bytes of a picture are RGBA, their
+/** `scale` pixels on a side of a pad unit. The bytes of a picture are RGBA, their
  * colors multiplied by their alpha. */
 type t = {kind: kind, scale: int, bytes: Uint8Array.t}
 
@@ -42,26 +44,54 @@ let rounded = (bytes: Uint8Array.t, ~loss) =>
     out
   }
 
-/** A cell has paint of its own to keep. */
-let owns = (tile: Wet.tile, index) => Wet.amountOf(tile, index) > 0. && !Wet.crisped(tile, index)
-
-/** The cells as a picture: the bytes that the screen shows. */
-let cellsOf = (tile: Wet.tile) => {
-  let out = Uint8Array.fromLength(Wet.cellCount)
-  for index in 0 to Wet.size * Wet.size - 1 {
-    if owns(tile, index) {
-      let amount = Math.min(1., Wet.amountOf(tile, index))
-      let shown = Color.shown(Wet.colorOf(tile, index))
-      let alpha = Math.Int.max(1, Math.round(amount *. 255.)->Float.toInt)
-      out->Wet.setByte(4 * index + 3, alpha)
-      Color.linear(shown.l, shown.c, shown.h)->Array.forEachWithIndex((value, k) => {
-        let screen = Color.toScreen(Math.max(0., Math.min(1., value)))
-        out->Wet.setByte(4 * index + k, Math.Int.min(alpha, Math.round(screen *. amount *. 255.)->Float.toInt))
-      })
-    }
+/** The cells as a picture: the bytes that the screen shows, as `Wet.screenBytes`,
+ * with no list for each cell, since a tile of a phone has 590,000 cells. A cell
+ * with the color of the one before it is not counted again. */
+let bytesOfCells: Float32Array.t => Uint8Array.t = %raw(`cells => {
+  const out = new Uint8Array(cells.length)
+  let red = 0, green = 0, blue = 0
+  let l = -1, c = -1, h = -1
+  let cos = 0, sin = 0
+  const finds = chroma => {
+    const a = chroma * cos, b = chroma * sin
+    const big = l + 0.3963377774 * a + 0.2158037573 * b
+    const mid = l - 0.1055613458 * a - 0.0638541728 * b
+    const small = l - 0.0894841775 * a - 1.291485548 * b
+    const x = big * big * big, y = mid * mid * mid, z = small * small * small
+    red = 4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z
+    green = -1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z
+    blue = -0.0041960863 * x - 0.7034186147 * y + 1.707614701 * z
+    return red >= -0.0001 && red <= 1.0001 && green >= -0.0001 && green <= 1.0001 && blue >= -0.0001 && blue <= 1.0001
   }
-  out
-}
+  const screen = value => value <= 0 ? 0 : value >= 1 ? 1 : value <= 0.0031308 ? 12.92 * value : 1.055 * Math.pow(value, 1 / 2.4) - 0.055
+  for (let at = 0; at < cells.length; at += 4) {
+    const amount = Math.min(1, cells[at + 3])
+    if (!(amount > 0)) continue
+    if (cells[at] !== l || cells[at + 1] !== c || cells[at + 2] !== h) {
+      l = cells[at]; c = cells[at + 1]; h = cells[at + 2]
+      cos = Math.cos(h * Math.PI / 180); sin = Math.sin(h * Math.PI / 180)
+      if (!finds(c)) {
+        // As Color.fit.
+        let low = 0, high = c
+        for (let k = 0; k < 14; k++) {
+          const middle = (low + high) / 2
+          if (finds(middle)) low = middle
+          else high = middle
+        }
+        finds(low)
+      }
+      red = screen(red); green = screen(green); blue = screen(blue)
+    }
+    const alpha = Math.max(1, Math.round(amount * 255))
+    out[at] = Math.min(alpha, Math.round(red * amount * 255))
+    out[at + 1] = Math.min(alpha, Math.round(green * amount * 255))
+    out[at + 2] = Math.min(alpha, Math.round(blue * amount * 255))
+    out[at + 3] = alpha
+  }
+  return out
+}`)
+
+let cellsOf = (tile: Wet.tile) => bytesOfCells(tile.cells)
 
 let setCell = (cells, index, color: Color.t, amount) => {
   cells->Wet.setFloat(4 * index, color.l)
@@ -76,51 +106,25 @@ let unmultiplied = (color, alpha) => {
   value <= 0.04045 ? value /. 12.92 : Math.pow((value +. 0.055) /. 1.055, ~exp=2.4)
 }
 
-/** The paint of a cell from the sums of the bytes of its `count` pixels. */
-let paintOf = (red, green, blue, alpha, ~count) => {
-  let of_ = color => unmultiplied(Int.toFloat(color), Int.toFloat(alpha))
-  (Color.ofLinear(of_(red), of_(green), of_(blue)), Int.toFloat(alpha) /. Int.toFloat(255 * count))
-}
-
-let takesCells = (tile: Wet.tile, bytes) =>
-  for index in 0 to Wet.size * Wet.size - 1 {
-    let at = k => bytes->Wet.byte(4 * index + k)
-    if at(3) > 0 {
-      let (color, amount) = paintOf(at(0), at(1), at(2), at(3), ~count=1)
-      tile.cells->setCell(index, color, amount)
-    }
-  }
-
-/** Each cell with a pixel of the picture takes the mean of its pixels. */
-let takesCrisp = (tile: Wet.tile, crisp: Wet.crisp) => {
-  let {scale, pixels} = crisp
-  let wide = sideOf(scale)
-  for index in 0 to Wet.size * Wet.size - 1 {
-    let (red, green, blue, alpha) = (ref(0), ref(0), ref(0), ref(0))
-    let x = mod(index, Wet.size) * scale
-    let y = index / Wet.size * scale
-    for v in 0 to scale - 1 {
-      for u in 0 to scale - 1 {
-        let at = 4 * ((y + v) * wide + x + u)
-        red := red.contents + pixels->Wet.byte(at)
-        green := green.contents + pixels->Wet.byte(at + 1)
-        blue := blue.contents + pixels->Wet.byte(at + 2)
-        alpha := alpha.contents + pixels->Wet.byte(at + 3)
-      }
-    }
-    if alpha.contents > 0 {
-      let (color, amount) = paintOf(red.contents, green.contents, blue.contents, alpha.contents, ~count=scale * scale)
-      if amount >= Wet.trace {
-        tile.cells->setCell(index, color, amount)
-      }
+/** The cells of a tile take the pixels of a picture of `scale` pixels on a side of a
+ * unit, each from the nearest one. A clear pixel changes nothing. */
+let takesCells = (tile: Wet.tile, bytes, ~scale) => {
+  let (wide, old) = (Wet.wideOf(tile.scale), Wet.wideOf(scale))
+  for index in 0 to wide * wide - 1 {
+    let from = index / wide * scale / tile.scale * old + mod(index, wide) * scale / tile.scale
+    let at = k => Int.toFloat(bytes->Wet.byte(4 * from + k))
+    let alpha = at(3)
+    if alpha > 0. {
+      let color = k => unmultiplied(at(k), alpha)
+      tile.cells->setCell(index, Color.ofLinear(color(0), color(1), color(2)), alpha /. 255.)
     }
   }
 }
 
-/** The own cells of a tile as half floats, one plane for each of the four
+/** The cells of a tile as half floats, one plane for each of the four
  * values, each value less the one before it, its high bytes first: they
  * compress best so. */
-let halvesOf: (Float32Array.t, int => bool) => Uint8Array.t = %raw(`(cells, owns) => {
+let halvesOf: Float32Array.t => Uint8Array.t = %raw(`cells => {
   const count = cells.length / 4
   const float = new Float32Array(1), bits = new Uint32Array(float.buffer)
   const half = value => {
@@ -130,12 +134,11 @@ let halvesOf: (Float32Array.t, int => bool) => Uint8Array.t = %raw(`(cells, owns
     if (size >= 0x38800000) return sign | size - 0x38000000 + 0x1000 >>> 13
     return sign | Math.round(Math.abs(value) * 16777216)
   }
-  const owned = Uint8Array.from({length: count}, (_, index) => (owns(index) ? 1 : 0))
   const out = new Uint8Array(count * 8)
   for (let k = 0; k < 4; k++) {
     let last = 0
     for (let index = 0; index < count; index++) {
-      const value = owned[index] ? half(cells[index * 4 + k]) : 0
+      const value = cells[index * 4 + 3] > 0 ? half(cells[index * 4 + k]) : 0
       const step = value - last & 0xffff
       last = value
       out[k * 2 * count + index] = step >> 8
@@ -164,32 +167,49 @@ let takesHalves: (Float32Array.t, Uint8Array.t) => unit = %raw(`(cells, bytes) =
  * come back from the GPU first. */
 let of_ = (tile: Wet.tile, ~loss): array<t> => {
   Wet.cpu(tile)
-  let picture = (kind, picture: option<Wet.crisp>) =>
-    picture->Option.map(({scale, pixels}) => {kind, scale, bytes: rounded(pixels, ~loss)})
+  let {scale} = tile
   let cells = if loss <= 0 {
-    {kind: Halves, scale: 1, bytes: halvesOf(tile.cells, index => owns(tile, index))}
+    {kind: Halves, scale, bytes: halvesOf(tile.cells)}
   } else {
-    {kind: Cells, scale: 1, bytes: rounded(cellsOf(tile), ~loss)}
+    {kind: scale == 1 ? Cells : Crisp, scale, bytes: rounded(cellsOf(tile), ~loss)}
   }
-  [Some(cells), picture(Crisp, tile.crisp), picture(Dry, tile.dry)]
+  let layers = [
+    Some(cells),
+    // A copy: the tile lets its own go below.
+    tile.dry->Option.map(({pixels}) => {kind: Dry, scale, bytes: rounded(Wet.copyBytes(pixels), ~loss)}),
+  ]
+  Wet.rests(tile)
+  layers
   ->Array.filterMap(one => one)
   ->Array.filter(one => !isBlank(one.bytes))
 }
 
-/** A tile from its layers. */
-let tileOf = (~column, ~row, layers: array<t>): Wet.tile => {
-  let tile = Wet.tileMade(column, row)
-  layers->Array.forEach(({kind, scale, bytes}) =>
+/** A tile from its layers. Its scale is the finest of theirs, or `scale` when all
+ * have one cell for a unit. */
+let tileOf = (~column, ~row, ~scale=1, layers: array<t>): Wet.tile => {
+  let finest = layers->Array.reduce(1, (most, {scale}) => Math.Int.max(most, scale))
+  let scale = finest > 1 ? finest : scale
+  let tile = Wet.tileMade(column, row, ~scale)
+  let made = layers->Array.reduce(tile, (tile, {kind, scale: own, bytes}) =>
     switch kind {
-    | Halves => takesHalves(tile.cells, bytes)
-    | Cells => takesCells(tile, bytes)
-    | Crisp => {
-        let crisp: Wet.crisp = {scale, pixels: bytes}
-        takesCrisp(tile, crisp)
-        tile.crisp = Some(crisp)
+    | Halves => {
+        let one = Wet.tileMade(column, row, ~scale=own)
+        takesHalves(one.cells, bytes)
+        Wet.sharpened(one, scale)
       }
-    | Dry => tile.dry = Some({scale, pixels: bytes})
+    | Cells | Crisp => {
+        takesCells(tile, bytes, ~scale=own)
+        tile
+      }
+    | Dry => tile
     }
   )
-  tile
+  layers->Array.forEach(({kind, scale: own, bytes}) =>
+    if kind == Dry {
+      let lines = Wet.tileMade(column, row, ~scale=own)
+      lines.dry = Some({pixels: bytes})
+      made.dry = Wet.sharpened(lines, scale).dry
+    }
+  )
+  made
 }

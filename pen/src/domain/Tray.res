@@ -713,14 +713,28 @@ let gridAt = (grid: grid, p: spot) =>
   )
   ->(index => index < 0 ? None : Some(index))
 
-let mixGridOf = (layout: layout, ~window) =>
-  gridOf(layout, Extra(Blend), ~count=Array.length(Mix.modes), ~window)
+/** The place of each mode of `Mix.modes`, in the order that `Mix.shown` gives. */
+let mixGridOf = (layout: layout, ~window) => {
+  let grid = gridOf(layout, Extra(Blend), ~count=Array.length(Mix.modes), ~window)
+  {
+    ...grid,
+    places: Mix.modes->Array.map(({name}) => grid.places->Array.getUnsafe(Mix.shown->Array.indexOf(name))),
+  }
+}
 
-/** The styles of the paint button. */
-let styles = ["vector", "fill", ...Tip.names]
+/** The styles of the paint button, two in a row, from the row the closest to it.
+ * Each keeps its place (Anna, 2026-12-29). "smudge" is the brush in use, with no
+ * paint of its own. */
+let styles = ["gouache", "smudge", "pencil", "ink", "vector", "fill"]
 
-let styleGridOf = (layout: layout, ~window) =>
-  gridOf(layout, Extra(Style), ~count=Array.length(styles), ~window)
+/** The smudge lies on the side of the hand, so a left hand has the mirror. */
+let styleGridOf = (layout: layout, ~window) => {
+  let grid = gridOf(layout, Extra(Style), ~count=Array.length(styles), ~window)
+  let {x, w} = grid.box
+  layout.hand == "left"
+    ? {...grid, places: grid.places->Array.map((place): spot => {...place, x: 2. *. x +. w -. place.x})}
+    : grid
+}
 
 /** The menu of the palettes, which a hold on their number opens: a row of rounds
  * over the touch, or under it with no room above, inside the window. */
@@ -1029,7 +1043,7 @@ let helpOf = (cell: cell) =>
     )
   | Extra(Style) => (
       "Paint",
-      "Hold to choose lines, a filled shape or a brush. Tap to go from lines to a filled shape, or to make the brush paint or only smudge.",
+      "Drag from here, or hold, to choose lines, a fill or a brush. Tap to go from lines to a fill, or from a brush to its smudge.",
     )
   | Extra(Zoom) => (
       "Same size on screen",
@@ -1107,6 +1121,7 @@ let helpOf = (cell: cell) =>
     | Some("fill") => ("Fill", "Tap, then draw around a shape: the pen fills it with color.")
     | Some("pencil") => ("Pencil", "Tap to draw with a pencil. The paper shows through its lines.")
     | Some("ink") => ("Ink", "Tap to paint with ink. It takes the color that it crosses.")
+    | Some("smudge") => ("Smudge", "Tap to smudge the paint with the brush in use. It lays no paint of its own.")
     | _ => ("Gouache", "Tap to paint with gouache. It mixes with the wet paint under it.")
     }
   | AllPixels => ("Lines to pixels", "Tap to turn all your lines into paint.")
@@ -2664,6 +2679,10 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       (state, [])
     } else if cell == Extra(Shape) && (kind == Pen || context.docked) {
       step(Shaping({id, start, base: context.shape}), event, context)
+    } else if cell == Extra(Style) {
+      // A drag from the paint button opens its styles at once, and the lift chooses
+      // (Anna, 2026-12-29). A long press opens them too.
+      step(Brushing({id: Some(id), on: None}), event, context)
     } else if cell == Grip {
       // A drag on the handle sizes the board.
       step(Resizing({id, start, from: context.boardRows, rows: context.boardRows}), event, context)
@@ -2739,7 +2758,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       )
     | Extra(Blend) if context.pixels == OnTap => (state, [])
     | Extra(Blend) => (Mixing({id: Some(id), on: None}), [])
-    // A hold on the paint button opens its styles (Anna, 2026-12-29).
+    // A long press opens the styles, as a drag does (Anna, 2026-12-29).
     | Extra(Style) => (Brushing({id: Some(id), on: None}), [])
     | Extra(Numbers) => (Numbering({id: Some(id), at: start, on: None}), [])
     | _ => (state, [])

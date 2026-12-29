@@ -48,7 +48,10 @@ vec3 screenOf(vec3 lin) {
   return mix(12.92 * lin, 1.055 * pow(lin, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, lin));
 }
 void main() {
-  vec4 paint = texture(u_paper, v_uv);
+  // A cell is one flat square, as on wet paper. Only at a small zoom do cells blend.
+  vec2 place = v_uv * vec2(textureSize(u_paper, 0));
+  float across = length(vec2(dFdx(place.x), dFdy(place.x)));
+  vec4 paint = across > 1.2 ? texture(u_paper, v_uv) : texelFetch(u_paper, ivec2(place), 0);
   float amount = clamp(paint.a, 0.0, 1.0);
   if (!u_covers) {
     vec3 through = screenOf(clamp(exp(-paint.rgb), 0.0, 1.0));
@@ -89,9 +92,9 @@ type t = {
 
 let ruleOf = Tip.ruleOf
 
-/** The engine for this context, if the GPU draws into float textures. `ratio`
- * gives the pixels of the screen for a pad unit. */
-let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
+/** The engine for this context, if the GPU draws into float textures. `scale`
+ * gives the cells of the paper for a pad unit: a brush paints with the same. */
+let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
   if (!gl.getExtension("EXT_color_buffer_float")) return undefined
   const keeps = keeperOf(gl)
   const SIDE = 256
@@ -643,13 +646,12 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
       return back
     })
 
-  const sharp = (next) => (next === "Pencil" ? Math.max(1, Math.min(3, Math.ceil(ratio() - 0.01))) : 2)
   const engine = {
     held: () => (tiles.size > 0 ? kind : undefined),
     keys: () => [...tiles.keys()],
     begins: (start) =>
       keeps(() => {
-        if (tiles.size === 0) { kind = start.kind; setsCells(sharp(kind)) }
+        if (tiles.size === 0) { kind = start.kind; setsCells(scale()) }
         rule = ruleOf(kind)
         allows = start.allows
         stroke = { ...start, points: undefined, count: 0 }
@@ -703,7 +705,7 @@ let make: (Gl.t, unit => float) => option<t> = %raw(`(gl, ratio) => {
     swaps,
     floods: (next, rects) =>
       keeps(() => {
-        if (tiles.size === 0) { kind = next; setsCells(sharp(kind)) }
+        if (tiles.size === 0) { kind = next; setsCells(scale()) }
         view.valid = false
         opens()
         rects.forEach(([{ x, y, width, height }, density]) =>

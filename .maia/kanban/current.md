@@ -1,7 +1,11 @@
 ---
-title: The first zoom and the mixing brush on a phone
-tags: pen, morse
-wip: the-first-zoom-and-the-mixing-brush-on-a-phone.md
+title: Bugs and fixes of the drawing
+tags: pen
+wip: smooth-paint-at-each-zoom.md
 ---
 
-On a phone, a person starts a drawing with room to zoom out, also when the host limits the zoom. A fast stroke that mixes paints a clean band, with no torn blocks. The brush mixes with 3 lanes there, not 1 or 24. Asked by Anna on 2026-12-29.
+A person draws, zooms in and pans with no visual fault. Asked by Anna on 2026-12-29.
+
+- Gouache shows torn blocks at a large zoom, a regression of 25 December.
+- The pan is jittery.
+- *FEATURE* On a Mac, a pinch on the trackpad zooms the surface, not the page.

@@ -254,6 +254,15 @@ given("a blank pad", ({step}) => {
   step("two fingers spread from {number} apart to {number} apart around ({number},{number})", (d0, d1, x, y) =>
     Fixture.pinches(pad.contents, (x -. d0 /. 2., y), (x +. d0 /. 2., y), (x -. d1 /. 2., y), (x +. d1 /. 2., y))
   )
+  step("the trackpad pinches by {number} at ({number},{number})", (by, x, y) =>
+    pad.contents.rolls(~at={x, y}, ~way={x: 0., y: 0.}, ~by)
+  )
+  step("the trackpad slides the paper by ({number},{number})", (x, y) =>
+    pad.contents.rolls(~at={x: 300., y: 300.}, ~way={x, y}, ~by=1.)
+  )
+  step("the pen touches the page at ({number},{number})", (x, y) =>
+    pad.contents.takes(Down(Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x, ~y)))
+  )
   step("two fingers pinch from {number} apart to {number} apart around ({number},{number})", (d0, d1, x, y) =>
     Fixture.pinches(pad.contents, (x -. d0 /. 2., y), (x +. d0 /. 2., y), (x -. d1 /. 2., y), (x +. d1 /. 2., y))
   )

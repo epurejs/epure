@@ -145,3 +145,11 @@
   - Add `Wet.lays`, which lays rows of a paper over another one, moved by whole cells.
   - The WebP codec works in Node.
   - A page with paint alone has a blank page after it, as a page with lines.
+  - All inks have one resolution: a cell of paint is one pixel of the screen at 100%, 2 by 2 for a pad unit on an iPad and 3 by 3 on a phone. A line turned into pixels becomes cells as gouache, with no small picture in each. A drawing keeps its resolution on another device, and the files of before open. Breaking: `Wet.tile` has a `scale` and no `crisp`, `Wet.crisp` is `Wet.lines`, and `Wet.make`, `Wet.tileMade` and `Pad.make` take `~scale`.
+  - A zoom shows the paint as square cells: no torn blocks where colors mix, and mixed paint draws about 8 times faster.
+  - The thinnest line of gouache, ink and the pencil is one pixel wide. Gouache drew each line one cell too wide.
+  - On a computer, a pinch on the trackpad zooms the drawing around the pointer, and two fingers slide it, in Chrome, Firefox and Safari. The page of the browser does not zoom, also over the tray. Add `pad.rolls`.
+  - With "rotate" on, the tremble of two fingers that pan does not turn the paper.
+  - The mixing modes have a new order in their rectangle: over and difference are the closest to the button.
+  - A drag from the paint button opens the brushes at once, and the lift chooses. Each brush keeps its place, and the smudge is one of them. A long press opens them too.
+  - The angle is part of the drawing. The pen file keeps it, the preview and its region show it, and the viewer opens with it. Add `File.angleOf`, and `~angle` to `File.encode`, `pad.loads` and `Frame.viewOf`. `Viewing.drawing` has an `angle`. An older pen opens the file straight.

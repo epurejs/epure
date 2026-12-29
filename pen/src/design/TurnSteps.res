@@ -64,6 +64,23 @@ given("a pad on a wide screen", ({step}) => {
     before := pad.view
   })
   step("two fingers turn by {number}°", turns)
+  let widest = ref(0.)
+  step("two fingers turn by {number}° in steps of {number}°", (degrees: float, size: float) => {
+    before := pad.view
+    let (a, b) = ids
+    pad.takes(Down(at(a, finger(180.))))
+    pad.takes(Down(at(b, finger(0.))))
+    for k in 1 to Math.round(degrees /. size)->Float.toInt {
+      let was = View.degrees(pad.view)
+      let turn = Int.toFloat(k) *. size
+      pad.takes(Move(at(a, finger(180. +. turn))))
+      pad.takes(Move(at(b, finger(turn))))
+      widest := Math.max(widest.contents, Math.abs(View.degrees(pad.view) -. was))
+    }
+  })
+  step("no step turned the pad by more than {number}°", (most: float) =>
+    expect(widest.contents).toBeLessThan(most)
+  )
   step("two fingers turn by {number}° and lift", degrees => {
     turns(degrees)
     lifts(degrees)
@@ -147,8 +164,72 @@ given("a pad on a wide screen", ({step}) => {
   step("it leans to {number}° on the paper", (degrees: float) =>
     expect(leaning.contents).toBeCloseTo(degrees, ~digits=6)
   )
-  step("the region of the preview opens", () =>
+  let opensRegion = () =>
     Region.opens(pad, ~frame=_ => {left: 0., top: 0., right: 200., bottom: 100.}, ~ends=_ => ())
+  step("the region of the preview opens", opensRegion)
+  step("the region of the preview opened", opensRegion)
+  let regionFrame = () => Zone.frameOf((pad.region->Option.getOrThrow(~message="no region is open")).zone.now)
+  step("its frame is {number} by {number} around the point ({number},{number}) of the paper", (w, h, x: float, y: float) => {
+    let {left, top, right, bottom} = regionFrame()
+    expect(right -. left).toBeCloseTo(w, ~digits=6)
+    expect(bottom -. top).toBeCloseTo(h, ~digits=6)
+    near({x: (left +. right) /. 2., y: (top +. bottom) /. 2.}, {x, y})
+  })
+  // Each point is in the dark: the region that opened lies elsewhere.
+  step("one finger draws a region from ({number},{number}) to ({number},{number})", (x0, y0, x1, y1) => {
+    let id = Fixture.finger()
+    Region.takes(pad, Down(at(id, {x: x0, y: y0})))
+    Region.takes(pad, Move(at(id, {x: x1, y: y1})))
+    Region.takes(pad, Up(at(id, {x: x1, y: y1})))
+  })
+  step("the corner of the preview is at ({number},{number}) on the screen", (x, y) =>
+    near(View.toScreen(pad.view, Frame.cornerOf(regionFrame(), ~angle=View.angleOf(pad.view))), {x, y})
+  )
+  let fileOf = (~preview=?, ~angle) => File.encode(pad.strokes, pad.settings, ~preview?, ~angle)
+  let opened: ref<option<Pad.t>> = ref(None)
+  step("the drawing is saved and opens again", async () => {
+    let bytes = await fileOf(~angle=View.angleOf(pad.view))
+    let next = Pad.make()
+    next.pane = {width, height}
+    next.loads(File.decode(bytes), ~angle=File.angleOf(bytes))
+    opened := Some(next)
+  })
+  step("the opened drawing is turned by {number}°", (degrees: float) =>
+    expect(View.degrees((opened.contents->Option.getOrThrow).view)).toBeCloseTo(degrees, ~digits=2)
+  )
+  step("a drawing that was saved at {number}° is open", async degrees => {
+    let bytes = await fileOf(~angle=radians(degrees))
+    pad.loads(File.decode(bytes), ~angle=File.angleOf(bytes))
+  })
+  step("the person takes another color", () => pad.sets({...pad.settings, color: "#a03050"}))
+  let file = ref(Uint8Array.fromLength(0))
+  step("a drawing was saved at {number}° with a preview of {number} by {number} around the point ({number},{number})", async (
+    degrees,
+    w,
+    h,
+    x,
+    y,
+  ) => {
+    let preview: File.preview = {
+      image: Jpeg,
+      width: 2,
+      height: 1,
+      frame: Zone.sized({x, y}, w, h),
+      data: Uint8Array.fromLength(4),
+    }
+    file := (await fileOf(~preview, ~angle=radians(degrees)))
+  })
+  let viewer: ref<option<Pad.t>> = ref(None)
+  step("the viewer shows it on a screen of {number} by {number}", async (width, height) =>
+    viewer := Some(Viewing.shows(await Viewing.drawingOf(file.contents), ~window={width, height}))
+  )
+  let viewed = () => (viewer.contents->Option.getOrThrow).view
+  step("the viewer is turned by {number}° at zoom {number}", (degrees: float, zoom: float) => {
+    expect(View.degrees(viewed())).toBeCloseTo(degrees, ~digits=2)
+    expect(viewed().zoom).toBeCloseTo(zoom, ~digits=6)
+  })
+  step("the point ({number},{number}) of the paper is in the middle of the viewer", (x, y) =>
+    near(View.toScreen(viewed(), {x, y}), {x: 200., y: 400.})
   )
   step("the region of the preview closes", () => Region.closes(pad, ~keeps=false))
   step("only `View` reads the corner of a view", async () => expect(await readers()).toEqual([]))

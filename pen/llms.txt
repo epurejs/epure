@@ -123,12 +123,16 @@ it from ReScript, as `Pen.<Module>`.
   fields are optional: `order`, `ink`, `brush`, `width`, `pressure`, `line`
   and `area`.
 - `pad.loads(strokes)` replaces the drawing and starts a new history.
-  `~paper` gives the paint of a file, from `Pen.File.paperOf`.
+  `~paper` gives the paint of a file, from `Pen.File.paperOf`, and `~angle` its
+  angle, from `Pen.File.angleOf`: the angle is part of the drawing. Save again when
+  `pad.view.angle` changes.
   `pad.clears()` gives a blank page.
 - `Pen.Saving.region(pad)` lets the person choose the region of the preview on the
   drawing. It returns the frame for `~look`, or `None` to go back.
-- `Pen.Saving.encode(pad)` returns the file of a mounted pad with its paint and
-  its preview. `Pen.File.paperOf` and `Pen.File.previewOf` read them.
+- `Pen.Saving.encode(pad)` returns the file of a mounted pad with its paint,
+  its preview and its angle. `Pen.File.paperOf`, `Pen.File.previewOf` and
+  `Pen.File.angleOf` read them. The frame of the preview is turned by the angle
+  around its middle: `Pen.Frame.viewOf(frame, ~width, ~height, ~angle)` shows it.
 - The paint is in WebP. The codec, `@jsquash/webp`, comes with the pen and loads
   at its first use. `~webp=None` saves with deflate, about 1.6 times larger. With
   Vite, set `optimizeDeps: {exclude: ["@jsquash/webp"]}`.

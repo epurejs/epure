@@ -213,7 +213,7 @@ draw. A finger selects, moves a selection, scrolls and taps.
 | Member | What it does |
 | --- | --- |
 | `pad.strokes` | the drawing, a frozen array that each change replaces |
-| `pad.loads(strokes, ~paper)` | replaces the drawing and starts a new history; `~paper` is the paint of a file (`Pen.File.paperOf`), and is optional |
+| `pad.loads(strokes, ~paper, ~angle)` | replaces the drawing and starts a new history; `~paper` is the paint of a file (`Pen.File.paperOf`), and `~angle` its angle (`Pen.File.angleOf`). Both are optional |
 | `pad.clears()` | gives a blank page |
 | `pad.page`, `pad.setsPage(page)`, `pad.setsDesk(color)` | the desk, the pages, their color, guides and margin |
 | `pad.lays(Some(backdrop))` | lays an image under the ink; `pad.lays(None)` takes it away |
@@ -225,12 +225,13 @@ draw. A finger selects, moves a selection, scrolls and taps.
 
 | Function | What it does |
 | --- | --- |
-| `Pen.File.encode(strokes, settings)` | the bytes of a pen file; `~withPressure`, `~withTime`, `~withBoxes`, `~page`, `~paper` (the paint, `pad.paper`), `~loss`, `~webp` and `~preview` are optional |
+| `Pen.File.encode(strokes, settings)` | the bytes of a pen file; `~withPressure`, `~withTime`, `~withBoxes`, `~page`, `~paper` (the paint, `pad.paper`), `~loss`, `~webp`, `~preview` and `~angle` are optional |
 | `Pen.Saving.region(pad)` | the person chooses the region of the preview on the drawing: the frame for `~look`, or `None` to go back |
-| `Pen.Saving.encode(pad)` | the same for a mounted pad, with its paint and its preview; `~look` sets the width, the format and the frame of the preview, and `~loss` the compression of the paint. Call `pad.flattens` first |
+| `Pen.Saving.encode(pad)` | the same for a mounted pad, with its paint, its preview and its angle; `~look` sets the width, the format and the frame of the preview, and `~loss` the compression of the paint. Call `pad.flattens` first |
 | `Pen.File.decode(bytes)` | the strokes; it throws on a file that is not of format 2 or 3 |
 | `Pen.File.pageOf(bytes)` | the page settings of a file, or `None` |
 | `Pen.File.paperOf(bytes)` | the paint |
+| `Pen.File.angleOf(bytes)` | how far the person left the drawing turned, in radians; 0 when it is straight |
 | `Pen.File.previewOf(bytes)` | the preview and its frame, or `None`; the first bytes of the file are enough |
 | `<Pen.Preview bytes alt />` | the preview as an `<img>`, from the file or its first bytes. The browser reads the picture, so it needs no codec. `className` goes on the `<img>`, and `otherwise` shows when there is no preview |
 | `Pen.File.urlOf(preview)` | the address of the preview for an `<img>`, in a host with no React; `Pen.File.revokes(url)` frees it |

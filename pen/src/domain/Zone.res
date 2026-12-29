@@ -147,14 +147,22 @@ let drawn = (from: spot, p: spot, ~square, ~pane: Tray.size): Ink.bounds => {
   }
 }
 
-/** A frame of the drawing on the screen, and the frame of a box. */
-let onScreen = (frame: Ink.bounds, view: Gesture.view): Ink.bounds => Gesture.View.boxOn(view, frame)
+let middleOf = (box: Ink.bounds): spot => {x: (box.left +. box.right) /. 2., y: (box.top +. box.bottom) /. 2.}
 
-let frameOf = ({box, view}: step): Ink.bounds => {
-  let {x: left, y: top} = Gesture.toPad(view, box.left, box.top)
-  let {x: right, y: bottom} = Gesture.toPad(view, box.right, box.bottom)
-  {left, top, right, bottom}
+let sized = ({x, y}: spot, w, h): Ink.bounds => {
+  left: x -. w /. 2.,
+  top: y -. h /. 2.,
+  right: x +. w /. 2.,
+  bottom: y +. h /. 2.,
 }
+
+/** A frame of the drawing on the screen, and the frame of a box. A frame is turned
+ * around its middle as the view is, so on the screen it is always straight. */
+let onScreen = (frame: Ink.bounds, view: Gesture.view): Ink.bounds =>
+  Gesture.View.toScreen(view, middleOf(frame))->sized(wide(frame) *. view.zoom, high(frame) *. view.zoom)
+
+let frameOf = ({box, view}: step): Ink.bounds =>
+  Gesture.View.toPad(view, middleOf(box))->sized(wide(box) /. view.zoom, high(box) /. view.zoom)
 
 /** The step that shows a proposed frame whole in the `area`, which the tray
  * does not cover. The view moves only when the frame goes out of it, or is
@@ -175,8 +183,7 @@ let proposes = (kind, frame: Ink.bounds, ~view: Gesture.view, ~square, ~area: In
       Gesture.smallest,
       Gesture.largest,
     )
-    let middle = (box: Ink.bounds): Gesture.spot => {x: (box.left +. box.right) /. 2., y: (box.top +. box.bottom) /. 2.}
-    Gesture.View.holding(~pad=middle(frame), ~at=middle(area), ~zoom, ~angle=0.)
+    Gesture.View.holding(~pad=middleOf(frame), ~at=middleOf(area), ~zoom, ~angle=Gesture.View.angleOf(view))
   }
   let box = onScreen(frame, view)
   {box: square ? squared(box) : box, choice: Some(kind), square, view}

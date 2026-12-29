@@ -3,28 +3,37 @@
 // `Viewer`.
 
 /** What a pen file gives back. */
-type drawing = {strokes: array<Pad.stroke>, page: option<Pages.t>, paper: Wet.t, preview: option<File.preview>}
+type drawing = {
+  strokes: array<Pad.stroke>,
+  page: option<Pages.t>,
+  paper: Wet.t,
+  preview: option<File.preview>,
+  /** How far the person left it turned, in radians. */
+  angle: float,
+}
 
 let drawingOf = async (bytes: File.bytes): drawing => {
   strokes: File.decode(bytes),
   page: File.pageOf(bytes),
   paper: await File.paperOf(bytes),
   preview: File.previewOf(bytes),
+  angle: File.angleOf(bytes),
 }
 
 /** The paint of the drawing lies on the pad. */
 let lays = (pad: Pad.t, drawing: drawing) =>
   drawing.paper.tiles->Dict.forEachWithKey((tile, key) => pad.paper.tiles->Dict.set(key, tile))
 
-/** A pad that shows the drawing, in the frame of its preview. The tiles do not
+/** A pad that shows the drawing, in the frame of its preview, at the
+ * angle that the person left. The tiles do not
  * go through `loads`: it copies them for undo, and nobody draws here. */
 let shows = (drawing: drawing, ~window: Case.screen): Pad.t => {
   let {width, height} = window
   let pad = Pad.make(~page=?drawing.page)
   pad.fits({width, height})
-  pad.loads(drawing.strokes)
+  pad.loads(drawing.strokes, ~angle=drawing.angle)
   lays(pad, drawing)
-  drawing.preview->Option.forEach(({frame}) => pad.view = Frame.viewOf(frame, ~width, ~height))
+  drawing.preview->Option.forEach(({frame}) => pad.view = Frame.viewOf(frame, ~width, ~height, ~angle=drawing.angle))
   pad
 }
 

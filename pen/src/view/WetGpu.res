@@ -2,10 +2,10 @@
 // one. It runs the rules of `Wet` in shaders, so their numbers stay those
 // of `Wet.dab`, `Wet.wipe` and `Board.blend`: a change there changes here.
 //
-// Each tile is a texture of 256 by 256 in RGBA16F: the lightness, the
+// Each tile is a texture in RGBA16F with a texel for each cell, 256, 512 or 768
+// on a side: the lightness, the
 // chroma, the hue in degrees and the amount, as the cells hold them, rows
-// from the top. A soaked tile has its picture in an RGBA8 texture beside it,
-// and its dry lines in another.
+// from the top. Its dry lines are in an RGBA8 texture beside it.
 // The brush is one texel of RGBA32F: its color, -1 in the lightness for no
 // color, and its load. A second texel holds its amount. Two brush texels take turns, and a scratch texture
 // holds the cells as they were under the eraser. A tile that a brush paints has a
@@ -86,17 +86,13 @@ float gap(vec3 a, vec3 b) {
 `
 
 /** The view draws a tile of paint: each cell in sRGB, fitted, its amount
- * as alpha, multiplied in, as `Wet.screenBytes` gives it, or its picture
- * while a pixel of it shows. The picture is smooth inside its cell, and
- * reads no pixel of the cells beside it: a cell that a brush touched has
- * no pixels, and their blend showed the paper as a light seam along the
- * touch (Anna, 2026-12-23). */
+ * as alpha, multiplied in, as `Wet.screenBytes` gives it. A cell is one flat
+ * square. Where a pixel of the screen covers more than one cell, it takes the mean of
+ * some of them, or thin lines break at a small zoom. */
 let displayFragment = `#version 300 es
 precision highp float;
 ${common}
 uniform highp sampler2D u_image;
-uniform highp sampler2D u_crisp;
-uniform int u_scale;
 uniform highp sampler2D u_dry;
 uniform int u_dried;
 in vec2 v_uv;
@@ -108,70 +104,24 @@ vec4 shows(vec4 cell) {
   vec3 shown = mix(12.92 * lin, 1.055 * pow(lin, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, lin));
   return vec4(shown * cell.w, cell.w);
 }
-// Where a cell covers more than one pixel, its edge is smooth and sharp: the
-// four cells around the pixel blend, then the blend goes to one of the two
-// colors of the edge, within about one pixel. Soft changes only blend.
-vec4 smooths(vec4 own, float pixels) {
-  vec2 place = v_uv * 256.0 - 0.5;
-  ivec2 low = ivec2(floor(place));
-  vec2 part = place - floor(place);
-  ivec2 middle = clamp(ivec2(floor(v_uv * 256.0)), ivec2(0), ivec2(255));
-  vec4 cells[9];
-  bool same = true;
-  for (int i = 0; i < 9; i++) {
-    cells[i] = texelFetch(u_image, clamp(middle + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), ivec2(255)), 0);
-    if (cells[i] != own && max(cells[i].w, own.w) > 0.0) same = false;
-  }
-  if (same) return shows(own);
-  for (int i = 0; i < 9; i++) cells[i] = shows(cells[i]);
-  ivec2 at = clamp(low - middle + 1, ivec2(0), ivec2(1));
-  int first = at.y * 3 + at.x;
-  vec4 blended = mix(mix(cells[first], cells[first + 1], part.x), mix(cells[first + 3], cells[first + 4], part.x), part.y);
-  // The two ends of the edge: the farthest from the middle, then the
-  // farthest from that one.
-  vec4 a = cells[4];
-  vec4 b = cells[4];
-  for (int i = 0; i < 9; i++) if (distance(cells[i], cells[4]) > distance(a, cells[4])) a = cells[i];
-  for (int i = 0; i < 9; i++) if (distance(cells[i], a) > distance(b, a)) b = cells[i];
-  vec4 way = b - a;
-  float size = dot(way, way);
-  if (size < 1e-6) return blended;
-  float t = clamp(dot(blended - a, way) / size, 0.0, 1.0);
-  float sharp = mix(1.0, max(1.0, 1.5 * pixels), smoothstep(0.08, 0.3, sqrt(size)));
-  float edge = clamp((t - 0.5) * sharp + 0.5, 0.0, 1.0);
-  vec4 made = clamp(blended + (edge - t) * way, 0.0, 1.0);
-  return vec4(min(made.rgb, vec3(made.a)), made.a);
-}
-void paints() {
-  // The pixels of the screen on a side of a cell.
-  float pixels = 1.0 / max(fwidth(v_uv.x) * 256.0, 1e-6);
-  vec4 cell = texture(u_image, v_uv);
-  bool crisped = false;
-  ivec2 at = ivec2(0);
-  if (u_scale > 0) {
-    at = clamp(ivec2(floor(v_uv * 256.0)), ivec2(0), ivec2(255)) * u_scale;
-    for (int v = 0; v < u_scale; v++) {
-      for (int u = 0; u < u_scale; u++) {
-        if (texelFetch(u_crisp, at + ivec2(u, v), 0) != vec4(0.0)) crisped = true;
-      }
-    }
-  }
-  if (crisped) {
-    vec2 side = vec2(textureSize(u_crisp, 0));
-    vec2 low = (vec2(at) + 0.5) / side;
-    vec2 high = (vec2(at + u_scale) - 0.5) / side;
-    color = texture(u_crisp, clamp(v_uv, low, high));
-    return;
-  }
-  color = pixels > 1.2 ? smooths(cell, pixels) : shows(cell);
-}
-// The dry lines are over the paint.
 void main() {
-  paints();
-  if (u_dried == 1) {
-    vec4 line = texture(u_dry, v_uv);
-    color = line + color * (1.0 - line.a);
+  ivec2 side = textureSize(u_image, 0);
+  vec2 place = v_uv * vec2(side);
+  // The cells on a side of a pixel.
+  float across = length(vec2(dFdx(place.x), dFdy(place.x)));
+  int count = across > 1.2 ? min(4, int(ceil(across))) : 1;
+  color = vec4(0.0);
+  for (int v = 0; v < count; v++) for (int u = 0; u < count; u++) {
+    vec2 off = ((vec2(u, v) + 0.5) / float(count) - 0.5) * across;
+    ivec2 at = clamp(ivec2(floor(place + (count == 1 ? vec2(0.0) : off))), ivec2(0), side - 1);
+    vec4 one = shows(texelFetch(u_image, at, 0));
+    if (u_dried == 1) {
+      vec4 line = texelFetch(u_dry, at, 0);
+      one = line + one * (1.0 - line.a);
+    }
+    color += one;
   }
+  color /= float(count * count);
 }`
 
 let quad = `#version 300 es
@@ -266,6 +216,7 @@ vec4 lays(vec4 old, vec4 before, vec2 mid, vec4 dab, vec2 from, vec4 b, float lo
   share = 0.0;
   if (b.x < 0.0) return old;
   float holds = b.w;
+  float rim = tuneRim(u_rim, dab.z);
   float dpx = max(0.0, distance(mid, dab.xy) - 0.5);
   float side = nibToward(dab.z, mid - dab.xy);
   float d = dpx / side;
@@ -275,12 +226,12 @@ vec4 lays(vec4 old, vec4 before, vec2 mid, vec4 dab, vec2 from, vec4 b, float lo
   // The rule of the board has a rim, as Tune.covers: the disc over paint,
   // the band on bare paper.
   bool rimmed = u_rim > 0.0 && u_tune.y == 0.0;
-  float disc = !rimmed ? 1.0 : clamp((side - dpx) / u_rim + 0.5, 0.0, 1.0);
+  float disc = !rimmed ? 1.0 : clamp((side - dpx) / rim + 0.5, 0.0, 1.0);
   vec2 way = dab.xy - from;
   vec2 off = mid - from - nibAlong(dab.z, mid - from, way) * way;
   float bandPx = max(0.0, length(off) - 0.5);
   float bandRadius = nibToward(dab.z, off);
-  float band = !rimmed ? 1.0 : dry <= 0.0 ? 0.0 : clamp((bandRadius * dry - bandPx) / u_rim + 0.5, 0.0, 1.0) * (1.0 - s);
+  float band = !rimmed ? 1.0 : dry <= 0.0 ? 0.0 : clamp((bandRadius * dry - bandPx) / rim + 0.5, 0.0, 1.0) * (1.0 - s);
   bool touches = rimmed ? (disc > 0.0 && (had >= TRACE || (s > 0.0 && holds >= TRACE))) || band > 0.0 : d <= 1.0 && (had >= TRACE || d < dry);
   if (!touches || !inside) return old;
   d = min(d, 1.0);
@@ -292,7 +243,7 @@ vec4 lays(vec4 old, vec4 before, vec2 mid, vec4 dab, vec2 from, vec4 b, float lo
   if (rimmed && had < TRACE) k *= s;
   float left = rimmed ? had + (toward - had) * k : had;
   float tint = left > 0.0 ? toward * k / left : 0.0;
-  float goal = before.w + max(0.0, holds - before.w) * (band > 0.0 ? tuneProfile(u_rim, load, bandPx, bandRadius) : 0.0);
+  float goal = before.w + max(0.0, holds - before.w) * (band > 0.0 ? tuneProfile(rim, load, bandPx, bandRadius) : 0.0);
   float fresh = rimmed ? max(0.0, goal - left) * band * u_opacity : 0.0;
   float amount = rimmed ? left + fresh : had + (1.0 - had) * k;
   if (rimmed) k = amount > 0.0 ? min(1.0, (fresh + left * tint) / amount) * amount : 0.0;
@@ -333,7 +284,7 @@ uniform vec2 u_origin;
 out vec4 o;
 void main() {
   vec2 cell = cellAt(int(gl_FragCoord.x), int(gl_FragCoord.y)) - u_origin;
-  if (any(lessThan(cell, vec2(0.0))) || any(greaterThanEqual(cell, vec2(256.0)))) discard;
+  if (any(lessThan(cell, vec2(0.0))) || any(greaterThanEqual(cell, vec2(textureSize(u_tile, 0))))) discard;
   o = texelFetch(u_tile, ivec2(cell), 0);
 }`
 
@@ -475,9 +426,8 @@ void main() {
   o = row == 1 ? vec4(all.w, dirty ? 1.0 : 0.0, blends ? 1.0 : 0.0, 0.0) : vec4(all.xyz, brush.w);
 }`
 
-/** The touches lay their paint on a tile, in their order. With `u_crisp`,
- * the cells of the picture that a touch changed go clear, as
- * `Wet.uncrisps`. With 2, the touches cover the dry lines, as `Wet.hides`. */
+/** The touches lay their paint on a tile, in their order. With `u_covers`, they
+ * cover its dry lines, as `Wet.hides`. */
 let layFragment = `#version 300 es
 precision highp float;
 const int MOST = ${most->Int.toString};
@@ -488,8 +438,7 @@ uniform highp sampler2D u_before;
 uniform int u_bare;
 uniform highp sampler2D u_lays;
 uniform vec2 u_origin;
-uniform int u_crisp;
-uniform int u_scale;
+uniform int u_covers;
 uniform highp sampler2D u_dry;
 uniform highp sampler2D u_dryBefore;
 out vec4 o;
@@ -503,8 +452,7 @@ vec4 paintOf(int j, vec2 mid, bool mixes) {
   return joins(texelFetch(u_lays, ivec2(j, 2 + first), 0), texelFetch(u_lays, ivec2(j, 2 + min(first + 1, LANES - 1)), 0), at - float(first));
 }
 void main() {
-  ivec2 texel = ivec2(gl_FragCoord.xy);
-  ivec2 at = u_crisp >= 1 ? texel / u_scale : texel;
+  ivec2 at = ivec2(gl_FragCoord.xy);
   vec2 mid = u_origin + vec2(at) + 0.5;
   vec4 cell = texelFetch(u_old, at, 0);
   vec4 before = u_bare == 1 ? vec4(0.0) : texelFetch(u_before, at, 0);
@@ -517,33 +465,30 @@ void main() {
     if (share >= TRACE) left *= 1.0 - share;
   }
   // The paint goes into another texture, so a cell with no touch goes there too.
-  if (!touched && u_crisp >= 1) discard;
-  if (u_crisp == 2) {
-    if (left >= 1.0) discard;
-    vec4 had = texelFetch(u_dry, texel, 0);
-    vec4 kept = max(had * left, texelFetch(u_dryBefore, texel, 0) * (1.0 - u_opacity));
+  if (u_covers == 1) {
+    if (!touched || left >= 1.0) discard;
+    vec4 had = texelFetch(u_dry, at, 0);
+    vec4 kept = max(had * left, texelFetch(u_dryBefore, at, 0) * (1.0 - u_opacity));
     o = min(had, floor(kept * 255.0 + 0.001) / 255.0);
     return;
   }
-  o = u_crisp == 1 ? vec4(0.0) : cell;
+  o = cell;
 }`
 
-/** A soaked cell takes the mean of its pixels in the picture, as
+/** Each cell takes the color of its pixel in a picture, rows from the bottom, as
  * `Wet.soaks`: the color unmultiplied, in OKLCH as `Color.ofBytes`, and the
  * amount from the alpha. */
-let meanFragment = `#version 300 es
+let soakFragment = `#version 300 es
 precision highp float;
 ${common}
-uniform highp sampler2D u_crisp;
-uniform int u_scale;
+uniform highp sampler2D u_picture;
+uniform ivec2 u_from;
+uniform int u_high;
 out vec4 o;
 void main() {
-  ivec2 at = ivec2(gl_FragCoord.xy) * u_scale;
-  vec4 sum = vec4(0.0);
-  for (int v = 0; v < u_scale; v++) {
-    for (int u = 0; u < u_scale; u++) sum += texelFetch(u_crisp, at + ivec2(u, v), 0);
-  }
-  float amount = sum.a / float(u_scale * u_scale);
+  ivec2 at = ivec2(gl_FragCoord.xy) + u_from;
+  vec4 sum = texelFetch(u_picture, ivec2(at.x, u_high - 1 - at.y), 0);
+  float amount = sum.a;
   if (amount < TRACE) {
     o = vec4(0.0);
     return;
@@ -584,8 +529,7 @@ uniform vec2 u_a;
 uniform vec2 u_b;
 uniform float u_reach;
 uniform float u_opacity;
-uniform int u_crisp;
-uniform int u_scale;
+uniform int u_lines;
 uniform highp sampler2D u_old;
 uniform highp sampler2D u_before;
 const float TRACE = ${glsl(Wet.trace)};
@@ -593,8 +537,7 @@ ${Tune.glsl}
 out vec4 o;
 void main() {
   ivec2 texel = ivec2(gl_FragCoord.xy);
-  ivec2 at = u_crisp == 1 ? texel / u_scale : texel;
-  vec2 mid = u_origin + vec2(at) + 0.5;
+  vec2 mid = u_origin + vec2(texel) + 0.5;
   vec2 ab = u_b - u_a;
   float length2 = dot(ab, ab);
   float t = length2 > 0.0 ? clamp(dot(mid - u_a, ab) / length2, 0.0, 1.0) : 0.0;
@@ -609,7 +552,7 @@ void main() {
   if (left >= 1.0) discard;
   vec4 old = texelFetch(u_old, texel, 0);
   vec4 before = texelFetch(u_before, texel, 0);
-  if (u_crisp == 1) {
+  if (u_lines == 1) {
     o = min(old, floor(before * left * 255.0 + 0.001) / 255.0);
     return;
   }
@@ -630,7 +573,7 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
   const rows = 2 + lanes
   const places = 2 + lanes * laneReads
   const sized = (source) => source.replace("#version 300 es\n", "#version 300 es\n#define LANE_COUNT " + lanes + "\n#define MOST_LANED " + mostHeld + "\n")
-  const SIZE = 256
+  const UNITS = 256
   const compile = (fragment) => {
     const shader = (kind, source) => {
       const made = gl.createShader(kind)
@@ -655,7 +598,7 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
       laned: compile(chainLaned),
       lay: compile(layFragment),
       wipe: compile(wipeFragment),
-      mean: compile(meanFragment),
+      soak: compile(soakFragment),
       line: compile(lineFragment),
     }
   } catch (error) {
@@ -686,13 +629,10 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
     const texture = textureOf(gl.RGBA32F, w, h, gl.NEAREST)
     return { texture, target: targetOf(texture) }
   }
-  // The scratch, the brush that a host sends, the brushes through the
+  // The brush that a host sends, the brushes through the
   // touches of a piece, in turns, the paint under them, and the touches.
-  const { scratch, scratchTarget, sent, chains, probe, probeBefore, dabsTexture } = keeps(() => {
-    const scratch = textureOf(gl.RGBA16F, SIZE, SIZE, gl.NEAREST)
+  const { sent, chains, probe, probeBefore, dabsTexture } = keeps(() => {
     return {
-      scratch,
-      scratchTarget: targetOf(scratch),
       sent: floatsOf(1, ROWS),
       chains: [floatsOf(MOST + 1, ROWS), floatsOf(MOST + 1, ROWS)],
       probe: floatsOf(MOST, places),
@@ -717,7 +657,8 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
   // GPU works in small blocks, and a fast wide smudge showed torn blocks there
   // (Anna, 2026-12-29). "stale" is what the last touches changed in the tile and
   // not in the spare; null when all of the spare is old.
-  const SPARES = 12
+  // A few for small tiles, and less for large ones: a spare is as large as its tile.
+  const sparesOf = (scale) => (scale === 1 ? 12 : scale === 2 ? 8 : 5)
   const dropsSpare = (held) => {
     if (!held.spare) return
     gl.deleteTexture(held.spare)
@@ -731,13 +672,13 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
     spares.delete(held)
     spares.add(held)
     if (!held.spare) {
-      held.spare = textureOf(gl.RGBA16F, SIZE, SIZE, gl.NEAREST)
+      held.spare = textureOf(gl.RGBA16F, held.side, held.side, gl.NEAREST)
       held.spareTarget = targetOf(held.spare)
       held.stale = null
     }
     if (!held.stale) {
-      blit(held.target, held.spareTarget, SIZE)
-      held.stale = { x0: SIZE, y0: SIZE, x1: -1, y1: -1 }
+      blit(held.target, held.spareTarget, held.side)
+      held.stale = { x0: held.side, y0: held.side, x1: -1, y1: -1 }
     }
   }
   const swaps = (held, stale) => {
@@ -747,7 +688,7 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
   }
   const trimsSpares = () => {
     for (const held of spares) {
-      if (spares.size <= SPARES) return
+      if (spares.size <= sparesOf(held.scale)) return
       spares.delete(held)
       dropsSpare(held)
     }
@@ -761,60 +702,44 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
     gl.deleteTexture(held.paint)
     gl.deleteFramebuffer(held.target)
     dropsSpare(held)
-    if (held.crisp) {
-      gl.deleteTexture(held.crisp)
-      gl.deleteFramebuffer(held.crispTarget)
-    }
     if (held.dry) {
       gl.deleteTexture(held.dry)
       gl.deleteFramebuffer(held.dryTarget)
     }
   })
-  const blit = (read, draw, side, wide = side, filter = gl.NEAREST) => {
+  const blit = (read, draw, side) => {
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read)
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, draw)
-    gl.blitFramebuffer(0, 0, side, side, 0, 0, wide, wide, gl.COLOR_BUFFER_BIT, filter)
+    gl.blitFramebuffer(0, 0, side, side, 0, 0, side, side, gl.COLOR_BUFFER_BIT, gl.NEAREST)
   }
-  // The dry lines of a tile at this sharpness: with others there, they
-  // change to it. A new texture is clear.
-  const dryOf = (held, scale) => {
-    if (held.dryScale === (scale ?? 0)) return
-    const old = { dry: held.dry, target: held.dryTarget, scale: held.dryScale }
-    held.dry = scale ? textureOf(gl.RGBA8, SIZE * scale, SIZE * scale, gl.LINEAR) : null
-    held.dryTarget = scale ? targetOf(held.dry) : null
-    held.dryScale = scale ?? 0
-    if (!old.dry) return
-    if (scale) blit(old.target, held.dryTarget, SIZE * old.scale, SIZE * scale, gl.LINEAR)
-    gl.deleteTexture(old.dry)
-    gl.deleteFramebuffer(old.target)
+  // The dry lines of a tile, clear at first, and none when they go.
+  const dryOf = (held, dry) => {
+    if (!!held.dry === !!dry) return
+    if (dry) {
+      held.dry = textureOf(gl.RGBA8, held.side, held.side, gl.NEAREST)
+      held.dryTarget = targetOf(held.dry)
+    } else {
+      gl.deleteTexture(held.dry)
+      gl.deleteFramebuffer(held.dryTarget)
+      held.dry = null
+      held.dryTarget = null
+    }
   }
-  // The dry lines as they were under a piece, one texture for each scale.
-  const dryScratches = {}
-  const dryScratch = (scale) => {
-    if (!dryScratches[scale]) {
-      const texture = textureOf(gl.RGBA8, SIZE * scale, SIZE * scale, gl.NEAREST)
-      dryScratches[scale] = { texture, target: targetOf(texture) }
+  // A tile as it was under a piece or under the eraser, one texture for each size.
+  const scratches = {}
+  const scratchOf = (internal, side) => {
+    const key = internal + "," + side
+    if (!scratches[key]) {
+      const texture = textureOf(internal, side, side, gl.NEAREST)
+      scratches[key] = { texture, target: targetOf(texture) }
     }
-    return dryScratches[scale]
-  }
-  const crispOf = (held, scale) => {
-    if (held.crisp) {
-      gl.deleteTexture(held.crisp)
-      gl.deleteFramebuffer(held.crispTarget)
-      held.crisp = null
-      held.crispTarget = null
-    }
-    held.scale = scale ?? 0
-    if (scale) {
-      held.crisp = textureOf(gl.RGBA8, SIZE * scale, SIZE * scale, gl.LINEAR)
-      held.crispTarget = targetOf(held.crisp)
-    }
+    return scratches[key]
   }
   const makes = (scale, dry) =>
     keeps(() => {
-      const paint = textureOf(gl.RGBA16F, SIZE, SIZE, gl.NEAREST)
-      const held = { paint, target: targetOf(paint), spare: null, spareTarget: null, stale: null, crisp: null, crispTarget: null, scale: 0, dry: null, dryTarget: null, dryScale: 0 }
-      crispOf(held, scale)
+      const side = UNITS * scale
+      const paint = textureOf(gl.RGBA16F, side, side, gl.NEAREST)
+      const held = { scale, side, paint, target: targetOf(paint), spare: null, spareTarget: null, stale: null, dry: null, dryTarget: null }
       dryOf(held, dry)
       const handle = { held }
       gone.register(handle, held)
@@ -823,44 +748,32 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
   const copies = (handle) =>
     keeps(() => {
       const from = handle.held
-      const made = makes(from.scale || undefined, from.dryScale || undefined)
-      blit(from.target, made.held.target, SIZE)
-      if (from.crisp) blit(from.crispTarget, made.held.crispTarget, SIZE * from.scale)
-      if (from.dry) blit(from.dryTarget, made.held.dryTarget, SIZE * from.dryScale)
+      const made = makes(from.scale, !!from.dry)
+      blit(from.target, made.held.target, from.side)
+      if (from.dry) blit(from.dryTarget, made.held.dryTarget, from.side)
       return made
     })
-  const reads = (handle, cells, crisp, dry) =>
+  const reads = (handle, cells, dry) =>
     keeps(() => {
       const held = handle.held
       gl.bindFramebuffer(gl.FRAMEBUFFER, held.target)
-      gl.readPixels(0, 0, SIZE, SIZE, gl.RGBA, gl.FLOAT, cells)
-      if (crisp && held.crisp && held.scale === crisp.scale) {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, held.crispTarget)
-        gl.readPixels(0, 0, SIZE * held.scale, SIZE * held.scale, gl.RGBA, gl.UNSIGNED_BYTE, crisp.pixels)
-      }
-      if (dry && held.dry && held.dryScale === dry.scale) {
+      gl.readPixels(0, 0, held.side, held.side, gl.RGBA, gl.FLOAT, cells)
+      if (dry && held.dry) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, held.dryTarget)
-        gl.readPixels(0, 0, SIZE * dry.scale, SIZE * dry.scale, gl.RGBA, gl.UNSIGNED_BYTE, dry.pixels)
+        gl.readPixels(0, 0, held.side, held.side, gl.RGBA, gl.UNSIGNED_BYTE, dry.pixels)
       }
     })
-  const writes = (handle, cells, crisp, dry) =>
+  const writes = (handle, cells, dry) =>
     keeps(() => {
       const held = handle.held
       held.stale = null
       gl.activeTexture(gl.TEXTURE0)
       gl.bindTexture(gl.TEXTURE_2D, held.paint)
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIZE, SIZE, gl.RGBA, gl.FLOAT, cells)
-      if ((crisp?.scale ?? 0) !== held.scale) crispOf(held, crisp?.scale)
-      if (crisp) {
-        gl.bindTexture(gl.TEXTURE_2D, held.crisp)
-        const side = SIZE * crisp.scale
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, side, side, gl.RGBA, gl.UNSIGNED_BYTE, crisp.pixels)
-      }
-      dryOf(held, dry?.scale)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, held.side, held.side, gl.RGBA, gl.FLOAT, cells)
+      dryOf(held, !!dry)
       if (dry) {
         gl.bindTexture(gl.TEXTURE_2D, held.dry)
-        const side = SIZE * dry.scale
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, side, side, gl.RGBA, gl.UNSIGNED_BYTE, dry.pixels)
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, held.side, held.side, gl.RGBA, gl.UNSIGNED_BYTE, dry.pixels)
       }
     })
   const texel = (handle, x, y) =>
@@ -870,7 +783,7 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
       gl.readPixels(x, y, 1, 1, gl.RGBA, gl.FLOAT, out)
       return Array.from(out)
     })
-  const bytes = ({ held }) => SIZE * SIZE * (8 + 4 * held.scale * held.scale + 4 * held.dryScale * held.dryScale)
+  const bytes = ({ held }) => held.side * held.side * (held.dry ? 12 : 8)
   // A glimpse of the brush while a stroke paints, read back with no wait:
   // a read into a buffer, and a fence; a later call takes it when the GPU
   // is done. It answers the last glimpse it took.
@@ -973,7 +886,7 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
       gl.clear(gl.COLOR_BUFFER_BIT)
       // Each tile once, with the cell of its top left corner.
       const probed = new Map()
-      list.forEach(({ tiles }) => tiles.forEach((tile) => tileOf(tile) && probed.set(tileOf(tile), [tile.column * SIZE, tile.row * SIZE])))
+      list.forEach(({ tiles }) => tiles.forEach((tile) => tileOf(tile) && probed.set(tileOf(tile), [tile.column * tileOf(tile).held.side, tile.row * tileOf(tile).held.side])))
       probed.forEach((origin, handle) => {
         bindsUnit(0, handle.held.paint)
         draws(programs.probe, into.target, 0, 0, count, high, (at) => {
@@ -1015,38 +928,36 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
       // The tile before the stroke: the tile itself, as it is before the lay.
       const before = part.before === part.handle ? was : part.before?.held.paint
       bindsUnit(2, before ?? was)
-      const lays = (target, crisp, scale, box = part) =>
-        draws(programs.lay, target, box.x0 * scale, box.y0 * scale, (box.x1 - box.x0 + 1) * scale, (box.y1 - box.y0 + 1) * scale, (at) => {
+      const lays = (target, covers, box = part) =>
+        draws(programs.lay, target, box.x0, box.y0, box.x1 - box.x0 + 1, box.y1 - box.y0 + 1, (at) => {
           touchUniforms(at, count, first)
           gl.uniform1i(at("u_old"), 0)
           gl.uniform1i(at("u_before"), 2)
           gl.uniform1i(at("u_bare"), before ? 0 : 1)
           gl.uniform1i(at("u_lays"), 1)
-          gl.uniform2f(at("u_origin"), part.column * SIZE, part.row * SIZE)
-          gl.uniform1i(at("u_crisp"), crisp)
-          gl.uniform1i(at("u_scale"), scale)
+          gl.uniform2f(at("u_origin"), part.column * held.side, part.row * held.side)
+          gl.uniform1i(at("u_covers"), covers)
           gl.uniform1i(at("u_dry"), 4)
           gl.uniform1i(at("u_dryBefore"), 5)
         })
       // The touches cover the dry lines in every mode. The units 4 and 5 always
       // hold a picture that no lay draws into.
       const covers = !!held.dry
-      const under = dryScratch(held.dryScale || 1)
-      if (covers) blit(held.dryTarget, under.target, SIZE * held.dryScale)
+      const under = scratchOf(gl.RGBA8, covers ? held.side : 1)
+      if (covers) blit(held.dryTarget, under.target, held.side)
       const old = part.before === part.handle ? null : part.before?.held
       bindsUnit(4, under.texture)
-      bindsUnit(5, covers && old?.dry && old.dryScale === held.dryScale ? old.dry : under.texture)
+      bindsUnit(5, covers && old?.dry ? old.dry : under.texture)
       // The spare also takes what the touches before these changed.
       const { stale } = held
-      lays(held.spareTarget, 0, 1, {
+      lays(held.spareTarget, 0, {
         x0: Math.min(part.x0, stale.x0),
         y0: Math.min(part.y0, stale.y0),
         x1: Math.max(part.x1, stale.x1),
         y1: Math.max(part.y1, stale.y1),
       })
       swaps(held, { x0: part.x0, y0: part.y0, x1: part.x1, y1: part.y1 })
-      if (held.crisp) lays(held.crispTarget, 1, held.scale)
-      if (covers) lays(held.dryTarget, 2, held.dryScale)
+      if (covers) lays(held.dryTarget, 1)
     })
     turn = 1 - turn
     brushAt = { ...chain, x: count }
@@ -1073,92 +984,56 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
           bindsUnit(0, copy.texture)
           bindsUnit(2, old ?? copy.texture)
         }
-        const picture = (target, scale, old) => {
-          if (!soft) return
-          const copy = dryScratch(scale)
-          blit(target, copy.target, SIZE * scale)
-          reads(copy, old)
-        }
-        const clears = (target, crisp, scale) =>
-          draws(programs.wipe, target, part.x0 * scale, part.y0 * scale, w * scale, h * scale, (at) => {
-            gl.uniform2f(at("u_origin"), part.column * SIZE, part.row * SIZE)
+        const clears = (target, internal, lines, old) => {
+          if (soft) {
+            const copy = scratchOf(internal, held.side)
+            blit(target, copy.target, held.side)
+            reads(copy, old)
+          }
+          draws(programs.wipe, target, part.x0, part.y0, w, h, (at) => {
+            gl.uniform2f(at("u_origin"), part.column * held.side, part.row * held.side)
             gl.uniform2f(at("u_a"), wipe.a.x, wipe.a.y)
             gl.uniform2f(at("u_b"), wipe.b.x, wipe.b.y)
             gl.uniform1f(at("u_reach"), wipe.reach)
             gl.uniform1f(at("u_opacity"), wipe.opacity)
             gl.uniform1i(at("u_old"), 0)
             gl.uniform1i(at("u_before"), 2)
-            gl.uniform1i(at("u_crisp"), crisp ? 1 : 0)
-            gl.uniform1i(at("u_scale"), scale)
+            gl.uniform1i(at("u_lines"), lines ? 1 : 0)
           })
-        if (soft) {
-          blit(held.target, scratchTarget, SIZE)
-          reads({ texture: scratch }, before?.paint)
         }
-        clears(held.target, false, 1)
-        if (held.crisp) {
-          picture(held.crispTarget, held.scale, before?.scale === held.scale ? before.crisp : undefined)
-          clears(held.crispTarget, true, held.scale)
-        }
-        if (held.dry) {
-          picture(held.dryTarget, held.dryScale, before?.dryScale === held.dryScale ? before.dry : undefined)
-          clears(held.dryTarget, true, held.dryScale)
-        }
+        clears(held.target, gl.RGBA16F, false, before?.paint)
+        if (held.dry) clears(held.dryTarget, gl.RGBA8, true, before?.dry)
       })
     })
-  // A picture on the GPU, rows from the bottom, goes into the pictures of
-  // the tiles, rows from the top; then each cell takes its mean.
+  // A picture on the GPU, rows from the bottom, goes into the cells of the
+  // tiles, rows from the top: its paint, or its dry lines, or paint that covers them.
   const soaks = (parts, raster) =>
     keeps(() => {
       const picture = raster.picture
-      const scale = raster.scale
-      const high = raster.rows * scale
-      // The dry lines go over those of the tiles, or paint covers them.
       if (raster.lays) {
         gl.enable(gl.BLEND)
         gl.blendFunc(raster.lays === "Dry" ? gl.ONE : gl.ZERO, gl.ONE_MINUS_SRC_ALPHA)
-        parts.forEach((part) => {
-          const held = part.handle.held
-          if (raster.lays === "Dry") dryOf(held, scale)
-          // At another sharpness, the paint covers nothing.
-          if (held.dryScale !== scale) return
-          bindsUnit(0, picture.texture)
-          draws(programs.line, held.dryTarget, part.x0 * scale, part.y0 * scale, (part.x1 - part.x0 + 1) * scale, (part.y1 - part.y0 + 1) * scale, (at) => {
-            gl.uniform1i(at("u_picture"), 0)
-            gl.uniform2i(at("u_from"), (part.column * SIZE - raster.x) * scale, (part.row * SIZE - raster.y) * scale)
-            gl.uniform1i(at("u_high"), high)
-          })
-        })
-        gl.disable(gl.BLEND)
-        return
       }
       parts.forEach((part) => {
         const held = part.handle.held
-        if (held.scale !== scale) crispOf(held, scale)
-        const x0 = part.column * SIZE + part.x0 - raster.x
-        const y0 = part.row * SIZE + part.y0 - raster.y
-        const x1 = part.column * SIZE + part.x1 + 1 - raster.x
-        const y1 = part.row * SIZE + part.y1 + 1 - raster.y
-        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, picture.target)
-        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, held.crispTarget)
-        gl.blitFramebuffer(x0 * scale, high - y0 * scale, x1 * scale, high - y1 * scale,
-          part.x0 * scale, part.y0 * scale, (part.x1 + 1) * scale, (part.y1 + 1) * scale, gl.COLOR_BUFFER_BIT, gl.NEAREST)
-        held.stale = null
-        bindsUnit(0, held.crisp)
-        draws(programs.mean, held.target, part.x0, part.y0, part.x1 - part.x0 + 1, part.y1 - part.y0 + 1, (at) => {
-          gl.uniform1i(at("u_crisp"), 0)
-          gl.uniform1i(at("u_scale"), scale)
+        if (raster.lays === "Dry") dryOf(held, true)
+        if (raster.lays && !held.dry) return
+        if (!raster.lays) held.stale = null
+        bindsUnit(0, picture.texture)
+        draws(raster.lays ? programs.line : programs.soak, raster.lays ? held.dryTarget : held.target, part.x0, part.y0, part.x1 - part.x0 + 1, part.y1 - part.y0 + 1, (at) => {
+          gl.uniform1i(at("u_picture"), 0)
+          gl.uniform2i(at("u_from"), part.column * held.side - raster.x * held.scale, part.row * held.side - raster.y * held.scale)
+          gl.uniform1i(at("u_high"), raster.rows * held.scale)
         })
       })
+      gl.disable(gl.BLEND)
     })
   return { makes, copies, reads, writes, texel, bytes, sends, brush, peeks, dabs, wipes, soaks, held: undefined }
 }`)
 
-/** The texture of a tile's cells, and of its picture, if it has one. */
+/** The texture of a tile's cells, and of its dry lines, if it has some. */
 let paintOf: Wet.handle => Gl.texture = %raw(`(handle) => handle.held.paint`)
-let crispOf: Wet.handle => option<Gl.texture> = %raw(`(handle) => handle.held.crisp ?? undefined`)
 let dryOf: Wet.handle => option<Gl.texture> = %raw(`(handle) => handle.held.dry ?? undefined`)
-let scaleOf: Wet.handle => int = %raw(`(handle) => handle.held.scale`)
 
 /** A picture drawn off screen that stays on the GPU: `binds` draws into
  * it, with depth and stencil, and `keeps` resolves it into a texture and

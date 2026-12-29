@@ -1,5 +1,9 @@
-// Wet paper: paint under the ink, in square cells of one pad unit. The cells
-// come in tiles of `size` by `size`, made where the brush first lays paint.
+// Wet paper: paint under the ink, in square cells. A cell is one pixel of the
+// screen at zoom 1: 1, 2 or 3 cells on a side of a pad unit, the "scale" of the
+// paper. All inks have this resolution (Anna, 2026-12-29). The cells come in tiles
+// of `size` by `size` pad units, made where the brush first lays paint.
+// `stroke`, `wipe`, `fills`, `at` and `bounds` take pad units; what they call takes
+// cells. The paper keeps its scale on another device.
 // Each cell holds a color in OKLCH and an amount, from 0 for bare paper to 1.
 //
 // The brush has a color and a load: it is the brush of the board, with its
@@ -10,10 +14,9 @@
 // bare paper and only mixes the paint it crosses. A brush with no color takes
 // the color of the first paint under it.
 //
-// With the finger, the switch to wet soaks the ink: a picture of each tile
-// that the ink meets, at the sharpness of the screen at zoom 1. Each cell
-// takes the mean of its pixels, so a
-// brush can mix it, and shows the picture's pixels until a brush touches it.
+// Vector lines that become pixels, and the paint of ink, become cells as gouache:
+// each pixel of their picture is one cell. Refused (Anna, 2026-12-29): one cell for
+// a unit, with a small picture in each cell that a brush did not touch.
 //
 // The pencil is dry (Anna, 2026-12-24: gouache took its color as if it was
 // paint). A tile keeps its lines in a picture of their own, `dry`, over the
@@ -27,10 +30,13 @@
 
 type spot = Gesture.spot
 
-/** The cells on a side of a tile. */
+/** The pad units on a side of a tile. */
 let size = 256
 
 let side = Int.toFloat(size)
+
+/** The cells for a pad unit of a new paper: the pixels of this screen, 1 to 3. */
+let ofScreen: unit => int = %raw(`() => Math.max(1, Math.min(3, Math.ceil((globalThis.devicePixelRatio ?? 1) - 0.01)))`)
 
 /** The pad units of strokes that empty a full brush. */
 let dry = 1500.
@@ -45,9 +51,9 @@ let thick = 0.02
 type lane = Board.lane = {color: option<Color.t>, amount: float}
 type brush = Board.brush = {color: option<Color.t>, load: float, amount?: float, lanes?: array<lane>, axis?: Gesture.spot}
 
-/** The picture that a soak gave a tile: `scale` pixels on a side of a
- * cell, in rows from the top, their colors multiplied by their alpha. */
-type crisp = {scale: int, mutable pixels: Uint8Array.t}
+/** The dry lines of a tile: a pixel for each cell, in rows from the top, their
+ * colors multiplied by their alpha. */
+type lines = {mutable pixels: Uint8Array.t}
 
 /** A tile on the GPU, as the engine knows it, or a picture there. */
 type handle
@@ -56,8 +62,8 @@ type handle
  * the dry lines by the alpha of the picture. */
 type lays = Dry | Hides
 
-/** A picture of a box of whole cells, from the cell (x, y), `columns` by
- * `rows` cells, with `scale` pixels on a side of a cell: its pixels in rows
+/** A picture of a box of the pad, from the unit (x, y), `columns` by
+ * `rows` units, with a pixel for each cell of the paper: its pixels in rows
  * from the top, their colors multiplied by their alpha. A view with an
  * engine gives the picture on the GPU, and no pixels. */
 type raster = {
@@ -114,14 +120,15 @@ type dab = {
 type wipe = {parts: array<part>, a: spot, b: spot, reach: float, opacity: float}
 
 /** The GPU side of the paper, given by a view. `brush` reads back the brush
- * that the GPU holds; `sends` gives it one. `reads` fills the cells, the
- * picture and the dry lines from a tile; `writes` sends them. `texel` reads one cell: its
+ * that the GPU holds; `sends` gives it one. `makes` takes the scale of the
+ * paper, and if the tile has dry lines. `reads` fills the cells and the
+ * dry lines from a tile; `writes` sends them. `texel` reads one cell: its
  * four floats. */
 type rec engine = {
-  makes: (~scale: option<int>, ~dry: option<int>) => handle,
+  makes: (~scale: int, ~dry: bool) => handle,
   copies: handle => handle,
-  reads: (handle, Float32Array.t, option<crisp>, option<crisp>) => unit,
-  writes: (handle, Float32Array.t, option<crisp>, option<crisp>) => unit,
+  reads: (handle, Float32Array.t, option<lines>) => unit,
+  writes: (handle, Float32Array.t, option<lines>) => unit,
   texel: (handle, int, int) => array<float>,
   bytes: handle => float,
   sends: brush => unit,
@@ -143,16 +150,16 @@ and gpu = {engine: engine, handle: handle, mutable stale: bool}
 
 /** `cells` holds four floats for each cell, in rows: the lightness, the
  * chroma, the hue and the amount. `version` changes with each change of the
- * tile, so a view sends only the tiles that changed. A soaked cell shows its
- * `crisp` pixels until a brush touches it. A tile on the GPU keeps its
+ * tile, so a view sends only the tiles that changed. `scale` is the scale of
+ * its paper. A tile on the GPU keeps its
  * cells there, and empty `cells` until it reads them back. */
 type tile = {
   column: int,
   row: int,
+  scale: int,
   mutable cells: Float32Array.t,
-  mutable crisp: option<crisp>,
   /** The dry lines, over the paint. */
-  mutable dry: option<crisp>,
+  mutable dry: option<lines>,
   mutable version: int,
   mutable gpu: option<gpu>,
 }
@@ -161,6 +168,8 @@ type tile = {
 /** The engine sits in a ref: a host may freeze the paper. */
 type t = {
   tiles: Dict.t<tile>,
+  /** The cells on a side of a pad unit. */
+  scale: ref<int>,
   engine: ref<option<engine>>,
   /** The lanes of a brush that mixes here: `Tune.lanes`, or `Tune.phoneLanes`. */
   mutable lanes: int,
@@ -181,7 +190,7 @@ type patch = Dict.t<option<tile>>
 @send external copyFloats: Float32Array.t => Float32Array.t = "slice"
 @send external copyBytes: Uint8Array.t => Uint8Array.t = "slice"
 
-let make = (~lanes=Tune.lanes, ~most=?): t => {tiles: Dict.make(), engine: ref(None), lanes, most, full: ref(false)}
+let make = (~scale=1, ~lanes=Tune.lanes, ~most=?): t => {tiles: Dict.make(), scale: ref(scale), engine: ref(None), lanes, most, full: ref(false)}
 
 /** The bare tiles that a brush may still wet, or none with no limit. */
 let roomOf = (paper: t) =>
@@ -225,12 +234,18 @@ let tilesIn = (box: Ink.bounds) => {
   found
 }
 
-let tileMade = (column, row) => {
+/** The cells on a side of a tile. */
+let wideOf = (scale: int) => size * scale
+
+/** The numbers that the cells of a tile hold. */
+let countOf = (scale: int) => 4 * wideOf(scale) * wideOf(scale)
+
+let tileMade = (column, row, ~scale=1) => {
   let tile = {
     column,
     row,
-    cells: Float32Array.fromLength(size * size * 4),
-    crisp: None,
+    scale,
+    cells: Float32Array.fromLength(countOf(scale)),
     dry: None,
     version: 0,
     gpu: None,
@@ -239,24 +254,34 @@ let tileMade = (column, row) => {
   tile
 }
 
-let cellCount = size * size * 4
-
 /** The cells of a tile on the CPU, read back from the GPU when they are
  * older there. */
 let cpu = (tile: tile) =>
   switch tile.gpu {
   | Some(gpu) if gpu.stale => {
-      if tile.cells->TypedArray.length != cellCount {
-        tile.cells = Float32Array.fromLength(cellCount)
+      let count = countOf(tile.scale)
+      if tile.cells->TypedArray.length != count {
+        tile.cells = Float32Array.fromLength(count)
       }
-      [tile.crisp, tile.dry]->Array.filterMap(one => one)->Array.forEach(crisp => {
-        let length = size * crisp.scale * size * crisp.scale * 4
-        if crisp.pixels->TypedArray.length != length {
-          crisp.pixels = Uint8Array.fromLength(length)
+      tile.dry->Option.forEach(dry =>
+        if dry.pixels->TypedArray.length != count {
+          dry.pixels = Uint8Array.fromLength(count)
         }
-      })
-      gpu.engine.reads(gpu.handle, tile.cells, tile.crisp, tile.dry)
+      )
+      gpu.engine.reads(gpu.handle, tile.cells, tile.dry)
       gpu.stale = false
+    }
+  | _ => ()
+  }
+
+/** The CPU lets go of the cells that the GPU holds: they are large, and come back
+ * when something reads them. */
+let rests = (tile: tile) =>
+  switch tile.gpu {
+  | Some(gpu) if !gpu.stale => {
+      gpu.stale = true
+      tile.cells = Float32Array.fromLength(0)
+      tile.dry->Option.forEach(dry => dry.pixels = Uint8Array.fromLength(0))
     }
   | _ => ()
   }
@@ -272,8 +297,8 @@ let gpuOf = (engine: engine, tile: tile) =>
   | Some(gpu) if sameEngine(gpu.engine, engine) => gpu
   | _ => {
       cpu(tile)
-      let handle = engine.makes(~scale=tile.crisp->Option.map(crisp => crisp.scale), ~dry=tile.dry->Option.map(dry => dry.scale))
-      engine.writes(handle, tile.cells, tile.crisp, tile.dry)
+      let handle = engine.makes(~scale=tile.scale, ~dry=tile.dry != None)
+      engine.writes(handle, tile.cells, tile.dry)
       let gpu = {engine, handle, stale: false}
       tile.gpu = Some(gpu)
       gpu
@@ -295,8 +320,8 @@ let forgets = (paper: t) => {
   paper.tiles->Dict.forEach(tile =>
     switch tile.gpu {
     | Some(gpu) => {
-        if gpu.stale || tile.cells->TypedArray.length != cellCount {
-          tile.cells = Float32Array.fromLength(cellCount)
+        if gpu.stale || tile.cells->TypedArray.length != countOf(tile.scale) {
+          tile.cells = Float32Array.fromLength(countOf(tile.scale))
         }
         if gpu.stale {
           tile.dry = None
@@ -310,7 +335,7 @@ let forgets = (paper: t) => {
   paper.engine := None
 }
 
-let copyPicture = (one: crisp) => {...one, pixels: copyBytes(one.pixels)}
+let copyLines = (one: lines): lines => {pixels: copyBytes(one.pixels)}
 
 /** A copy of a tile: on the GPU, a copy of its textures, with its cells
  * read back only when something asks for them. */
@@ -319,25 +344,35 @@ let copy = (tile: tile) =>
   | Some(gpu) => {
       ...tile,
       cells: gpu.stale ? Float32Array.fromLength(0) : copyFloats(tile.cells),
-      crisp: tile.crisp->Option.map(copyPicture),
-      dry: tile.dry->Option.map(copyPicture),
+      dry: tile.dry->Option.map(copyLines),
       gpu: Some({...gpu, handle: gpu.engine.copies(gpu.handle)}),
     }
   | None => {
       ...tile,
       cells: copyFloats(tile.cells),
-      crisp: tile.crisp->Option.map(copyPicture),
-      dry: tile.dry->Option.map(copyPicture),
+      dry: tile.dry->Option.map(copyLines),
     }
   }
 
 let floor = value => Math.floor(value)->Float.toInt
 
 /** The key, column and row of the tile of a cell, and the cell's index in it. */
-let place = (cx, cy) => {
-  let column = floor(Int.toFloat(cx) /. side)
-  let row = floor(Int.toFloat(cy) /. side)
-  (keyOf(column, row), (cy - row * size) * size + cx - column * size, column, row)
+let place = (paper: t, cx, cy) => {
+  let wide = wideOf(paper.scale.contents)
+  let column = floor(Int.toFloat(cx) /. Int.toFloat(wide))
+  let row = floor(Int.toFloat(cy) /. Int.toFloat(wide))
+  (keyOf(column, row), (cy - row * wide) * wide + cx - column * wide, column, row)
+}
+
+/** A place of the pad, in cells. */
+let inCells = (paper: t, p: spot): spot => {
+  let k = Int.toFloat(paper.scale.contents)
+  {x: p.x *. k, y: p.y *. k}
+}
+
+let boxInCells = (paper: t, box: Ink.bounds): Ink.bounds => {
+  let k = Int.toFloat(paper.scale.contents)
+  {left: box.left *. k, top: box.top *. k, right: box.right *. k, bottom: box.bottom *. k}
 }
 
 let colorOf = (tile: tile, index): Color.t => {
@@ -349,7 +384,7 @@ let colorOf = (tile: tile, index): Color.t => {
 let amountOf = (tile: tile, index) => tile.cells->float(4 * index + 3)
 
 let cellAt = (paper: t, cx, cy) => {
-  let (key, index, _, _) = place(cx, cy)
+  let (key, index, _, _) = place(paper, cx, cy)
   paper.tiles->Dict.get(key)->Option.map(tile => (tile, index))
 }
 
@@ -357,45 +392,26 @@ let amountAt = (paper: t, cx, cy) => cellAt(paper, cx, cy)->Option.mapOr(0., ((t
 
 /** The paint at a point: its color and its amount, or none on bare paper.
  * A tile on the GPU gives the one cell. */
-let at = (paper: t, p: spot) =>
+let at = (paper: t, p: spot) => {
+  let p = inCells(paper, p)
   switch cellAt(paper, floor(p.x), floor(p.y)) {
-  | Some(({gpu: Some(gpu)}, index)) if gpu.stale =>
-    switch gpu.engine.texel(gpu.handle, mod(index, size), index / size) {
+  | Some(({gpu: Some(gpu), scale}, index)) if gpu.stale =>
+    switch gpu.engine.texel(gpu.handle, mod(index, wideOf(scale)), index / wideOf(scale)) {
     | [l, c, h, amount] if amount > 0. => Some(({l, c, h}: Color.t), amount)
     | _ => None
     }
   | Some((tile, index)) if amountOf(tile, index) > 0. => Some((colorOf(tile, index), amountOf(tile, index)))
   | _ => None
   }
-
-/** A picture has a pixel in this cell. */
-let shows = (picture: option<crisp>, index) =>
-  picture->Option.mapOr(false, ({scale, pixels}) => {
-    let wide = size * scale
-    let x = mod(index, size) * scale
-    let y = index / size * scale
-    let found = ref(false)
-    for v in 0 to scale - 1 {
-      for u in 0 to 4 * scale - 1 {
-        if pixels->byte(4 * ((y + v) * wide + x) + u) != 0 {
-          found := true
-        }
-      }
-    }
-    found.contents
-  })
-
-/** A soaked cell that no brush touched yet: its picture has a pixel. */
-let crisped = (tile: tile, index) => shows(tile.crisp, index)
+}
 
 /** A cell with a dry line on it. */
-let dried = (tile: tile, index) => shows(tile.dry, index)
+let dried = (tile: tile, index) => tile.dry->Option.mapOr(false, ({pixels}) => pixels->byte(4 * index + 3) != 0)
 
 /** The bytes that a cell shows: its color in sRGB, fitted, with its amount
- * as alpha, multiplied in, and nothing while its picture shows. The view's
- * shader draws the same. */
+ * as alpha, multiplied in. The view's shader draws the same. */
 let screenBytes = (tile: tile, index) => {
-  let amount = crisped(tile, index) ? 0. : amountOf(tile, index)
+  let amount = amountOf(tile, index)
   let shown = Color.shown(colorOf(tile, index))
   let toByte = value => Math.round(value *. 255.)->Float.toInt
   [
@@ -409,7 +425,7 @@ let screenBytes = (tile: tile, index) => {
 /** A brush may paint on this cell. */
 let takesCell = (paper: t, cx, cy) =>
   paper.most == None || {
-    let (key, _, _, _) = place(cx, cy)
+    let (key, _, _, _) = place(paper, cx, cy)
     hasRoom(paper, key)
   }
 
@@ -417,7 +433,7 @@ let takesCell = (paper: t, cx, cy) =>
  * it was before the first change, and made when the cell has none. A key
  * the patch holds is kept once, also when it holds no tile. */
 let writable = (paper: t, kept: patch, cx, cy, ~before=kept) => {
-  let (key, index, column, row) = place(cx, cy)
+  let (key, index, column, row) = place(paper, cx, cy)
   let had = paper.tiles->Dict.get(key)
   if !(kept->Dict.has(key)) {
     kept->Dict.set(key, had->Option.map(copy))
@@ -428,28 +444,20 @@ let writable = (paper: t, kept: patch, cx, cy, ~before=kept) => {
   switch had {
   | Some(tile) => (tile, index)
   | None => {
-      let tile = tileMade(column, row)
+      let tile = tileMade(column, row, ~scale=paper.scale.contents)
       paper.tiles->Dict.set(key, tile)
       (tile, index)
     }
   }
 }
 
-/** The pixels of a picture in this cell go. */
-let blanks = (picture: option<crisp>, index) =>
-  picture->Option.forEach(({scale, pixels}) => {
-    let wide = size * scale
-    let x = mod(index, size) * scale
-    let y = index / size * scale
-    for v in 0 to scale - 1 {
-      for u in 0 to 4 * scale - 1 {
-        pixels->setByte(4 * ((y + v) * wide + x) + u, 0)
-      }
+/** The dry lines of a cell go. */
+let blanks = (tile: tile, index) =>
+  tile.dry->Option.forEach(({pixels}) =>
+    for k in 0 to 3 {
+      pixels->setByte(4 * index + k, 0)
     }
-  })
-
-/** The pixels of a cell's picture go: the cell shows its own paint. */
-let uncrisps = (tile: tile, index) => blanks(tile.crisp, index)
+  )
 
 /** Paint laid over a cell, by this share, covers its dry lines. As
  * `capped`, a whole stroke covers them by its opacity at most, from `old`,
@@ -457,22 +465,17 @@ let uncrisps = (tile: tile, index) => blanks(tile.crisp, index)
  * (Anna, 2026-12-25). Refused: the modes 1 to 8 that left the lines on top. */
 let hides = (tile: tile, index, share, ~old: option<tile>=?, ~opacity=1.) =>
   switch tile.dry {
-  | Some({scale, pixels}) if share >= trace => {
+  | Some({pixels}) if share >= trace => {
       let before = switch old {
-      | Some({dry: Some(dry)}) if dry.scale == scale => dry.pixels
+      | Some({dry: Some(dry)}) => dry.pixels
       | _ => pixels
       }
-      let wide = size * scale
-      let x = mod(index, size) * scale
-      let y = index / size * scale
-      for v in 0 to scale - 1 {
-        for u in 0 to 4 * scale - 1 {
-          let at = 4 * ((y + v) * wide + x) + u
-          let had = pixels->byte(at)
-          if had > 0 {
-            let left = Math.max(Int.toFloat(had) *. (1. -. share), Int.toFloat(before->byte(at)) *. (1. -. opacity))
-            pixels->setByte(at, Math.Int.min(had, Math.floor(left +. 0.001)->Float.toInt))
-          }
+      for k in 0 to 3 {
+        let at = 4 * index + k
+        let had = pixels->byte(at)
+        if had > 0 {
+          let left = Math.max(Int.toFloat(had) *. (1. -. share), Int.toFloat(before->byte(at)) *. (1. -. opacity))
+          pixels->setByte(at, Math.Int.min(had, Math.floor(left +. 0.001)->Float.toInt))
         }
       }
     }
@@ -491,7 +494,6 @@ let tileBefore = (before: patch, tile: tile) =>
   })
 
 let sets = (tile: tile, index, color: Color.t, amount) => {
-  uncrisps(tile, index)
   tile.cells->setFloat(4 * index, color.l)
   tile.cells->setFloat(4 * index + 1, color.c)
   tile.cells->setFloat(4 * index + 2, color.h)
@@ -500,8 +502,7 @@ let sets = (tile: tile, index, color: Color.t, amount) => {
 }
 
 let empties = (tile: tile, index) => {
-  uncrisps(tile, index)
-  blanks(tile.dry, index)
+  blanks(tile, index)
   for k in 0 to 3 {
     tile.cells->setFloat(4 * index + k, 0.)
   }
@@ -513,7 +514,7 @@ let mix = (a, b, t) => a +. (b -. a) *. t
 /** The paint of a cell as it was before the stroke, from the tiles that
  * `before` kept: a cell of a tile it does not hold is as it is now. */
 let beforeAt = (paper: t, before: patch, cx, cy) => {
-  let (key, index, _, _) = place(cx, cy)
+  let (key, index, _, _) = place(paper, cx, cy)
   // A key that holds no tile reads as none: `has` tells it from a key that
   // is not there.
   switch before->Dict.get(key) {
@@ -560,6 +561,12 @@ let capped = (mixed: Color.t, amount, ~had, ~paint, ~old: (Color.t, float), ~opa
   }
 
 let blank: Color.t = {l: 0., c: 0., h: 0.}
+
+/** The radius of a brush in cells. A touch reaches half a cell past it, so it is
+ * half a cell less than half the width, and the thinnest brush draws a line of
+ * one pixel (Anna, 2026-12-29). */
+let thinnest = 0.25
+let radiusOf = (paper: t, radius) => Math.max(radius *. Int.toFloat(paper.scale.contents) -. 0.5, thinnest)
 
 /** The place in front of a brush that this pass did not touch yet. */
 let frontOf = (p: spot, way: spot, radius, ~reach): spot => {
@@ -676,7 +683,7 @@ let gathered = (brush: brush): brush =>
     }
   }
 
-/** One touch of the brush at p, of this radius, that spends `cost` of its
+/** One touch of the brush at p, in cells, of this radius, that spends `cost` of its
  * load, by the rule of the board (Anna, 2026-12-22: the paper kept layers).
  * On paint, a full brush covers the cell, and a brush with less paint mixes
  * into it, the less the farther from the center. On bare paper, it lays its
@@ -696,6 +703,8 @@ let gathered = (brush: brush): brush =>
  * smudge that drags each cell under it, in place of a smudge that works well on
  * ink. */
 let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~nib=Nib.round, ~ahead=p, ~from=p, ~way: option<spot>=?, ~axis: option<spot>=?, ~cost, ~opacity, ~mode=0, ~model: Tune.model=Tune.model, ~within=?, ~before=kept) => {
+  let r = Math.max(radius, thinnest)
+  let model = {...model, rim: Tune.rimAt(model.rim, ~radius=r)}
   let {fill, pick, ink} = model
   let inside = (cx, cy) =>
     within->Option.mapOr(true, (box: Ink.bounds) => {
@@ -703,7 +712,6 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~nib=Nib.round
       let y = Int.toFloat(cy) +. 0.5
       x > box.left && x < box.right && y > box.top && y < box.bottom
     })
-  let r = Math.max(radius, 0.8)
   let {color, load} = brush
   let shape = Tune.shapeAt(model, ~load)
   // The paint under the brush that it picks up: under its center, or, with
@@ -946,9 +954,12 @@ let gpuParts = (paper: t, engine: engine, kept: patch, x0, y0, x1, y1, ~within: 
   let x1 = Math.Int.min(x1, Math.ceil(within.right)->Float.toInt + 1)
   let y1 = Math.Int.min(y1, Math.ceil(within.bottom)->Float.toInt + 1)
   let parts = []
+  let scale = paper.scale.contents
+  let wide = wideOf(scale)
+  let of_ = value => floor(Int.toFloat(value) /. Int.toFloat(wide))
   if x0 <= x1 && y0 <= y1 {
-    for row in floor(Int.toFloat(y0) /. side) to floor(Int.toFloat(y1) /. side) {
-      for column in floor(Int.toFloat(x0) /. side) to floor(Int.toFloat(x1) /. side) {
+    for row in of_(y0) to of_(y1) {
+      for column in of_(x0) to of_(x1) {
         let key = keyOf(column, row)
         let had = paper.tiles->Dict.get(key)
         let tile = switch had {
@@ -958,11 +969,11 @@ let gpuParts = (paper: t, engine: engine, kept: patch, x0, y0, x1, y1, ~within: 
             let tile = {
               column,
               row,
+              scale,
               cells: Float32Array.fromLength(0),
-              crisp: None,
               dry: None,
               version: 0,
-              gpu: Some({engine, handle: engine.makes(~scale=None, ~dry=None), stale: true}),
+              gpu: Some({engine, handle: engine.makes(~scale, ~dry=false), stale: true}),
             }
             paper.tiles->Dict.set(key, tile)
             Some(tile)
@@ -983,10 +994,10 @@ let gpuParts = (paper: t, engine: engine, kept: patch, x0, y0, x1, y1, ~within: 
             before: beforeOf(engine, before, key, Some(gpu.handle)),
             column,
             row,
-            x0: Math.Int.max(x0 - column * size, 0),
-            y0: Math.Int.max(y0 - row * size, 0),
-            x1: Math.Int.min(x1 - column * size, size - 1),
-            y1: Math.Int.min(y1 - row * size, size - 1),
+            x0: Math.Int.max(x0 - column * wide, 0),
+            y0: Math.Int.max(y0 - row * wide, 0),
+            x1: Math.Int.min(x1 - column * wide, wide - 1),
+            y1: Math.Int.min(y1 - row * wide, wide - 1),
           })
         })
       }
@@ -998,7 +1009,7 @@ let gpuParts = (paper: t, engine: engine, kept: patch, x0, y0, x1, y1, ~within: 
 /** The tiles on the GPU under a box of cells. */
 let gpuUnder = (paper: t, engine: engine, x0, y0, x1, y1, ~before: patch): array<under> => {
   let found = []
-  let at = value => floor(Int.toFloat(value) /. side)
+  let at = value => floor(Int.toFloat(value) /. Int.toFloat(wideOf(paper.scale.contents)))
   for row in at(y0) to at(y1) {
     for column in at(x0) to at(x1) {
       let key = keyOf(column, row)
@@ -1041,8 +1052,8 @@ let axisAfter = (axis: option<spot>, from: spot, p: spot, ~radius): option<spot>
 let same = (held: brush, brush: brush) => held.load == brush.load && held.color == brush.color && held.amount == brush.amount
 
 /** The brush from a to b, its radius going from `radii`'s first to its
- * second, with a touch every third of the radius and at least every half
- * unit. A dot takes six touches, so it is as strong as a line, and costs as
+ * second, all in pad units, with a touch every third of the radius and at least
+ * every half cell. A dot takes six touches, so it is as strong as a line, and costs as
  * one unit. Each touch takes from the load, unless the brush never `dries`.
  * No cell out of the box `within` takes paint. Answers the brush at b.
  * `before` holds the tiles as they were before the whole stroke, for its
@@ -1051,15 +1062,20 @@ let same = (held: brush, brush: brush) => held.load == brush.load && held.color 
  * holds the load the touches spent, and `settled` reads the brush back. */
 let stroke = (paper: t, kept: patch, brush: brush, a: spot, b: spot, ~radii, ~nib=Nib.round, ~opacity, ~mode=0, ~model: Tune.model=Tune.model, ~dries=true, ~within=?, ~before=kept) => {
   let {shape, fill, pick, rim} = model
-  let (first, last) = radii
+  let units = Math.hypot(b.x -. a.x, b.y -. a.y)
+  // A wide brush spends less of its load for the same way.
+  // A still pen spends as slowly at each width, so a rest finds a full brush full.
+  let costAt = (count, t) => {
+    let radius = mix(Pair.first(radii), Pair.second(radii), t)
+    !dries ? 0. : units > 0. ? units /. Int.toFloat(count) /. Tune.lengthOf(model, ~radius) : 1. /. Int.toFloat(count) /. (0.6 *. model.long)
+  }
+  let (first, last) = (radiusOf(paper, Pair.first(radii)), radiusOf(paper, Pair.second(radii)))
+  let (a, b) = (inCells(paper, a), inCells(paper, b))
+  let within = within->Option.map(boxInCells(paper, _))
   let length = Math.hypot(b.x -. a.x, b.y -. a.y)
   let step = Math.max(0.5, Math.min(first, last) *. Nib.spacing(nib, model.spacing))
   let count = length > 0. ? Math.ceil(length /. step)->Float.toInt : 6
   let front = length > 0. ? 2. /. length : 0.
-  // A wide brush spends less of its load for the same way.
-  // A still pen spends as slowly at each width, so a rest finds a full brush full.
-  let costAt = radius =>
-    !dries ? 0. : length > 0. ? length /. Int.toFloat(count) /. Tune.lengthOf(model, ~radius) : 1. /. Int.toFloat(count) /. (0.6 *. model.long)
   let at = t => ({x: mix(a.x, b.x, t), y: mix(a.y, b.y, t)}: spot)
   let way: option<spot> = length > 0. ? Some({x: (b.x -. a.x) /. length, y: (b.y -. a.y) /. length}) : None
   let axis = ref(brush.axis)
@@ -1070,8 +1086,8 @@ let stroke = (paper: t, kept: patch, brush: brush, a: spot, b: spot, ~radii, ~ni
         let t = Int.toFloat(k) /. Int.toFloat(count)
         let radius = mix(first, last, t)
         let from = at(Int.toFloat(k - 1) /. Int.toFloat(count))
-        axis := axisAfter(axis.contents, from, at(t), ~radius=Math.max(radius, 0.8))
-        brush := dab(paper, kept, brush.contents, at(t), ~radius, ~nib, ~way?, ~axis=?(way == None ? None : axis.contents), ~ahead=at(t +. front *. (radius +. 1.)), ~from, ~cost=costAt(radius), ~opacity, ~mode, ~model, ~within?, ~before)
+        axis := axisAfter(axis.contents, from, at(t), ~radius)
+        brush := dab(paper, kept, brush.contents, at(t), ~radius, ~nib, ~way?, ~axis=?(way == None ? None : axis.contents), ~ahead=at(t +. front *. (radius +. 1.)), ~from, ~cost=costAt(count, t), ~opacity, ~mode, ~model, ~within?, ~before)
       }
       {...brush.contents, axis: ?axis.contents}
     }
@@ -1084,14 +1100,14 @@ let stroke = (paper: t, kept: patch, brush: brush, a: spot, b: spot, ~radii, ~ni
       let touches = []
       let spent = ref(0.)
       for k in 1 to count {
-        spent := spent.contents +. costAt(mix(first, last, Int.toFloat(k) /. Int.toFloat(count)))
+        spent := spent.contents +. costAt(count, Int.toFloat(k) /. Int.toFloat(count))
       }
       let left = Math.max(0., brush.load -. spent.contents)
       // A full brush reads the paint under its center only.
       let laned = model.smudges || left < Tune.mixed
       for k in 1 to count {
         let t = Int.toFloat(k) /. Int.toFloat(count)
-        let radius = Math.max(mix(first, last, t), 0.8)
+        let radius = mix(first, last, t)
         let p = at(t)
         let from = at(Int.toFloat(k - 1) /. Int.toFloat(count))
         axis := axisAfter(axis.contents, from, p, ~radius)
@@ -1110,7 +1126,7 @@ let stroke = (paper: t, kept: patch, brush: brush, a: spot, b: spot, ~radii, ~ni
           ~within,
           ~before,
         )
-        touches->Array.push({parts, p, from, radius, cost: costAt(mix(first, last, t)), opacity, mode, shape, fill, pick, rim, nib, smudges: model.smudges, within, axis: line, tiles, laned})
+        touches->Array.push({parts, p, from, radius, cost: costAt(count, t), opacity, mode, shape, fill, pick, rim, nib, smudges: model.smudges, within, axis: line, tiles, laned})
       }
       engine.dabs(touches)
       let answer = {...brush, load: left, axis: ?axis.contents}
@@ -1160,34 +1176,27 @@ let settled = (paper: t, brush: brush) =>
   | brush => brush
   }
 
-/** The picture of a cell keeps this share of what it had before the
- * stroke, if it shows more. Rounded down, so a faint one goes. */
-let fades = (picture: option<crisp>, old: option<crisp>, index, left) =>
-  picture->Option.forEach(({scale, pixels}) => {
-    let before = switch old {
-    | Some(old) if old.scale == scale => old.pixels
-    | _ => pixels
-    }
-    let wide = size * scale
-    let x = mod(index, size) * scale
-    let y = index / size * scale
-    for v in 0 to scale - 1 {
-      for u in 0 to 4 * scale - 1 {
-        let at = 4 * ((y + v) * wide + x) + u
-        let faded = Math.floor(Int.toFloat(before->byte(at)) *. left +. 0.001)->Float.toInt
-        pixels->setByte(at, Math.Int.min(pixels->byte(at), faded))
-      }
+/** The dry lines of a cell keep this share of what they had before the
+ * stroke, if they show more. Rounded down, so a faint one goes. */
+let fades = (dry: option<lines>, old: option<lines>, index, left) =>
+  dry->Option.forEach(({pixels}) => {
+    let before = old->Option.mapOr(pixels, old => old.pixels)
+    for k in 0 to 3 {
+      let at = 4 * index + k
+      let faded = Math.floor(Int.toFloat(before->byte(at)) *. left +. 0.001)->Float.toInt
+      pixels->setByte(at, Math.Int.min(pixels->byte(at), faded))
     }
   })
 
-/** The eraser from a to b, in its band of this width. At 100%, the cells
+/** The eraser from a to b, in its band of this width, in pad units. At 100%, the cells
  * whose center is in it go bare: the band is at least one cell wide on each
  * side. Under it, a cell keeps a share of the paint it had in `before`, the
  * paper before the stroke, so a stroke takes off its opacity at most, however
  * often it comes back, and a second stroke takes more (Anna, 2026-12-26). The
  * edge gets softer as the opacity goes down: see `Tune.erases`. */
 let wipe = (paper: t, kept: patch, a: spot, b: spot, ~width, ~opacity=1., ~before=kept) => {
-  let radius = Math.max(width /. 2., 1.)
+  let radius = Math.max(width *. Int.toFloat(paper.scale.contents) /. 2., 1.)
+  let (a, b) = (inCells(paper, a), inCells(paper, b))
   let reach = opacity < 1. ? radius +. Tune.eraserRim : radius
   switch paper.engine.contents {
   | Some(engine) => {
@@ -1222,7 +1231,6 @@ let wipe = (paper: t, kept: patch, a: spot, b: spot, ~width, ~opacity=1., ~befor
             let (tile, index) = writable(paper, kept, cx, cy, ~before)
             let old = tileBefore(before, tile)
             let amount = Math.min(amountOf(tile, index), beforeAt(paper, before, cx, cy)->Pair.second *. left)
-            fades(tile.crisp, old->Option.flatMap(old => old.crisp), index, left)
             fades(tile.dry, old->Option.flatMap(old => old.dry), index, left)
             tile.cells->setFloat(4 * index + 3, amount < trace ? 0. : amount)
             changes(tile)
@@ -1243,6 +1251,8 @@ let wipe = (paper: t, kept: patch, a: spot, b: spot, ~width, ~opacity=1., ~befor
 let fills = (paper: t, kept: patch, outline: array<spot>, brush: brush, ~opacity, ~mode=0, ~model: Tune.model=Tune.model, ~within=?, ~before=kept) =>
   switch (brush.color, outline->Array.length >= 3) {
   | (Some(paint), true) => {
+      let outline = outline->Array.map(inCells(paper, _))
+      let within = within->Option.map(boxInCells(paper, _))
       let xs = outline->Array.map(p => p.x)
       let ys = outline->Array.map(p => p.y)
       let x0 = floor(Math.minMany(xs))
@@ -1281,8 +1291,9 @@ let fills = (paper: t, kept: patch, outline: array<spot>, brush: brush, ~opacity
       }
       // The tiles on the GPU come back to the CPU first.
       let touched = Dict.make()
-      for row in floor(Int.toFloat(y0) /. side) to floor(Int.toFloat(y1) /. side) {
-        for column in floor(Int.toFloat(x0) /. side) to floor(Int.toFloat(x1) /. side) {
+      let of_ = value => floor(Int.toFloat(value) /. Int.toFloat(wideOf(paper.scale.contents)))
+      for row in of_(y0) to of_(y1) {
+        for column in of_(x0) to of_(x1) {
           paper.tiles->Dict.get(keyOf(column, row))->Option.forEach(tile => cpu(tile))
         }
       }
@@ -1324,7 +1335,7 @@ let fills = (paper: t, kept: patch, outline: array<spot>, brush: brush, ~opacity
       touched->Dict.forEach(tile =>
         switch tile.gpu {
         | Some(gpu) => {
-            gpu.engine.writes(gpu.handle, tile.cells, tile.crisp, tile.dry)
+            gpu.engine.writes(gpu.handle, tile.cells, tile.dry)
             gpu.stale = false
           }
         | None => ()
@@ -1348,17 +1359,12 @@ let swaps = (paper: t, patch: patch): patch => {
   replaced
 }
 
-/** The bytes of a tile that a patch copied: four floats for each cell. */
-let tileBytes = Int.toFloat(size * size * 16)
-
-/** The bytes of a tile, its picture too: on the GPU, its textures. */
+/** The bytes of a tile that a patch copied, with its dry lines: on the GPU, its
+ * textures. */
 let bytesOf = (tile: tile) =>
   switch tile.gpu {
   | Some(gpu) => gpu.engine.bytes(gpu.handle)
-  | None => {
-      let weight = one => one->Option.mapOr(0., (one: crisp) => Int.toFloat(one.pixels->TypedArray.length))
-      tileBytes +. weight(tile.crisp) +. weight(tile.dry)
-    }
+  | None => Int.toFloat(countOf(tile.scale) * (tile.dry == None ? 4 : 5))
   }
 
 /** The bytes that a patch keeps: a tile the change made keeps none. */
@@ -1366,52 +1372,35 @@ let weightOf = (patch: patch) =>
   patch->Dict.valuesToArray->Array.reduce(0., (sum, tile) => sum +. tile->Option.mapOr(0., bytesOf))
 
 
-/** The cells of a picture take its paint: each cell the mean of its pixels,
- * which a brush mixes, and the pixels themselves, which the cell shows
- * until a brush touches it. The picture replaces the paint of its box.
- * A picture on the GPU soaks there, with the engine. */
+/** The tiles that a picture changed go to the GPU again. */
+let sendsAgain = (touched: Dict.t<tile>) =>
+  touched->Dict.forEach(tile => {
+    tile.gpu->Option.forEach(gpu => gpu.engine.writes(gpu.handle, tile.cells, tile.dry))
+    changes(tile)
+  })
+
+/** Each cell of the box takes the color of its pixel in the picture. The
+ * picture replaces the paint of its box. A picture on the GPU soaks there, with
+ * the engine. */
 let soaksHere = (paper: t, kept: patch, raster: raster) => {
-  let {scale} = raster
+  let scale = paper.scale.contents
   let wide = raster.columns * scale
-  let side = size * scale
   let touched = Dict.make()
-  for cy in 0 to raster.rows - 1 {
-    for cx in 0 to raster.columns - 1 {
-      let (tile, index) = writable(paper, kept, raster.x + cx, raster.y + cy)
+  for cy in 0 to raster.rows * scale - 1 {
+    for cx in 0 to wide - 1 {
+      let (tile, index) = writable(paper, kept, raster.x * scale + cx, raster.y * scale + cy)
       cpu(tile)
-      let pixels = switch tile.crisp {
-      | Some(crisp) if crisp.scale == scale => crisp.pixels
-      | _ => {
-          let pixels = Uint8Array.fromLength(side * side * 4)
-          tile.crisp = Some({scale, pixels})
-          pixels
-        }
-      }
       touched->Dict.set(keyOf(tile.column, tile.row), tile)
-      let (r, g, b, a) = (ref(0), ref(0), ref(0), ref(0))
-      let x = mod(index, size) * scale
-      let y = index / size * scale
-      for v in 0 to scale - 1 {
-        for u in 0 to scale - 1 {
-          let from = 4 * ((cy * scale + v) * wide + cx * scale + u)
-          let to = 4 * ((y + v) * side + x + u)
-          for k in 0 to 3 {
-            pixels->setByte(to + k, raster.pixels->byte(from + k))
-          }
-          r := r.contents + raster.pixels->byte(from)
-          g := g.contents + raster.pixels->byte(from + 1)
-          b := b.contents + raster.pixels->byte(from + 2)
-          a := a.contents + raster.pixels->byte(from + 3)
-        }
-      }
-      let amount = Int.toFloat(a.contents) /. Int.toFloat(scale * scale * 255)
+      let at = k => raster.pixels->byte(4 * (cy * wide + cx) + k)
+      let alpha = at(3)
+      let amount = Int.toFloat(alpha) /. 255.
       if amount < trace {
         for k in 0 to 3 {
           tile.cells->setFloat(4 * index + k, 0.)
         }
       } else {
-        let unmultiplied = channel => Math.Int.min(255, channel * 255 / a.contents)
-        let color = Color.ofBytes(unmultiplied(r.contents), unmultiplied(g.contents), unmultiplied(b.contents))
+        let unmultiplied = k => Math.Int.min(255, at(k) * 255 / alpha)
+        let color = Color.ofBytes(unmultiplied(0), unmultiplied(1), unmultiplied(2))
         tile.cells->setFloat(4 * index, color.l)
         tile.cells->setFloat(4 * index + 1, color.c)
         tile.cells->setFloat(4 * index + 2, color.h)
@@ -1419,34 +1408,16 @@ let soaksHere = (paper: t, kept: patch, raster: raster) => {
       }
     }
   }
-  touched
-  ->Dict.valuesToArray
-  ->Array.forEach(tile => {
-    // A tile on the GPU takes its new cells and picture there.
-    tile.gpu->Option.forEach(gpu => gpu.engine.writes(gpu.handle, tile.cells, tile.crisp, tile.dry))
-    changes(tile)
-  })
+  sendsAgain(touched)
 }
 
-/** The dry lines of a tile at this sharpness: made clear when it has none,
- * and each pixel from the nearest one when the sharpness changes. */
-let drawn = (tile: tile, scale) =>
+/** The dry lines of a tile: made clear when it has none. */
+let drawn = (tile: tile) =>
   switch tile.dry {
-  | Some(dry) if dry.scale == scale => dry.pixels
-  | old => {
-      let wide = size * scale
-      let pixels = Uint8Array.fromLength(wide * wide * 4)
-      old->Option.forEach(old =>
-        for y in 0 to wide - 1 {
-          for x in 0 to wide - 1 {
-            for k in 0 to 3 {
-              let from = 4 * (y * old.scale / scale * size * old.scale + x * old.scale / scale) + k
-              pixels->setByte(4 * (y * wide + x) + k, old.pixels->byte(from))
-            }
-          }
-        }
-      )
-      tile.dry = Some({scale, pixels})
+  | Some({pixels}) => pixels
+  | None => {
+      let pixels = Uint8Array.fromLength(countOf(tile.scale))
+      tile.dry = Some({pixels: pixels})
       pixels
     }
   }
@@ -1454,70 +1425,60 @@ let drawn = (tile: tile, scale) =>
 /** The dry lines of a picture go over those of the tiles, or its paint
  * covers them. The paint of the cells stays as it is. */
 let driesHere = (paper: t, kept: patch, raster: raster, lays: lays) => {
-  let {scale} = raster
+  let scale = paper.scale.contents
   let wide = raster.columns * scale
   let touched = Dict.make()
-  for cy in 0 to raster.rows - 1 {
-    for cx in 0 to raster.columns - 1 {
-      let (x, y) = (raster.x + cx, raster.y + cy)
+  for cy in 0 to raster.rows * scale - 1 {
+    for cx in 0 to wide - 1 {
+      let (x, y) = (raster.x * scale + cx, raster.y * scale + cy)
       if lays == Dry || cellAt(paper, x, y)->Option.mapOr(false, ((tile, _)) => tile.dry != None) {
         let (tile, index) = writable(paper, kept, x, y)
         cpu(tile)
-        let pixels = drawn(tile, scale)
+        let pixels = drawn(tile)
         touched->Dict.set(keyOf(tile.column, tile.row), tile)
-        for v in 0 to scale - 1 {
-          for u in 0 to scale - 1 {
-            let from = 4 * ((cy * scale + v) * wide + cx * scale + u)
-            let to = 4 * ((index / size * scale + v) * size * scale + mod(index, size) * scale + u)
-            let left = 255 - raster.pixels->byte(from + 3)
-            if left < 255 {
-              for k in 0 to 3 {
-                let over = lays == Dry ? raster.pixels->byte(from + k) : 0
-                pixels->setByte(to + k, Math.Int.min(255, over + (pixels->byte(to + k) * left + 127) / 255))
-              }
-            }
+        let from = 4 * (cy * wide + cx)
+        let left = 255 - raster.pixels->byte(from + 3)
+        if left < 255 {
+          for k in 0 to 3 {
+            let over = lays == Dry ? raster.pixels->byte(from + k) : 0
+            pixels->setByte(4 * index + k, Math.Int.min(255, over + (pixels->byte(4 * index + k) * left + 127) / 255))
           }
         }
       }
     }
   }
-  touched
-  ->Dict.valuesToArray
-  ->Array.forEach(tile => {
-    tile.gpu->Option.forEach(gpu => gpu.engine.writes(gpu.handle, tile.cells, tile.crisp, tile.dry))
-    changes(tile)
-  })
+  sendsAgain(touched)
 }
 
 let soaks = (paper: t, kept: patch, raster: raster) =>
   switch (paper.engine.contents, raster.picture) {
   | (Some(engine), Some(_)) => {
+      let scale = paper.scale.contents
       let parts = gpuParts(
         paper,
         engine,
         kept,
-        raster.x,
-        raster.y,
-        raster.x + raster.columns - 1,
-        raster.y + raster.rows - 1,
+        raster.x * scale,
+        raster.y * scale,
+        (raster.x + raster.columns) * scale - 1,
+        (raster.y + raster.rows) * scale - 1,
         ~within=everywhere,
         ~existing=raster.lays == Some(Hides),
         // The pad chose the lines that have room: no picture is cut.
         ~limited=false,
       )
-      // The tiles know the scale of their picture; its pixels are on the GPU.
-      parts->Array.forEach(part =>
-        paper.tiles
-        ->Dict.get(keyOf(part.column, part.row))
-        ->Option.forEach(tile =>
-          switch (raster.lays, tile.crisp, tile.dry) {
-          | (None, Some({scale}), _) | (Some(Dry), _, Some({scale})) if scale == raster.scale => ()
-          | (None, _, _) => tile.crisp = Some({scale: raster.scale, pixels: Uint8Array.fromLength(0)})
-          | (Some(Dry), _, _) => tile.dry = Some({scale: raster.scale, pixels: Uint8Array.fromLength(0)})
-          | (Some(Hides), _, _) => ()
-          }
+      // The tiles know that they have dry lines; the pixels are on the GPU.
+      if raster.lays == Some(Dry) {
+        parts->Array.forEach(part =>
+          paper.tiles
+          ->Dict.get(keyOf(part.column, part.row))
+          ->Option.forEach(tile =>
+            if tile.dry == None {
+              tile.dry = Some({pixels: Uint8Array.fromLength(0)})
+            }
+          )
         )
-      )
+      }
       engine.soaks(parts, raster)
     }
   | _ =>
@@ -1527,100 +1488,102 @@ let soaks = (paper: t, kept: patch, raster: raster) =>
     }
   }
 
-/** A picture at another sharpness: each pixel from the nearest one. */
-let sharpened = (old: crisp, scale): crisp =>
-  if old.scale == scale {
-    old
+/** A tile at another scale: each cell from the nearest one. */
+let sharpened = (tile: tile, scale): tile =>
+  if tile.scale == scale {
+    tile
   } else {
-    let wide = size * scale
-    let pixels = Uint8Array.fromLength(wide * wide * 4)
+    cpu(tile)
+    let made = tileMade(tile.column, tile.row, ~scale)
+    let (wide, old) = (wideOf(scale), wideOf(tile.scale))
+    let dry = tile.dry->Option.map(({pixels}) => (pixels, drawn(made)))
     for y in 0 to wide - 1 {
       for x in 0 to wide - 1 {
-        let from = 4 * (y * old.scale / scale * size * old.scale + x * old.scale / scale)
+        let from = 4 * (y * tile.scale / scale * old + x * tile.scale / scale)
+        let to = 4 * (y * wide + x)
         for k in 0 to 3 {
-          pixels->setByte(4 * (y * wide + x) + k, old.pixels->byte(from + k))
+          made.cells->setFloat(to + k, tile.cells->float(from + k))
+          dry->Option.forEach(((pixels, into)) => into->setByte(to + k, pixels->byte(from + k)))
         }
       }
     }
-    {scale, pixels}
+    made
   }
 
-/** The pixels of a cell go from a picture to another one of the same sharpness. */
-let copiesCell = (from: crisp, index, to: crisp, at) => {
-  let wide = size * from.scale
-  let corner = index => index / size * from.scale * wide + mod(index, size) * from.scale
-  for v in 0 to from.scale - 1 {
-    for k in 0 to 4 * from.scale - 1 {
-      to.pixels->setByte(4 * (corner(at) + v * wide) + k, from.pixels->byte(4 * (corner(index) + v * wide) + k))
-    }
+/** The paper goes to another scale, with its paint. */
+let rescales = (paper: t, scale) =>
+  if paper.scale.contents != scale {
+    paper.scale := scale
+    paper.tiles->Dict.toArray->Array.forEach(((key, tile)) => paper.tiles->Dict.set(key, sharpened(tile, scale)))
   }
+
+/** A bare paper takes the tiles of another one, and its scale. The paint of a
+ * paper with one cell for a unit comes from before 2026-12-29: it takes the scale of
+ * this paper, so that a brush draws as sharp on it. */
+let opens = (paper: t, given: t) => {
+  if given.scale.contents > 1 && given.tiles->Dict.keysToArray != [] {
+    paper.scale := given.scale.contents
+  }
+  given.tiles->Dict.forEachWithKey((tile, key) => paper.tiles->Dict.set(key, sharpened(tile, paper.scale.contents)))
 }
 
-/** The paint of `from` goes over that of `to`, moved down by `dy` whole cells:
+/** The paint of `from` goes over that of `to`, moved down by `dy` whole units:
  * only its rows from `top` to `bottom`, the last one out. A cell with paint takes the
  * place of the cell under it. No byte of the paint changes, so a file can move its
- * paint back. `to` is a paper of its own, with no view. */
-let lays = (to: t, from: t, ~top=?, ~bottom=?, ~dy=0) =>
+ * paint back. The two take the finer scale; a bare `to` takes that of `from`. `to` is
+ * a paper of its own, with no view. */
+let lays = (to: t, from: t, ~top=?, ~bottom=?, ~dy=0) => {
+  if to.tiles->Dict.keysToArray == [] {
+    to.scale := from.scale.contents
+  } else {
+    rescales(to, Math.Int.max(to.scale.contents, from.scale.contents))
+  }
+  let scale = to.scale.contents
+  let wide = wideOf(scale)
+  let dy = dy * scale
   from.tiles->Dict.forEach(tile => {
-    let first = tile.row * size
-    let start = Math.Int.max(first, top->Option.getOr(first))
-    let last = Math.Int.min(first + size, bottom->Option.getOr(first + size)) - 1
+    let first = tile.row * wide
+    let start = Math.Int.max(first, top->Option.mapOr(first, top => top * scale))
+    let last = Math.Int.min(first + wide, bottom->Option.mapOr(first + wide, bottom => bottom * scale)) - 1
     if start <= last {
       cpu(tile)
+      let tile = sharpened(tile, scale)
       // The rows go to one tile, or to two.
-      for row in floor(Int.toFloat(start + dy) /. side) to floor(Int.toFloat(last + dy) /. side) {
+      let of_ = value => floor(Int.toFloat(value) /. Int.toFloat(wide))
+      for row in of_(start + dy) to of_(last + dy) {
         let key = keyOf(tile.column, row)
-        let had = to.tiles->Dict.get(key)
-        let into = had->Option.getOr(tileMade(tile.column, row))
+        let into = to.tiles->Dict.get(key)->Option.getOr(tileMade(tile.column, row, ~scale))
         cpu(into)
-        // The two pictures take the sharpness of the finer one.
-        let pair = (a: option<crisp>, b: option<crisp>) =>
-          switch (a, b) {
-          | (Some(a), b) => {
-              let scale = Math.Int.max(a.scale, b->Option.mapOr(1, b => b.scale))
-              let onto = switch b {
-              | Some(b) => sharpened(b, scale)
-              | None => {scale, pixels: Uint8Array.fromLength(size * scale * size * scale * 4)}
-              }
-              (Some(sharpened(a, scale)), Some(onto))
-            }
-          | (None, b) => (None, b)
-          }
-        let (crisp, crispInto) = pair(tile.crisp, into.crisp)
-        let (dry, dryInto) = pair(tile.dry, into.dry)
         let found = ref(false)
-        for cy in Math.Int.max(start, row * size - dy) to Math.Int.min(last, (row + 1) * size - dy - 1) {
-          for x in 0 to size - 1 {
-            let index = (cy - first) * size + x
-            let at = (cy + dy - row * size) * size + x
+        for cy in Math.Int.max(start, row * wide - dy) to Math.Int.min(last, (row + 1) * wide - dy - 1) {
+          for x in 0 to wide - 1 {
+            let index = (cy - first) * wide + x
+            let at = (cy + dy - row * wide) * wide + x
             if amountOf(tile, index) > 0. {
               found := true
               for k in 0 to 3 {
                 into.cells->setFloat(4 * at + k, tile.cells->float(4 * index + k))
               }
-              switch (crisp, crispInto) {
-              | (Some(crisp), Some(onto)) => copiesCell(crisp, index, onto, at)
-              | _ => blanks(crispInto, at)
-              }
             }
             if dried(tile, index) {
               found := true
-              switch (dry, dryInto) {
-              | (Some(dry), Some(onto)) => copiesCell(dry, index, onto, at)
-              | _ => ()
-              }
+              tile.dry->Option.forEach(({pixels}) => {
+                let onto = drawn(into)
+                for k in 0 to 3 {
+                  onto->setByte(4 * at + k, pixels->byte(4 * index + k))
+                }
+              })
             }
           }
         }
         if found.contents {
-          into.crisp = crispInto
-          into.dry = dryInto
           changes(into)
           to.tiles->Dict.set(key, into)
         }
       }
     }
   })
+}
 
 /** Every tile goes. */
 let clears = (paper: t) => paper.tiles->Dict.keysToArray->Array.forEach(key => paper.tiles->Dict.delete(key))
@@ -1629,10 +1592,12 @@ let painted = (tile: tile) => {
   cpu(tile)
   let found = ref(false)
   let index = ref(0)
-  while !found.contents && index.contents < size * size {
+  let count = countOf(tile.scale) / 4
+  while !found.contents && index.contents < count {
     found := amountOf(tile, index.contents) > 0. || dried(tile, index.contents)
     index := index.contents + 1
   }
+  rests(tile)
   found.contents
 }
 
@@ -1658,28 +1623,31 @@ let bounds = (paper: t): option<Ink.bounds> =>
   ->Array.reduce(None, (box: option<Ink.bounds>, tile) => {
     cpu(tile)
     let box = ref(box)
-    for index in 0 to size * size - 1 {
+    let wide = wideOf(tile.scale)
+    let cell = 1. /. Int.toFloat(tile.scale)
+    for index in 0 to wide * wide - 1 {
       if amountOf(tile, index) > 0. || dried(tile, index) {
-        let x = Int.toFloat(tile.column * size + mod(index, size))
-        let y = Int.toFloat(tile.row * size + index / size)
+        let x = Int.toFloat(tile.column * wide + mod(index, wide)) *. cell
+        let y = Int.toFloat(tile.row * wide + index / wide) *. cell
         box := Some(
           switch box.contents {
           | Some(b) => {
               left: Math.min(b.left, x),
               top: Math.min(b.top, y),
-              right: Math.max(b.right, x +. 1.),
-              bottom: Math.max(b.bottom, y +. 1.),
+              right: Math.max(b.right, x +. cell),
+              bottom: Math.max(b.bottom, y +. cell),
             }
-          | None => {left: x, top: y, right: x +. 1., bottom: y +. 1.}
+          | None => {left: x, top: y, right: x +. cell, bottom: y +. cell}
           },
         )
       }
     }
+    rests(tile)
     box.contents
   })
 
 // The paint as text: each tile with paint as "column,row,base64", apart by
-// spaces. A painted cell takes four bytes: its lightness, its chroma over
+// spaces, and with ",scale" at its end for more than one cell for a unit. A painted cell takes four bytes: its lightness, its chroma over
 // 0.4, its hue over 360, and its amount, each from 0 to 255. A run of bare
 // cells takes four bytes too: its amount byte is 0, and its first two bytes
 // hold the length of the run less one.
@@ -1693,24 +1661,14 @@ let toByte = value => Math.round(Math.max(0., Math.min(1., value)) *. 255.)->Flo
 let flat = (tile: tile, index): (Color.t, float) => {
   let (color, amount) = (colorOf(tile, index), amountOf(tile, index))
   switch tile.dry {
-  | Some({scale, pixels}) if dried(tile, index) => {
-      let sums = [0, 0, 0, 0]
-      for v in 0 to scale - 1 {
-        for u in 0 to scale - 1 {
-          let at = 4 * ((index / size * scale + v) * size * scale + mod(index, size) * scale + u)
-          sums->Array.forEachWithIndex((sum, k) => sums->Array.setUnsafe(k, sum + pixels->byte(at + k)))
-        }
-      }
-      let alpha = sums->Array.getUnsafe(3)
-      let cover = Int.toFloat(alpha) /. Int.toFloat(255 * scale * scale)
+  | Some({pixels}) if dried(tile, index) => {
+      let at = k => pixels->byte(4 * index + k)
+      let alpha = at(3)
+      let cover = Int.toFloat(alpha) /. 255.
       let whole = cover +. amount *. (1. -. cover)
-      if alpha == 0 {
-        (color, amount)
-      } else {
-        let one = k => Math.Int.min(255, sums->Array.getUnsafe(k) * 255 / alpha)
-        let line = Color.ofBytes(one(0), one(1), one(2))
-        (amount < trace ? line : Board.blend(color, line, cover /. whole), whole)
-      }
+      let one = k => Math.Int.min(255, at(k) * 255 / alpha)
+      let line = Color.ofBytes(one(0), one(1), one(2))
+      (amount < trace ? line : Board.blend(color, line, cover /. whole), whole)
     }
   | _ => (color, amount)
   }
@@ -1720,14 +1678,14 @@ let tileText = (tile: tile) => {
   cpu(tile)
   let bytes = []
   let index = ref(0)
-  let count = size * size
+  let count = countOf(tile.scale) / 4
   while index.contents < count {
     let one = index.contents
     let (color, amount) = flat(tile, one)
     let amount = toByte(amount)
     if amount == 0 {
       let start = one
-      while index.contents < count && toByte(flat(tile, index.contents)->Pair.second) == 0 {
+      while index.contents < count && index.contents - start < 65536 && toByte(flat(tile, index.contents)->Pair.second) == 0 {
         index := index.contents + 1
       }
       let length = index.contents - start - 1
@@ -1737,7 +1695,9 @@ let tileText = (tile: tile) => {
       index := index.contents + 1
     }
   }
-  `${tile.column->Int.toString},${tile.row->Int.toString},${Board.toBase64(bytes)}`
+  rests(tile)
+  let scale = tile.scale == 1 ? "" : `,${tile.scale->Int.toString}`
+  `${tile.column->Int.toString},${tile.row->Int.toString},${Board.toBase64(bytes)}${scale}`
 }
 
 let encode = (paper: t) =>
@@ -1749,14 +1709,14 @@ let encode = (paper: t) =>
 
 let tileOfText = (text: string) =>
   switch text->String.split(",") {
-  | [column, row, data] =>
-    switch (Int.fromString(column), Int.fromString(row)) {
-    | (Some(column), Some(row)) => {
+  | [column, row, data] | [column, row, data, _] =>
+    switch (Int.fromString(column), Int.fromString(row), text->String.split(",")->Array.get(3)->Option.mapOr(Some(1), text => Int.fromString(text))) {
+    | (Some(column), Some(row), Some(scale)) if scale >= 1 && scale <= 3 => {
         let bytes = try Board.ofBase64(data) catch {
         | _ => []
         }
-        let tile = tileMade(column, row)
-        let count = size * size
+        let tile = tileMade(column, row, ~scale)
+        let count = countOf(scale) / 4
         let index = ref(0)
         let read = ref(0)
         while read.contents + 3 < bytes->Array.length && index.contents < count {
@@ -1783,10 +1743,9 @@ let tileOfText = (text: string) =>
 
 /** A paper from its text. A tile that does not read is bare. */
 let decode = (text: string) => {
-  let paper = make()
-  text
-  ->String.split(" ")
-  ->Array.filterMap(tileOfText)
-  ->Array.forEach(tile => paper.tiles->Dict.set(keyOf(tile.column, tile.row), tile))
+  let tiles = text->String.split(" ")->Array.filterMap(tileOfText)
+  let scale = tiles->Array.reduce(1, (most, tile) => Math.Int.max(most, tile.scale))
+  let paper = make(~scale)
+  tiles->Array.forEach(tile => paper.tiles->Dict.set(keyOf(tile.column, tile.row), sharpened(tile, scale)))
   paper
 }

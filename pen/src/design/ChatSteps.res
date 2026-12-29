@@ -108,14 +108,14 @@ given("an empty chat", ({step}) => {
     let kept = Dict.make()
     let (tile, index) = Wet.writable(pad.paper, kept, 300, 40)
     Wet.sets(tile, index, {l: 0.61, c: 0.123, h: 211.7}, 0.37)
-    let pixels = Uint8Array.fromLength(2 * 2 * 3 * 3 * 4)
+    let pixels = Uint8Array.fromLength(6 * 6 * 4)
     for k in 0 to pixels->TypedArray.length - 1 {
       // No color goes over its alpha.
       let alpha = mod((k / 4 + 1) * 71, 256)
       pixels->Wet.setByte(k, mod(k, 4) == 3 ? alpha : mod(k * 37, alpha + 1))
     }
-    Wet.soaks(pad.paper, kept, {x: -1, y: -1, columns: 2, rows: 2, scale: 3, pixels})
-    Wet.soaks(pad.paper, kept, {x: 300, y: 40, columns: 2, rows: 2, scale: 3, pixels, lays: Dry})
+    Wet.soaks(pad.paper, kept, {x: -3, y: -3, columns: 6, rows: 6, scale: 1, pixels})
+    Wet.soaks(pad.paper, kept, {x: 300, y: 40, columns: 6, rows: 6, scale: 1, pixels, lays: Dry})
     await checks()
     // The send clears the pad: the test keeps the tiles.
     let sample = Sample.of_(pad)
@@ -157,8 +157,8 @@ given("an empty chat", ({step}) => {
     let same: (array<Wet.tile>, array<Wet.tile>) => bool = %raw(`(a, b) => a.every((one, k) =>
       one.column === b[k].column && one.row === b[k].row
       && Buffer.compare(Buffer.from(one.cells.buffer), Buffer.from(b[k].cells.buffer)) === 0
-      && ["crisp", "dry"].every(name => one[name]?.scale === b[k][name]?.scale
-        && (!one[name] || Buffer.compare(one[name].pixels, b[k][name].pixels) === 0)))`)
+      && one.scale === b[k].scale && !one.dry === !b[k].dry
+      && (!one.dry || Buffer.compare(one.dry.pixels, b[k].dry.pixels) === 0))`)
     expect(same(before.tiles, after.tiles)).toBe(true)
   })
   step("the frame of the preview fills the iPhone's screen, in the middle", () => {

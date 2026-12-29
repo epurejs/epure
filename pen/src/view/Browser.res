@@ -48,6 +48,45 @@ let blocksGestures: Dom.element => unit => unit = %raw(`element => {
   return () => { for (const kind of kinds) element.removeEventListener(kind, block) }
 }`)
 
+/** The trackpad and the wheel over the surface: `hears` gets the place of the pointer
+ * on it, the way that two fingers slide the paper, and the factor of a pinch, 1 for
+ * none. A pinch never zooms the page, over the tray too.
+ * Chrome and Firefox give a pinch as a wheel with "ctrlKey". Safari on a Mac has
+ * events of its own: they are heard only with no touch screen, since on an iPad such
+ * a listener freezes the touches of the page. */
+let rolls: (Dom.element, (float, float, float, float, float) => unit) => unit => unit = %raw(`(surface, hears) => {
+  const root = surface.closest(".scribble") ?? surface
+  const over = event => surface.contains(event.target)
+  const says = (event, dx, dy, by) => {
+    const {left, top} = surface.getBoundingClientRect()
+    hears(event.clientX - left, event.clientY - top, dx, dy, by)
+  }
+  const wheel = event => {
+    const pinch = event.ctrlKey || event.metaKey
+    if (!pinch && !over(event)) return
+    event.preventDefault()
+    if (!over(event)) return
+    // A mouse can count in lines, or in pages.
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? surface.clientHeight : 1
+    const dy = event.deltaY * unit
+    // A notch of a mouse is large, and a pinch gives small steps.
+    if (pinch) says(event, 0, 0, Math.exp(-Math.max(-25, Math.min(25, dy)) / 100))
+    else says(event, -event.deltaX * unit, -dy, 1)
+  }
+  let last = 1
+  const start = event => { event.preventDefault(); last = 1 }
+  const change = event => {
+    event.preventDefault()
+    const by = event.scale / last
+    last = event.scale
+    if (over(event)) says(event, 0, 0, by)
+  }
+  const all = {wheel}
+  if (!navigator.maxTouchPoints && "GestureEvent" in window) Object.assign(all, {gesturestart: start, gesturechange: change})
+  for (const name in all) root.addEventListener(name, all[name], {passive: false})
+  return () => { for (const name in all) root.removeEventListener(name, all[name]) }
+}`)
+
 /** The pointer went down on a control over the surface: the surface lets it
  * be, and the control gets its click, from a pen too. */
 let onControl: pointerEvent => bool = %raw(`event => {

@@ -709,8 +709,9 @@ given("a blank pad with its first tray", ({step}) => {
     expect(places->Array.length).toBe(count)
     expect(places->Array.map(({x}) => x)->Set.fromArray->Set.size).toBe(2)
     // The first two are the closest, one on each side of the button.
-    let first = places->Array.getUnsafe(0)
-    let second = places->Array.getUnsafe(1)
+    let closest = places->Array.toSorted((a, b) => far(a.y) -. far(b.y))
+    let first = closest->Array.getUnsafe(0)
+    let second = closest->Array.getUnsafe(1)
     expect(first.y).toBe(second.y)
     expect((first.x +. second.x) /. 2.).toBeCloseTo(button.x, ~digits=6)
     expect(far(first.y)).toBeLessThan(1.8 *. pitch)
@@ -724,6 +725,12 @@ given("a blank pad with its first tray", ({step}) => {
   step("the mixing modes show {number} options in two columns right above the button {string}", (count: int, name) => {
     expect(Tray.mixingOf(pad.contents.tray) != None).toBe(true)
     inColumns(mixGrid(), count, name, ~above=true)
+  })
+  step("the mixing modes show these rows, from the top:", (rows: array<array<string>>) => {
+    let places = mixGrid().places
+    let sorted = Mix.modes->Array.mapWithIndex(({name}, index) => (name, places->Array.getUnsafe(index)))
+    sorted->Array.sort(((_, a), (_, b)) => a.y == b.y ? a.x -. b.x : a.y -. b.y)
+    expect(sorted->Array.map(((name, _)) => name)).toEqual(rows->Array.flat->Array.map(String.trim))
   })
   step("the mixing modes show {number} options in two columns right under the button {string}", (count: int, name) => {
     expect(Tray.mixingOf(pad.contents.tray) != None).toBe(true)
@@ -750,8 +757,23 @@ given("a blank pad with its first tray", ({step}) => {
   })
   step("the styles are open", () => expect(Tray.brushingOf(pad.contents.tray) != None).toBe(true))
   step("the styles are closed", () => expect(Tray.brushingOf(pad.contents.tray)).toEqual(None))
+  // The drag stops beside the button, on no style.
+  let dragsOut = name => {
+    let cell = optionOf(name)
+    let from = optionMiddle(cell)
+    down(cell, from)
+    moves({x: from.x -. 20., y: from.y})
+  }
+  step("the pen drags out of the option {string}", dragsOut)
+  step("the pen dragged out of the option {string}", dragsOut)
+  step("the styles show these rows, from the top:", (rows: array<array<string>>) => {
+    let places = styleGrid().places
+    let sorted = Tray.styles->Array.mapWithIndex((name, index) => (name, places->Array.getUnsafe(index)))
+    sorted->Array.sort(((_, a), (_, b)) => a.y == b.y ? a.x -. b.x : a.y -. b.y)
+    expect(sorted->Array.map(((name, _)) => name)).toEqual(rows->Array.flat->Array.map(String.trim))
+  })
   let takesStyle = name => {
-    holdsOption("paint")
+    dragsOut("paint")
     let (_, place) = styleAt(name)
     moves(place)
     lifts()
@@ -1536,6 +1558,7 @@ given("a blank pad with its first tray", ({step}) => {
   })
   step("the picker is {string}", picker => expect(pad.contents.settings.picker).toBe(picker))
   step("a new width is on the screen", () => expect(pad.contents.settings.screenWidth).toBe(true))
+  step("the person has the hand {string}", hand => pad.contents.sets({...pad.contents.settings, hand: hand}))
   step("the hand is {string}", hand => expect(pad.contents.settings.hand).toBe(hand))
   step("the paper is {string}", paper => expect(pad.contents.settings.paper).toBe(paper))
   step("the {string} well holds the color of the {string} well", (name, other) =>

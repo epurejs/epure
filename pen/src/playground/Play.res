@@ -118,7 +118,7 @@ let reads = async (bytes: File.bytes) =>
     let strokes = File.decode(bytes)
     let page = File.pageOf(bytes)
     let paper = await File.paperOf(bytes)
-    pad.loads(strokes, ~paper)
+    pad.loads(strokes, ~paper, ~angle=File.angleOf(bytes))
     page->Option.forEach(pad.setsPage)
     true
   } catch {
@@ -131,7 +131,7 @@ let keeps = async () =>
   if Keeping.stores(drawingKey, await fileOf()) {
     Browser.stores(paintKey, "")
   } else {
-    let strokes = await File.encode(pad.strokes, pad.settings, ~withPressure=true, ~page=pad.page)
+    let strokes = await File.encode(pad.strokes, pad.settings, ~withPressure=true, ~page=pad.page, ~angle=Gesture.View.angleOf(pad.view))
     Keeping.stores(drawingKey, strokes)->ignore
   }
 
@@ -148,7 +148,7 @@ let comesBack = async () => {
   }
   Keeping.watches(
     pad,
-    ~changes=() => [Keeping.any(pad.strokes), Keeping.any(pad.page), Keeping.any(pad.wetted)],
+    ~changes=() => [Keeping.any(pad.strokes), Keeping.any(pad.page), Keeping.any(pad.wetted), Keeping.any(pad.view.angle)],
     ~saves=() => keeps()->ignore,
   )
 }

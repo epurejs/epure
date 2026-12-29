@@ -328,6 +328,31 @@ Feature: Gestures
     When two fingers pinch from 200 apart to 50 apart around (0,0)
     Then the view shows (0,0) at zoom 0.1
 
+  # The trackpad and the wheel of a computer (Anna, 2026-12-29). Refused: a pinch
+  # that zooms the page of the browser.
+
+  Scenario: A pinch on the trackpad zooms around the pointer
+    Given the view is at (100,100) with zoom 1
+    When the trackpad pinches by 2 at (200,200)
+    Then the view shows (200,200) at zoom 2
+
+  Scenario: Two fingers on the trackpad slide the paper in each direction
+    Given the view is at (100,100) with zoom 2
+    When the trackpad slides the paper by (-40,20)
+    Then the view shows (120,90) at zoom 2
+
+  Scenario: A pinch on the trackpad stops at the largest zoom
+    Given the view is at (0,0) with zoom 20
+    When the trackpad pinches by 4 at (0,0)
+    Then the view shows (0,0) at zoom 32
+
+  Scenario: The trackpad moves nothing while the pen writes
+    Given the view is at (100,100) with zoom 1
+    And the pen touches the page at (50,50)
+    When the trackpad pinches by 2 at (200,200)
+    And the trackpad slides the paper by (-40,20)
+    Then the view shows (100,100) at zoom 1
+
   Scenario: The pen writes in pad units under a zoom
     Given the view is at (100,50) with zoom 2
     When the pen draws on the screen through (0,0) and (20,0)

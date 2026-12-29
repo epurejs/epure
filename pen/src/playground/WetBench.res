@@ -14,6 +14,9 @@ let renderer: Gl.t => string = %raw(`(gl) => {
 /** The lanes of a brush that mixes: 1 with `?lanes=1`, as on a phone. */
 let count: int = %raw(`Number(new URLSearchParams(location.search).get("lanes")) || 24`)
 
+/** The cells for a unit: `?scale=3`, as on a phone. */
+let scale: int = %raw(`Number(new URLSearchParams(location.search).get("scale") ?? 1)`)
+
 type spot = Gesture.spot
 
 let red: Wet.brush = {color: Some({l: 0.6, c: 0.2, h: 25.}), load: 1.}
@@ -93,7 +96,7 @@ let compares = (cpu: Wet.t, gpu: Wet.t) => {
     let one = cpu.tiles->Dict.get(key)
     let other = gpu.tiles->Dict.get(key)
     other->Option.forEach(Wet.cpu)
-    for index in 0 to Wet.size * Wet.size - 1 {
+    for index in 0 to Wet.countOf(cpu.scale.contents) / 4 - 1 {
       let read = (tile: option<Wet.tile>) =>
         tile->Option.mapOr((({l: 0., c: 0., h: 0.}: Color.t), 0.), tile => (Wet.colorOf(tile, index), Wet.amountOf(tile, index)))
       let (a, amountA) = read(one)
@@ -137,8 +140,8 @@ let run = () =>
     switch WetGpu.make(gl, ~lanes=count) {
     | None => out("No float textures to draw into (EXT_color_buffer_float): wet paper stays on the CPU here.")
     | Some(engine) => {
-        let cpu = Wet.make(~lanes=count)
-        let gpu = Wet.make(~lanes=count)
+        let cpu = Wet.make(~scale, ~lanes=count)
+        let gpu = Wet.make(~scale, ~lanes=count)
         gpu.engine := Some(engine)
         let brushesCpu = paints(cpu)
         let brushesGpu = paints(gpu)
@@ -157,8 +160,8 @@ let run = () =>
           "",
           "A stroke of 400 units in pieces of 4, by radius:",
           ...[4., 12., 24., 48.]->Array.map(radius => {
-            let onCpu = times(Wet.make(~lanes=count), ~radius)
-            let paper = Wet.make(~lanes=count)
+            let onCpu = times(Wet.make(~scale, ~lanes=count), ~radius)
+            let paper = Wet.make(~scale, ~lanes=count)
             paper.engine := Some(engine)
             let onGpu = times(paper, ~radius)
             `  radius ${radius->Float.toString}: CPU ${onCpu->Float.toFixed(~digits=1)} ms, GPU ${onGpu->Float.toFixed(~digits=1)} ms`
@@ -166,8 +169,8 @@ let run = () =>
           "",
           "A smudge of 400 units in pieces of 4, by radius:",
           ...[4., 12., 24., 48.]->Array.map(radius => {
-            let onCpu = smudges(Wet.make(~lanes=count), ~radius)
-            let paper = Wet.make(~lanes=count)
+            let onCpu = smudges(Wet.make(~scale, ~lanes=count), ~radius)
+            let paper = Wet.make(~scale, ~lanes=count)
             paper.engine := Some(engine)
             let onGpu = smudges(paper, ~radius)
             `  radius ${radius->Float.toString}: CPU ${onCpu->Float.toFixed(~digits=1)} ms, GPU ${onGpu->Float.toFixed(~digits=1)} ms`

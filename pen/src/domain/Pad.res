@@ -280,9 +280,7 @@ type t = {
    * every start, the drop starts empty, and the switch to wet soaks the ink
    * into the tiles of the paper. */
   fingerHost: bool,
-  /** The most tiles of wet paper that hold a picture of ink: about 2.75 MiB
-   * each at 3 pixels for a pad unit, 275 MiB for 100. The switch to wet
-   * soaks no line that would pass it. */
+  /** The most tiles of wet paper that lines may make: see `soakBudgetOf`. */
   mutable soakBudget: int,
   /** A message for the person, that the view shows a few seconds: a switch
    * to wet left lines as ink. */
@@ -368,6 +366,9 @@ type t = {
   flattens: (unit => unit) => unit,
   /** The pad takes a pointer event. */
   takes: Gesture.event => unit,
+  /** A trackpad or a wheel over the page: see `Gesture.rolled`. Nothing moves while
+   * the pen or a finger touches the page. */
+  rolls: (~at: Gesture.spot, ~way: Gesture.spot, ~by: float) => unit,
   /** The tray takes a pointer event. */
   trays: Tray.event => unit,
   /** The window has this size now: the tray stays inside it. */
@@ -378,8 +379,9 @@ type t = {
   sets: Ink.settings => unit,
   /** The drawing a file held, or a blank page: it starts a new history. The
    * `paper` is the paint of the file, which replaces all the paint: the pad
-   * takes its tiles, so give them to one pad only. */
-  loads: (array<stroke>, ~paper: Wet.t=?) => unit,
+   * takes its tiles, so give them to one pad only. The `angle` of the file turns the
+   * pad around the middle of the screen, with the switch "rotate" off too. */
+  loads: (array<stroke>, ~paper: Wet.t=?, ~angle: float=?) => unit,
   /** A blank page, with bare paper. */
   clears: unit => unit,
   /** The host gives back the paint that `paint` read: it replaces the paint
@@ -1451,6 +1453,9 @@ let smudgeless = (pad: t) => levelless(pad) && (pad.paintRow == None || pad.boar
 /** The brush that paints, or that will when the pen paints again. */
 let heldBrush = (pad: t) => pad.settings.paper == "wet" ? "gouache" : pad.settings.brushName
 
+/** The brush that the style "smudge" takes. */
+let smudgeBrush = (pad: t) => heldBrush(pad) == "pencil" ? "gouache" : heldBrush(pad)
+
 /** The style of the pen, a name of `Tray.styles`. */
 let styleOf = (pad: t) =>
   painting(pad) ? heldBrush(pad) : pad.settings.tool == "paint" ? "fill" : "vector"
@@ -1483,7 +1488,7 @@ let eraserWidth = (pad: t) => pad.settings.eraser /. widthZoom(pad.settings, pad
  * gravity of a finger, it is the factor of the tilt, as on dry paper. */
 let wetRadius = (settings: Ink.settings, value, ~zoom) => {
   let width = settings.gravity ? settings.width *. Ink.clamp(value, Ink.downhill, Ink.uphill) : Ink.width(settings, value)
-  Math.max(width /. widthZoom(settings, zoom) /. 2., 0.5)
+  width /. widthZoom(settings, zoom) /. 2.
 }
 
 /** The brush along raw points on wet paper, from the point `laid` on: one
@@ -2032,6 +2037,7 @@ let takesDevice = (pad: t, saved: JSON.t) => {
   Tilia.batch(() => {
     pad.trayAt = place->Option.map(at => placedTray(pad, at))
     pad.trayHidden = readHidden(Some(saved))
+    let ends = pad.settings.rotate && !held.rotate
     pad.settings = {
       ...pad.settings,
       color: held.color,
@@ -2053,7 +2059,7 @@ let takesDevice = (pad: t, saved: JSON.t) => {
     if !pad.mobile {
       pad.boardShut = !held.boardOpen
     }
-    if !held.rotate {
+    if ends {
       pad.view = straight(pad)
     }
   })
@@ -2367,11 +2373,10 @@ let widthBox = (pad: t, stroke: stroke): Ink.bounds => {
   }
 }
 
-/** The tiles of the paper that hold a picture, by key. */
-let pictured = (pad: t) =>
-  pad.paper.tiles
-  ->Dict.toArray
-  ->Array.filterMap(((key, tile: Wet.tile)) => tile.crisp != None || tile.dry != None ? Some(key) : None)
+/** The most tiles of paint that lines may make on a paper of this scale: about 275 MB
+ * on the GPU, at 0.5 MB for a tile with one cell for a unit, 2 with 2 by 2, and
+ * 4.5 with 3 by 3. */
+let soakBudgetOf = scale => scale >= 3 ? 60 : 100
 
 /** The tiles, by key, that the ink of these strokes meets. */
 let tilesOfInk = (pad: t, strokes: array<stroke>) => {
@@ -2533,16 +2538,16 @@ let make = (
   // The most tiles of wet paper, of 256 by 256 pad units. Past them, the
   // brush paints only where the paper is wet.
   ~tiles as mostTiles: option<int>=?,
+  // The cells of paint for a pad unit: the pixels of the screen.
+  ~scale: int=Wet.ofScreen(),
 ): t => {
   let firstView = {...origin, zoom: Gesture.within(start->Option.getOr(Gesture.startOf(zooms)), ~zooms)}
   let (wells, trayAt) = readTray(settings)
   let board = readBoard(settings)
   // A phone paints with 3 lanes: 24 were too slow there (Anna, 2026-12-29).
   let papered = () => {
-    let paper = Wet.make(~lanes=mobile ? Tune.phoneLanes : Tune.lanes, ~most=?mostTiles)
-    paint->Option.forEach(text =>
-      Wet.decode(text).tiles->Dict.forEachWithKey((tile, key) => paper.tiles->Dict.set(key, tile))
-    )
+    let paper = Wet.make(~scale, ~lanes=mobile ? Tune.phoneLanes : Tune.lanes, ~most=?mostTiles)
+    paint->Option.forEach(text => Wet.opens(paper, Wet.decode(text)))
     paper
   }
   let paper = papered()
@@ -3053,10 +3058,8 @@ let make = (
   // strokes that soak when they are not all, and the count that stay ink.
   // The host's limit of wet tiles counts too.
   let soakedOf = (pad: t, asked: array<stroke>) => {
-    let wet = Set.fromArray(pictured(pad))
-    // A tile with paint and dry lines holds two pictures.
-    let both = pad.paper.tiles->Dict.valuesToArray->Array.filter(tile => tile.crisp != None && tile.dry != None)
-    let room = pad.soakBudget - wet->Set.size - both->Array.length
+    let wet = Set.fromArray(pad.paper.tiles->Dict.keysToArray)
+    let room = pad.soakBudget - wet->Set.size
     let {x: cx, y: cy} = View.toPad(pad.view, middleOf(pad))
     let far = stroke => {
       let box = widthBox(pad, stroke)
@@ -3345,7 +3348,7 @@ let make = (
           if lifted || !settings.pressure || Ink.settled(raw) {
             laidPoints := raw->Array.length
             let (points, steady) = Tip.pieces(
-              Tip.pointsOf(raw, {...settings, width}, ~tips=?Tip.ruleOf(kind).tips),
+              Tip.pointsOf(raw, {...settings, width}, ~scale=pad.paper.scale.contents, ~tips=?Tip.ruleOf(kind).tips),
             )
             tips.goes(Tip.packed(points), lifted ? points->Array.length : steady)
             if levels && !lifted {
@@ -4297,6 +4300,15 @@ let make = (
             setting(pad, {...pad.settings, tool: style == "fill" ? "paint" : "ink"})
             chooses(pad, heldBrush(pad), ~paints=false)
           }
+        // The brush in use smudges, or gouache after the pencil, which has no smudge.
+        | "smudge" => {
+            if pad.settings.tool == "eraser" {
+              setting(pad, {...pad.settings, tool: "ink"})
+            }
+            chooses(pad, smudgeBrush(pad), ~paints=true)
+            pad.brush = Some({color: None, load: 0.})
+            setting(pad, {...pad.settings, drop: "empty"})
+          }
         | brush => {
             if pad.settings.tool == "eraser" {
               setting(pad, {...pad.settings, tool: "ink"})
@@ -4949,7 +4961,7 @@ let make = (
     finger: derived(pad => pad.mobile || pad.settings.finger),
     fingerHost: finger,
     notice: None,
-    soakBudget: 100,
+    soakBudget: soakBudgetOf(scale),
     soaking: None,
     frames: None,
     fingerDrop: None,
@@ -5089,6 +5101,17 @@ let make = (
           },
         )
     ),
+    rolls: derived(pad =>
+      (~at, ~way, ~by) =>
+        if pad.gesture == Idle && !pad.playing {
+          batch(
+            () => {
+              pad.glide = None
+              pad.view = Gesture.rolled(pad.view, ~at, ~way, ~by, ~zooms=pad.zooms)
+            },
+          )
+        }
+    ),
     glides: derived(pad =>
       ms =>
         batch(
@@ -5128,16 +5151,18 @@ let make = (
         if !pad.mobile && settings.boardOpen != pad.settings.boardOpen {
           pad.boardShut = !settings.boardOpen
         }
+        // The switch that goes off puts the pad straight. Else the angle stays, since it
+        // is part of the drawing: a file may be turned with the switch off.
+        let ends = pad.settings.rotate && !settings.rotate
         pad.settings = settings
-        // The host may give a view that is turned: with the switch off, it is not.
-        if !settings.rotate {
+        if ends {
           pad.view = straight(pad)
         }
         tells(pad)
       }
     ),
     loads: derived(pad =>
-      (strokes, ~paper=?) =>
+      (strokes, ~paper=?, ~angle=?) =>
         batch(
           () => {
             orders :=
@@ -5149,14 +5174,15 @@ let make = (
             pad.live = None
             pad.points = 0
             switch paper {
-            | Some({tiles}: Wet.t) =>
+            | Some(paper) =>
               ignore(surfaceOf(pad)->Surface.ends)
               surfaceOf(pad)->Surface.clears
-              tiles->Dict.forEachWithKey((tile, key) => pad.paper.tiles->Dict.set(key, tile))
+              Wet.opens(pad.paper, paper)
               wets(pad)
             | None => kept.ink->Surface.clears
             }
             stores(pad, strokes)
+            angle->Option.forEach(angle => pad.view = View.about(pad.view, ~at=middleOf(pad), ~angle))
             // The last one: undo lays the paint again from here.
             restarts(pad)
           },
@@ -5258,8 +5284,12 @@ let make = (
             ignore(surfaceOf(pad)->Surface.ends)
             ignore(surfaceOf(pad)->Surface.clearsPaint(wetLayer))
             ignore(surfaceOf(pad)->Surface.clearsPaint(tipLayer))
-            given.tiles->Dict.forEachWithKey((tile, key) => pad.paper.tiles->Dict.set(key, tile))
-            restarts(pad, ~base=() => Wet.decode(text))
+            Wet.opens(pad.paper, given)
+            restarts(pad, ~base=() => {
+              let base = Wet.make(~scale=pad.paper.scale.contents)
+              Wet.opens(base, Wet.decode(text))
+              base
+            })
             wets(pad)
           },
         )
