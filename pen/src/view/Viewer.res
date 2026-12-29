@@ -46,12 +46,38 @@ let follows: (
   return () => { for (const name in all) element.removeEventListener(name, all[name]) }
 }`)
 
+/** The size of an element now, and each time that it changes. */
+let measures: (Dom.element, Case.screen => unit) => unit => unit = %raw(`(element, hears) => {
+  const says = () => {
+    const {width, height} = element.getBoundingClientRect()
+    if (width > 0 && height > 0) hears({width, height})
+  }
+  says()
+  const observer = new ResizeObserver(says)
+  observer.observe(element)
+  return () => observer.disconnect()
+}`)
+
 /** The drawing starts in the frame of its preview. A sheet over the pad takes the
  * fingers, so nothing draws on it. */
 module Shown = {
   @react.component
-  let make = (~drawing: Viewing.drawing, ~window: Case.screen, ~theme: option<string>=?, ~onShown) => {
-    let (pad, _) = React.useState(() => Viewing.shows(drawing, ~window))
+  let make = (~drawing: Viewing.drawing, ~window: Case.screen, ~fill, ~theme: option<string>=?, ~onShown) => {
+    let (pad, _) = React.useState(() => Viewing.shows(drawing, ~window, ~fill))
+    // A new touch or a new size gives the glide another number: the old one ends.
+    let glide = React.useRef(0)
+    let last = React.useRef(window)
+    React.useLayoutEffect(() => {
+      let before = last.current
+      if before != window {
+        last.current = window
+        glide.current = glide.current + 1
+        pad.fits({width: window.width, height: window.height})
+        let frame = drawing.preview->Option.map(({frame}) => frame)
+        pad.view = Viewing.resized(pad.view, frame, ~before, ~after=window, ~fill)
+      }
+      None
+    }, [window])
     let sheet = React.useRef(Nullable.null)
     // The view reads the paint back from the GPU at its end: with no tile, it
     // has nothing to read. The drawing keeps its tiles, to open again.
@@ -64,14 +90,12 @@ module Shown = {
       ->Nullable.toOption
       ->Option.map(element => {
         let slide = ref(Viewing.touches(~t=0.))
-        // A new touch gives the glide another number: the old one ends.
-        let glide = ref(0)
-        let stops = () => glide := glide.contents + 1
+        let stops = () => glide.current = glide.current + 1
         // The place depends on the time since the last place of the finger, so
         // the drawing never waits at the lift. The pen draws a view at the
         // next frame: the glide looks one frame ahead.
         let goes = (speed, ~since) => {
-          let mine = glide.contents
+          let mine = glide.current
           let from = pad.view
           let gone = ref(0.)
           let rec step = now => {
@@ -79,7 +103,7 @@ module Shown = {
             let (view, left) = Viewing.glides(from, speed, ~ms=gone.contents)
             pad.view = view
             if left != None {
-              Browser.frame(now => glide.contents == mine ? step(now) : ())
+              Browser.frame(now => glide.current == mine ? step(now) : ())
             }
           }
           step(Browser.now())
@@ -133,30 +157,55 @@ module Shown = {
   }
 }
 
-/** The drawing of a pen file, from `Viewing.drawingOf(bytes)`. A finger moves
- * it, and it glides after a quick one; two fingers zoom it and turn it.
- * `cover` shows until the pen painted the drawing, and while there is no
- * `drawing` yet: give it a `Preview` of the same file, which takes the place
- * that the drawing takes. Another drawing needs another `key`. */
+/** The drawing of a pen file, in the box of the host. `bytes` is the file, or its
+ * first bytes while the rest loads: its preview shows at once, in the place that the
+ * drawing takes, until the pen painted the drawing. A finger moves it, and it glides
+ * after a quick one; two fingers zoom it and turn it. With `fill`, the frame of the
+ * preview covers the box, and its edges can be cut. `otherwise` shows while there is
+ * no preview, and for a file that does not read. Another drawing needs another `key`. */
 @react.component
-let make = (~drawing: option<Viewing.drawing>, ~cover=React.null, ~theme: option<string>=?) => {
+let make = (
+  ~bytes: option<File.bytes>,
+  ~alt="",
+  ~fill=false,
+  ~otherwise=React.null,
+  ~theme: option<string>=?,
+) => {
   let box = React.useRef(Nullable.null)
-  let (window, measures) = React.useState((): option<Case.screen> => None)
+  let (window, measured) = React.useState((): option<Case.screen> => None)
+  let (drawing, reads) = React.useState((): option<Viewing.drawing> => None)
   let (shown, shows) = React.useState(() => false)
-  React.useLayoutEffect0(() => {
+  // The first bytes with a preview: the picture does not load again with the rest.
+  let start = React.useRef(None)
+  if start.current == None {
+    start.current = bytes->Option.filter(bytes => File.previewOf(bytes) != None)
+  }
+  React.useLayoutEffect0(() =>
     box.current
     ->Nullable.toOption
-    ->Option.forEach(element => {
-      let {width, height} = element->Browser.rect
-      measures(_ => Some({width, height}))
-    })
-    None
-  })
-  <div className="pen-viewer" ref={ReactDOM.Ref.domRef(box)}>
+    ->Option.map(measures(_, size => measured(was => was == Some(size) ? was : Some(size))))
+  )
+  React.useEffect(() => {
+    let open_ = ref(true)
+    switch bytes {
+    | Some(bytes) if drawing == None && File.isWhole(bytes) =>
+      Viewing.drawingOf(bytes)
+      ->Promise.thenResolve(drawing => open_.contents ? reads(_ => Some(drawing)) : ())
+      ->Promise.catch(async error => Console.error2("The drawing does not read", error))
+      ->ignore
+    | _ => ()
+    }
+    Some(() => open_ := false)
+  }, [bytes])
+  <div className={fill ? "pen-viewer pen-viewer--fill" : "pen-viewer"} ref={ReactDOM.Ref.domRef(box)}>
     {switch (drawing, window) {
-    | (Some(drawing), Some(window)) => <Shown drawing window ?theme onShown={() => shows(_ => true)} />
+    | (Some(drawing), Some(window)) => <Shown drawing window fill ?theme onShown={() => shows(_ => true)} />
     | _ => React.null
     }}
-    {shown ? React.null : <div className="pen-viewer__cover"> cover </div>}
+    {shown
+      ? React.null
+      : <div className="pen-viewer__cover">
+          {start.current->Option.mapOr(otherwise, bytes => <Preview bytes alt otherwise />)}
+        </div>}
   </div>
 }

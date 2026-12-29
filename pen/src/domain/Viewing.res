@@ -27,14 +27,29 @@ let lays = (pad: Pad.t, drawing: drawing) =>
 /** A pad that shows the drawing, in the frame of its preview, at the
  * angle that the person left. The tiles do not
  * go through `loads`: it copies them for undo, and nobody draws here. */
-let shows = (drawing: drawing, ~window: Case.screen): Pad.t => {
+let shows = (drawing: drawing, ~window: Case.screen, ~fill=false): Pad.t => {
   let {width, height} = window
   let pad = Pad.make(~page=?drawing.page)
   pad.fits({width, height})
   pad.loads(drawing.strokes, ~angle=drawing.angle)
   lays(pad, drawing)
-  drawing.preview->Option.forEach(({frame}) => pad.view = Frame.viewOf(frame, ~width, ~height, ~angle=drawing.angle))
+  drawing.preview->Option.forEach(({frame}) => pad.view = Frame.viewOf(frame, ~width, ~height, ~angle=drawing.angle, ~fill))
   pad
+}
+
+/** The view after the box took another size, as when a phone turns: the middle
+ * and the angle stay, and the zoom keeps its ratio to the one that the frame had at the
+ * start. So a drawing that nobody moved shows its frame again. */
+let resized = (view: Gesture.view, frame: option<Ink.bounds>, ~before: Case.screen, ~after: Case.screen, ~fill=false) => {
+  let zoomOf = ({width, height}: Case.screen) =>
+    frame->Option.mapOr(1., frame => Frame.zoomOf(frame, ~width, ~height, ~fill))
+  let middle = ({width, height}: Case.screen): Gesture.spot => {x: width /. 2., y: height /. 2.}
+  Gesture.View.holding(
+    ~pad=Gesture.View.toPad(view, middle(before)),
+    ~at=middle(after),
+    ~zoom=view.zoom *. zoomOf(after) /. zoomOf(before),
+    ~angle=Gesture.View.angleOf(view),
+  )
 }
 
 /** The view after the fingers went from `before` to `after`, on the pane:

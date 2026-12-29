@@ -11,6 +11,9 @@ type look = {width: int, format: format, frame: Frame.t}
 
 let usual = {width: 780, format: Jpeg({quality: 0.8}), frame: Close}
 
+/** The same with a clear ground, so the preview lies on the color of a chat or a list. */
+let clear = {...usual, format: Webp({quality: 0.8, alpha: true})}
+
 /** The longest side of the picture that the frame is chosen on, in pixels. */
 let studied = 1024.
 
@@ -225,3 +228,17 @@ let encode = async (
     ~angle=Gesture.View.angleOf(pad.view),
   )
 }
+
+/** The save of a mounted pad, in one call: the person chooses the region of the
+ * preview on the drawing, then the host gets the whole file. None for an empty
+ * drawing, and when the person goes back to it. `Viewer` shows the file. */
+let save = async (pad: Pad.t, ~look=clear): option<File.bytes> =>
+  if Check.isEmpty(pad) {
+    None
+  } else {
+    await Promise.make((done, _) => pad.flattens(() => done()))
+    switch await region(pad, ~look) {
+    | Some(frame) => Some(await encode(pad, ~look=Some({...look, frame})))
+    | None => None
+    }
+  }

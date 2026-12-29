@@ -1,6 +1,7 @@
 {
   "name": "@epure/pen",
   "namespace": "Pen",
+  "namespace-entry": "Pen",
   "sources": [
     { "dir": "src/domain" },
     { "dir": "src/view" },

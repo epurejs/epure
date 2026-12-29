@@ -34,6 +34,21 @@ Anna is not sure about the pencil: it needs a hard press, above all in tiny draw
 - The jitter that is left in a pan is a trade-off: no more work on it here.
 - A pinch or a slide on the trackpad moves the drawing, not the page.
 
+## The save and the view, for a host
+
+Anna, 2026-12-29, on the request of morse: "Make sure save and view API is trivial".
+
+- `Saving.save(pad)` gives the file, and `<Viewer bytes />` shows it. The viewer reads the file, shows the preview first and measures its box.
+- `fill` covers the box, as morse wants. Without it, the whole frame shows.
+- When the box changes its size, the middle and the angle stay, for each host.
+
+### `Pen.save(pad)`
+
+Settled (Anna, 2026-12-29): `Pen.make`, `Pen.save`, `Pen.load`, `Pen.clear`, `<Pen.Draw>` and `<Pen.View>`. The names of the modules stay.
+
+- `Host.res` holds the code. `Pen.res` includes it and lists each module, so no module of the package can read `Pen`. A new module goes in the list: `Entry.test.res` checks it.
+- It needs `"namespace-entry": "Pen"` in `rescript.json`. ReScript 12.3.1 reads it, but its documentation does not name it: check it at each new version of ReScript.
+
 ## To go on
 
 - The change in `~/git/lea/app/src/server/Paint.res` belongs with this pen: the new tiles have no `crisp`.
@@ -51,6 +66,7 @@ Anna is not sure about the pencil: it needs a hard press, above all in tiny draw
 - [ ] Anna tries the choice of the brush
 - [x] Save the angle with the drawing, in the file, the region and the preview
 - [ ] Anna tries a save of a turned drawing
-- [ ] Morse opens a drawing at its angle: its own viewer must read `File.angleOf`
-- [ ] Morse takes the new pack of the pen: the message waits for Anna in maia
 - [ ] Anna tries the pinch and the slide on the Mac, in Safari and in Chrome
+- [x] Save and view with one line each, with `fill` and the turn of the phone
+- [ ] Morse takes the new pack, with `Pen.save` and `Pen.View` in place of its own code
+- [x] Build the simple API on `Pen`

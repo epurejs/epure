@@ -6,6 +6,10 @@ Feature: Viewer
   draws on it. The viewer is a part of the package: in the chat of the
   playground alone, no host had it (Anna, 2026-12-28).
 
+  To save and to view is one line each for a host (Anna, 2026-12-29: "Make sure save and
+  view API is trivial"): `Saving.save(pad)` gives the file, and the viewer takes it.
+  Refused: a host that reads the file, gives the cover and measures the box.
+
   Background:
     Given a drawing in the viewer
 
@@ -49,3 +53,33 @@ Feature: Viewer
     Given the drawing shows (0,0) at zoom 1
     When the fingers go from "(100,100) (200,100)" to "(50,100) (250,100)"
     Then the drawing shows (75,50) at zoom 2
+
+  # The box of the host
+
+  Scenario: The frame of the preview shows whole in the box
+    When a drawing with a preview of 200 by 100 opens in a box of 400 by 800
+    Then its zoom is 2
+    And the middle of its frame is in the middle of the box
+
+  Scenario: A host fills the box with the frame
+    When a drawing with a preview of 200 by 100 opens in a box of 400 by 800, and fills it
+    Then its zoom is 8
+    And the middle of its frame is in the middle of the box
+
+  Scenario: The phone turns, and a drawing that nobody moved still fills the box
+    Given a drawing with a preview of 200 by 100 opened in a box of 400 by 800, and fills it
+    When the box takes the size 800 by 400
+    Then its zoom is 4
+    And the middle of its frame is in the middle of the box
+    And its angle is still 30°
+
+  Scenario: The phone turns, and a drawing that the person moved keeps its middle
+    Given a drawing with a preview of 200 by 100 opened in a box of 400 by 800, and fills it
+    And the person moved it by (50,-30) and zoomed it 2 times
+    When the box takes the size 800 by 400
+    Then its zoom is 8
+    And the same point is in the middle of the box
+    And its angle is still 30°
+
+  Scenario: The viewer knows the start of a file from the whole file
+    Then the first half of a file is not whole, and the file is

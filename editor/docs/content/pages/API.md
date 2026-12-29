@@ -226,6 +226,11 @@ draw. A finger selects, moves a selection, scrolls and taps.
 | Function | What it does |
 | --- | --- |
 | `Pen.File.encode(strokes, settings)` | the bytes of a pen file; `~withPressure`, `~withTime`, `~withBoxes`, `~page`, `~paper` (the paint, `pad.paper`), `~loss`, `~webp`, `~preview` and `~angle` are optional |
+| `Pen.make()`, `<Pen.Draw pad />` | a pad, and its view: `Pen.Pad.make` and `Pen.ScribbleView` |
+| `Pen.save(pad)`, `Pen.load(pad, file)`, `Pen.clear(pad)` | the simple work: the file of the drawing or `None`, a file to go on with, and a blank page |
+| `<Pen.View file />` | shows a file, as `Pen.Viewer` below |
+| `Pen.Saving.save(pad)` | the whole save: the person chooses the region of the preview, then the host gets the file, or `None` for an empty drawing and when the person goes back. `~look` is optional |
+| `<Pen.Viewer bytes />` | shows the drawing of a file in the box of the host, to move, zoom and turn. `bytes` is `Some(file)`, or its first bytes while the rest loads. `fill` covers the box, `alt` names the picture, and `otherwise` shows with no preview |
 | `Pen.Saving.region(pad)` | the person chooses the region of the preview on the drawing: the frame for `~look`, or `None` to go back |
 | `Pen.Saving.encode(pad)` | the same for a mounted pad, with its paint, its preview and its angle; `~look` sets the width, the format and the frame of the preview, and `~loss` the compression of the paint. Call `pad.flattens` first |
 | `Pen.File.decode(bytes)` | the strokes; it throws on a file that is not of format 2 or 3 |

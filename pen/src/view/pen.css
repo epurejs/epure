@@ -443,4 +443,5 @@
 .pen-viewer { position: absolute; inset: 0; overflow: hidden; isolation: isolate; }
 .pen-viewer__cover { position: absolute; inset: 0; z-index: 49; display: grid; place-items: center; pointer-events: none; }
 .pen-viewer__cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.pen-viewer--fill .pen-viewer__cover img { object-fit: cover; }
 .pen-viewer__sheet { position: absolute; inset: 0; z-index: 50; touch-action: none; }

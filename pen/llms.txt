@@ -14,6 +14,7 @@ is its contract.
 
 Repository (`pen`):
 
+- The simple API: `src/view/Host.res`, that `src/view/Pen.res` gives as `Pen.save`
 - Namespace and sources: `rescript.json` (namespace `Pen`; sources
   `src/domain`, `src/view`, `src/written`)
 - The pad, its state and its actions: `src/domain/Pad.res`
@@ -48,6 +49,31 @@ it from ReScript, as `Pen.<Module>`.
   `--line`, `--border`, `--bad` and `--mono`.
 - Use a bundler such as Vite. `src/view/Icon.res` imports SVG files with
   `?raw`. `Pen.Hershey` and `Pen.LatinModern` import JSON modules.
+
+## The simple work
+
+Six names are enough for most hosts. Use the modules below only for special work.
+
+```rescript
+let pad = Pen.make()
+<Pen.Draw pad />
+
+let file = await Pen.save(pad)
+await Pen.load(pad, file)
+Pen.clear(pad)
+
+<Pen.View file fill=true />
+```
+
+- `Pen.save(pad)` lets the person choose the preview, then gives
+  `option<Pen.file>`: `None` for an empty drawing, or when the person goes back.
+  The pad must be on the screen.
+- `Pen.load(pad, file)` opens a file to go on with it: its lines, its paint, its page
+  and its angle. It rejects a file that does not read, and the pad stays as it is.
+- `Pen.View` only shows a file. While it loads, pass `?file`, or the first bytes.
+  `fill` covers the box of the host, which needs a position. Another drawing needs
+  another `key`.
+- `Pen.make` is `Pen.Pad.make`, and `Pen.Draw` is `Pen.ScribbleView`.
 
 ## Key facts
 
@@ -127,6 +153,9 @@ it from ReScript, as `Pen.<Module>`.
   angle, from `Pen.File.angleOf`: the angle is part of the drawing. Save again when
   `pad.view.angle` changes.
   `pad.clears()` gives a blank page.
+- `await Pen.Saving.save(pad)` is the whole save: the person chooses the region of
+  the preview, then you get the file. `None` for an empty drawing, or when the person
+  goes back to it. `region` and `encode` are its two parts.
 - `Pen.Saving.region(pad)` lets the person choose the region of the preview on the
   drawing. It returns the frame for `~look`, or `None` to go back.
 - `Pen.Saving.encode(pad)` returns the file of a mounted pad with its paint,
@@ -140,13 +169,12 @@ it from ReScript, as `Pen.<Module>`.
   codec. The first bytes of the file are enough, and `otherwise` shows when they
   give no preview. With no React, `Pen.File.urlOf(preview)` gives the address
   of the picture, and `Pen.File.revokes(url)` frees it.
-- `<Pen.Viewer drawing cover />` shows the drawing of a file, not its picture,
-  in the box of the host (the box needs a position). A finger moves it and it
-  glides on, two fingers zoom it and turn it, and nothing draws on it. Read
-  `drawing` once with `await Pen.Viewing.drawingOf(bytes)`, and give `None`
-  while it loads. `cover` shows until the pen painted the drawing: give it
-  `<Pen.Preview bytes alt />` of the first bytes. The close button is the host's.
-  `Pen.Viewing` has the moves alone, for a viewer of your own.
+- `<Pen.Viewer bytes />` shows the drawing of a file, not its picture, in the box of
+  the host (the box needs a position). `bytes` is `Some(file)`, or its first bytes
+  while the rest loads: the preview shows at once. A finger moves the drawing and it
+  glides on, two fingers zoom it and turn it, and nothing draws on it. `fill` covers
+  the box with the frame of the preview. It follows the size of its box. Another
+  drawing needs another `key`. The close button is the host's.
 - `Pen.File.encode(strokes, settings)` returns `promise<Pen.File.bytes>`.
   Its optional flags are `~withPressure`, `~withTime` (both `false`) and
   `~withBoxes` (`true`). `~page` keeps the page settings in the file.

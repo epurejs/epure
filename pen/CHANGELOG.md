@@ -153,3 +153,5 @@
   - The mixing modes have a new order in their rectangle: over and difference are the closest to the button.
   - A drag from the paint button opens the brushes at once, and the lift chooses. Each brush keeps its place, and the smudge is one of them. A long press opens them too.
   - The angle is part of the drawing. The pen file keeps it, the preview and its region show it, and the viewer opens with it. Add `File.angleOf`, and `~angle` to `File.encode`, `pad.loads` and `Frame.viewOf`. `Viewing.drawing` has an `angle`. An older pen opens the file straight.
+  - Save and view take one line each. Add `Saving.save(pad)`, which asks for the region of the preview and gives the file. `Viewer` takes the `bytes` of the file, or its first bytes, in place of `drawing` and `cover`. Its option `fill` covers the box, and it follows the size of the box, as when a phone turns. Add `Saving.clear`, `File.isWhole`, `Frame.zoomOf` and `Viewing.resized`.
+  - Add a simple API on `Pen`: `Pen.make`, `Pen.save`, `Pen.load`, `Pen.clear`, `<Pen.Draw>` and `<Pen.View>`. Each module keeps its name, as `Pen.Pad`.

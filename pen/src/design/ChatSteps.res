@@ -40,7 +40,7 @@ given("an empty chat", ({step}) => {
       opens: async id =>
         {
           let (_, _, pen) = server->Array.find(((one, _, _)) => one.id == id)->Option.getOrThrow
-          await Viewing.drawingOf(pen)
+          pen
         },
       samples: async () => Sample.of_(pad),
       region: async () => region.contents,
@@ -128,7 +128,7 @@ given("an empty chat", ({step}) => {
     await other.reads()
     await other.looks(other.messages.value->Array.find(message => message.name == name)->Option.getOrThrow)
     switch other.stage.value {
-    | Looking(_, drawing) => opened := Some(drawing)
+    | Looking(_, bytes) => opened := Some(await Viewing.drawingOf(bytes))
     | _ => JsError.throwWithMessage("the drawing is not open")
     }
   })

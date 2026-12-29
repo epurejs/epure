@@ -16,12 +16,12 @@ type stage =
    * name. */
   | Naming(string)
   | Opening(message)
-  | Looking(message, Viewing.drawing)
+  | Looking(message, File.bytes)
 
 type ports = {
   lists: unit => promise<array<message>>,
   keeps: (~name: string, ~image: string, Sample.t, File.bytes) => promise<message>,
-  opens: string => promise<Viewing.drawing>,
+  opens: string => promise<File.bytes>,
   /** The state of the drawing. */
   samples: unit => promise<Sample.t>,
   /** The person chooses the region of the preview on the drawing: none to go
@@ -125,10 +125,10 @@ let make = (ports: ports): t => {
       fails("")
       goes(Opening(message))
       try {
-        let drawing = await ports.opens(message.id)
+        let bytes = await ports.opens(message.id)
         // The person may have closed it before it came.
         switch stage.value {
-        | Opening(one) if one.id == message.id => goes(Looking(message, drawing))
+        | Opening(one) if one.id == message.id => goes(Looking(message, bytes))
         | _ => ()
         }
       } catch {

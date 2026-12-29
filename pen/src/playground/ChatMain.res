@@ -58,25 +58,22 @@ let flattens = () =>
     )
   )
 
-/** The preview takes the ground of the chat. */
-let clear = {...Saving.usual, format: Webp({quality: 0.8, alpha: true})}
-
 let chat = Chat.make({
   lists: async () => answers(await lists()),
   keeps: async (~name, ~image, sample, pen) =>
     answer(await posts(name, image, await Sample.write(sample), pen)),
-  opens: async id => await Viewing.drawingOf(await gets(id, None)),
+  opens: id => gets(id, None),
   samples: async () => {
     await flattens()
     Sample.of_(pad)
   },
   region: async () => {
     await flattens()
-    await Saving.region(pad, ~look=clear)
+    await Saving.region(pad, ~look=Saving.clear)
   },
   pens: async frame => {
     await flattens()
-    await Saving.encode(pad, ~look=Some({...clear, frame}))
+    await Saving.encode(pad, ~look=Some({...Saving.clear, frame}))
   },
   clears: () => {
     pad.clears()
@@ -110,14 +107,10 @@ module Close = {
  * painted it. */
 module Full = {
   @react.component
-  let make = (~message as {id, name}: Chat.message, ~drawing: option<Viewing.drawing>) => {
-    let opening = <p> {text(`Opening ${name}`)} </p>
-    let cover = switch starts->Dict.get(id) {
-    | Some(bytes) => <Preview bytes alt=name otherwise=opening />
-    | None => opening
-    }
+  let make = (~message as {id, name}: Chat.message, ~bytes: option<File.bytes>) => {
+    let bytes = bytes->Option.orElse(starts->Dict.get(id))
     <div className="chat-viewer" role="dialog" ariaLabel=name>
-      <Viewer drawing cover />
+      <Viewer bytes alt=name otherwise={<p> {text(`Opening ${name}`)} </p>} />
       <Close onClick={() => chat.closes()} />
     </div>
   }
@@ -249,8 +242,8 @@ module Page = {
             }}
           </main>}
       {switch stage {
-      | Opening(message) => <Full key=message.id message drawing=None />
-      | Looking(message, drawing) => <Full key=message.id message drawing=Some(drawing) />
+      | Opening(message) => <Full key=message.id message bytes=None />
+      | Looking(message, bytes) => <Full key=message.id message bytes=Some(bytes) />
       | _ => React.null
       }}
     </>

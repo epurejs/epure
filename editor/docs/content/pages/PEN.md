@@ -2299,12 +2299,31 @@ Safari writes no WebP, so the same codec writes a WebP preview.
 
 ### Viewer
 
-`<Viewer drawing cover />` shows the drawing of a pen file, not its picture, in the box of the
-host. A finger moves it, and after a quick one it glides on in all directions, as a page does.
-Two fingers zoom it and turn it, and each angle stays. Nothing draws on it. `Viewing.drawingOf`
-reads the drawing from the bytes of the file. The `cover` shows until the pen painted the drawing:
-with a `Preview` of the same file, the picture shows at once, in the place that the drawing takes.
-The close button is the host's.
+A host saves and shows a drawing with one line each:
+
+```rescript
+let pad = Pen.make()
+<Pen.Draw pad />
+
+let file = await Pen.save(pad)
+await Pen.load(pad, file)
+Pen.clear(pad)
+
+<Pen.View file fill=true />
+```
+
+`Pen.save(pad)` lets the person choose the region of the preview, then gives the whole
+file: `None` for an empty drawing, or when the person goes back to it. `Pen.load(pad, file)` opens it to go on with the drawing, with its paint, its
+page and its angle. `<Pen.View file />`
+shows the drawing of the file, not its picture, in the box of the host. Give it the first
+bytes while the rest loads: the preview shows at once, in the place that the drawing takes.
+The option `fill` covers the box with the frame of the preview, whose edges can be cut.
+When the box changes its size, as when a phone turns, the middle and the angle stay.
+
+A finger moves the drawing, and after a quick one it glides on in all directions, as a page
+does. Two fingers zoom it and turn it, and each angle stays. Nothing draws on it. The close
+button is the host's. Refused (Anna, 2026-12-29): a host that reads the file, gives the cover and
+measures the box.
 
 ### Painting
 

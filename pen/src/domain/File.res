@@ -1111,6 +1111,19 @@ let decode = (data: bytes): array<Pad.stroke> => {
 /** The page settings of a file: a file from an older pen has none. */
 let pageOf = (data: bytes): option<Pages.t> => table(data).page
 
+/** These bytes are the whole file, not only its start. */
+let isWhole = (data: bytes) =>
+  switch table(data) {
+  | exception _ => false
+  | {bands, tiles} => {
+      let ends = [
+        ...bands->Array.map(band => band.offset + band.length),
+        ...tiles->Array.flatMap(tile => tile.layers->Array.map(layer => layer.offset + layer.length)),
+      ]
+      ends->Array.every(finish => finish <= data->byteCount)
+    }
+  }
+
 /** How far the person left the drawing turned, in radians, clockwise: 0 in a file from
  * an older pen. The frame of the preview is turned by it, around its middle. */
 let angleOf = (data: bytes) => table(data).angle

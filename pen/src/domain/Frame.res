@@ -269,11 +269,18 @@ let choose = (map: map, frame: t, ~narrow): option<Ink.bounds> => {
   }
 }
 
-/** The view that shows a frame whole, in the middle of a window. */
-let viewOf = (box: Ink.bounds, ~width, ~height, ~angle=0.): Gesture.view =>
+/** The zoom that shows a frame whole in a window, or with `fill`, the one that
+ * covers the window with it. */
+let zoomOf = (box: Ink.bounds, ~width, ~height, ~fill=false) => {
+  let (x, y) = (width /. (box.right -. box.left), height /. (box.bottom -. box.top))
+  fill ? Math.max(x, y) : Math.min(x, y)
+}
+
+/** The view that shows a frame in the middle of a window, at `zoomOf`. */
+let viewOf = (box: Ink.bounds, ~width, ~height, ~angle=0., ~fill=false): Gesture.view =>
   Gesture.View.holding(
     ~pad={x: (box.left +. box.right) /. 2., y: (box.top +. box.bottom) /. 2.},
     ~at={x: width /. 2., y: height /. 2.},
-    ~zoom=Math.min(width /. (box.right -. box.left), height /. (box.bottom -. box.top)),
+    ~zoom=zoomOf(box, ~width, ~height, ~fill),
     ~angle,
   )

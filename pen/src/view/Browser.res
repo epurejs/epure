@@ -48,6 +48,10 @@ let blocksGestures: Dom.element => unit => unit = %raw(`element => {
   return () => { for (const kind of kinds) element.removeEventListener(kind, block) }
 }`)
 
+/** The size of the window, or the given one where there is no window. */
+let windowOr: Pad.size => Pad.size = %raw(`given =>
+  typeof window === "undefined" ? given : {width: window.innerWidth, height: window.innerHeight}`)
+
 /** The trackpad and the wheel over the surface: `hears` gets the place of the pointer
  * on it, the way that two fingers slide the paper, and the factor of a pinch, 1 for
  * none. A pinch never zooms the page, over the tray too.

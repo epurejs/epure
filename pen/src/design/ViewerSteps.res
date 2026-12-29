@@ -63,5 +63,59 @@ given("a drawing in the viewer", ({step}) => {
     expect(Math.abs((start.x -. ends.x) *. start.zoom -. right) < 10.).toBe(true)
     expect(Math.abs((start.y -. ends.y) *. start.zoom -. down) < 10.).toBe(true)
   })
+  // A drawing in a box, turned by 30°.
+  let angle = Math.Constants.pi /. 6.
+  let frame: Ink.bounds = {left: 100., top: 300., right: 300., bottom: 400.}
+  let drawing: Viewing.drawing = {
+    strokes: [],
+    page: None,
+    paper: Wet.make(),
+    preview: Some({image: Jpeg, width: 2, height: 1, frame, data: Uint8Array.fromLength(4)}),
+    angle,
+  }
+  let box: ref<Case.screen> = ref(({width: 1., height: 1.}: Case.screen))
+  let filled = ref(false)
+  let middle = (): Gesture.spot => {x: box.contents.width /. 2., y: box.contents.height /. 2.}
+  let held: ref<Gesture.spot> = ref(({x: 0., y: 0.}: Gesture.spot))
+  let opensIn = (width, height, ~fill) => {
+    box := {width, height}
+    filled := fill
+    view := Viewing.shows(drawing, ~window=box.contents, ~fill).view
+  }
+  step("a drawing with a preview of {number} by {number} opens in a box of {number} by {number}", (_, _, w, h) => opensIn(w, h, ~fill=false))
+  step("a drawing with a preview of {number} by {number} opens in a box of {number} by {number}, and fills it", (_, _, w, h) => opensIn(w, h, ~fill=true))
+  step("a drawing with a preview of {number} by {number} opened in a box of {number} by {number}, and fills it", (_, _, w, h) => opensIn(w, h, ~fill=true))
+  step("the person moved it by ({number},{number}) and zoomed it {number} times", (dx, dy, times) => {
+    let {x, y} = middle()
+    view := Viewing.moved(view.contents, [{x, y}], [{x: x +. dx, y: y +. dy}])
+    view := Viewing.moved(view.contents, [{x: x -. 50., y}, {x: x +. 50., y}], [{x: x -. 50. *. times, y}, {x: x +. 50. *. times, y}])
+  })
+  step("the box takes the size {number} by {number}", (width, height) => {
+    held := Gesture.View.toPad(view.contents, middle())
+    let before = box.contents
+    box := {width, height}
+    view := Viewing.resized(view.contents, Some(frame), ~before, ~after=box.contents, ~fill=filled.contents)
+  })
+  let inMiddle = (point: Gesture.spot) => {
+    let at = Gesture.View.toScreen(view.contents, point)
+    expect(at.x).toBeCloseTo(middle().x, ~digits=6)
+    expect(at.y).toBeCloseTo(middle().y, ~digits=6)
+  }
+  step("its zoom is {number}", (zoom: float) => expect(view.contents.zoom).toBeCloseTo(zoom, ~digits=6))
+  step("its angle is still {number}°", (degrees: float) =>
+    expect(Gesture.View.degrees(view.contents)).toBeCloseTo(degrees, ~digits=6)
+  )
+  step("the middle of its frame is in the middle of the box", () => inMiddle({x: 200., y: 350.}))
+  step("the same point is in the middle of the box", () => inMiddle(held.contents))
+  step("the first half of a file is not whole, and the file is", async () => {
+    let pad = Pad.make()
+    Fixture.draws(pad, Fixture.points("10,10 90,40 200,80"))
+    let paper = Wet.make()
+    let (tile, index) = Wet.writable(paper, Dict.make(), 30, 40)
+    Wet.sets(tile, index, {l: 0.6, c: 0.1, h: 20.}, 0.5)
+    let bytes = await File.encode(pad.strokes, pad.settings, ~paper, ~webp=None)
+    let count = bytes->File.byteCount
+    expect([count / 2, count - 1, count]->Array.map(size => File.isWhole(bytes->File.sliceBytes(0, size)))).toEqual([false, false, true])
+  })
   step("the drawing does not glide", () => expect(speed.contents).toEqual(None))
 })
