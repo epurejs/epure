@@ -166,7 +166,7 @@ vec2 axisAt(int j) { return texelFetch(u_dabs, ivec2(j, 1), 0).zw; }
 vec2 lanePlace(int k) {
   return tunePlaceAt((k - 2) / READS, (k - 2) % READS);
 }
-vec2 cellAt(int j, int k) {
+vec2 placeAt(int j, int k) {
   vec4 dab = dabAt(j);
   if (k == 0) return floor(dab.xy);
   if (k == 1) {
@@ -176,6 +176,10 @@ vec2 cellAt(int j, int k) {
   vec2 axis = axisAt(j);
   vec2 place = lanePlace(k);
   return floor(dab.xy + (axis * place.x + vec2(-axis.y, axis.x) * place.y) * dab.z);
+}
+// As Wet.readIn: out of the box, the nearest cell in it.
+vec2 cellAt(int j, int k) {
+  return clamp(placeAt(j, k), u_within.xy, u_within.zw - 1.0);
 }
 // As step in Wet.dab.
 float strideOf(int j) {

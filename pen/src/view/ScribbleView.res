@@ -81,6 +81,31 @@ module Selection = {
   )
 }
 
+/** The thin limit of the canvas, over the drawing: a picture does not hold it. While
+ * the person chooses a region, it goes. */
+module Limit = {
+  @react.component
+  let make = leaf((~pad: Pad.t) =>
+    switch (pad.canvas, pad.region) {
+    | (Some({width, height}), None) => {
+        let view = pad.view
+        let {x, y} = Gesture.View.toScreen(view, {x: 0., y: 0.})
+        <svg className="scribble__layer">
+          <rect
+            className="limit"
+            x={number(x)}
+            y={number(y)}
+            width={number(width *. view.zoom)}
+            height={number(height *. view.zoom)}
+            transform=?{turnOf(view, x, y)}
+          />
+        </svg>
+      }
+    | _ => React.null
+    }
+  )
+}
+
 /** A message of the pad, at the top for four seconds. */
 module Notice = {
   @react.component
@@ -241,7 +266,7 @@ let warnsOfFreeze = () =>
  * backdrop the host lays with `pad.lays` draws under the ink, and the ink
  * glazes it in the same canvas. `tray` takes the place of the floating
  * tray, and `below` is the height under the surface that it takes, for a
- * host that docks a tray of its own. */
+ * host that docks a tray of its own. `limit` shows the edge of the canvas. */
 @react.component
 let make = leaf((
   ~pad: Pad.t,
@@ -255,6 +280,7 @@ let make = leaf((
   ~painter: option<painting>=?,
   ~tray: option<React.element>=?,
   ~below: float=0.,
+  ~limit=true,
 ) => {
   let surface = React.useRef(Nullable.null)
   React.useEffect1(() => {
@@ -312,7 +338,7 @@ let make = leaf((
           element,
           () => {
             let box = element->Browser.rect
-            pad.pane = {width: box.width, height: box.height}
+            Pad.measures(pad, ~at={x: box.left, y: box.top}, {width: box.width, height: box.height})
           },
         ),
     )
@@ -499,6 +525,7 @@ let make = leaf((
           ?meter
           ?painter
         />
+        {limit ? <Limit pad /> : React.null}
         <Selection pad />
         <Eraser pad />
         <Notice pad />

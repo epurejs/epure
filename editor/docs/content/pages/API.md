@@ -225,8 +225,8 @@ draw. A finger selects, moves a selection, scrolls and taps.
 
 | Function | What it does |
 | --- | --- |
-| `Pen.File.encode(strokes, settings)` | the bytes of a pen file; `~withPressure`, `~withTime`, `~withBoxes`, `~page`, `~paper` (the paint, `pad.paper`), `~loss`, `~webp`, `~preview` and `~angle` are optional |
-| `Pen.make()`, `<Pen.Draw pad />` | a pad, and its view: `Pen.Pad.make` and `Pen.ScribbleView` |
+| `Pen.File.encode(strokes, settings)` | the bytes of a pen file; `~withPressure`, `~withTime`, `~withBoxes`, `~page`, `~paper` (the paint, `pad.paper`), `~loss`, `~webp`, `~preview`, `~angle` and `~canvas` are optional |
+| `Pen.make()`, `<Pen.Draw pad />` | a pad, and its view: `Pen.Pad.make` and `Pen.ScribbleView`. `~canvas={width: 300., height: 400.}` keeps the drawing in a sheet of this size, which is then its preview |
 | `Pen.save(pad)`, `Pen.load(pad, file)`, `Pen.clear(pad)` | the simple work: the file of the drawing or `None`, a file to go on with, and a blank page |
 | `<Pen.View file />` | shows a file, as `Pen.Viewer` below |
 | `Pen.Saving.save(pad)` | the whole save: the person chooses the region of the preview, then the host gets the file, or `None` for an empty drawing and when the person goes back. `~look` is optional |
@@ -237,6 +237,7 @@ draw. A finger selects, moves a selection, scrolls and taps.
 | `Pen.File.pageOf(bytes)` | the page settings of a file, or `None` |
 | `Pen.File.paperOf(bytes)` | the paint |
 | `Pen.File.angleOf(bytes)` | how far the person left the drawing turned, in radians; 0 when it is straight |
+| `Pen.File.canvasOf(bytes)` | the canvas of the drawing, or `None` |
 | `Pen.File.previewOf(bytes)` | the preview and its frame, or `None`; the first bytes of the file are enough |
 | `<Pen.Preview bytes alt />` | the preview as an `<img>`, from the file or its first bytes. The browser reads the picture, so it needs no codec. `className` goes on the `<img>`, and `otherwise` shows when there is no preview |
 | `Pen.File.urlOf(preview)` | the address of the preview for an `<img>`, in a host with no React; `Pen.File.revokes(url)` frees it |

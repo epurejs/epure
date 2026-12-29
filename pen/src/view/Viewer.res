@@ -151,7 +151,7 @@ module Shown = {
       Some(() => open_ := false)
     })
     <>
-      <ScribbleView pad ?theme tray=React.null />
+      <ScribbleView pad ?theme tray=React.null limit=false />
       <div className="pen-viewer__sheet" ref={ReactDOM.Ref.domRef(sheet)} />
     </>
   }

@@ -375,6 +375,17 @@ let boxInCells = (paper: t, box: Ink.bounds): Ink.bounds => {
   {left: box.left *. k, top: box.top *. k, right: box.right *. k, bottom: box.bottom *. k}
 }
 
+/** A place that the brush reads, brought into the box `within`: out of it, the brush
+ * reads the nearest cell inside, so a smudge that comes back in brings no bare paper. */
+let readIn = (p: spot, within: option<Ink.bounds>): spot =>
+  switch within {
+  | None => p
+  | Some({left, top, right, bottom}) => {
+      x: Math.max(left, Math.min(right -. 1., floor(p.x)->Int.toFloat)),
+      y: Math.max(top, Math.min(bottom -. 1., floor(p.y)->Int.toFloat)),
+    }
+  }
+
 let colorOf = (tile: tile, index): Color.t => {
   l: tile.cells->float(4 * index),
   c: tile.cells->float(4 * index + 1),
@@ -578,14 +589,14 @@ let frontOf = (p: spot, way: spot, radius, ~reach): spot => {
  * paper too: its color, and its amount. Each place counts as the touch lays
  * there, so the cells that go toward this mean lose together what
  * they gain. */
-let meanUnder = (paper: t, p: spot, axis: spot, radius, lane, ~lanes, ~nib, ~weight): lane => {
+let meanUnder = (paper: t, p: spot, axis: spot, radius, lane, ~lanes, ~nib, ~within=?, ~weight): lane => {
   let weights = ref(0.)
   let all = ref(0.)
   let color = ref(None)
   for read in 0 to Tune.reads - 1 {
     let (far, side) = Tune.placeAt(~lanes, ~lane, ~read)
     let (dx, dy) = ((axis.x *. far -. axis.y *. side) *. radius, (axis.y *. far +. axis.x *. side) *. radius)
-    let (x, y) = (p.x +. dx, p.y +. dy)
+    let {x, y} = readIn({x: p.x +. dx, y: p.y +. dy}, within)
     // A lane out of a flat brush still reads its line, by an even weight.
     let d = Math.hypot(side, far) *. radius /. Nib.toward(nib, ~radius, dx, dy)
     let w = d < 1. ? weight(d) : 0.001
@@ -612,7 +623,9 @@ let meanUnder = (paper: t, p: spot, axis: spot, radius, lane, ~lanes, ~nib, ~wei
  * stroke, or an earlier pass of the stroke. The brush goes over that pass when
  * the paper in front of it has paint of the stroke too: its own trail lies
  * only behind it. */
-let wasAt = (paper: t, before: patch, at: spot, ~front: option<spot>) => {
+let wasAt = (paper: t, before: patch, at: spot, ~front: option<spot>, ~within=?) => {
+  let at = readIn(at, within)
+  let front = front->Option.map(readIn(_, within))
   let was = beforeAt(paper, before, floor(at.x), floor(at.y))->Pair.second
   switch front {
   | Some(front) => {
@@ -716,7 +729,8 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~nib=Nib.round
   let shape = Tune.shapeAt(model, ~load)
   // The paint under the brush that it picks up: under its center, or, with
   // `pickEdge`, also from its disc, more from its edge.
-  let center = cellAt(paper, floor(p.x), floor(p.y))->Option.flatMap(((tile, index)) =>
+  let read = readIn(p, within)
+  let center = cellAt(paper, floor(read.x), floor(read.y))->Option.flatMap(((tile, index)) =>
     amountOf(tile, index) > thick ? Some((colorOf(tile, index), amountOf(tile, index))) : None
   )
   let under = if model.pickEdge <= 0. {
@@ -756,7 +770,7 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~nib=Nib.round
   // transparent.
   let rimmed = model.rim > 0. && !(fill > 0.)
   let {smudges} = model
-  let was = wasAt(paper, before, p, ~front=way->Option.map(way => frontOf(p, way, r, ~reach=nib.reach)))
+  let was = wasAt(paper, before, p, ~front=way->Option.map(way => frontOf(p, way, r, ~reach=nib.reach)), ~within?)
   // The paint of the paper wets the brush where its center meets it: the
   // paint that was there before the stroke, or an earlier pass of the stroke,
   // but not the trail that the brush lays now (Anna, 2026-12-23 and
@@ -776,7 +790,7 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~nib=Nib.round
       )
     Some(
       lanes->Array.mapWithIndex((lane, index) => {
-        let under = meanUnder(paper, p, axis, r, index, ~lanes=lanes->Array.length, ~nib, ~weight=d => Tune.lays(~shape, ~fill, ~load, ~d, ~opacity))
+        let under = meanUnder(paper, p, axis, r, index, ~lanes=lanes->Array.length, ~nib, ~within?, ~weight=d => Tune.lays(~shape, ~fill, ~load, ~d, ~opacity))
         takes(lane, under, ~load, ~opacity, ~step)
       }),
     )
@@ -1055,7 +1069,7 @@ let same = (held: brush, brush: brush) => held.load == brush.load && held.color 
  * second, all in pad units, with a touch every third of the radius and at least
  * every half cell. A dot takes six touches, so it is as strong as a line, and costs as
  * one unit. Each touch takes from the load, unless the brush never `dries`.
- * No cell out of the box `within` takes paint. Answers the brush at b.
+ * No cell out of the box `within` takes paint or gives it. Answers the brush at b.
  * `before` holds the tiles as they were before the whole stroke, for its
  * opacity: by default the patch, when the patch holds that stroke alone.
  * With an engine, the GPU lays the touches and keeps the brush: the answer
@@ -1114,7 +1128,9 @@ let stroke = (paper: t, kept: patch, brush: brush, a: spot, b: spot, ~radii, ~ni
         let line = way == None ? None : axis.contents
         let far = radius *. nib.reach
         let wide = laned ? far +. 3. : 0.
-        let tiles = gpuUnder(paper, engine, floor(p.x -. wide), floor(p.y -. wide), floor(p.x +. wide), floor(p.y +. wide), ~before)
+        let first = readIn({x: p.x -. wide, y: p.y -. wide}, Some(within))
+        let last = readIn({x: p.x +. wide, y: p.y +. wide}, Some(within))
+        let tiles = gpuUnder(paper, engine, floor(first.x), floor(first.y), floor(last.x), floor(last.y), ~before)
         let parts = gpuParts(
           paper,
           engine,

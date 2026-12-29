@@ -81,7 +81,7 @@ let boxOf = (pad: Pad.t) =>
 
 /** The picture of a frame, turned as the drawing is. */
 let shot = async (pad: Pad.t, box: Ink.bounds, ~scale, ~width, ~height, ~color: option<string>=?) => {
-  let angle = Gesture.View.angleOf(pad.view)
+  let angle = Pad.savedAngle(pad)
   let {x, y} = Frame.cornerOf(box, ~angle)
   switch pad->Pad.shoot(
     ~x,
@@ -104,7 +104,7 @@ let mapOf = async (pad: Pad.t): option<Frame.map> =>
   switch boxOf(pad) {
   | None => None
   | Some(box) => {
-      let angle = Gesture.View.angleOf(pad.view)
+      let angle = Pad.savedAngle(pad)
       let box = Frame.turnedBox(box, ~angle)
       let (wide, high) = (box.right -. box.left, box.bottom -. box.top)
       let scale = Math.min(0.5, studied /. Math.max(wide, high))
@@ -126,13 +126,15 @@ let screenOf = (pad: Pad.t): Ink.bounds => {
 /** The person chooses the region of the preview, on the drawing: the pad shows
  * it, and its tray becomes the bar of the region. Answers the frame for the
  * `look`, or none when the person goes back to the drawing. Call
- * `pad.flattens` before. */
-let region = async (pad: Pad.t, ~look=usual): option<Frame.t> => {
+ * `pad.flattens` before. With a canvas, the canvas is the frame, and nothing is asked. */
+let region = async (pad: Pad.t, ~look=usual): option<Frame.t> => switch Pad.canvasFrame(pad) {
+| Some(box) => Some(Frame.Box(box))
+| None => {
   let map = await mapOf(pad)
   let choose = (frame: Frame.t) =>
     map->Option.flatMap(map => Frame.choose(map, frame, ~narrow=Int.toFloat(look.width) /. 2.))
   // A drawing where the map sees nothing, as white on white, shows its box.
-  let angle = Gesture.View.angleOf(pad.view)
+  let angle = Pad.savedAngle(pad)
   let all = boxOf(pad)->Option.mapOr(screenOf(pad), box => Frame.turnedBox(box, ~angle)->Frame.ofTurned(~angle))
   let or = frame => choose(frame)->Option.getOr(all)
   let (close, fill, whole) = (or(Close), or(Fill), or(Whole))
@@ -146,6 +148,7 @@ let region = async (pad: Pad.t, ~look=usual): option<Frame.t> => {
     box,
   ))
 }
+}
 
 /** The preview of the drawing, or none for a blank page and for a pad with no
  * mounted view. */
@@ -154,9 +157,9 @@ let preview = async (
   ~look=usual,
   ~map: option<Frame.map>=?,
 ): option<File.preview> => {
-  let frame = switch (look.frame, map) {
-  | (Box(box), _) => Some(box)
-  | (frame, map) => {
+  let frame = switch (Pad.canvasFrame(pad), look.frame, map) {
+  | (Some(box), _, _) | (None, Box(box), _) => Some(box)
+  | (None, frame, map) => {
       let map = switch map {
       | Some(map) => Some(map)
       | None => await mapOf(pad)
@@ -225,12 +228,14 @@ let encode = async (
     ~loss,
     ~webp,
     ~preview?,
-    ~angle=Gesture.View.angleOf(pad.view),
+    ~angle=Pad.savedAngle(pad),
+    ~canvas=?pad.canvas,
   )
 }
 
 /** The save of a mounted pad, in one call: the person chooses the region of the
- * preview on the drawing, then the host gets the whole file. None for an empty
+ * preview on the drawing, then the host gets the whole file. With a canvas, nothing is
+ * asked: the canvas is the preview. None for an empty
  * drawing, and when the person goes back to it. `Viewer` shows the file. */
 let save = async (pad: Pad.t, ~look=clear): option<File.bytes> =>
   if Check.isEmpty(pad) {

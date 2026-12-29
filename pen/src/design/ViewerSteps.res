@@ -72,6 +72,7 @@ given("a drawing in the viewer", ({step}) => {
     paper: Wet.make(),
     preview: Some({image: Jpeg, width: 2, height: 1, frame, data: Uint8Array.fromLength(4)}),
     angle,
+    canvas: None,
   }
   let box: ref<Case.screen> = ref(({width: 1., height: 1.}: Case.screen))
   let filled = ref(false)

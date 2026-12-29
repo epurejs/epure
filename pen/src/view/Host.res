@@ -7,7 +7,8 @@ type t = Pad.t
 /** The bytes of a drawing: its lines, its paint, its page, its angle and its preview. */
 type file = File.bytes
 
-/** A new pad, with a blank page. */
+/** A new pad, with a blank page. With `~canvas={width: 300., height: 400.}`, the
+ * drawing stays in a sheet of this size, in CSS pixels at zoom 1. */
 let make = Pad.make
 
 /** The person draws on the pad: `<Pen.Draw pad />`. */
@@ -23,7 +24,8 @@ module View = {
     <Viewer bytes=file ?alt ?fill ?otherwise ?theme />
 }
 
-/** The person chooses the preview, then the host gets the file. None for an empty
+/** The person chooses the preview, then the host gets the file. With a canvas, nothing is
+ * asked: the preview is the canvas. None for an empty
  * drawing, and when the person goes back to it. The pad must be on the screen. */
 let save = (pad: t): promise<option<file>> => Saving.save(pad)
 
@@ -34,14 +36,20 @@ let load = async (pad: t, file: file) => {
   let strokes = File.decode(file)
   let page = File.pageOf(file)
   let angle = File.angleOf(file)
+  let canvas = File.canvasOf(file)
   let paper = await File.paperOf(file)
   Tilia.batch(() => {
     page->Option.forEach(pad.setsPage)
+    pad.canvas = canvas
     pad.loads(strokes, ~paper)
-    let {width, height} = pad.shoots == None ? Browser.windowOr(pad.pane) : pad.pane
+    if pad.shoots == None {
+      pad.pane = Browser.windowOr(pad.pane)
+    }
+    let {width, height} = pad.pane
     let first = pad.firstView
-    pad.view = switch File.previewOf(file) {
-    | Some({frame}) =>
+    pad.view = switch (canvas, File.previewOf(file)) {
+    | (Some(canvas), _) => Pad.canvasView(pad, canvas, ~angle)
+    | (None, Some({frame})) =>
       let whole = Frame.zoomOf(frame, ~width, ~height)
       Gesture.View.holding(
         ~pad=Zone.middleOf(frame),
@@ -49,7 +57,7 @@ let load = async (pad: t, file: file) => {
         ~zoom=Gesture.within(Math.min(whole, first.zoom), ~zooms=pad.zooms),
         ~angle,
       )
-    | None => Gesture.View.about(first, ~at={x: width /. 2., y: height /. 2.}, ~angle)
+    | (None, None) => Gesture.View.about(first, ~at={x: width /. 2., y: height /. 2.}, ~angle)
     }
   })
 }

@@ -1470,6 +1470,41 @@ let drawsGround = (painter: t, context: context, ~between=() => (), ~clear=false
   }
 }
 
+/** Out of the canvas, the paper alone, over all that was drawn: the ends of the lines and
+ * the paint of the brush in hand. With no canvas, nothing. */
+let coversAround = (painter: t, context: context, ~clear=false, ~frame, ~w, ~h) =>
+  Pad.canvasBox(painter.pad)->Option.forEach(({right, bottom}) => {
+    let gl = painter.gl
+    let pad = painter.pad
+    let back = context.back
+    let view = viewOf(frame, ~w, ~h)
+    let desk = clear || Pad.holdsPdf(pad) ? "" : Pad.deskOf(pad)
+    let color = desk == "" ? "transparent" : desk
+    let ground: Backdrop.tile = {key: `pen-page:${color}`, image: plain(color), x: 0., y: 0., width: 1., height: 1.}
+    Gl.useProgram(gl, back.program)
+    places(gl, back.at, frame, ~w, ~h)
+    Gl.uniform1i(gl, back.at("u_image"), 0)
+    Gl.disable(gl, Gl.depthTest)
+    Gl.disable(gl, Gl.stencilTest)
+    // It replaces what is there.
+    Gl.disable(gl, Gl.blend)
+    Gl.activeTexture(gl, Gl.textureUnit0)
+    Gl.bindVertexArray(gl, context.fx.empty)
+    Gl.bindTexture(gl, Gl.texture2d, imageOf(gl, back, ground))
+    let (left, top) = (Math.min(view.left, 0.) -. 1., Math.min(view.top, 0.) -. 1.)
+    let (far, low) = (Math.max(view.right, right) +. 1., Math.max(view.bottom, bottom) +. 1.)
+    [
+      (left, top, far -. left, -.top),
+      (left, bottom, far -. left, low -. bottom),
+      (left, 0., -.left, bottom),
+      (right, 0., far -. right, bottom),
+    ]->Array.forEach(((x, y, width, height)) => {
+      Gl.uniform4f(gl, back.at("u_rect"), x, y, width, height)
+      Gl.drawArrays(gl, Gl.triangleStrip, 0, 4)
+    })
+    Gl.enable(gl, Gl.blend)
+  })
+
 /** The picture of a place: its content, its paint and its ink on a clear
  * ground. The places that act already are not in it. */
 let pictures = (painter: t, context: context, stage: Stage.t, game: Game.t, actor: Game.actor) => {
@@ -1611,6 +1646,7 @@ let rec draws = (painter: t) =>
       } else {
         inks(painter, context, ~frame, ~w, ~h)
       }
+      coversAround(painter, context, ~frame, ~w, ~h)
       switch game {
       | Some((game, _)) if painter.holed => drawsFresh(painter, context, game, ~frame, ~w, ~h)
       | _ => ()
@@ -1652,6 +1688,7 @@ let shoots = (painter: t, shot: Pad.shot): option<string> =>
       drawsGround(painter, context, ~clear=shot.clear, ~frame, ~w=shot.w, ~h=shot.h)
       drawsPaint(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
       inks(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
+      coversAround(painter, context, ~clear=shot.clear, ~frame, ~w=shot.w, ~h=shot.h)
       let picture = off.reads()
       asks(painter)
       picture
@@ -1685,6 +1722,7 @@ let rasters = (painter: t, ~x, ~y, ~columns, ~rows, ~only: option<array<string>>
           drawsFreshPaint(painter, context, ~frame, ~w, ~h)
         }
         inks(painter, context, ~only?, ~frame, ~w, ~h)
+        coversAround(painter, context, ~clear=true, ~frame, ~w, ~h)
       }
       // With an engine, the picture stays on the GPU: no read back.
       switch context.engine {
@@ -1739,6 +1777,7 @@ let reads = (painter: t, context: context, ~px, ~py) => {
     drawsGround(painter, context, ~frame, ~w=1, ~h=1)
     drawsPaint(painter, context, ~frame, ~w=1, ~h=1)
     inks(painter, context, ~frame, ~w=1, ~h=1)
+    coversAround(painter, context, ~frame, ~w=1, ~h=1)
     let pixel = probe.pixel()->Array.map(value => Int.toFloat(value) /. 255.)
     // The glaze's layer was drawn one pixel wide: the next frame draws it again.
     if Pad.glazes(pad) != None {
@@ -1905,7 +1944,7 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
           }
         )
       },
-      Tilia.watch(() => (pad.backdrop, pad.glaze, pad.page, pad.pages, pad.wetted), _ => asks(painter)),
+      Tilia.watch(() => (pad.backdrop, pad.glaze, pad.page, pad.pages, pad.wetted, pad.canvas), _ => asks(painter)),
       Tilia.watch(() => (pad.view, pad.hand, pad.moved, pad.selection, pad.links), _ => asks(painter)),
       Canvas.resizes(host, () => resizes(painter)),
       // The app may set the page's theme after the pad heard of it.

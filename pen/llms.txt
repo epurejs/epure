@@ -73,13 +73,17 @@ Pen.clear(pad)
 - `Pen.View` only shows a file. While it loads, pass `?file`, or the first bytes.
   `fill` covers the box of the host, which needs a position. Another drawing needs
   another `key`.
+- `Pen.make(~canvas={width: 300., height: 400.})` keeps the drawing in a sheet of this
+  size, in pad units (CSS pixels at zoom 1). A thin limit shows it, nothing goes out
+  of it, and the save asks for no region: the canvas is the preview. The file keeps
+  it. Choose it before the drawing starts.
 - `Pen.make` is `Pen.Pad.make`, and `Pen.Draw` is `Pen.ScribbleView`.
 
 ## Key facts
 
 - `Pen.Pad.make` returns a `Pen.Pad.t`. Its labeled arguments are all
   optional: `~settings`, `~onSettings`, `~onTheme`, `~onTap`, `~finger`, `~mobile`,
-  `~page`, `~pages`, `~onPage`, `~start`, `~zoom` and `~tiles`.
+  `~page`, `~pages`, `~onPage`, `~start`, `~zoom`, `~tiles` and `~canvas`.
 - `pad.view` is `{x, y, zoom, angle?}`: the pad point at the top left corner of
   the pane, the CSS pixels for a unit, and how far the pad is turned around
   that corner, in radians, clockwise on the screen. No `angle` is 0. The

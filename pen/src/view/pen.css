@@ -91,6 +91,7 @@
 
 .scribble .selection { fill: none; stroke: var(--pen-contrast); stroke-width: 1; stroke-dasharray: 4 4; }
 .scribble .selection__handle { fill: var(--pen-contrast); stroke: none; }
+.scribble .limit { fill: none; stroke: var(--pen-text); stroke-opacity: .45; stroke-width: 1; }
 .scribble .eraser { fill: none; stroke: var(--pen-text); stroke-width: 1; }
 .scribble .scrub { fill: var(--pen-contrast); fill-opacity: .2; stroke: none; }
 

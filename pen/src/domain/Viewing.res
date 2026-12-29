@@ -10,6 +10,8 @@ type drawing = {
   preview: option<File.preview>,
   /** How far the person left it turned, in radians. */
   angle: float,
+  /** Nothing shows out of it. */
+  canvas: option<Pad.size>,
 }
 
 let drawingOf = async (bytes: File.bytes): drawing => {
@@ -18,6 +20,7 @@ let drawingOf = async (bytes: File.bytes): drawing => {
   paper: await File.paperOf(bytes),
   preview: File.previewOf(bytes),
   angle: File.angleOf(bytes),
+  canvas: File.canvasOf(bytes),
 }
 
 /** The paint of the drawing lies on the pad. */
@@ -29,7 +32,7 @@ let lays = (pad: Pad.t, drawing: drawing) =>
  * go through `loads`: it copies them for undo, and nobody draws here. */
 let shows = (drawing: drawing, ~window: Case.screen, ~fill=false): Pad.t => {
   let {width, height} = window
-  let pad = Pad.make(~page=?drawing.page)
+  let pad = Pad.make(~page=?drawing.page, ~canvas=?drawing.canvas)
   pad.fits({width, height})
   pad.loads(drawing.strokes, ~angle=drawing.angle)
   lays(pad, drawing)

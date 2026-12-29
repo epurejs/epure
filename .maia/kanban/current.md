@@ -1,11 +1,7 @@
 ---
-title: Bugs and fixes of the drawing
+title: A canvas that holds the painting
 tags: pen
-wip: smooth-paint-at-each-zoom.md
+wip: a-canvas-that-holds-the-painting.md
 ---
 
-A person draws, zooms in and pans with no visual fault. Asked by Anna on 2026-12-29.
-
-- Gouache shows torn blocks at a large zoom, a regression of 25 December.
-- The pan is jittery.
-- *FEATURE* On a Mac, a pinch on the trackpad zooms the surface, not the page.
+A person can give a drawing a canvas: a rectangle with a thin limit around it while they paint. No paint goes out of it, so the edges are clean. At a save, the canvas is the region of the preview, and the pen does not ask for one. Asked by Anna on 2026-12-29.

@@ -566,7 +566,7 @@ let writesPage = (out: writer, page: Pages.t) => {
  * `loss`, of 255: 1 by default, and 0 keeps the paint as it is. WebP
  * compresses it. With `~webp=None`, deflate does: the file is then about 1.6
  * times larger. Do not paint while it runs. `Saving.preview` makes the `preview`. `angle` is
- * how far the person left the drawing turned, in radians. */
+ * how far the person left the drawing turned, in radians, and `canvas` is `pad.canvas`. */
 let encode = async (
   strokes: array<Pad.stroke>,
   settings: Ink.settings,
@@ -579,6 +579,7 @@ let encode = async (
   ~webp: option<Webp.encoder>=Some(Webp.encode),
   ~preview: option<preview>=?,
   ~angle=0.,
+  ~canvas: option<Pad.size>=?,
 ): bytes => {
   let prepared = prepares(strokes, settings)
   let (inkTable, inks) = tableOf(prepared->Array.map(one => one.ink), inkKey)
@@ -660,6 +661,13 @@ let encode = async (
     zigzag(turnPart, turn)
     parts->Array.push((9, ofInts(turnPart)))
   }
+  // In whole pad units. An older pen skips the part.
+  canvas->Option.forEach(({width, height}) => {
+    let canvasPart: writer = []
+    varint(canvasPart, Math.round(width)->Float.toInt)
+    varint(canvasPart, Math.round(height)->Float.toInt)
+    parts->Array.push((10, ofInts(canvasPart)))
+  })
   let paint = switch paper {
   | Some(paper) => {
       let (table, data) = await writesTiles(paper, ~loss, ~webp)
@@ -768,6 +776,7 @@ type table = {
   page: option<Pages.t>,
   /** In radians. A straight drawing has no such part. */
   angle: float,
+  canvas: option<Pad.size>,
   tiles: array<tile>,
   data: bytes,
 }
@@ -808,6 +817,7 @@ let table = (data: bytes): table => {
   let boxes = ref([])
   let page = ref(None)
   let angle = ref(0.)
+  let canvas = ref(None)
   let placed: ref<array<tile>> = ref([])
   let parts = readsVarint(r)
   for _ in 1 to parts {
@@ -839,6 +849,11 @@ let table = (data: bytes): table => {
       }
     | 6 => page := Some(readsPage(r))
     | 9 => angle := Int.toFloat(readsZigzag(r)) *. Math.Constants.pi /. 18000.
+    | 10 => {
+        let width = Int.toFloat(readsVarint(r))
+        let size: Pad.size = {width, height: Int.toFloat(readsVarint(r))}
+        canvas := Some(size)
+      }
     | 8 =>
       placed :=
         Array.fromInitializer(~length=readsVarint(r), _ => {
@@ -872,7 +887,7 @@ let table = (data: bytes): table => {
       {...layer, offset: start}
     }),
   })
-  {inks: inks.contents, brushes: brushes.contents, widths: widths.contents, bands, page: page.contents, angle: angle.contents, tiles, data}
+  {inks: inks.contents, brushes: brushes.contents, widths: widths.contents, bands, page: page.contents, angle: angle.contents, canvas: canvas.contents, tiles, data}
 }
 
 /** The bands that meet a view. A band with no box may meet any view. */
@@ -1127,6 +1142,9 @@ let isWhole = (data: bytes) =>
 /** How far the person left the drawing turned, in radians, clockwise: 0 in a file from
  * an older pen. The frame of the preview is turned by it, around its middle. */
 let angleOf = (data: bytes) => table(data).angle
+
+/** The canvas of the drawing, or none for a paper with no end. */
+let canvasOf = (data: bytes) => table(data).canvas
 
 let toBase64: bytes => string = %raw(`bytes => {
   let text = ""

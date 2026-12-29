@@ -122,6 +122,12 @@ type links = Never | Selected | Always
 
 type size = {width: float, height: float}
 
+/** A canvas has whole units, as the cells of the paper need. */
+let wholeUnits = ({width, height}: size): size => {
+  width: Math.max(1., Math.round(width)),
+  height: Math.max(1., Math.round(height)),
+}
+
 /** The frame of a picture of a rectangle of the pad: its corner in pad
  * units, the pixels for one pad unit, and its size in pixels. */
 type shot = {x: float, y: float, k: float, w: int, h: int, clear: bool, angle?: float}
@@ -200,7 +206,11 @@ type t = {
   /** The middle of the delete cross on the screen, while a selection shows. */
   crossAt: option<Gesture.spot>,
   mutable view: Gesture.view,
-  /** The view at the start, which the home button gives back. */
+  /** The canvas: a sheet of this size in pad units, with its corner at (0,0). Nothing
+   * shows out of it, and it is the preview at a save. None for a paper with no end.
+   * The host gives it at the start (Anna, 2026-12-29), and a file gives it back. */
+  mutable canvas: option<size>,
+  /** The view at the start, with no canvas: see `homeOf`. */
   firstView: Gesture.view,
   /** The smallest zoom and the largest one that the pinch reaches. */
   zooms: Gesture.zooms,
@@ -2133,6 +2143,81 @@ let trayLayout = (pad: t): Tray.layout => {
   {shape: trayShape(pad), place: {x, y}, width: trayWidth(pad), hand: pad.settings.hand}
 }
 
+/** The box of the canvas on the paper. */
+let canvasBox = (pad: t): option<Ink.bounds> =>
+  pad.canvas->Option.map(({width, height}): Ink.bounds => {left: 0., top: 0., right: width, bottom: height})
+
+/** The angle at which the drawing is saved: the one that the person left. A canvas is a
+ * sheet, so its picture is upright, to the nearest quarter turn. */
+let savedAngle = (pad: t) => {
+  let angle = View.angleOf(pad.view)
+  let quarter = Math.Constants.pi /. 2.
+  pad.canvas == None ? angle : View.normal(Math.round(angle /. quarter) *. quarter)
+}
+
+/** The line in hand lies out of the canvas. */
+let beyond = (pad: t, live: stroke) =>
+  canvasBox(pad)->Option.mapOr(false, box => {
+    let half = widthOf(live, pad.settings) /. 2.
+    let {left, top, right, bottom} = Ink.bounds(live.raw)
+    !Rtree.touches(box, {left: left -. half, top: top -. half, right: right +. half, bottom: bottom +. half})
+  })
+
+/** The canvas as the frame of a preview: a frame is turned by the angle around its
+ * middle, so on its side, the canvas gives its height as the width. */
+let canvasFrame = (pad: t): option<Ink.bounds> =>
+  pad.canvas->Option.map(({width, height}): Ink.bounds => {
+    let side = Math.abs(Math.sin(savedAngle(pad))) > 0.5
+    let (w, h) = side ? (height, width) : (width, height)
+    let (x, y) = (width /. 2., height /. 2.)
+    {left: x -. w /. 2., top: y -. h /. 2., right: x +. w /. 2., bottom: y +. h /. 2.}
+  })
+
+/** The space around a canvas at the start, in px. */
+let canvasMargin = 16.
+
+/** The view that shows the whole canvas at this angle, over the docked tray. It is not
+ * larger than the first zoom, which shows the paint at its best. */
+let canvasView = (pad: t, {width, height}: size, ~angle): Gesture.view => {
+  let top = pad.insets.top +. canvasMargin
+  let bottom = (pad.mobile ? Math.min(pad.pane.height, trayPlace(pad).y -. pad.paneAt.y) : pad.pane.height) -. canvasMargin
+  let (c, s) = (Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle)))
+  let zoom = Math.min(
+    Math.max(1., pad.pane.width -. 2. *. canvasMargin) /. (width *. c +. height *. s),
+    Math.max(1., bottom -. top) /. (width *. s +. height *. c),
+  )
+  View.holding(
+    ~pad={x: width /. 2., y: height /. 2.},
+    ~at={x: pad.pane.width /. 2., y: (top +. bottom) /. 2.},
+    ~zoom=Gesture.within(Math.min(zoom, pad.firstView.zoom), ~zooms=pad.zooms),
+    ~angle,
+  )
+}
+
+/** The first view: the whole canvas, or the place (0,0) at the first zoom. */
+let homeOf = (pad: t) =>
+  pad.canvas->Option.mapOr(pad.firstView, canvas => canvasView(pad, canvas, ~angle=0.))
+
+/** The pane or the window took its size. While the canvas is as at the start, it stays
+ * whole in view. */
+let keepsWhole = (pad: t, change: unit => unit) =>
+  Tilia.batch(() => {
+    let whole = () => pad.canvas->Option.map(canvas => canvasView(pad, canvas, ~angle=View.angleOf(pad.view)))
+    // `make` knows no pane yet: its view is the first one of a paper with no end.
+    let first = pad.view == pad.firstView || whole() == Some(pad.view)
+    change()
+    if first {
+      whole()->Option.forEach(view => pad.view = view)
+    }
+  })
+
+/** The view gives the place and the size of the pane. */
+let measures = (pad: t, ~at: Ink.place, size: size) =>
+  keepsWhole(pad, () => {
+    pad.paneAt = at
+    pad.pane = size
+  })
+
 /** The middle of a cell of the tray in the window, if it shows. */
 let cellMiddle = (pad: t, cell: Tray.cell): option<Gesture.spot> => {
   let layout = trayLayout(pad)
@@ -2540,6 +2625,8 @@ let make = (
   ~tiles as mostTiles: option<int>=?,
   // The cells of paint for a pad unit: the pixels of the screen.
   ~scale: int=Wet.ofScreen(),
+  // The canvas: see the field.
+  ~canvas: option<size>=?,
 ): t => {
   let firstView = {...origin, zoom: Gesture.within(start->Option.getOr(Gesture.startOf(zooms)), ~zooms)}
   let (wells, trayAt) = readTray(settings)
@@ -2778,7 +2865,7 @@ let make = (
     })
     let laid = kept.past->Array.filterMap(moment => moment.laid)
     [...kept.before, ...laid]->Array.forEach(one =>
-      laysAgain(pad.paper, scratch, one, ~alone=false)
+      laysAgain(pad.paper, scratch, one, ~within=?canvasBox(pad), ~alone=false)
     )
     wets(pad)
   }
@@ -2883,7 +2970,7 @@ let make = (
       let back = switch moment.laid {
       | Some(laid) if lost(moment) => {
           let patch = Dict.make()
-          laysAgain(pad.paper, patch, laid)
+          laysAgain(pad.paper, patch, laid, ~within=?canvasBox(pad))
           wets(pad)
           let wet = Some({Surface.tiles: None, paints: [(wetLayer, wetChange(pad, patch))]})
           {...back, patch: Surface.join(wet, back.patch)}
@@ -3284,7 +3371,7 @@ let make = (
           // A line with the tilt waits for no pressure.
           if lifted || settings.gravity || Ink.settled(raw) {
             pad.brush = Some(
-              brushed(pad.paper, opened(pad), wetBrush(pad), raw, settings, ~zoom, ~laid=laidPoints.contents),
+              brushed(pad.paper, opened(pad), wetBrush(pad), raw, settings, ~zoom, ~laid=laidPoints.contents, ~within=?canvasBox(pad)),
             )
             laidPoints := raw->Array.length
             // The GPU keeps the brush during the line: it comes back at the lift.
@@ -3498,7 +3585,7 @@ let make = (
         settles(pad)
         let brush = wetBrush(pad)
         let settings = pad.settings
-        ignore(filled(pad.paper, opened(pad), outline, brush, settings))
+        ignore(filled(pad.paper, opened(pad), outline, brush, settings, ~within=?canvasBox(pad)))
         pad.outcome = "painted: wet fill"
         wets(pad)
         refills(pad)
@@ -3549,6 +3636,14 @@ let make = (
               load
             })
         }
+      }
+    // A line that never met the canvas shows nothing: the pad keeps nothing of it.
+    | Ends if pad.live->Option.mapOr(false, live => beyond(pad, live)) => {
+        hand := None
+        pad.live = None
+        pad.tail = 0
+        pad.points = 0
+        pad.outcome = "nothing: out of the canvas"
       }
     | Ends =>
       pad.live->Option.forEach(live => {
@@ -4924,6 +5019,7 @@ let make = (
     paneAt: {x: 0., y: 0.},
     crossAt: derived(crossOf),
     view: firstView,
+    canvas: canvas->Option.map(wholeUnits),
     firstView,
     zooms,
     wells,
@@ -5096,7 +5192,7 @@ let make = (
       window =>
         batch(
           () => {
-            pad.window = window
+            keepsWhole(pad, () => pad.window = window)
             pad.trayAt->Option.forEach(at => places(pad, at))
           },
         )
@@ -5272,8 +5368,17 @@ let make = (
       (~scale) => {
         // A pad that can turn wet gives what the screen shows; another, all its ink.
         let screen = wetCapable(pad)
-        let {x, y, width, height} = screen ? screenOf(pad) : framed(pad)
-        Promise.resolve(shoot(pad, ~x, ~y, ~width, ~height, ~scale, ~angle=?(screen ? pad.view.angle : None)))
+        Promise.resolve(
+          switch canvasFrame(pad) {
+          | Some(frame) =>
+            let angle = savedAngle(pad)
+            let {x, y} = Frame.cornerOf(frame, ~angle)
+            shoot(pad, ~x, ~y, ~width=frame.right -. frame.left, ~height=frame.bottom -. frame.top, ~scale, ~angle)
+          | None =>
+            let {x, y, width, height} = screen ? screenOf(pad) : framed(pad)
+            shoot(pad, ~x, ~y, ~width, ~height, ~scale, ~angle=?(screen ? pad.view.angle : None))
+          },
+        )
       }
     ),
     soaks: derived(pad =>

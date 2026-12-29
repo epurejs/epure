@@ -2083,6 +2083,7 @@ so a small negative number stays small.
 | 7 | The preview, always the first part. Its type (JPEG 0, PNG 1, WebP 2), its width and height in pixels, its frame (left, top, right, bottom, in quarters of a pad unit), then the file of the picture |
 | 8 | The tile table. For each tile: its column, its row and its number of layers. For each layer: its kind, its scale, its coding (raw 0, deflate 1, WebP 2) and its byte length |
 | 9 | The angle at which the person left the drawing, clockwise, in hundredths of a degree. A straight drawing has no such part |
+| 10 | The canvas: its width and its height, in whole pad units. A paper with no end has no such part |
 
 An app skips a part with a tag that it does not know. It can read the band table and
 decompress only the bands that it shows. A file from an older pen has no band boxes, no
@@ -2324,6 +2325,20 @@ A finger moves the drawing, and after a quick one it glides on in all directions
 does. Two fingers zoom it and turn it, and each angle stays. Nothing draws on it. The close
 button is the host's. Refused (Anna, 2026-12-29): a host that reads the file, gives the cover and
 measures the box.
+
+### Canvas
+
+`Pen.make(~canvas={width: 300., height: 400.})` gives the drawing a canvas: a sheet of this size
+in pad units, with its corner at (0,0). A thin limit shows it while the person paints, and nothing goes
+out of it: no paint, no ink, no line. The drawing starts with the whole canvas in view.
+
+At a save, the canvas is the preview, and the pen asks for no region. Its picture is upright, to the
+nearest quarter turn of the paper. The file keeps the canvas, so `Pen.load` and `<Pen.View file />`
+have it too. The picture and the viewer do not show the limit.
+
+The host proposes the canvas before the drawing starts (Anna, 2026-12-29). Refused: a button in the
+paper options, since the choice comes once, and paint could then lie outside. A vector line that goes out
+keeps its points, and an export to SVG or PDF still draws them.
 
 ### Painting
 
