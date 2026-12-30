@@ -52,7 +52,7 @@
   - The brush bench has the board's rule as its first model: a grid of cells, with the board's constants as sliders, at the board's pixels or at the pen's resolution with a smooth rim.
   - Add the brush bench, `brush.html` on the dev server: every setting of the wet brush as a slider, and a spiral drawn at once over a ground of paint.
   - Add the curves of the brush on wet paper, to try them on the phone: three rows set the shape, the fill and the pickup; the phone page logs each change in `pen/tune.log`.
-  - The line button keeps a safe zone of a sixth of the tray's width on each side: a drag up or down for the width keeps the opacity.
+  - The line button keeps a safe zone of a sixth of the tray's width on each side: a drag up or down for the width keeps the opacity. The zone is half as wide for a drag that starts under 100%.
   - With the finger on wet paper, keep the brush's paint at the lift, and let a tap on paint fill the brush with it, as on the board.
   - Give wet paper the board's rule: a full brush covers the paint under it, and a brush with less paint mixes into it. A cell holds one layer of paint.
   - On wet paper and on the board, a finger's rest loads an empty brush more slowly (after 330 ms, full 1000 ms later), and empties a brush with paint at the same speed: under 30% of paint a long press fills, over 70% it empties, between it does nothing. Correct the help of the paint in the brush.

@@ -91,9 +91,19 @@ Feature: Phone
     Then the pen has the width 128 at 100%
 
   Scenario: A drag up within a sixth of the tray to the side keeps the opacity: the safe zone
+    Given the pen is set to the width 4 at 100%
+    When a finger drags the line button by (-60,-28)
+    Then the pen has the width 8 at 100%
+
+  Scenario: Under 100%, the safe zone is half as wide
     Given the pen is set to the width 4 at 50%
-    When a finger drags the line button by (60,-28)
+    When a finger drags the line button by (30,-28)
     Then the pen has the width 8 at 50%
+
+  Scenario: Under 100%, a drag past the half of the safe zone changes the opacity
+    Given the pen is set to the width 4 at 50%
+    When a finger drags the line button by (60,0)
+    Then the pen has more than 50% of opacity
 
   Scenario: A drag right past the safe zone adds 10% of opacity for each 20 px
     Given the pen is set to the width 4 at 50%

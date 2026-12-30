@@ -1047,7 +1047,7 @@ given("a blank pad with its first tray", ({step}) => {
   // A move to the side past the safe zone of the line button: its sign
   // carries the zone.
   let past = dx => {
-    let safe = Pad.trayContext(pad.contents).safe
+    let safe = Tray.safeAt(Pad.trayContext(pad.contents).safe, ~opacity=Pad.trayPen(pad.contents).opacity)
     dx > 0. ? dx +. safe : dx < 0. ? dx -. safe : 0.
   }
   step("the pen drags the line button by ({number},{number}) past the safe zone", (dx, dy) =>

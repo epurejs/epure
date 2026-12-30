@@ -1390,6 +1390,11 @@ let leastFingerOpacity = 0.05
  * too narrow). Past it, the opacity moves from its edge. */
 let safeShare = 1. /. 6.
 
+/** The safe zone of a drag that starts at this opacity: half as wide under 100%, since
+ * the ink is see-through already (Anna, 2026-12-29). It keeps its size to the lift, so
+ * the opacity never jumps. */
+let safeAt = (safe, ~opacity) => opacity < 1. ? safe /. 2. : safe
+
 /** The move to the side that counts for the opacity: none in the safe zone,
  * and from its edge past it. */
 let sideways = (dx, ~safe) => dx > safe ? dx -. safe : dx < -.safe ? dx +. safe : 0.
@@ -1447,7 +1452,7 @@ let rec fingerDials = (line: line, ~opacity, ~stepped=false, ~safe=0., p: spot) 
       pen: p,
       from: {x: line.from.x, y},
       width,
-      opacity: fingerOpacity(opacity, sideways(p.x -. line.from.x, ~safe)),
+      opacity: fingerOpacity(opacity, sideways(p.x -. line.from.x, ~safe=safeAt(safe, ~opacity))),
     }
   }
 
@@ -1658,7 +1663,7 @@ type context = {
   /** The slider of the curves of the brush: its left and right x. */
   tuneTrack: (float, float),
   /** The safe zone of the line button on each side, in pixels: a sixth of
-   * the tray's width. */
+   * the tray's width, before `safeAt`. */
   safe: float,
 }
 

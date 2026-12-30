@@ -1749,7 +1749,7 @@ brush options.
 thinner: four steps double or halve the width, 7 px each, with no widest
 line. With the switch "zoom", 28 px double the width too, with no steps, and
 right and left set the opacity, 10% for each 20 px past a safe zone of a sixth
-of the tray's width on each side, from 5% to 100%. The
+of the tray's width on each side, or half of it under 100%, from 5% to 100%. The
 preview of the line shows at the top left of the pen, at its top right for a
 left hand. Refused: the steps with the switch, where a width on the
 screen at any zoom has no common widths to fall back on.
@@ -1882,7 +1882,8 @@ no well:
 - **Right raises the opacity and left lowers it:** 10% for each 20 px, from 5%
   to 100%, past a safe zone of a sixth of the tray's width on each side (a third in all), where a
   drag for the width keeps the opacity (Anna, 2026-12-22: half see-through ink came too
-  easily; 30 px was too narrow). A left hand keeps right
+  easily; 30 px was too narrow). The zone is half as wide for a drag that starts under 100%
+  (Anna, 2026-12-29). A left hand keeps right
   for more.
 - **The numbers** of the dial, the width and the opacity, show small over the preview.
   With the switch "zoom", only the opacity shows, since a width on the screen says nothing about

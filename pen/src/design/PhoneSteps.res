@@ -91,7 +91,7 @@ given("the phone page", ({step}) => {
   )
   step("the phone is {number}° up", tilt => current.contents.tilts(tilt))
   step("a finger drags the line button by ({number},{number}) past the safe zone", (dx, dy) => {
-    let safe = Pad.trayContext(current.contents).safe
+    let safe = Tray.safeAt(Pad.trayContext(current.contents).safe, ~opacity=Pad.trayPen(current.contents).opacity)
     let dx = dx > 0. ? dx +. safe : dx < 0. ? dx -. safe : 0.
     let from = middleOf(LineButton)
     down(LineButton, from)
@@ -111,6 +111,9 @@ given("the phone page", ({step}) => {
   )
   step("the pen has the width {number} at {number}%", (width, percent) =>
     expect((current.contents.settings.width, current.contents.settings.opacity)).toEqual((width, percent /. 100.))
+  )
+  step("the pen has more than {number}% of opacity", percent =>
+    expect(current.contents.settings.opacity).toBeGreaterThan(percent /. 100.)
   )
   step("the pen has a width of about {number}", (width: float) =>
     expect(current.contents.settings.width).toBeCloseTo(width, ~digits=3)
