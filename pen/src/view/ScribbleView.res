@@ -221,7 +221,12 @@ module Paper = {
     let {x, y} = Gesture.View.toScreen(Gesture.View.unturned(view), {x: 0., y: 0.})
     let place = far => `${number(far +. x)}px ${number(far +. y)}px`
     if Gesture.View.angleOf(view) == 0. {
-      <div className="scribble__paper" style={{backgroundSize, backgroundPosition: place(0.)}}> children </div>
+      // The empty place of the sheet: without it, a turn moves the children, and React makes
+      // the canvas and its GPU context again.
+      <div className="scribble__paper" style={{backgroundSize, backgroundPosition: place(0.)}}>
+        React.null
+        children
+      </div>
     } else {
       // The dots lie on a sheet that turns around the corner of the pane, and
       // is large enough at each angle. A host that hides the dots of
