@@ -222,7 +222,7 @@ given("the phone page", ({step}) => {
       },
     )
     current.contents.selection = current.contents.strokes->Array.map(stroke => stroke.id)
-    taps(Extra(Blend))
+    Fixture.turnsToPixels(current.contents, ~kind=Touch)
   })
   step("{number} line stays ink", count => {
     expect(current.contents.strokes->Array.length).toBe(count)

@@ -237,17 +237,27 @@ wet paper and `mobile`. Refused: one option for each finger rule.
   at the lightest pressure until then (Anna's case 6, 2026-12-23): the hard first
   ms make no dot. The brush bench, `brush.html` on the dev
   server, tries the rules of the brush on a spiral, at once.
-- **Mixing modes.** The mix button shows the sign of the mode. A hold or a tap opens the ten modes in
+- **Mixing modes.** The mix button shows the sign of the mode. A tap opens the ten modes in
   a rectangle of 2 columns right above it, each a math sign. Each touch mixes the cell toward what the mode
   makes of the paint and of the cell before the stroke. From the row the closest to the button: over and
   difference, add and subtract, hue and multiply, lighten and darken, grain and pigment (Anna, 2026-12-29). Each cell keeps one layer of paint. Refused: the
   modes of the edges, which needed a second layer, too slow live.
+- **A vector line keeps its own mode** (Anna, 2026-12-30), and the mode can change later. The mix button
+  gives a mode to the selected lines, or to the next line with no selection. The line mixes with the
+  paint and the lines under it, not with itself or with the paper: on bare paper it keeps its color.
+  The painter draws the paint and the ink apart from the ground, and copies what lies under a line that
+  mixes. A copy costs much more than a line, so lines that do not meet share one, whatever lines come
+  between them: see `Ribbons.stages`. The line in hand is drawn over a picture of the rest. With no
+  line that mixes, a frame takes the same time as before. On a Mac, a frame of a pan over 1000 short lines takes 4 ms when
+  none mixes, 18 ms when half of them mix, and 24 ms when all do. Long lines that all cross are the
+  slowest: 60 ms for 200. An export to SVG has no subtract, pigment and grain,
+  and PDF has no add either: these lines cover there.
 - **Lines become pixels only when the person asks** (Anna, 2026-12-24). The switch to a brush converts
-  nothing: the vector lines stay above the paint. While lines are selected, the mix button shows
-  the squares of a line, and a tap turns these lines alone into pixels. With no
-  selection, a hold on the button shows that option above it, on the phone and the iPad, while the
-  pen draws vector lines: a slide there and a lift, or a tap, turns all the lines into pixels
-  (Anna, 2026-12-26). The pixels lie in the tiles that the ink meets, and each pixel is a
+  nothing: the vector lines stay above the paint. On each pad, a hold on the mix button shows the
+  squares of a line above it: a slide there and a lift, or a tap, turns the selected lines into pixels,
+  or all of them with no selection, while the pen draws vector lines (Anna, 2026-12-30). With no
+  vector line, or while the pen paints, a hold opens the modes. Refused: the squares in place of the mix button while lines are
+  selected, which hid the modes of these lines. The pixels lie in the tiles that the ink meets, and each pixel is a
   cell of paint, as gouache lays it: 2 by 2 for a pad unit on an iPad, 3 by 3 on a phone. A zoom
   shows them as squares. Refused (Anna, 2026-12-29): larger cells with a small picture in each. The pen then paints, with its last brush. The change is one moment of undo. Refused: a switch to wet that turned all the ink into
   paint. It takes three frames: a ring turns and fills around the wet option, and the pad
@@ -2084,6 +2094,7 @@ so a small negative number stays small.
 | 7 | The preview, always the first part. Its type (JPEG 0, PNG 1, WebP 2), its width and height in pixels, its frame (left, top, right, bottom, in quarters of a pad unit), then the file of the picture |
 | 8 | The tile table. For each tile: its column, its row and its number of layers. For each layer: its kind, its scale, its coding (raw 0, deflate 1, WebP 2) and its byte length |
 | 9 | The angle at which the person left the drawing, clockwise, in hundredths of a degree. A straight drawing has no such part |
+| 11 | The mixing mode of each entry of the table of brushes, as a place in this list: over, multiply, add, subtract, lighten, darken, difference, pigment, hue, grain. A drawing where no line mixes has no such part. A stroke takes no byte more, since it holds the index of its entry |
 | 10 | The canvas: its width and its height, in whole pad units, then the color around it when the host gives one. A paper with no end has no such part |
 
 An app skips a part with a tag that it does not know. It can read the band table and

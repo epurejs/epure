@@ -25,9 +25,11 @@ uniform vec2 u_offset;
 uniform vec2 u_anchor;
 uniform float u_scale;
 out vec4 v_color;
+out vec2 v_pad;
 void main() {
   vec2 pad = u_anchor + (a_center - u_anchor) * u_scale + u_offset + a_dir * abs(a_side) * a_half * u_scale;
   gl_Position = placed(pad, a_depth * 2.0 - 1.0);
+  v_pad = pad;
   v_color = a_color;
 }`
 
@@ -38,6 +40,26 @@ out vec4 color;
 void main() {
   color = vec4(v_color.rgb * v_color.a, v_color.a);
 }`
+
+/** A line or an area that mixes with the picture under it, which `u_below` holds. */
+let mixFragment = `#version 300 es
+precision highp float;
+precision highp int;
+${WetGpu.common}
+${Mix.glsl}
+${Mix.line}
+uniform highp sampler2D u_below;
+uniform int u_mode;
+uniform float u_cells;
+in vec4 v_color;
+in vec2 v_pad;
+out vec4 color;
+void main() {
+  color = mixLine(u_mode, texelFetch(u_below, ivec2(gl_FragCoord.xy), 0), v_color, v_pad * u_cells);
+}`
+
+/** The texture unit of the picture under a line that mixes. */
+let belowUnit = 3
 
 let attributes = ["a_center", "a_dir", "a_side", "a_half", "a_depth", "a_color"]
 
@@ -51,10 +73,12 @@ uniform vec2 u_anchor;
 uniform float u_scale;
 ${Curve.glsl}
 out vec4 v_color;
+out vec2 v_pad;
 void main() {
   Spot s = spot(gl_VertexID, u_k, 0.0, u_scale);
   vec2 pad = u_anchor + (s.center - u_anchor) * u_scale + u_offset + s.dir * s.halfWidth;
   gl_Position = placed(pad, s.depth * 2.0 - 1.0);
+  v_pad = pad;
   v_color = s.color;
 }`
 
@@ -72,6 +96,9 @@ type uniforms = {
 
 /** The places of a program's uniforms for the curves. */
 type curving = {first: Gl.location, pieces: Gl.location, sides: Gl.location}
+
+/** A program that mixes, for the lines or for the areas. */
+type mixer = {program: Gl.program, u: uniforms, c: curving, mode: Gl.location, cells: Gl.location}
 
 /** A table of `Lines` as a float texture, and the rows it holds. */
 type table = {texture: Gl.texture, mutable rows: int}
@@ -128,6 +155,21 @@ type links = {
  * that lays it, and its copy while a backdrop is glazed. */
 type layer = {program: Gl.program, image: Gl.location, mutable copy: option<copy>}
 
+/** What a picture of the finished ink shows: the line in hand, the view and the changes. */
+type held = {id: string, frame: Placed.frame, size: (int, int), changes: int}
+
+/** What the lines that mix need on the GPU: their programs, a copy of what is under a
+ * line, and the picture of the paint and the finished ink with no ground, since a line
+ * does not mix with the paper. `held` tells what the picture shows, while the line in hand
+ * goes on: only that line is then drawn again. */
+type mixing = {
+  lines: mixer,
+  areas: mixer,
+  below: copy,
+  mutable picture: option<copy>,
+  mutable held: option<held>,
+}
+
 type context = {
   program: Gl.program,
   u: uniforms,
@@ -141,6 +183,7 @@ type context = {
   fx: effects,
   back: backs,
   layer: layer,
+  mixing: mixing,
   links: links,
   /** What a game shows, made with the first game. */
   mutable stage: option<Stage.t>,
@@ -169,6 +212,8 @@ type seen = {
   still: array<drawn>,
   moves: array<drawn>,
   areas: array<(Pad.stroke, Area.t)>,
+  /** The lines that stay and those that move, in runs, when one of them mixes. */
+  runs: option<(array<Ribbons.run>, array<Ribbons.run>)>,
 }
 
 /** What the painter measures of itself, for a meter on a dev page: the
@@ -241,6 +286,22 @@ let places = (gl: Gl.t, at, frame: frame, ~w, ~h) =>
  * view: the painter keeps this many answers. */
 let viewsKept = 4
 
+let isHeld = (pad: Pad.t, stroke: Pad.stroke) => Pad.owned(pad).ink->EpureSurface.Tiles.holdOf(stroke.id) != None
+
+/** The box of a line on the pad, to copy what is under it. An item can hold the line in
+ * another place: the box is then the whole view. */
+let mixBox = (pad: Pad.t, view: Ink.bounds) => (stroke: Pad.stroke) =>
+  isHeld(pad, stroke) ? view : Pad.widthBox(pad, stroke)
+
+/** The runs of the lines, none when no line mixes. */
+let runsOf = (painter: t, view, still, moves) =>
+  [...still, ...moves]->Array.some(stroke => Pad.modeOf(stroke) != 0)
+    ? {
+        let runs = Ribbons.runs(painter.ribbons, _, ~isHeld=isHeld(painter.pad, _), ~boxOf=mixBox(painter.pad, view))
+        Some((runs(still), runs(moves)))
+      }
+    : None
+
 /** What a frame draws for a view. The R-tree is asked again only when the
  * view, the canvas size, the strokes or the moving strokes change. */
 let seenIn = (painter: t, view: Ink.bounds) => {
@@ -262,6 +323,10 @@ let seenIn = (painter: t, view: Ink.bounds) => {
         still,
         moves,
         areas: Ribbons.areasIn(ribbons, Set.fromArray([...found, ...moved])->Set.values->Array.fromIterator),
+        runs: {
+          let away = Set.fromArray(moved)
+          runsOf(painter, view, found->Array.filter(stroke => !(away->Set.has(stroke))), moved)
+        },
       }
       painter.seen = [
         seen,
@@ -793,6 +858,31 @@ let shifts = (gl: Gl.t, ~offset, ~anchor, ~scale, shift: Ink.shift) => {
 let shiftsBy = (gl: Gl.t, u: uniforms, shift) =>
   shifts(gl, ~offset=u.offset, ~anchor=u.anchor, ~scale=u.scale, shift)
 
+let mixerOf = (gl: Gl.t, ~vertex, ~attributes): mixer => {
+  let program = Gl.program(gl, ~vertex, ~fragment=mixFragment, ~attributes)
+  let at = name => Gl.uniformLocation(gl, program, name)
+  Gl.useProgram(gl, program)
+  Gl.uniform1i(gl, at("u_curves"), 0)
+  Gl.uniform1i(gl, at("u_inks"), 1)
+  Gl.uniform1i(gl, at("u_tiles"), 2)
+  Gl.uniform1i(gl, at("u_below"), belowUnit)
+  {
+    program,
+    u: uniformsOf(gl, program),
+    c: {first: at("u_first"), pieces: at("u_pieces"), sides: at("u_sides")},
+    mode: at("u_mode"),
+    cells: at("u_cells"),
+  }
+}
+
+let mixingOf = (gl: Gl.t): mixing => {
+  lines: mixerOf(gl, ~vertex=lineVertex, ~attributes=[]),
+  areas: mixerOf(gl, ~vertex, ~attributes),
+  below: copyOf(gl),
+  picture: None,
+  held: None,
+}
+
 let setsUp = (painter: t) => {
   let gl = painter.gl
   let program = Gl.program(gl, ~vertex, ~fragment, ~attributes)
@@ -815,6 +905,7 @@ let setsUp = (painter: t) => {
     fx: effectsOf(gl),
     back: backsOf(gl),
     layer: layerOf(gl),
+    mixing: mixingOf(gl),
     links: linksOf(gl),
     paint: Dict.make(),
     dry: Dict.make(),
@@ -925,9 +1016,169 @@ let frames = (gl: Gl.t, u: uniforms, ~frame: frame, ~w, ~h) => {
   shiftsBy(gl, u, Ink.noShift)
 }
 
+/** What is drawn so far, copied to a texture of its size: a screen pass
+ * reads it, and the glaze lays the ink from it. The copy reads the
+ * multisampled pixels down to one each, so the edges stay smooth. With `parts`, only
+ * these pixels are copied: left, bottom, right and top, from the bottom of the picture. */
+let copies = (gl: Gl.t, copy: copy, ~parts=?, ~w, ~h) => {
+  let drawn = Gl.drawnFramebuffer(gl)
+  if copy.size != (w, h) {
+    Gl.bindTexture(gl, Gl.texture2d, copy.texture)
+    Gl.texImageEmpty(gl, w, h)
+    Gl.bindFramebuffer(gl, Gl.drawFramebuffer, Nullable.make(copy.target))
+    Gl.framebufferTexture2D(gl, copy.texture)
+    copy.size = (w, h)
+  }
+  Gl.bindFramebuffer(gl, Gl.readFramebuffer, drawn)
+  Gl.bindFramebuffer(gl, Gl.drawFramebuffer, Nullable.make(copy.target))
+  parts
+  ->Option.getOr([(0, 0, w, h)])
+  ->Array.forEach(((x0, y0, x1, y1)) =>
+    if x1 > x0 && y1 > y0 {
+      Gl.blitFramebuffer(gl, x0, y0, x1, y1, x0, y0, x1, y1)
+    }
+  )
+  Gl.bindFramebuffer(gl, Gl.drawFramebuffer, drawn)
+}
+
+/** The pixels that hold a box of the pad, from the bottom of a frame of `w` by `h`. */
+let pixelsOf = (box: Ink.bounds, frame: frame, ~w, ~h) => {
+  let view = Placed.viewOf(frame)
+  let corners =
+    [(box.left, box.top), (box.right, box.top), (box.left, box.bottom), (box.right, box.bottom)]->Array.map(((x, y)) =>
+      View.toScreen(view, {x, y})
+    )
+  let xs = corners->Array.map(({x}) => x)
+  let ys = corners->Array.map(({y}) => y)
+  let within = (value, most) => Math.max(0., Math.min(Int.toFloat(most), value))->Float.toInt
+  (
+    within(Math.floor(Math.minMany(xs)) -. 1., w),
+    within(Int.toFloat(h) -. Math.ceil(Math.maxMany(ys)) -. 1., h),
+    within(Math.ceil(Math.maxMany(xs)) +. 1., w),
+    within(Int.toFloat(h) -. Math.floor(Math.minMany(ys)) +. 1., h),
+  )
+}
+
+/** The most boxes copied apart: 64 was the fastest of 16, 64 and no limit (2026-12-30). */
+let mostParts = 64
+
+/** The boxes to copy: each one, or the one that holds them all when they are many or
+ * cover a large part of it. */
+let partsOf = (boxes: array<(int, int, int, int)>) => {
+  let area = ((x0, y0, x1, y1)) => Int.toFloat(Math.Int.max(0, x1 - x0)) *. Int.toFloat(Math.Int.max(0, y1 - y0))
+  let shown = boxes->Array.filter(box => area(box) > 0.)
+  let whole = shown->Array.reduce(None, (whole, (x0, y0, x1, y1)) =>
+    switch whole {
+    | None => Some((x0, y0, x1, y1))
+    | Some((a, b, c, d)) => Some((Math.Int.min(a, x0), Math.Int.min(b, y0), Math.Int.max(c, x1), Math.Int.max(d, y1)))
+    }
+  )
+  switch whole {
+  | None => []
+  | Some(whole) =>
+    shown->Array.length <= mostParts && shown->Array.reduce(0., (sum, box) => sum +. area(box)) < area(whole) /. 2.
+      ? shown
+      : [whole]
+  }
+}
+
+/** A program that mixes reads this picture. */
+let mixesOver = (painter: t, mixer: mixer, below: copy, ~frame, ~w, ~h) => {
+  let gl = painter.gl
+  Gl.activeTexture(gl, Gl.textureUnit0 + belowUnit)
+  Gl.bindTexture(gl, Gl.texture2d, below.texture)
+  Gl.activeTexture(gl, Gl.textureUnit0)
+  Gl.useProgram(gl, mixer.program)
+  frames(gl, mixer.u, ~frame, ~w, ~h)
+  Gl.uniform1f(gl, mixer.cells, Int.toFloat(painter.pad.paper.scale.contents))
+}
+
+/** Runs of lines: those that cover, with their program, and those that mix, each run over
+ * a copy of what is drawn before it. */
+let drawsRuns = (painter: t, context: context, runs: array<Ribbons.run>, ~shift=Ink.noShift, ~frame: frame, ~w, ~h) => {
+  let gl = painter.gl
+  let {lines, below} = context.mixing
+  runs->Array.forEach(run =>
+    switch run {
+    | Plain(parts) => {
+        Gl.useProgram(gl, context.lineProgram)
+        shiftsBy(gl, context.lu, shift)
+        drawsCurves(gl, context.lc, parts, ~k=frame.k, ~scale=shift.k)
+      }
+    | Mixed({boxes, lines: parts}) => {
+        let copied = shift == Ink.noShift ? partsOf(boxes->Array.map(box => pixelsOf(box, frame, ~w, ~h))) : [(0, 0, w, h)]
+        copies(gl, below, ~parts=copied, ~w, ~h)
+        // A copy of a new size takes the first texture unit.
+        binds(gl, context.lines, ~unit=0)
+        mixesOver(painter, lines, below, ~frame, ~w, ~h)
+        shiftsBy(gl, lines.u, shift)
+        parts->Array.forEach(((mode, part)) => {
+          Gl.uniform1i(gl, lines.mode, mode)
+          drawsCurves(gl, lines.c, [part], ~k=frame.k, ~scale=shift.k)
+        })
+      }
+    }
+  )
+  Gl.useProgram(gl, context.lineProgram)
+  shiftsBy(gl, context.lu, Ink.noShift)
+}
+
+/** The live stroke, on top. It shows in the holes of a game too. A line that mixes reads
+ * the picture `below`, or what is drawn so far. */
+let drawsLive = (painter: t, context: context, ~below: option<copy>=?, ~frame: frame, ~w, ~h) => {
+  let gl = painter.gl
+  let mode = vectorIn(painter.pad)->Option.mapOr(0, Pad.modeOf)
+  Gl.enable(gl, Gl.blend)
+  Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
+  let mixes = mixer => {
+    let below = switch below {
+    | Some(below) => below
+    | None => {
+        copies(gl, context.mixing.below, ~w, ~h)
+        context.mixing.below
+      }
+    }
+    mixesOver(painter, mixer, below, ~frame, ~w, ~h)
+    Gl.uniform1i(gl, mixer.mode, mode)
+  }
+  switch painter.live.area {
+  | Some(area) => {
+      if mode == 0 {
+        Gl.useProgram(gl, context.program)
+        frames(gl, context.u, ~frame, ~w, ~h)
+      } else {
+        mixes(context.mixing.areas)
+      }
+      Gl.bindVertexArray(gl, context.liveArea.vao)
+      Gl.disable(gl, Gl.depthTest)
+      Gl.enable(gl, Gl.stencilTest)
+      drawsArea(gl, area)
+      Gl.disable(gl, Gl.stencilTest)
+    }
+  | None =>
+    let parts = liveDrawn(painter)
+    if parts->Array.some(({count}) => count > 0) {
+      let c = if mode == 0 {
+        Gl.useProgram(gl, context.lineProgram)
+        frames(gl, context.lu, ~frame, ~w, ~h)
+        context.lc
+      } else {
+        mixes(context.mixing.lines)
+        context.mixing.lines.c
+      }
+      Gl.bindVertexArray(gl, context.fx.empty)
+      Gl.enable(gl, Gl.depthTest)
+      Gl.depthFunc(gl, Gl.less)
+      binds(gl, context.live, ~unit=0)
+      drawsCurves(gl, c, parts, ~k=frame.k)
+      Gl.disable(gl, Gl.depthTest)
+    }
+  }
+}
+
 /** The pen's own ink: the paint areas, the finished lines, the strokes that
  * move and the live stroke. */
-let drawsInk = (painter: t, context: context, ~only: option<Set.t<string>>=?, ~frame: frame, ~w, ~h) => {
+let drawsInk = (painter: t, context: context, ~only: option<Set.t<string>>=?, ~live=true, ~frame: frame, ~w, ~h) => {
   let gl = painter.gl
   let pad = painter.pad
   let u = context.u
@@ -942,12 +1193,16 @@ let drawsInk = (painter: t, context: context, ~only: option<Set.t<string>>=?, ~f
       let found = Pad.strokesIn(pad, view)->Array.filter(stroke => ids->Set.has(stroke.id))
       let ribbons = painter.ribbons
       let (_, still) = Ribbons.parts(ribbons, ~seen=[], ~moving=found)
-      {view, changes: 0, moving: [], still, moves: [], areas: Ribbons.areasIn(ribbons, found)}
+      // No range here can hold a stroke that is not asked: each line that covers is a run.
+      let runs = found->Array.some(stroke => Pad.modeOf(stroke) != 0)
+        ? Some((Ribbons.runs(ribbons, found, ~joins=false, ~isHeld=isHeld(pad, _), ~boxOf=mixBox(pad, view)), []))
+        : None
+      {view, changes: 0, moving: [], still, moves: [], areas: Ribbons.areasIn(ribbons, found), runs}
     }
   }
   let shift = Pad.shiftOf(pad)
   // The place of a paint area comes before the finger's shift.
-  let shiftsArea = (stroke: Pad.stroke) => {
+  let shiftsArea = (u, stroke: Pad.stroke) => {
     let {offset, anchor, k} = seen.moving->Array.includes(stroke.id) ? shift : Ink.noShift
     let at = Pad.placeOf(pad, stroke)
     shiftsBy(
@@ -965,10 +1220,23 @@ let drawsInk = (painter: t, context: context, ~only: option<Set.t<string>>=?, ~f
   Gl.enable(gl, Gl.stencilTest)
   Gl.bindVertexArray(gl, context.areas.vao)
   seen.areas->Array.forEach(((stroke, area)) => {
-    shiftsArea(stroke)
+    switch Pad.modeOf(stroke) {
+    | 0 => {
+        Gl.useProgram(gl, context.program)
+        shiftsArea(u, stroke)
+      }
+    | mode => {
+        let {areas, below} = context.mixing
+        copies(gl, below, ~w, ~h)
+        mixesOver(painter, areas, below, ~frame, ~w, ~h)
+        Gl.uniform1i(gl, areas.mode, mode)
+        shiftsArea(areas.u, stroke)
+      }
+    }
     drawsArea(gl, area)
   })
   Stage.masks(gl, painter.holed)
+  Gl.useProgram(gl, context.program)
   shiftsBy(gl, u, Ink.noShift)
   // The finished lines: each pixel of a stroke is written once.
   let lu = context.lu
@@ -979,35 +1247,30 @@ let drawsInk = (painter: t, context: context, ~only: option<Set.t<string>>=?, ~f
   Gl.depthFunc(gl, Gl.less)
   Gl.bindVertexArray(gl, context.fx.empty)
   binds(gl, context.lines, ~unit=0)
-  drawsCurves(gl, context.lc, seen.still, ~k=frame.k)
+  switch seen.runs {
+  | None => drawsCurves(gl, context.lc, seen.still, ~k=frame.k)
+  | Some((runs, _)) => drawsRuns(painter, context, runs, ~frame, ~w, ~h)
+  }
   let counted = (sum, part: drawn) => sum + part.count
   painter.meter.curves =
     seen.still->Array.reduce(0, counted) + seen.moves->Array.reduce(0, counted) + painter.live.lines.curves.count
   painter.meter.total = painter.ribbons.lines.curves.count
   if seen.moves != [] {
     Gl.clear(gl, Gl.depthBit)
-    shiftsBy(gl, lu, shift)
-    drawsCurves(gl, context.lc, seen.moves, ~k=frame.k, ~scale=shift.k)
-    shiftsBy(gl, lu, Ink.noShift)
-  }
-  // The live stroke, on top. It shows in the holes of a game too.
-  Gl.disable(gl, Gl.stencilTest)
-  switch painter.live.area {
-  | _ if only != None => ()
-  | Some(area) => {
-      Gl.useProgram(gl, context.program)
-      Gl.bindVertexArray(gl, context.liveArea.vao)
-      Gl.disable(gl, Gl.depthTest)
-      Gl.enable(gl, Gl.stencilTest)
-      drawsArea(gl, area)
-      Gl.disable(gl, Gl.stencilTest)
-    }
-  | None => {
-      binds(gl, context.live, ~unit=0)
-      drawsCurves(gl, context.lc, liveDrawn(painter), ~k=frame.k)
+    switch seen.runs {
+    | None => {
+        shiftsBy(gl, lu, shift)
+        drawsCurves(gl, context.lc, seen.moves, ~k=frame.k, ~scale=shift.k)
+        shiftsBy(gl, lu, Ink.noShift)
+      }
+    | Some((_, runs)) => drawsRuns(painter, context, runs, ~shift, ~frame, ~w, ~h)
     }
   }
   Gl.disable(gl, Gl.stencilTest)
+  Gl.disable(gl, Gl.depthTest)
+  if live && only == None {
+    drawsLive(painter, context, ~frame, ~w, ~h)
+  }
 }
 
 /** The effect's program for a pass, compiled once for each source. A pass
@@ -1223,24 +1486,6 @@ let drawsPass = (painter: t, context: context, compiled: compiled, pass: Effect.
   }
 }
 
-/** What is drawn so far, copied to a texture of its size: a screen pass
- * reads it, and the glaze lays the ink from it. The copy reads the
- * multisampled pixels down to one each, so the edges stay smooth. */
-let copies = (gl: Gl.t, copy: copy, ~w, ~h) => {
-  let drawn = Gl.drawnFramebuffer(gl)
-  if copy.size != (w, h) {
-    Gl.bindTexture(gl, Gl.texture2d, copy.texture)
-    Gl.texImageEmpty(gl, w, h)
-    Gl.bindFramebuffer(gl, Gl.drawFramebuffer, Nullable.make(copy.target))
-    Gl.framebufferTexture2D(gl, copy.texture)
-    copy.size = (w, h)
-  }
-  Gl.bindFramebuffer(gl, Gl.readFramebuffer, drawn)
-  Gl.bindFramebuffer(gl, Gl.drawFramebuffer, Nullable.make(copy.target))
-  Gl.blitFramebuffer(gl, 0, 0, w, h, 0, 0, w, h)
-  Gl.bindFramebuffer(gl, Gl.drawFramebuffer, drawn)
-}
-
 let clears = (gl: Gl.t, ~w, ~h, (r, g, b, a)) => {
   Gl.viewport(gl, 0, 0, w, h)
   Gl.clearColor(gl, r, g, b, a)
@@ -1332,13 +1577,87 @@ let laysLayer = (painter: t, context: context, blend: Effect.blend, ~frame, ~w, 
     Gl.disable(gl, Gl.stencilTest)
   })
 
-/** The pen's ink on the page: its layer with the glaze on a backdrop, or
- * the strokes straight on the canvas. */
-let inks = (painter: t, context: context, ~only=?, ~frame, ~w, ~h) =>
-  switch Pad.glazes(painter.pad) {
-  | Some(blend) => laysLayer(painter, context, blend, ~frame, ~w, ~h)
-  | None => drawsInk(painter, context, ~only?, ~frame, ~w, ~h)
+/** A line that shows, or the line in hand, mixes with what is under it. The paint and the
+ * finished ink are then drawn with no ground first, since a line does not mix with the
+ * paper: `picturesInk`. With the glaze, the ink has a layer of its own already. */
+let mixesIn = (painter: t, ~frame, ~w, ~h) => {
+  let pad = painter.pad
+  Pad.glazes(pad) == None && {
+      let seen = seenIn(painter, viewOf(frame, ~w, ~h))
+      vectorIn(pad)->Option.mapOr(false, live => Pad.modeOf(live) != 0) ||
+      seen.runs != None ||
+      seen.areas->Array.some(((stroke, _)) => Pad.modeOf(stroke) != 0)
+    }
+}
+
+/** The paint and the finished ink on a clear ground, copied to `mixing.picture`. While a
+ * line is in hand and the view is still, the picture stays: no paint changes meanwhile. */
+let picturesInk = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
+  let gl = painter.gl
+  let pad = painter.pad
+  let mixing = context.mixing
+  let picture = switch mixing.picture {
+  | Some(picture) => picture
+  | None => {
+      let picture = copyOf(gl)
+      mixing.picture = Some(picture)
+      picture
+    }
   }
+  let now = switch vectorIn(pad) {
+  | Some({id}) if !painter.holed => Some({id, frame, size: (w, h), changes: painter.ribbons.changes})
+  | _ => None
+  }
+  if now == None || now != mixing.held {
+    clears(gl, ~w, ~h, (0., 0., 0., 0.))
+    digs(painter, context, ~frame, ~w, ~h)
+    drawsPaint(painter, context, ~frame, ~w, ~h)
+    drawsInk(painter, context, ~live=false, ~frame, ~w, ~h)
+    copies(gl, picture, ~w, ~h)
+    mixing.held = now
+  }
+}
+
+/** The picture of `picturesInk` over the ground, then the line in hand. */
+let laysPicture = (painter: t, context: context, picture: copy, ~frame, ~w, ~h) => {
+  let gl = painter.gl
+  Gl.disable(gl, Gl.depthTest)
+  Gl.disable(gl, Gl.stencilTest)
+  Gl.activeTexture(gl, Gl.textureUnit0)
+  Gl.bindTexture(gl, Gl.texture2d, picture.texture)
+  Gl.bindVertexArray(gl, context.fx.empty)
+  Gl.useProgram(gl, context.layer.program)
+  Gl.uniform1i(gl, context.layer.image, 0)
+  Gl.enable(gl, Gl.blend)
+  Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
+  Gl.drawArrays(gl, Gl.triangles, 0, 3)
+  Gl.clear(gl, Gl.depthBit)
+  drawsLive(painter, context, ~below=picture, ~frame, ~w, ~h)
+}
+
+/** The pen's ink on the page: its layer with the glaze on a backdrop, its picture with
+ * the paint when a line mixes, or the strokes straight on the canvas. */
+let inks = (painter: t, context: context, ~only=?, ~frame, ~w, ~h) =>
+  switch (Pad.glazes(painter.pad), context.mixing.picture) {
+  | (Some(blend), _) => laysLayer(painter, context, blend, ~frame, ~w, ~h)
+  | (None, Some(picture)) if only == None => laysPicture(painter, context, picture, ~frame, ~w, ~h)
+  | _ => drawsInk(painter, context, ~only?, ~frame, ~w, ~h)
+  }
+
+/** The paint under the ink, unless the picture of the ink holds it. */
+let paints = (painter: t, context: context, ~frame, ~w, ~h) =>
+  if context.mixing.picture == None {
+    drawsPaint(painter, context, ~frame, ~w, ~h)
+  }
+
+let freesPicture = (gl: Gl.t, mixing: mixing) => {
+  mixing.picture->Option.forEach(({texture, target}) => {
+    Gl.deleteTexture(gl, texture)
+    Gl.deleteFramebuffer(gl, target)
+  })
+  mixing.picture = None
+  mixing.held = None
+}
 
 /** The strokes written in the place of a hidden content, since it is hidden:
  * they show in the holes, and the rest of the ink does not. */
@@ -1374,13 +1693,19 @@ let drawsFresh = (painter: t, context: context, game: Game.t, ~frame, ~w, ~h) =>
   }
 }
 
-/** The ink layer drawn before the page when the page is glazed, and let go
- * when it is not. */
-let prepares = (painter: t, context: context, ~frame, ~w, ~h) =>
+/** The ink drawn before the page, when the page is glazed or a line mixes. Else its
+ * layers are let go. With `apart`, there is no ground, so the ink mixes where it is. */
+let prepares = (painter: t, context: context, ~apart=false, ~frame, ~w, ~h) => {
   switch Pad.glazes(painter.pad) {
   | Some(_) => drawsLayer(painter, context, ~frame, ~w, ~h)
   | None => freesLayer(painter.gl, context.layer)
   }
+  if !apart && mixesIn(painter, ~frame, ~w, ~h) {
+    picturesInk(painter, context, ~frame, ~w, ~h)
+  } else {
+    freesPicture(painter.gl, context.mixing)
+  }
+}
 
 let now: unit => float = %raw(`() => performance.now() / 1000`)
 
@@ -1636,7 +1961,7 @@ let rec draws = (painter: t) =>
         }
         digs(painter, context, ~frame, ~w, ~h)
       })
-      drawsPaint(painter, context, ~frame, ~w, ~h)
+      paints(painter, context, ~frame, ~w, ~h)
       let passes = pad.effect
       if Effect.animates(passes) {
         let fx = context.fx
@@ -1702,7 +2027,7 @@ let shoots = (painter: t, shot: Pad.shot): option<string> =>
       off.binds()
       prepares(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
       drawsGround(painter, context, ~clear=shot.clear, ~frame, ~w=shot.w, ~h=shot.h)
-      drawsPaint(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
+      paints(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
       inks(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
       // A picture holds the canvas alone, with no sketch.
       fillsAround(painter, context, ~color=shot.clear ? "" : Pad.paperOf(painter.pad), ~frame, ~w=shot.w, ~h=shot.h)
@@ -1730,7 +2055,7 @@ let rasters = (painter: t, ~x, ~y, ~columns, ~rows, ~only: option<array<string>>
       let draws = binds => {
         sendsMeshes(painter, context)
         binds()
-        prepares(painter, context, ~frame, ~w, ~h)
+        prepares(painter, context, ~apart=true, ~frame, ~w, ~h)
         clears(gl, ~w, ~h, (0., 0., 0., 0.))
         if !alone {
           drawsTilesOfPaint(painter, context, ~dry=false, ~frame, ~w, ~h)
@@ -1792,7 +2117,7 @@ let reads = (painter: t, context: context, ~px, ~py) => {
     probe.binds()
     prepares(painter, context, ~frame, ~w=1, ~h=1)
     drawsGround(painter, context, ~screen=true, ~frame, ~w=1, ~h=1)
-    drawsPaint(painter, context, ~frame, ~w=1, ~h=1)
+    paints(painter, context, ~frame, ~w=1, ~h=1)
     inks(painter, context, ~frame, ~w=1, ~h=1)
     baresMargin(painter, context, ~frame, ~w=1, ~h=1)
     let pixel = probe.pixel()->Array.map(value => Int.toFloat(value) /. 255.)

@@ -40,6 +40,31 @@ let attribute = (text: string) =>
 
 let opacity = (name, value) => value < 1. ? ` ${name}="${number(value)}"` : ""
 
+/** The blend mode of a mixing mode in SVG: `Mix.modes` in order. None for a mode that SVG
+ * does not have: the line covers. The colors are near those of the painter, which mixes in
+ * linear light. */
+let svgBlend = (stroke: Pad.stroke) =>
+  switch Pad.modeOf(stroke) {
+  | 1 => Some("multiply")
+  | 2 => Some("plus-lighter")
+  | 4 => Some("lighten")
+  | 5 => Some("darken")
+  | 6 => Some("difference")
+  | 8 => Some("hue")
+  | _ => None
+  }
+
+/** The same in PDF, which has no mode that adds. */
+let pdfBlend = (stroke: Pad.stroke) =>
+  switch Pad.modeOf(stroke) {
+  | 1 => "Multiply"
+  | 4 => "Lighten"
+  | 5 => "Darken"
+  | 6 => "Difference"
+  | 8 => "Hue"
+  | _ => "Normal"
+  }
+
 /** A paint area: its outline holds what an odd count of turns holds, less
  * its cuts. */
 let area = (stroke: Pad.stroke, cuts: array<Ink.cut>, ~index, ~box: Ink.bounds, ~color, ~alpha) =>
@@ -126,15 +151,21 @@ let svg = (
   bounds(strokes, ~settings, ~margin)->Option.map(box => {
     let colorOf = stroke => Look.colorOf(stroke, ~theme, ~tokens)
     let alphaOf = stroke => Look.opacityOf(stroke, ~theme)
+    let blends = strokes->Array.some(stroke => svgBlend(stroke) != None)
+    let blended = (stroke, drawn) =>
+      svgBlend(stroke)->Option.mapOr(drawn, blend => `<g style="mix-blend-mode:${blend}">${drawn}</g>`)
     let areas = strokes->Array.filterMapWithIndex((stroke, index) =>
       stroke.area->Option.map(cuts =>
-        area(stroke, cuts, ~index, ~box, ~color=colorOf(stroke), ~alpha=alphaOf(stroke))
+        {
+          let (mask, path) = area(stroke, cuts, ~index, ~box, ~color=colorOf(stroke), ~alpha=alphaOf(stroke))
+          (mask, blended(stroke, path))
+        }
       )
     )
     let lines =
       strokes
       ->Array.filter(stroke => stroke.area == None)
-      ->Array.map(stroke => line(stroke, ~settings, ~color=colorOf(stroke), ~alpha=alphaOf(stroke)))
+      ->Array.map(stroke => blended(stroke, line(stroke, ~settings, ~color=colorOf(stroke), ~alpha=alphaOf(stroke))))
     let masks = areas->Array.map(((mask, _)) => mask)->Array.join("")
     let width = number(box.right -. box.left)
     let height = number(box.bottom -. box.top)
@@ -144,16 +175,19 @@ let svg = (
       `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${x} ${y} ${width} ${height}">`,
       masks == "" ? "" : `<defs>${masks}</defs>`,
       `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${attribute(background)}"/>`,
+      // A line does not mix with the background: the ink is a group of its own.
+      blends ? `<g style="isolation:isolate">` : "",
       ...areas->Array.map(((_, path)) => path),
       ...lines,
+      blends ? `</g>` : "",
       `</svg>`,
     ]->Array.join("")
   })
 
 // The pages as a PDF: one A4 page for each page with ink, with the page
 // color and the ink at its place, in vector. The writer knows only what the
-// ink needs: paths, colors, an ExtGState for each opacity, and a
-// transparency group for a line of pieces that has an opacity.
+// ink needs: paths, colors, an ExtGState for each opacity and blend mode, and a
+// transparency group for a line of pieces that has one, and for ink that mixes.
 
 /** A4 in points. */
 let a4 = (595.28, 841.89)
@@ -232,7 +266,9 @@ let capsule = (cut: Ink.cut) => {
 }
 
 /** What a page draws: its content, and the forms of its groups. */
-type drawn = {content: string, forms: array<(string, Ink.bounds)>}
+/** A page, its groups, and, when a line mixes, the group of all its ink: the ink does not
+ * mix with the paper. */
+type drawn = {content: string, forms: array<(string, Ink.bounds)>, ink: option<string>}
 
 let pdfPage = (
   ~size as (width, height): (float, float),
@@ -241,13 +277,16 @@ let pdfPage = (
   strokes: array<Pad.stroke>,
   ~settings: Ink.settings,
   ~themeOf: Pad.stroke => (string, Ink.tokens),
-  ~opacityName: float => string,
+  ~stateName: (float, string) => string,
 ): drawn => {
   let forms = []
   let around = `${number(left -. 1000.)} ${number(top -. 1000.)} ${number(width /. scale +. 2000.)} ${number(
       height /. scale +. 2000.,
     )} re`
-  let gs = alpha => alpha < 1. ? `${opacityName(alpha)} gs ` : ""
+  let gs = (alpha, stroke) => {
+    let blend = pdfBlend(stroke)
+    alpha < 1. || blend != "Normal" ? `${stateName(alpha, blend)} gs ` : ""
+  }
   let areas = strokes->Array.filterMap(stroke =>
     stroke.area->Option.flatMap(cuts =>
       stroke.raw->Array.length < 3
@@ -258,7 +297,7 @@ let pdfPage = (
             let clips = cuts->Array.map(cut => `${around} ${capsule(cut)} W* n`)->Array.join(" ")
             let (theme, tokens) = themeOf(stroke)
             Some(
-              `q ${gs(Look.opacityOf(stroke, ~theme))}${clips == "" ? "" : clips ++ " "}${rgb(
+              `q ${gs(Look.opacityOf(stroke, ~theme), stroke)}${clips == "" ? "" : clips ++ " "}${rgb(
                   Look.colorOf(stroke, ~theme, ~tokens),
                 )} rg ${outline} h f* Q`,
             )
@@ -275,17 +314,17 @@ let pdfPage = (
           switch piecesOf(stroke, ~settings) {
           | None =>
             Some(
-              `q ${gs(alpha)}${color} RG ${number(Pad.widthOf(stroke, settings))} w 1 J 1 j ${curvesOf(
+              `q ${gs(alpha, stroke)}${color} RG ${number(Pad.widthOf(stroke, settings))} w 1 J 1 j ${curvesOf(
                   Pad.lineOf(stroke, settings),
                 )} S Q`,
             )
           | Some(parts) => {
               let drawn = parts->Array.map(((a, b, width)) => `${number(width)} w ${at(a)} m ${at(b)} l S`)->Array.join(" ")
               let body = `${color} RG 1 J 1 j ${drawn}`
-              if alpha < 1. {
+              if alpha < 1. || pdfBlend(stroke) != "Normal" {
                 let name = `/G${forms->Array.length->Int.toString}`
                 forms->Array.push((body, boxOf(stroke, ~settings)))
-                Some(`q ${gs(alpha)}${name} Do Q`)
+                Some(`q ${gs(alpha, stroke)}${name} Do Q`)
               } else {
                 Some(`q ${body} Q`)
               }
@@ -293,16 +332,18 @@ let pdfPage = (
           }
         }
   )
+  let mixes = strokes->Array.some(stroke => pdfBlend(stroke) != "Normal")
+  let ink = [...areas, ...lines]
   let cm = `${scale->Float.toString} 0 0 ${(-.scale)->Float.toString} ${(-.left *. scale)->Float.toString} ${(height +. top *. scale)->Float.toString} cm`
   {
     content: [
       `${rgb(Ink.opaque(color))} rg 0 0 ${width->Float.toString} ${height->Float.toString} re f`,
       `q ${cm}`,
-      ...areas,
-      ...lines,
+      ...(mixes ? ["/Ink Do"] : ink),
       "Q",
     ]->Array.join("\n"),
     forms,
+    ink: mixes ? Some(ink->Array.join("\n")) : None,
   }
 }
 
@@ -332,19 +373,19 @@ let pdf = (
   switch inked {
   | [] => None
   | inked => {
-      let alphas: array<float> = []
-      let opacityName = alpha => {
-        let index = switch alphas->Array.indexOf(alpha) {
+      let looks: array<(float, string)> = []
+      let stateName = (alpha, blend) => {
+        let index = switch looks->Array.findIndex(look => look == (alpha, blend)) {
         | -1 => {
-            alphas->Array.push(alpha)
-            alphas->Array.length - 1
+            looks->Array.push((alpha, blend))
+            looks->Array.length - 1
           }
         | index => index
         }
         `/A${index->Int.toString}`
       }
       let drawn = inked->Array.map(((corner, color, list)) =>
-        pdfPage(~size, ~corner, ~color, list, ~settings, ~themeOf, ~opacityName)
+        pdfPage(~size, ~corner, ~color, list, ~settings, ~themeOf, ~stateName)
       )
       let objects: array<string> = []
       let adds = body => {
@@ -356,13 +397,16 @@ let pdf = (
       let catalog = adds("")
       let tree = adds("")
       let states =
-        alphas
-        ->Array.mapWithIndex((alpha, index) =>
-          `/A${index->Int.toString} << /Type /ExtGState /ca ${number(alpha)} /CA ${number(alpha)} >>`
+        looks
+        ->Array.mapWithIndex(((alpha, blend), index) =>
+          `/A${index->Int.toString} << /Type /ExtGState /ca ${number(alpha)} /CA ${number(alpha)}${blend == "Normal"
+              ? ""
+              : ` /BM /${blend}`} >>`
         )
         ->Array.join(" ")
       let (width, height) = size
-      let kids = drawn->Array.map(one => {
+      let kids = drawn->Array.mapWithIndex((one, index) => {
+        let ((left, top), _, _) = inked->Array.getUnsafe(index)
         let forms = one.forms->Array.mapWithIndex(((body, box), index) => {
           let form = adds(
             stream(
@@ -374,9 +418,22 @@ let pdf = (
           )
           `/G${index->Int.toString} ${form->Int.toString} 0 R`
         })
+        let ink = one.ink->Option.mapOr([], body => {
+          let form = adds(
+            stream(
+              `/Type /XObject /Subtype /Form /BBox [${number(left)} ${number(top)} ${number(left +. width /. scale)} ${number(
+                  top +. height /. scale,
+                )}] /Group << /S /Transparency /I true >> /Resources << /ExtGState << ${states} >> /XObject << ${forms->Array.join(
+                  " ",
+                )} >> >> `,
+              body,
+            ),
+          )
+          [`/Ink ${form->Int.toString} 0 R`]
+        })
         let content = adds(stream("", one.content))
         adds(
-          `<< /Type /Page /Parent ${tree->Int.toString} 0 R /MediaBox [0 0 ${number(width)} ${number(height)}] /Resources << /ExtGState << ${states} >> /XObject << ${forms->Array.join(
+          `<< /Type /Page /Parent ${tree->Int.toString} 0 R /MediaBox [0 0 ${number(width)} ${number(height)}] /Resources << /ExtGState << ${states} >> /XObject << ${[...forms, ...ink]->Array.join(
               " ",
             )} >> >> /Contents ${content->Int.toString} 0 R >>`,
         )

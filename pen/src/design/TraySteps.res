@@ -856,7 +856,7 @@ given("a blank pad with its first tray", ({step}) => {
   })
   step("the pen turns all the lines into pixels", () => {
     pad.contents.selection = pad.contents.strokes->Array.map(stroke => stroke.id)
-    tapsOption("mix")
+    Fixture.turnsToPixels(pad.contents)
   })
   step("the brush of the pen is {string} with the mode {string}", (name, mix) => {
     pad.contents.sets({...pad.contents.settings, mix, brushName: name})

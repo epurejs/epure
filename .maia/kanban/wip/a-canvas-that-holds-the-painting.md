@@ -114,4 +114,4 @@ Scenario: The preview leaves the sketches out
 - [x] The margin and the sketches: the paint, the soak, the smudge, the vector lines
 - [x] The sketches in the file, and out of the preview
 - [x] Tests, the docs and lea
-- [ ] The commit, then its number and the names to the project `pen`
+- [x] The commit, then its number and the names to the project `pen`

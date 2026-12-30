@@ -17,6 +17,9 @@ type stroke = {
   order?: int,
   ink?: Ink.ink,
   brush?: Brush.t,
+  /** The name of the mixing mode, of `Mix.modes`: how the line mixes with the paint and
+   * the lines under it. None covers them. */
+  mix?: string,
   width?: float,
   /** The width follows the pressure of the points. */
   pressure?: bool,
@@ -689,6 +692,14 @@ let joined = (~device: JSON.t, ~shared: JSON.t): JSON.t =>
 let spotOf = (point: Ink.point): Gesture.spot => {x: point.x, y: point.y}
 
 let brushOf = (stroke: stroke) => stroke.brush->Option.getOr(Brush.pen)
+
+/** The place of the stroke's mixing mode in `Mix.modes`: 0 covers what is under it, as
+ * a mode that this pen does not know. */
+let modeOf = (stroke: stroke) => stroke.mix->Option.mapOr(0, Mix.indexOf)
+
+/** The stroke with this mode. It is the same when it has it already. */
+let mixed = (stroke: stroke, mix: string) =>
+  Mix.indexOf(mix) == modeOf(stroke) ? stroke : {...stroke, mix: ?(mix == Mix.over ? None : Some(mix))}
 
 let widthOf = (stroke: stroke, settings: Ink.settings) => stroke.width->Option.getOr(settings.width)
 
@@ -1444,20 +1455,20 @@ let freshly = (pad: t) => tipsOf(pad)->Option.mapOr(false, tips => tips.keys() !
  * a still finger loads the brush, and the lift refills it. */
 let inkLevels = (pad: t) => pad.paintsWith == Some(Ink)
 
-/** The selected vector lines, which the pixels button turns into paint. */
-let chosenLines = (pad: t) =>
-  pad.fingerHost && pad.selection != [] ? selected(pad) : []
+/** A hold on the mix button offers to turn vector lines into pixels: the selected
+ * ones, or all of them while the pen draws vector lines (Anna, 2026-12-30: on each pad). */
+let offersPixels = (pad: t) =>
+  pad.selection != [] ? selected(pad) != [] : !painting(pad) && pad.strokes != []
 
-/** What turns vector lines into pixels on the mix button: a tap, while lines
- * are selected, or a hold, for all of them, while the pen draws vector lines
- * (Anna, 2026-12-26: on the iPad too, as on the phone). */
-let pixelsBy = (pad: t): Tray.pixels =>
-  if chosenLines(pad) != [] {
-    OnTap
-  } else if pad.fingerHost && !painting(pad) && pad.selection == [] {
-    OnHold
-  } else {
-    Never
+/** The mode that the mix button shows: the one that all the selected lines have, or the
+ * pen's. */
+let mixShown = (pad: t) =>
+  switch selected(pad)->Array.map(modeOf) {
+  | [] => pad.settings.mix
+  | modes => {
+      let first = modes->Array.getUnsafe(0)
+      modes->Array.every(mode => mode == first) ? (Mix.modes->Array.getUnsafe(first)).name : pad.settings.mix
+    }
   }
 
 /** The pencil has no level. */
@@ -1861,7 +1872,7 @@ let extraSign = (pad: t, extra: Tray.extra) =>
       | _ => false
       },
     )
-  | Blend => (chosenLines(pad) != [] ? "pixels" : `mix ${pad.settings.mix}`, false)
+  | Blend => (`mix ${mixShown(pad)}`, false)
   | Style => (smudges(pad) ? `${styleShown(pad)} smudge` : styleShown(pad), false)
   | Fingers => ("finger", pad.finger)
   }
@@ -2363,7 +2374,7 @@ let trayContext = (pad: t): Tray.context => {
   help: pad.help,
   helped: pad.helped,
   brushRow: pad.brushRow,
-  pixels: pixelsBy(pad),
+  offersPixels: offersPixels(pad),
   mixGrid: Tray.mixGridOf(trayLayout(pad), ~window=pad.window),
   styleGrid: Tray.styleGridOf(trayLayout(pad), ~window=pad.window),
   tuneTrack: Tray.tuneTrackOf(trayLayout(pad)),
@@ -3302,7 +3313,7 @@ let make = (
   // pixels, then the function runs. The paint of the brush in hand soaks with
   // them: it lies under the vector lines.
   let pixels = (pad: t, ~then) => {
-    let chosen = chosenLines(pad)
+    let chosen = selected(pad)
     let lines = chosen == [] ? pad.strokes : chosen
     if lines != [] {
       soaks(pad, lines, ~then=() => {
@@ -3577,6 +3588,7 @@ let make = (
             raw: [gravity ? tilted(point, ~before=None) : point],
             ink: inkNow(pad),
             brush: brushNow(pad),
+            mix: ?(painted || pad.settings.mix == Mix.over ? None : Some(pad.settings.mix)),
             width: lineWidth(pad),
             pressure: ?(pad.settings.pressure && !gravity ? Some(true) : None),
             gravity: ?(gravity ? Some(true) : None),
@@ -4448,7 +4460,20 @@ let make = (
         setting(pad, {...pad.settings, picker})
         refits(pad)
       }
-    | Mixes(mode) => setting(pad, {...pad.settings, mix: (Mix.modes->Array.getUnsafe(mode)).name})
+    // The mode goes to the selected lines, or to the pen for its next line.
+    | Mixes(mode) => {
+        let {name} = Mix.modes->Array.getUnsafe(mode)
+        if selects(pad) {
+          settles(pad)
+          let changes = Pile.replacing(owned(pad).pile, selected(pad), stroke => [mixed(stroke, name)])
+          changing(pad, changes)
+          if changes != [] {
+            remembers(pad, changes)
+          }
+        } else {
+          setting(pad, {...pad.settings, mix: name})
+        }
+      }
     | Brushes(index) =>
       Tray.styles[index]->Option.forEach(style =>
         switch style {

@@ -1604,9 +1604,8 @@ Feature: Tray
   # It shows the sign of its mixing mode. A hold or a tap opens a rectangle of 2
   # columns right above it, each option a mode with its math sign, the first ones
   # the closest to the button (Anna, 2026-12-29). A slide onto a mode and a lift, or a
-  # tap on a mode, gives it to the brush. With vector lines, the button is pale and the
-  # mode waits, and a hold offers to turn the lines into pixels. See `Mix` and
-  # Wet.feature. Refused: arcs around the button, with their first symbols too far
+  # tap on a mode, gives it to the pen, or to the selected lines: see Mixing.feature. With
+  # vector lines on the pad, a hold offers to turn them into pixels: see Wet.feature. Refused: arcs around the button, with their first symbols too far
   # from it, and a grid of 4 columns with the button in its corner.
 
   Scenario: A hold on the mix button opens the mixing modes right above it

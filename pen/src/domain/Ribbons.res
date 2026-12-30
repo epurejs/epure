@@ -21,6 +21,22 @@ type entry = {
   count: int,
   widest: float,
   area: option<Area.t>,
+  /** Its stage, when a line mixes: see `stages`. */
+  mutable stage: int,
+}
+
+/** The stages of the lines so far: for each cell of a grid, the first stage of the next
+ * line there. `least` and `most` are the first stage of the next line anywhere, and the
+ * one after all the lines. */
+type staging = {
+  next: Map.t<float, int>,
+  mutable least: int,
+  mutable most: int,
+  /** The lines that came on top since, with no stage yet. */
+  mutable waits: array<entry>,
+  mutable top: float,
+  /** A line left, or came under another: the stages start again. */
+  mutable again: bool,
 }
 
 type t = {
@@ -55,6 +71,7 @@ type t = {
   /** The changes of the strokes and of the tiles that were read. */
   mutable read: int,
   mutable readTiles: int,
+  staging: staging,
 }
 
 let make = () => {
@@ -77,6 +94,7 @@ let make = () => {
   builds: 0,
   read: 0,
   readTiles: 0,
+  staging: {next: Map.make(), least: 0, most: 0, waits: [], top: -1., again: true},
 }
 
 /** A time long before any stroke of this page. */
@@ -282,6 +300,7 @@ let drops = (ribbons: t, stroke: Pad.stroke) =>
     }
     ignore(ribbons.pressed->Set.delete(entry))
     ignore(ribbons.loose->Set.delete(entry))
+    ribbons.staging.again = true
     ribbons.changes = ribbons.changes + 1
   })
 
@@ -305,6 +324,7 @@ let adds = (ribbons: t, ink: Tiles.t, stroke: Pad.stroke, ~rank, ~settings: Ink.
         count: 0,
         widest: 0.,
         area: Some(Area.adds(ribbons.areas, spots(stroke.raw), cuts, look)),
+        stage: 0,
       },
       0.,
     )
@@ -320,7 +340,7 @@ let adds = (ribbons: t, ink: Tiles.t, stroke: Pad.stroke, ~rank, ~settings: Ink.
         ~halfAt=halfOf(stroke, look, ~normal=settings.normal)->Option.getOr(_ => look.half),
         ~bornAt=ribbons.fresh->Set.has(stroke.id) ? bornOf(stroke.raw) : _ => never,
       )
-      ({stroke, rank, row, first, count, widest: widestIn(lines, (first, count)), area: None}, total)
+      ({stroke, rank, row, first, count, widest: widestIn(lines, (first, count)), area: None, stage: 0}, total)
     }
   }
   Lines.sets(lines, row, ~color=look.color, ~depth=look.depth, ~seed=Int.toFloat(row), ~total)
@@ -339,6 +359,13 @@ let adds = (ribbons: t, ink: Tiles.t, stroke: Pad.stroke, ~rank, ~settings: Ink.
   if ink->Tiles.holdOf(stroke.id) != None {
     holds(ribbons, ink, entry)
   }
+  let staging = ribbons.staging
+  if rank < staging.top {
+    staging.again = true
+  } else if !staging.again {
+    staging.waits->Array.push(entry)
+  }
+  staging.top = Math.max(staging.top, rank)
   ribbons.changes = ribbons.changes + 1
 }
 
@@ -376,6 +403,7 @@ let syncs = (ribbons: t, pad: Pad.t, ~looks: looks) => {
     | (Some(rank), Some(entry)) =>
       if entry.rank != rank {
         entry.rank = rank
+        ribbons.staging.again = true
         Lines.setsDepth(ribbons.lines, entry.row, depthOf(rank))
         ribbons.changes = ribbons.changes + 1
       }
@@ -389,7 +417,10 @@ let syncs = (ribbons: t, pad: Pad.t, ~looks: looks) => {
     }
   }
   ribbons.read = Pile.count(pile)
-  let placed = entry => holds(ribbons, ink, entry)
+  let placed = entry => {
+    ribbons.staging.again = true
+    holds(ribbons, ink, entry)
+  }
   let places = id =>
     ribbons.tileRows
     ->Map.get(id)
@@ -470,15 +501,15 @@ let gap = 64
 type drawn = {first: int, count: int, widest: float}
 
 /** The widest half width between two ranges, when all that lies there can be
- * drawn with them: strokes of the ranks between, that do not move. A hole, or
+ * drawn with them: strokes of the ranks between, that `fits` takes. A hole, or
  * a stroke of another rank, cannot. */
-let bridge = (ribbons: t, ~from, ~to, ~low, ~high, ~away: Set.t<entry>) => {
+let bridge = (ribbons: t, ~from, ~to, ~low, ~high, ~fits: entry => bool) => {
   let widest = ref(Some(0.))
   let at = ref(from)
   while at.contents < to && widest.contents != None {
     let entry = ribbons.rows->Array.get(Lines.strokeOf(ribbons.lines, at.contents))->Option.flatMap(one => one)
     switch entry {
-    | Some(entry) if entry.rank >= low && entry.rank <= high && !(away->Set.has(entry)) => {
+    | Some(entry) if entry.rank >= low && entry.rank <= high && fits(entry) => {
         widest := widest.contents->Option.map(most => Math.max(most, entry.widest))
         at := entry.first + entry.count
       }
@@ -495,40 +526,165 @@ let entriesOf = (ribbons: t, strokes: array<Pad.stroke>) =>
   ->Array.filterMap(stroke => ribbons.entries->Map.get(stroke))
   ->Array.toSorted((a, b) => a.rank == b.rank ? String.compare(a.stroke.id, b.stroke.id) : a.rank -. b.rank)
 
+let whole = ({first, count, widest}: entry): drawn => {first, count, widest}
+
+/** The ranges of curves of these entries, which are in order. They join when they touch, or
+ * when only strokes that `fits` takes lie in a short gap between them. */
+let ranges = (ribbons: t, entries: array<entry>, ~fits) => {
+  let made = []
+  let last = ref(0.)
+  entries->Array.forEach(entry => {
+    let joined = switch made->Array.at(-1) {
+    | Some({first, count, widest}) if entry.first >= first + count && entry.first - first - count < gap =>
+      bridge(ribbons, ~from=first + count, ~to=entry.first, ~low=last.contents, ~high=entry.rank, ~fits)->Option.map(
+        between => {
+          first,
+          count: entry.first + entry.count - first,
+          widest: Math.max(widest, Math.max(between, entry.widest)),
+        },
+      )
+    | _ => None
+    }
+    switch joined {
+    | Some(range) => made->Array.setUnsafe(made->Array.length - 1, range)
+    | None => made->Array.push(whole(entry))
+    }
+    last := entry.rank
+  })
+  made
+}
+
 /** The ranges of curves a frame draws: those of `seen` that stay, then those
  * that move, whole. Both are in the order of the strokes. Ranges that stay
  * join when they touch or when a short gap lies between them. */
 let parts = (ribbons: t, ~seen: array<Pad.stroke>, ~moving: array<Pad.stroke>) => {
   let moves = entriesOf(ribbons, moving)
   let away = Set.fromArray(moves)
-  let still = []
-  let last = ref(0.)
-  entriesOf(ribbons, seen)->Array.forEach(entry =>
-    if entry.count > 0 && !(away->Set.has(entry)) {
-      let joined = switch still->Array.at(-1) {
-      | Some({first, count, widest}) if entry.first >= first + count && entry.first - first - count < gap =>
-        bridge(ribbons, ~from=first + count, ~to=entry.first, ~low=last.contents, ~high=entry.rank, ~away)->Option.map(
-          between => {
-            first,
-            count: entry.first + entry.count - first,
-            widest: Math.max(widest, Math.max(between, entry.widest)),
-          },
-        )
-      | _ => None
+  let stays = entry => !(away->Set.has(entry))
+  let still = entriesOf(ribbons, seen)->Array.filter(entry => entry.count > 0 && stays(entry))
+  (ranges(ribbons, still, ~fits=stays), moves->Array.filter(entry => entry.count > 0)->Array.map(whole))
+}
+
+// The stages. A line that mixes reads a copy of what is drawn before it, and a copy costs
+// much more than a line. Only lines that overlap need their order, so the lines go in
+// stages: in a stage, the lines that cover come first, then one copy, then the lines that
+// mix. A line goes in the first stage that follows all the earlier lines it meets. A grid
+// tells which lines meet, so the work follows the length of the lines.
+
+/** The side of a cell of the grid, in pad units. */
+let stageCell = 32.
+
+/** The lines from the first one that waits go on from the last stages. A line that left
+ * or moved in the order starts them again. */
+let stages = (ribbons: t, ~isHeld: Pad.stroke => bool) => {
+  let staging = ribbons.staging
+  if staging.again {
+    staging.next->Map.clear
+    staging.least = 0
+    staging.most = 0
+    staging.again = false
+    staging.waits = ribbons.entries->Map.values->Array.fromIterator
+  }
+  let {next} = staging
+  let waits = staging.waits->Array.toSorted((a, b) => a.rank -. b.rank)
+  staging.waits = []
+  waits->Array.forEach(entry =>
+    if entry.count > 0 {
+      let mixes = Pad.modeOf(entry.stroke) != 0
+      let rises = stage => mixes ? stage + 1 : stage
+      if isHeld(entry.stroke) {
+        // An item can move this line anywhere: it follows all the lines before it, and all
+        // the lines after it follow it.
+        entry.stage = staging.most
+        staging.most = rises(entry.stage)
+        staging.least = staging.most
+      } else {
+        let cells = Set.make()
+        let reach = entry.widest +. stageCell /. 2.
+        let marks = ({x, y}: Ink.point) => {
+          let cell = value => Math.floor(value /. stageCell)
+          let (x0, x1) = (cell(x -. reach), cell(x +. reach))
+          let row = ref(cell(y -. reach))
+          while row.contents <= cell(y +. reach) {
+            let column = ref(x0)
+            while column.contents <= x1 {
+              cells->Set.add(row.contents *. 1048576. +. column.contents)
+              column := column.contents +. 1.
+            }
+            row := row.contents +. 1.
+          }
+        }
+        // No point of the line is farther than half a cell from a mark.
+        Lines.cubicsIn(ribbons.lines, (entry.first, entry.count))->Array.forEach(c => {
+          let far = (a: Ink.point, b: Ink.point) => Math.hypot(a.x -. b.x, a.y -. b.y)
+          // A cubic goes at most 3 times its longest side for one unit of t.
+          let speed = 3. *. Math.max(far(c.p0, c.c1), Math.max(far(c.c1, c.c2), far(c.c2, c.p3)))
+          let steps = Math.Int.max(1, Math.ceil(speed /. stageCell)->Float.toInt)
+          for k in 0 to steps {
+            marks(Curve.at(c, Int.toFloat(k) /. Int.toFloat(steps)))
+          }
+        })
+        let stage = ref(staging.least)
+        cells->Set.forEach(cell => stage := Math.Int.max(stage.contents, next->Map.get(cell)->Option.getOr(0)))
+        entry.stage = stage.contents
+        let after = rises(stage.contents)
+        cells->Set.forEach(cell => next->Map.set(cell, after))
+        staging.most = Math.Int.max(staging.most, after)
       }
-      switch joined {
-      | Some(range) => still->Array.setUnsafe(still->Array.length - 1, range)
-      | None => still->Array.push({first: entry.first, count: entry.count, widest: entry.widest})
-      }
-      last := entry.rank
     }
   )
-  (
-    still,
-    moves
-    ->Array.filter(entry => entry.count > 0)
-    ->Array.map(({first, count, widest}) => {first, count, widest}),
+}
+
+/** What a frame draws one after the other: lines that cover, in ranges as `parts` gives
+ * them, or lines that mix with what is drawn before them. The lines of a `Mixed` run do
+ * not overlap, so they read one copy of the picture, in their `boxes`. */
+type run =
+  | Plain(array<drawn>)
+  | Mixed({boxes: array<Ink.bounds>, lines: array<(int, drawn)>})
+
+/** The runs of these strokes, two at most for each stage. `boxOf` gives the box of a
+ * stroke's ink on the pad. The ranges of lines that cover join as in `parts`, unless
+ * `joins` is false: a range then holds no other stroke. */
+let runs = (
+  ribbons: t,
+  strokes: array<Pad.stroke>,
+  ~joins=true,
+  ~isHeld=_ => false,
+  ~boxOf: Pad.stroke => Ink.bounds,
+) => {
+  stages(ribbons, ~isHeld)
+  let staged = Map.make()
+  entriesOf(ribbons, strokes)->Array.forEach(entry =>
+    if entry.count > 0 {
+      switch staged->Map.get(entry.stage) {
+      | Some(list) => list->Array.push(entry)
+      | None => staged->Map.set(entry.stage, [entry])
+      }
+    }
   )
+  staged
+  ->Map.entries
+  ->Array.fromIterator
+  ->Array.toSorted(((a, _), (b, _)) => Int.toFloat(a - b))
+  ->Array.flatMap(((stage, entries)) => {
+    let (plain, mixed) = (
+      entries->Array.filter(({stroke}) => Pad.modeOf(stroke) == 0),
+      entries->Array.filter(({stroke}) => Pad.modeOf(stroke) != 0),
+    )
+    [
+      ...plain == [] ? [] : [Plain(joins ? ranges(ribbons, plain, ~fits=entry =>
+              entry.stage == stage && Pad.modeOf(entry.stroke) == 0
+            ) : plain->Array.map(whole))],
+      ...mixed == []
+        ? []
+        : [
+            Mixed({
+              boxes: mixed->Array.map(({stroke}) => boxOf(stroke)),
+              lines: mixed->Array.map(entry => (Pad.modeOf(entry.stroke), whole(entry))),
+            }),
+          ],
+    ]
+  })
 }
 
 /** The paint areas of these strokes, in order. */

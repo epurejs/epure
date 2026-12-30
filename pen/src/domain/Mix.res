@@ -97,6 +97,28 @@ let target = (mode: int, ~under: Color.t, ~paint: Color.t): Color.t => {
   }
 }
 
+/** The color and the alpha of a picture after a vector line lies on it, its colors not
+ * multiplied by its alpha. The line mixes only as much as the picture covers: on bare
+ * paper it keeps its own color. `x` and `y` are cells, for the grain. The painter does
+ * the same in GLSL: see `line`. */
+let lays = (mode: int, ~under as (below, held): (Color.t, float), ~paint: Color.t, ~opacity: float, ~share=1.): (
+  Color.t,
+  float,
+) => {
+  let a = opacity *. share
+  let alpha = a +. held *. (1. -. a)
+  let shown = color => rgbOf(color)->Array.map(Color.toScreen)
+  let mixed = shown(target(mode, ~under=below, ~paint))
+  let (own, old) = (shown(paint), shown(below))
+  let at = index => {
+    let of_ = rgb => rgb->Array.getUnsafe(index)
+    alpha == 0.
+      ? 0.
+      : ((1. -. a) *. held *. of_(old) +. a *. ((1. -. held) *. of_(own) +. held *. of_(mixed))) /. alpha
+  }
+  (ofRgb([at(0), at(1), at(2)]->Array.map(Color.ofScreen)), alpha)
+}
+
 /** The grain mode: the share of a touch that a cell takes, by a noise of
  * its place. Other modes: all of it. */
 let share = (mode: int, ~x: float, ~y: float) =>
@@ -151,5 +173,27 @@ vec3 mixTarget(int mode, vec3 under, vec3 paint) {
 }
 float mixShare(int mode, float x, float y) {
   return mode == 9 ? clamp(0.15 + 1.4 * mixNoise(x * 0.9, y * 0.9, 0.0), 0.0, 1.0) : 1.0;
+}
+`
+
+/** `lays` in GLSL, for a vector line: the picture under it and its paint in sRGB. The
+ * answer lies over the picture with the normal blend, its colors multiplied by its alpha. */
+let line = `
+vec3 mixToLight(vec3 v) {
+  return mix(v / 12.92, pow((v + 0.055) / 1.055, vec3(2.4)), step(0.04045, v));
+}
+vec3 mixToScreen(vec3 v) {
+  return mix(12.92 * v, 1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, v));
+}
+vec4 mixLine(int mode, vec4 below, vec4 paint, vec2 cell) {
+  float a = paint.a * mixShare(mode, floor(cell.x), floor(cell.y));
+  vec3 shown = paint.rgb;
+  if (below.a > 0.0 && mode > 0 && mode < 9) {
+    vec3 under = mixToLight(clamp(below.rgb / below.a, 0.0, 1.0));
+    vec3 own = mixToLight(paint.rgb);
+    vec3 light = mode == 8 ? mixRgb(mixTarget(8, mixOfRgb(under), mixOfRgb(own))) : mixLight(mode, under, own);
+    shown = mix(shown, mixToScreen(clamp(light, 0.0, 1.0)), below.a);
+  }
+  return vec4(shown * a, a);
 }
 `

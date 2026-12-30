@@ -57,6 +57,17 @@ given("a blank pad to export", ({step}) => {
     ->Array.slice(~start=1)
     ->Array.map(part => part->String.split("\nendstream")->Array.getUnsafe(0))
     ->Array.filter(content => content->String.includes(" cm"))
+  step("the pen has the mode {string}", mix => pad.sets({...pad.settings, mix}))
+  step("the picture has the blend mode {string}", blend => {
+    expect(all(drawn(), `<g style="mix-blend-mode:${blend}">`)).toBe(1)
+    expect(all(drawn(), `<g style="isolation:isolate">`)).toBe(1)
+  })
+  step("the picture has no blend mode", () => expect(all(drawn(), "mix-blend-mode")).toBe(0))
+  step("the PDF has the blend mode {string}", blend => {
+    expect(all(printed(), `/BM /${blend}`) > 0).toBe(true)
+    expect(all(printed(), "/Ink Do")).toBe(1)
+  })
+  step("the PDF has no blend mode", () => expect(all(printed(), "/BM")).toBe(0))
   step("there is no PDF", () => expect(document()).toEqual(None))
   let pages = (count, width, height) => {
     let pdf = printed()

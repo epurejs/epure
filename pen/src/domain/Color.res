@@ -49,6 +49,9 @@ let css = (color: t) => {
 
 let toScreen = value => value <= 0.0031308 ? 12.92 *. value : 1.055 *. Math.pow(value, ~exp=1. /. 2.4) -. 0.055
 
+/** The light of a channel of sRGB, both from 0 to 1. */
+let ofScreen = value => value <= 0.04045 ? value /. 12.92 : Math.pow((value +. 0.055) /. 1.055, ~exp=2.4)
+
 let toByte = value => {
   let digits = Math.round(toScreen(Math.max(0., Math.min(1., value))) *. 255.)->Float.toInt->Int.toString(~radix=16)
   digits->String.length == 1 ? "0" ++ digits : digits
@@ -63,10 +66,7 @@ let hex = (color: t) => {
 
 let channel = EpureSurface.Shape.channel
 
-let toLinear = byte => {
-  let value = Int.toFloat(byte) /. 255.
-  value <= 0.04045 ? value /. 12.92 : Math.pow((value +. 0.055) /. 1.055, ~exp=2.4)
-}
+let toLinear = byte => ofScreen(Int.toFloat(byte) /. 255.)
 
 /** A color from its linear sRGB. */
 let ofLinear = (r, g, b) => {

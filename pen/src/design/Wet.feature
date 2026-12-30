@@ -92,14 +92,13 @@ Feature: Wet paper
   Refused for the pencil: a switch to wet that turns every stroke into
   paint, since one switch would lose the strokes.
 
-  With the option `finger`, vector lines become pixels only when the person
+  Vector lines become pixels only when the person
   asks (Anna, 2026-12-24): the switch to wet converts nothing, and the
-  vector lines stay above the paint. While lines are selected, the mix button
-  shows the squares of a line, and a tap turns these lines alone into
-  pixels. With no selection, on the phone and the iPad (Anna, 2026-12-26), a
-  hold on the button offers to turn all the lines into pixels, while the pen draws
-  vector lines: the option shows above the button, and a slide there and a
-  lift, or a tap, does it. Refused (Anna, 2026-12-26): a hold that did it at
+  vector lines stay above the paint. On each pad (Anna, 2026-12-30), a hold on the
+  mix button offers to turn the selected lines into pixels, or all of them with no
+  selection, while the pen draws vector lines: the option shows above the button, and a
+  slide there and a lift, or a tap, does it. Refused (Anna, 2026-12-30): a tap that
+  turned the selected lines into pixels, which hid their mixing mode. Refused (Anna, 2026-12-26): a hold that did it at
   once, which nothing showed. The pen then paints, with its last brush. Refused: a pen that
   still drew vector lines after it. Refused: a switch to wet that turned
   all the ink into paint. The ink becomes
@@ -895,27 +894,27 @@ Feature: Wet paper
     And the pad has 1 stroke
     And the paper is bare at (35,30)
 
-  Scenario: A tap on the pixels button turns the selected lines alone into paint
+  Scenario: A hold on the mix button and a slide up turn the selected lines alone into paint
     Given a pad where the finger draws
     And the paper is dry
     And the pen tapped the "red" well
     And the pen drew through "(10,30) (60,30)"
     And the pen drew through "(10,60) (60,60)"
     And the stroke through (35,30) is selected
-    When the pen taps the mix button
+    When the pen holds the mix button, slides to the pixels above it and lifts
     Then the pad has 1 stroke
     And the paper is "wet"
     And the paper holds the color of the "red" well at (35,30)
     And the paper is bare at (35,60)
     And the mix button turns no line into pixels
 
-  Scenario: On wet paper, the pixels button leaves the paper wet
+  Scenario: On wet paper, the change to pixels leaves the paper wet
     Given a pad where the finger draws
     And the paper is dry
     And the pen drew through "(10,30) (60,30)"
     And the pen made the paper wet with the drop "half"
     And the stroke through (35,30) is selected
-    When the pen taps the mix button
+    When the pen holds the mix button, slides to the pixels above it and lifts
     Then the pad has 0 strokes
     And the paper is "wet"
 

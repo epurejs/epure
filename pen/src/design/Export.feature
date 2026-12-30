@@ -81,5 +81,27 @@ Feature: Export
     When the pen draws through "500,100 600,100"
     Then there is no PDF
 
+  # The modes of a line. SVG has no subtract, pigment and grain, and PDF has no add
+  # either: the line then covers, as "over". The ink is a group of its own, since a
+  # line does not mix with the paper.
+
+  Scenario: A line that mixes keeps its mode in SVG and in PDF
+    Given the pen has the mode "multiply"
+    When the pen draws through "100,100 200,100"
+    Then the picture has the blend mode "multiply"
+    And the PDF has the blend mode "Multiply"
+
+  Scenario: A mode that SVG and PDF do not have covers
+    Given the pen has the mode "pigment"
+    When the pen draws through "100,100 200,100"
+    Then the picture has no blend mode
+    And the PDF has no blend mode
+
+  Scenario: The PDF has no mode that adds
+    Given the pen has the mode "add"
+    When the pen draws through "100,100 200,100"
+    Then the picture has the blend mode "plus-lighter"
+    And the PDF has no blend mode
+
   Scenario: A blank pad gives no PDF
     Then there is no PDF

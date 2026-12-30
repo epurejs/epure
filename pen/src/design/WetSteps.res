@@ -380,11 +380,11 @@ given("a blank pad with wet paper", ({step}) => {
     expect(Tray.mixingOf(pad.contents.tray) != None).toBe(true)
   )
   step("the mix button turns no line into pixels", () =>
-    expect(Pad.chosenLines(pad.contents)).toEqual([])
+    expect(Pad.offersPixels(pad.contents)).toBe(false)
   )
   let allPixels = () => {
     pad.contents.selection = pad.contents.strokes->Array.map(stroke => stroke.id)
-    taps(Extra(Blend), place())
+    Fixture.turnsToPixels(pad.contents)
   }
   step("the pen turns all the lines into pixels", allPixels)
   step("the pen turned all the lines into pixels", allPixels)

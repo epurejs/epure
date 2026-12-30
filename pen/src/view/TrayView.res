@@ -903,9 +903,8 @@ let optionFace = (pad: Pad.t, cell: Tray.cell) =>
     | Rotate => rotateIcon
     | Gravity => gravityIcon
     | Shape => shapeIcon(~form=pad.settings.brushForm, ~angle=pad.settings.brushAngle, ~outline=pad.outline)
-    | Blend if Pad.chosenLines(pad) != [] => pixelsIcon
     | Blend =>
-      <span className="tray__mode"> {React.string(Mix.modeOf(pad.settings.mix).sign)} </span>
+      <span className="tray__mode"> {React.string(Mix.modeOf(Pad.mixShown(pad)).sign)} </span>
     | Style => styleIcon(Pad.styleShown(pad), ~tip=Pad.smudges(pad) ? None : Some(cssOf(pad, pad.settings.color)))
     | Fingers => fingerIcon
     | Help => helpIcon
@@ -1020,10 +1019,7 @@ module BarOption = {
   let make = leaf((~pad: Pad.t, ~cell: Tray.cell) => {
     let layout = framed(pad)
     <div
-      className={classOf(pad, "tray__round tray__tool", cell, ~on=optionOn(pad, cell)) ++ (
-        // The modes mix paint: with vector lines, the mode waits.
-        cell == Extra(Blend) && !Pad.painting(pad) && Pad.chosenLines(pad) == [] ? " idle" : ""
-      )}
+      className={classOf(pad, "tray__round tray__tool", cell, ~on=optionOn(pad, cell))}
       dataTestId={testIdOf(cell)}
       style={around(Tray.barMiddle(layout, cell), Tray.sideButton(layout.shape))}
     >
@@ -1383,7 +1379,7 @@ module MixGrid = {
         pad
         grid={Tray.mixGridOf(Pad.trayLayout(pad), ~window=pad.window)}
         on
-        current={Mix.indexOf(pad.settings.mix)}
+        current={Mix.indexOf(Pad.mixShown(pad))}
         titles={Mix.modes->Array.map(mode => mode.title)}
         cellOf={index => Tray.Mixer(index)}
         faceOf={index => React.string((Mix.modes->Array.getUnsafe(index)).sign)}

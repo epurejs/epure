@@ -96,12 +96,8 @@ type rule = Guide(string) | Edge(string) | Every(float)
  * tap on a number whose palette is not empty. */
 type copying = NoCopy | CopyWaits | CopyAsks(int)
 
-/** How the mix button turns vector lines into pixels: by a tap, while lines
- * are selected; by a hold; or not. */
-type pixels = Never | OnTap | OnHold
-
 /** What a hold on a button of the bar shows above it: redo over undo, and
- * the change of all the lines into pixels over the mix button. */
+ * the change of lines into pixels over the mix button. */
 type offer = RedoOffer | PixelsOffer
 
 /** The toggles of the well options: what the well keeps, and the clearing
@@ -1024,7 +1020,7 @@ let helpOf = (cell: cell) =>
   | Extra(ClearPaper) => ("No color", "Tap to give the paper back its first color. Your drawing stays.")
   | Extra(Blend) => (
       "How the paint mixes",
-      "Tap to choose how the paint mixes with what is under it. With lines selected, a tap turns them into paint.",
+      "Tap to choose how the pen, or the selected lines, mix with what is under them. Hold to turn lines into paint.",
     )
   | Tool(Paint) => ("Fill", "Tap, then draw around a shape: the pen fills it with color.")
   | Extra(Theme) => ("Dark page", "Tap to switch between a light page and a dark one.")
@@ -1124,7 +1120,7 @@ let helpOf = (cell: cell) =>
     | Some("smudge") => ("Smudge", "Tap to smudge the paint with the brush in use. It lays no paint of its own.")
     | _ => ("Gouache", "Tap to paint with gouache. It mixes with the wet paint under it.")
     }
-  | AllPixels => ("Lines to pixels", "Tap to turn all your lines into paint.")
+  | AllPixels => ("Lines to pixels", "Tap to turn the selected lines, or all your lines, into paint.")
   | Palette(_) | Page | Gap => ("", "")
   }
 
@@ -1656,8 +1652,8 @@ type context = {
   brushRow: bool,
   /** The rectangle of the mixing modes, where it opens. */
   mixGrid: grid,
-  /** How the mix button turns vector lines into pixels now. */
-  pixels: pixels,
+  /** A hold on the mix button offers to turn vector lines into pixels. */
+  offersPixels: bool,
   /** The rectangle of the styles, where it opens. */
   styleGrid: grid,
   /** The slider of the curves of the brush: its left and right x. */
@@ -2753,15 +2749,14 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     // With the eraser on, the line button does.
     // Refused (Anna, 2026-12-26): a hold that repeats undo.
     | Tool(Undo) => (Offering({id: Some(id), offer: RedoOffer, on: false}), [])
-    // While the pen draws vector lines, a hold on the mix button
-    // offers to turn them all into pixels, above it (Anna, 2026-12-26). Refused:
-    // a hold that did it at once, which nothing showed. While lines are selected, only its tap
-    // does. Else a hold opens the mixing modes.
-    | Extra(Blend) if context.pixels == OnHold => (
+    // With vector lines, a hold on the mix button offers to turn the selected ones, or
+    // all of them, into pixels, above it (Anna, 2026-12-26). Refused: a hold that did it
+    // at once, which nothing showed, and a tap that did it, which hid the modes of the
+    // selected lines (Anna, 2026-12-30). Else a hold opens the mixing modes.
+    | Extra(Blend) if context.offersPixels => (
         Offering({id: Some(id), offer: PixelsOffer, on: false}),
         [],
       )
-    | Extra(Blend) if context.pixels == OnTap => (state, [])
     | Extra(Blend) => (Mixing({id: Some(id), on: None}), [])
     // A long press opens the styles, as a drag does (Anna, 2026-12-29).
     | Extra(Style) => (Brushing({id: Some(id), on: None}), [])
@@ -2828,8 +2823,8 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     | menu => (Open({id, menu}), [])
     }
   | (Open({id, menu}), Up(pointer)) if pointer.id == id => (Idle, lifts(menu, context))
-  // A tap on the mix button opens its modes, unless lines are selected.
-  | (Pressing({id, cell: Extra(Blend)}), Up(pointer)) if pointer.id == id && context.pixels != OnTap => (
+  // A tap on the mix button opens its modes.
+  | (Pressing({id, cell: Extra(Blend)}), Up(pointer)) if pointer.id == id => (
       Mixing({id: None, on: None}),
       [],
     )
@@ -2838,7 +2833,6 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       switch cell {
       | Well(index) => takenAtTouch(cell, context) == None ? [Takes(index)] : settlesOf(cell, context)
       | Tool(tool) => [Acts(tool)]
-      | Extra(Blend) if context.pixels == OnTap => [Pixels]
       | Extra(extra) => [Flips(extra)]
       | Keep(keep) => [Keeps(keep)]
       | Numbered(number) => [Opens(number)]

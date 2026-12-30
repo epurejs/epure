@@ -199,6 +199,8 @@ type prepared = {
   order: int,
   line: Ink.line,
   brush: Brush.t,
+  /** The place of its mixing mode in `Mix.modes`. */
+  mode: int,
   ink: Ink.ink,
   width: int,
   box: Ink.bounds,
@@ -305,6 +307,9 @@ let writesChannels = (out: writer, prepared: prepared, ~pressured, ~timed) => {
   })
 }
 
+/** An entry of the table of brushes: a brush in a mode. */
+let brushKey = ((brush, mode): (Brush.t, int)) => `${brush.id} ${mode->Int.toString}`
+
 let writesStroke = (
   out: writer,
   prepared: prepared,
@@ -327,7 +332,7 @@ let writesStroke = (
   let area = prepared.stroke.area != None
   varint(out, prepared.order - previous)
   varint(out, inks->Dict.getUnsafe(inkKey(prepared.ink)))
-  varint(out, brushes->Dict.getUnsafe(prepared.brush.id))
+  varint(out, brushes->Dict.getUnsafe(brushKey((prepared.brush, prepared.mode))))
   varint(out, widths->Dict.getUnsafe(prepared.width->Int.toString))
   let pressure = pressured && prepared.stroke.pressure == Some(true)
   let gravity = prepared.stroke.gravity == Some(true)
@@ -367,6 +372,7 @@ let prepares = (strokes: array<Pad.stroke>, settings: Ink.settings) => {
       order: stroke.order->Option.getOr((index + 1) * 16),
       line,
       brush: Pad.brushOf(stroke),
+      mode: Pad.modeOf(stroke),
       ink: stroke.ink->Option.getOr(Ink.textInk),
       width: Math.round(Pad.widthOf(stroke, settings) *. 100.)->Float.toInt,
       box: Ink.lineBox(line),
@@ -583,7 +589,7 @@ let encode = async (
 ): bytes => {
   let prepared = prepares(strokes, settings)
   let (inkTable, inks) = tableOf(prepared->Array.map(one => one.ink), inkKey)
-  let (brushTable, brushes) = tableOf(prepared->Array.map(one => one.brush), one => one.id)
+  let (brushTable, brushes) = tableOf(prepared->Array.map(one => (one.brush, one.mode)), brushKey)
   let (widthTable, widths) = tableOf(prepared->Array.map(one => one.width), one => Int.toString(one))
   let groups = Dict.make()
   prepared->Array.forEach(one => {
@@ -625,7 +631,7 @@ let encode = async (
   inkTable->Array.forEach(one => writesInk(inkPart, one))
   let brushPart: writer = []
   varint(brushPart, brushTable->Array.length)
-  brushTable->Array.forEach((one: Brush.t) => {
+  brushTable->Array.forEach(((one, _): (Brush.t, int)) => {
     writesString(brushPart, one.id)
     varint(brushPart, Math.round(one.opacity *. 100.)->Float.toInt)
   })
@@ -660,6 +666,13 @@ let encode = async (
     let turnPart: writer = []
     zigzag(turnPart, turn)
     parts->Array.push((9, ofInts(turnPart)))
+  }
+  // The mode of each entry of the table of brushes, only when a line mixes. A stroke
+  // takes no byte more. An older pen skips the part, and its lines cover.
+  if brushTable->Array.some(((_, mode)) => mode != 0) {
+    let modePart: writer = []
+    brushTable->Array.forEach(((_, mode)) => varint(modePart, mode))
+    parts->Array.push((11, ofInts(modePart)))
   }
   // In whole pad units, then the color around it when there is one. An older pen skips the part.
   canvas->Option.forEach(({width, height, ?around}) => {
@@ -772,6 +785,8 @@ type tile = {column: int, row: int, layers: array<layer>}
 type table = {
   inks: array<Ink.ink>,
   brushes: array<Brush.t>,
+  /** The mixing mode of each brush, when a line mixes. */
+  modes: array<int>,
   widths: array<float>,
   bands: array<band>,
   page: option<Pages.t>,
@@ -813,6 +828,7 @@ let table = (data: bytes): table => {
   }
   let inks = ref([])
   let brushes: ref<array<Brush.t>> = ref([])
+  let modes = ref([])
   let widths = ref([])
   let entries = ref([])
   let boxes = ref([])
@@ -849,6 +865,10 @@ let table = (data: bytes): table => {
         boxes.contents->Array.push(readsBox(r))
       }
     | 6 => page := Some(readsPage(r))
+    | 11 =>
+      while r.at < finish {
+        modes.contents->Array.push(readsVarint(r))
+      }
     | 9 => angle := Int.toFloat(readsZigzag(r)) *. Math.Constants.pi /. 18000.
     | 10 => {
         let width = Int.toFloat(readsVarint(r))
@@ -889,7 +909,7 @@ let table = (data: bytes): table => {
       {...layer, offset: start}
     }),
   })
-  {inks: inks.contents, brushes: brushes.contents, widths: widths.contents, bands, page: page.contents, angle: angle.contents, canvas: canvas.contents, tiles, data}
+  {inks: inks.contents, brushes: brushes.contents, modes: modes.contents, widths: widths.contents, bands, page: page.contents, angle: angle.contents, canvas: canvas.contents, tiles, data}
 }
 
 /** The bands that meet a view. A band with no box may meet any view. */
@@ -1016,7 +1036,12 @@ let readsBand = (file: table, band: band): array<Pad.stroke> => {
     let order = previous.contents + readsVarint(r)
     previous := order
     let ink = file.inks->Array.getUnsafe(readsVarint(r))
-    let brush = file.brushes->Array.getUnsafe(readsVarint(r))
+    let brushAt = readsVarint(r)
+    let brush = file.brushes->Array.getUnsafe(brushAt)
+    let mix =
+      file.modes[brushAt]
+      ->Option.flatMap(mode => mode == 0 ? None : Mix.modes[mode])
+      ->Option.map(mode => mode.name)
     let width = file.widths->Array.getUnsafe(readsVarint(r))
     let flags = readsVarint(r)
     let straight = mod(flags, 2) == 1
@@ -1107,6 +1132,7 @@ let readsBand = (file: table, band: band): array<Pad.stroke> => {
       raw: Ink.along(line),
       ink,
       brush,
+      ?mix,
       width,
       line,
       area: ?area,

@@ -77,9 +77,7 @@ given("a blank pad with pages", ({step}) => {
   let wets = () => pad.contents.sets({...pad.contents.settings, paper: "wet"})
   let pixels = () => {
     pad.contents.selection = pad.contents.strokes->Array.map(stroke => stroke.id)
-    let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: 0., y: 0.}
-    pad.contents.trays(Down(at, Extra(Blend)))
-    pad.contents.trays(Up(at))
+    Fixture.turnsToPixels(pad.contents)
   }
   step("the lines become pixels", pixels)
   step("the lines became pixels", pixels)

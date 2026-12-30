@@ -1,7 +1,7 @@
 ---
-title: A canvas that holds the painting
+title: Vector lines mix, and become pixels on each pad
 tags: pen
-wip: a-canvas-that-holds-the-painting.md
+wip: vector-lines-mix-and-become-pixels-on-each-pad.md
 ---
 
-A person can give a drawing a canvas: a rectangle with a thin limit. Its edges are clean: nothing is drawn in a safe margin around it. Farther out, the person draws sketches and experiments. At a save, the canvas is the region of the preview, and the pen does not ask for one. Asked by Anna on 2026-12-29.
+A person who draws vector lines gives them a mixing mode, and changes it later on the selected lines. On each pad, they turn the selected lines or all the lines into pixels. Today the modes work only on paint, and the pixels button is missing in `pen` and lea. Asked by Anna on 2026-12-30.

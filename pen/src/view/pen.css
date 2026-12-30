@@ -324,7 +324,6 @@
 .scribble .tray__choice.at { background: var(--pen-tray-contrast); color: var(--pen-tray-panel); }
 /* The sign of the mixing mode, on its button. */
 .scribble .tray__mode { font: 500 22px/1 "Times New Roman", Times, serif; pointer-events: none; }
-.scribble .tray__tool.idle .tray__mode { opacity: .35; }
 /* The mixing mode of a well that keeps its brush, in its corner. */
 .scribble .tray__badge {
   position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 15px; height: 15px;
