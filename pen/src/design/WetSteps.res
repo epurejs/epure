@@ -376,12 +376,6 @@ given("a blank pad with wet paper", ({step}) => {
   step("the pixels show above the mix button", () =>
     expect(Tray.offering(pad.contents.tray)->Option.map(Pair.first)).toEqual(Some(PixelsOffer))
   )
-  step("the mixing modes are open", () =>
-    expect(Tray.mixingOf(pad.contents.tray) != None).toBe(true)
-  )
-  step("the mix button turns no line into pixels", () =>
-    expect(Pad.offersPixels(pad.contents)).toBe(false)
-  )
   let allPixels = () => {
     pad.contents.selection = pad.contents.strokes->Array.map(stroke => stroke.id)
     Fixture.turnsToPixels(pad.contents)

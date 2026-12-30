@@ -1020,7 +1020,7 @@ let helpOf = (cell: cell) =>
   | Extra(ClearPaper) => ("No color", "Tap to give the paper back its first color. Your drawing stays.")
   | Extra(Blend) => (
       "How the paint mixes",
-      "Tap to choose how the pen, or the selected lines, mix with what is under them. Hold to turn lines into paint.",
+      "Drag to choose how the pen, or the selected lines, mix with what is under them, or tap. Hold to turn lines into paint.",
     )
   | Tool(Paint) => ("Fill", "Tap, then draw around a shape: the pen fills it with color.")
   | Extra(Theme) => ("Dark page", "Tap to switch between a light page and a dark one.")
@@ -1652,8 +1652,6 @@ type context = {
   brushRow: bool,
   /** The rectangle of the mixing modes, where it opens. */
   mixGrid: grid,
-  /** A hold on the mix button offers to turn vector lines into pixels. */
-  offersPixels: bool,
   /** The rectangle of the styles, where it opens. */
   styleGrid: grid,
   /** The slider of the curves of the brush: its left and right x. */
@@ -2684,6 +2682,9 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       // A drag from the paint button opens its styles at once, and the lift chooses
       // (Anna, 2026-12-29). A long press opens them too.
       step(Brushing({id: Some(id), on: None}), event, context)
+    } else if cell == Extra(Blend) {
+      // A drag from the mix button opens its modes the same way (Anna, 2026-12-30).
+      step(Mixing({id: Some(id), on: None}), event, context)
     } else if cell == Grip {
       // A drag on the handle sizes the board.
       step(Resizing({id, start, from: context.boardRows, rows: context.boardRows}), event, context)
@@ -2749,15 +2750,14 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     // With the eraser on, the line button does.
     // Refused (Anna, 2026-12-26): a hold that repeats undo.
     | Tool(Undo) => (Offering({id: Some(id), offer: RedoOffer, on: false}), [])
-    // With vector lines, a hold on the mix button offers to turn the selected ones, or
-    // all of them, into pixels, above it (Anna, 2026-12-26). Refused: a hold that did it
-    // at once, which nothing showed, and a tap that did it, which hid the modes of the
-    // selected lines (Anna, 2026-12-30). Else a hold opens the mixing modes.
-    | Extra(Blend) if context.offersPixels => (
+    // A hold on the mix button always offers the pixels, above it, whatever the brush
+    // (Anna, 2026-12-30): the selected lines, or all of them. Refused: a hold that did it
+    // at once, which nothing showed, a tap that did it, which hid the modes of the
+    // selected lines, and a hold that opened the modes while the pen painted.
+    | Extra(Blend) => (
         Offering({id: Some(id), offer: PixelsOffer, on: false}),
         [],
       )
-    | Extra(Blend) => (Mixing({id: Some(id), on: None}), [])
     // A long press opens the styles, as a drag does (Anna, 2026-12-29).
     | Extra(Style) => (Brushing({id: Some(id), on: None}), [])
     | Extra(Numbers) => (Numbering({id: Some(id), at: start, on: None}), [])

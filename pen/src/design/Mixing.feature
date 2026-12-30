@@ -5,9 +5,10 @@ Feature: Mixing
   drawing, and never with itself or with the paper: on bare paper it keeps its color, as
   paint does. The fills stay behind all the lines.
 
-  A tap on the mix button opens the modes. The mode goes to the selected lines, or to the
+  A drag from the mix button opens the modes, and the lift chooses, as on the paint button
+  (Anna, 2026-12-30). A tap opens them too. The mode goes to the selected lines, or to the
   pen for its next line. A hold on the button offers to turn lines into pixels: the
-  selected ones, or all of them while the pen draws vector lines. Refused: the sign of the
+  selected ones, or all of them, whatever the brush. Refused: the sign of the
   pixels in place of the mix button while lines are selected, which hid the mode of these
   lines.
 
@@ -99,10 +100,15 @@ Feature: Mixing
     Then the pad has 0 lines
     And the painter gave the pixels of all the lines
 
-  Scenario: On a pad with no line, a hold on the mix button opens the modes
-    Given the pen taps undo
-    When the pen holds the mix button
+  Scenario: With lines on the pad, a drag from the mix button opens the modes, not the pixels
+    When the pen drags out of the mix button
     Then the modes are open
+
+  Scenario: On a pad with no line, the pixels change nothing
+    Given the pen taps undo
+    When the pen holds the mix button and chooses the pixels
+    Then the pad has 0 lines
+    And the pen still draws vector lines
 
   # The runs of the painter: a copy of the picture costs much more than a line, so the
   # lines that mix share it when they do not meet, whatever lines come between them.

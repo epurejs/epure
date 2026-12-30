@@ -1455,11 +1455,6 @@ let freshly = (pad: t) => tipsOf(pad)->Option.mapOr(false, tips => tips.keys() !
  * a still finger loads the brush, and the lift refills it. */
 let inkLevels = (pad: t) => pad.paintsWith == Some(Ink)
 
-/** A hold on the mix button offers to turn vector lines into pixels: the selected
- * ones, or all of them while the pen draws vector lines (Anna, 2026-12-30: on each pad). */
-let offersPixels = (pad: t) =>
-  pad.selection != [] ? selected(pad) != [] : !painting(pad) && pad.strokes != []
-
 /** The mode that the mix button shows: the one that all the selected lines have, or the
  * pen's. */
 let mixShown = (pad: t) =>
@@ -2374,7 +2369,6 @@ let trayContext = (pad: t): Tray.context => {
   help: pad.help,
   helped: pad.helped,
   brushRow: pad.brushRow,
-  offersPixels: offersPixels(pad),
   mixGrid: Tray.mixGridOf(trayLayout(pad), ~window=pad.window),
   styleGrid: Tray.styleGridOf(trayLayout(pad), ~window=pad.window),
   tuneTrack: Tray.tuneTrackOf(trayLayout(pad)),

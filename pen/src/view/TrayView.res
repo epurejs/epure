@@ -422,10 +422,11 @@ let fillIcon = icon(
   </>,
 )
 
-/** The style of the paint button (Anna, 2026-12-29): a curve with its two
- * handles, a filled shape, a pencil, a nib or a flat brush. The tip has the color of the
+/** The style of the paint button (Anna, 2026-12-29): a nib for the vector
+ * lines, a filled shape, a pencil, a pointed brush for ink or a flat brush (Anna, 2026-12-30). The tip has the color of the
  * pen. With no `tip`, the brush only smudges: its tip is empty, over a smear.
- * Refused: a drop for the refill, and a toggle for wet paper. */
+ * Refused: a curve with its two handles, which looks like an editor of curves, a bottle, a
+ * drop or a brush line for ink, a drop for the refill, and a toggle for wet paper. */
 let styleIcon = (style: string, ~tip: option<string>) => {
   let fill: JsxDOMStyle.t = {fill: tip->Option.getOr("none")}
   let hollow: JsxDOMStyle.t = tip == None ? {} : {stroke: "var(--pen-tray-panel)"}
@@ -434,8 +435,9 @@ let styleIcon = (style: string, ~tip: option<string>) => {
       {switch style {
       | "vector" =>
         <>
-          <path d="M-7 4C-6.5 -4.5 6.5 4.5 7 -4" />
-          <path d="M-9.5 4H-4.5V9H-9.5ZM4.5 -9H9.5V-4H4.5Z" />
+          <path d="M-3.5 -5V-9.5H3.5V-5" />
+          <path d="M0 10L-6 0L-3.5 -5H3.5L6 0Z" style=fill />
+          <path d="M0 8.5V2.5M0 -.5A1.5 1.5 0 1 0 .01 -.5" style=hollow />
         </>
       | "fill" => <path d="M-8 2C-9 -5 -3 -9 2 -7C5 -6 9 -5 8.5 0C8 4 5 4 3 7C0 10 -7 8 -8 2Z" style=fill />
       | "pencil" =>
@@ -445,9 +447,8 @@ let styleIcon = (style: string, ~tip: option<string>) => {
         </>
       | "ink" =>
         <>
-          <path d="M-3.5 -5V-9.5H3.5V-5" />
-          <path d="M0 10L-6 0L-3.5 -5H3.5L6 0Z" style=fill />
-          <path d="M0 8.5V2.5M0 -.5A1.5 1.5 0 1 0 .01 -.5" style=hollow />
+          <path d="M-1.3 -3.5V-10.5H1.3V-3.5M-2.8 -.5L-2.3 -3.5H2.3L2.8 -.5Z" />
+          <path d="M-2.8 -.5C-5.2 3 -3.4 6.5 0 10.5C3.4 6.5 5.2 3 2.8 -.5Z" style=fill />
         </>
       | _ =>
         <>

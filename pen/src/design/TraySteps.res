@@ -740,6 +740,9 @@ given("a blank pad with its first tray", ({step}) => {
     expect(Tray.brushingOf(pad.contents.tray) != None).toBe(true)
     inColumns(styleGrid(), count, name, ~above=true)
   })
+  step("the pixels show above the button {string}", (_: string) =>
+    expect(Tray.offering(pad.contents.tray)->Option.map(Pair.first)).toEqual(Some(PixelsOffer))
+  )
   step("the mixing modes are closed", () => expect(Tray.mixingOf(pad.contents.tray)).toEqual(None))
   step("the tray is moved to ({number},{number})", (x, y) => pad.contents.trayAt = Some({x, y}))
   step("the pen slides to the mode {string} and lifts", name => {

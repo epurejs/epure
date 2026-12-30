@@ -56,11 +56,18 @@ given("a pad with no finger option", ({step}) => {
   step("the pen tapped the mix button and chose {string}", chooses)
   step("the pen taps undo", () => taps(Tool(Undo)))
   step("the pen holds the mix button and chooses the pixels", () => Fixture.turnsToPixels(pad))
+  step("the pen drags out of the mix button", () => {
+    let {x, y} = place()
+    let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x, y}
+    pad.trays(Down(at, Extra(Blend)))
+    pad.trays(Move({...at, x: x -. 20.}))
+  })
   step("the pen holds the mix button", () => {
     let {x, y} = place()
     pad.trays(Down({id: Fixture.pen, kind: Pen, x, y}, Extra(Blend)))
     pad.trays(Held(Fixture.pen))
   })
+  step("the pen still draws vector lines", () => expect(Pad.painting(pad)).toBe(false))
   step("the modes are open", () => expect(Tray.mixingOf(pad.tray) != None).toBe(true))
   let modes = (pad: Pad.t) =>
     pad.strokes->Array.map(stroke => (Mix.modes->Array.getUnsafe(Pad.modeOf(stroke))).name)->Array.join(" ")

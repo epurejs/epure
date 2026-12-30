@@ -96,7 +96,7 @@ Feature: Wet paper
   asks (Anna, 2026-12-24): the switch to wet converts nothing, and the
   vector lines stay above the paint. On each pad (Anna, 2026-12-30), a hold on the
   mix button offers to turn the selected lines into pixels, or all of them with no
-  selection, while the pen draws vector lines: the option shows above the button, and a
+  selection, whatever the brush: the option shows above the button, and a
   slide there and a lift, or a tap, does it. Refused (Anna, 2026-12-30): a tap that
   turned the selected lines into pixels, which hid their mixing mode. Refused (Anna, 2026-12-26): a hold that did it at
   once, which nothing showed. The pen then paints, with its last brush. Refused: a pen that
@@ -906,7 +906,6 @@ Feature: Wet paper
     And the paper is "wet"
     And the paper holds the color of the "red" well at (35,30)
     And the paper is bare at (35,60)
-    And the mix button turns no line into pixels
 
   Scenario: On wet paper, the change to pixels leaves the paper wet
     Given a pad where the finger draws
@@ -958,14 +957,14 @@ Feature: Wet paper
     When the pen holds the mix button, slides beside the pixels and lifts
     Then the pad has 1 stroke
 
-  Scenario: On the phone, a hold on the mix button of wet paper opens the mixing modes
+  Scenario: On the phone, a hold on the mix button of wet paper offers the pixels too
     Given a phone's pad
     And the paper is dry
     And the pen drew through "(10,30) (60,30)"
     And the pen made the paper wet with the drop "half"
     When the pen holds the mix button
     Then the pad has 1 stroke
-    And the mixing modes are open
+    And the pixels show above the mix button
 
   Scenario: The pixels change no pixel of the screen
     Given a pad where the finger draws

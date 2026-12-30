@@ -185,7 +185,7 @@ Feature: Tray
   Refused: the croquis's rules for the finger, the ring in the middle of the
   window at a tap on the color, the sheet at a tap on the line and the ring
   of a tube at a hold: the phone uses the mobile tray.
-  A finger taps, holds and drags the paint button too, and taps and holds the mix button. The buttons of the tray allow a slide of 16 px, as a
+  A finger taps, holds and drags the paint button too, and the mix button. The buttons of the tray allow a slide of 16 px, as a
   well does (Anna, 2026-12-25: past 6 px, the tap and the hold did nothing).
   Refused: a finger that picks a well or turns an option in pen mode: a palm
   or a finger that holds the iPad changed the pen. Only the four buttons of
@@ -1601,21 +1601,43 @@ Feature: Tray
 
   # The mix button
   #
-  # It shows the sign of its mixing mode. A hold or a tap opens a rectangle of 2
+  # It shows the sign of its mixing mode. A drag from it opens the modes at once, and the
+  # lift chooses, as on the paint button (Anna, 2026-12-30). A tap opens them too: a rectangle of 2
   # columns right above it, each option a mode with its math sign, the first ones
   # the closest to the button (Anna, 2026-12-29). A slide onto a mode and a lift, or a
-  # tap on a mode, gives it to the pen, or to the selected lines: see Mixing.feature. With
-  # vector lines on the pad, a hold offers to turn them into pixels: see Wet.feature. Refused: arcs around the button, with their first symbols too far
+  # tap on a mode, gives it to the pen, or to the selected lines: see Mixing.feature. A hold
+  # always offers to turn vector lines into pixels: see Wet.feature. Refused: arcs around the button, with their first symbols too far
   # from it, and a grid of 4 columns with the button in its corner.
 
-  Scenario: A hold on the mix button opens the mixing modes right above it
-    Given the tray is moved to (300,600)
+  Scenario: A hold on the mix button always offers the pixels
     When the pen holds the option "mix"
+    Then the pixels show above the button "mix"
+    And the mixing modes are closed
+
+  Scenario: While the pen paints, a hold on the mix button offers the pixels too
+    Given the pen took the style "gouache"
+    When the pen holds the option "mix"
+    Then the pixels show above the button "mix"
+    And the mixing modes are closed
+
+  Scenario: A drag from the mix button opens the mixing modes, and the lift chooses
+    Given the tray is moved to (300,600)
+    When the pen drags out of the option "mix"
     Then the mixing modes show 10 options in two columns right above the button "mix"
+    When the pen slides to the mode "multiply" and lifts
+    Then the mixing mode of the pen is "multiply"
+    And the mixing modes are closed
+
+  Scenario: A drag that lifts on no mode keeps the modes open, and a tap on a mode gives it
+    Given the pen dragged out of the option "mix"
+    And the pen lifted
+    When the pen taps the mode "grain"
+    Then the mixing mode of the pen is "grain"
+    And the mixing modes are closed
 
   Scenario: The mixing modes have the order of Anna
     Given the tray is moved to (300,600)
-    When the pen holds the option "mix"
+    When the pen drags out of the option "mix"
     Then the mixing modes show these rows, from the top:
       | grain   | pigment    |
       | lighten | darken     |
@@ -1630,24 +1652,24 @@ Feature: Tray
 
   Scenario: With the tray at the top of the window, the mixing modes open under the button
     Given the tray is moved to (100,0)
-    When the pen holds the option "mix"
+    When the pen drags out of the option "mix"
     Then the mixing modes show 10 options in two columns right under the button "mix"
 
   Scenario: A slide onto a mode and a lift give it to the brush
-    Given the pen held the option "mix"
+    Given the pen dragged out of the option "mix"
     When the pen slides to the mode "pigment" and lifts
     Then the mixing mode of the pen is "pigment"
     And the mixing modes are closed
 
   Scenario: A lift keeps the modes open, and a tap on a mode gives it
-    Given the pen held the option "mix"
+    Given the pen dragged out of the option "mix"
     And the pen lifted
     When the pen taps the mode "grain"
     Then the mixing mode of the pen is "grain"
     And the mixing modes are closed
 
   Scenario: A touch out of the modes closes them and keeps the mode
-    Given the pen held the option "mix"
+    Given the pen dragged out of the option "mix"
     And the pen lifted
     When the pen taps the button "undo" of the bar
     Then the mixing modes are closed
@@ -1793,7 +1815,7 @@ Feature: Tray
 
   Scenario: A new mixing mode goes into the well whose options show
     Given the pen held the "red" well
-    And the pen held the option "mix"
+    And the pen dragged out of the option "mix"
     When the pen slides to the mode "pigment" and lifts
     Then the "red" well holds the mode "pigment"
 
