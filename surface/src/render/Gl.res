@@ -240,6 +240,36 @@ let offscreen: (t, int, int) => option<offscreen> = %raw(`(gl, w, h) => {
   }
 }`)
 
+/** A small place to draw with the screen's smoothing, kept for many frames. A copy of it
+ * costs what its size costs, and not what the screen costs. None when the GPU refuses it. */
+type corner = {target: framebuffer, w: int, h: int, frees: unit => unit}
+
+let corner: (t, int, int) => option<corner> = %raw(`(gl, w, h) => {
+  const drawn = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING)
+  const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES))
+  const target = gl.createFramebuffer()
+  gl.bindFramebuffer(gl.FRAMEBUFFER, target)
+  const buffers = [[gl.RGBA8, gl.COLOR_ATTACHMENT0], [gl.DEPTH24_STENCIL8, gl.DEPTH_STENCIL_ATTACHMENT]].map(
+    ([format, attachment]) => {
+      const buffer = gl.createRenderbuffer()
+      gl.bindRenderbuffer(gl.RENDERBUFFER, buffer)
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h)
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, attachment, gl.RENDERBUFFER, buffer)
+      return buffer
+    },
+  )
+  const whole = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
+  gl.bindFramebuffer(gl.FRAMEBUFFER, drawn)
+  gl.bindRenderbuffer(gl.RENDERBUFFER, null)
+  const frees = () => {
+    buffers.forEach(buffer => gl.deleteRenderbuffer(buffer))
+    gl.deleteFramebuffer(target)
+  }
+  if (whole) return { target, w, h, frees }
+  frees()
+  return undefined
+}`)
+
 /** One pixel drawn off screen, kept for many reads. `pixel` answers what was
  * drawn as red, green, blue and alpha from 0 to 255, its colors multiplied by
  * its alpha, and binds the screen again. */

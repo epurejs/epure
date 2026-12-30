@@ -109,19 +109,32 @@ void main() {
   vec2 place = v_uv * vec2(side);
   // The cells on a side of a pixel.
   float across = length(vec2(dFdx(place.x), dFdy(place.x)));
-  int count = across > 1.2 ? min(4, int(ceil(across))) : 1;
   color = vec4(0.0);
-  for (int v = 0; v < count; v++) for (int u = 0; u < count; u++) {
-    vec2 off = ((vec2(u, v) + 0.5) / float(count) - 0.5) * across;
-    ivec2 at = clamp(ivec2(floor(place + (count == 1 ? vec2(0.0) : off))), ivec2(0), side - 1);
+  // Near, a few samples are enough. Far out, a pixel is the average of all its cells, each
+  // by its part in the pixel: with 4 samples on a side, small paint jittered as it moved
+  // (Anna, 2026-12-30). The cells of a tile are then read about once each.
+  bool far = across > 4.0;
+  if (far) across = min(across, 32.0);
+  vec2 low = place - across / 2.0;
+  vec2 high = place + across / 2.0;
+  ivec2 first = ivec2(floor(low));
+  ivec2 count = far ? ivec2(ceil(high)) - first : ivec2(across > 1.2 ? int(ceil(across)) : 1);
+  float weight = far ? across * across : float(count.x * count.y);
+  for (int v = 0; v < count.y; v++) for (int u = 0; u < count.x; u++) {
+    vec2 step = vec2(u, v);
+    ivec2 cell = far
+      ? first + ivec2(u, v)
+      : ivec2(floor(place + (count.x == 1 ? vec2(0.0) : ((step + 0.5) / float(count.x) - 0.5) * across)));
+    vec2 part = far ? min(vec2(cell) + 1.0, high) - max(vec2(cell), low) : vec2(1.0);
+    ivec2 at = clamp(cell, ivec2(0), side - 1);
     vec4 one = shows(texelFetch(u_image, at, 0));
     if (u_dried == 1) {
       vec4 line = texelFetch(u_dry, at, 0);
       one = line + one * (1.0 - line.a);
     }
-    color += one;
+    color += one * part.x * part.y;
   }
-  color /= float(count * count);
+  color /= weight;
 }`
 
 let quad = `#version 300 es

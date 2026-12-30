@@ -237,7 +237,8 @@ wet paper and `mobile`. Refused: one option for each finger rule.
   at the lightest pressure until then (Anna's case 6, 2026-12-23): the hard first
   ms make no dot. The brush bench, `brush.html` on the dev
   server, tries the rules of the brush on a spiral, at once.
-- **Mixing modes.** The mix button shows the sign of the mode. A tap opens the ten modes in
+- **Mixing modes.** The mix button shows the sign of the mode. A drag from it opens the ten modes at once, and the
+  lift chooses, as on the paint button (Anna, 2026-12-30). A tap opens them too. They lie in
   a rectangle of 2 columns right above it, each a math sign. Each touch mixes the cell toward what the mode
   makes of the paint and of the cell before the stroke. From the row the closest to the button: over and
   difference, add and subtract, hue and multiply, lighten and darken, grain and pigment (Anna, 2026-12-29). Each cell keeps one layer of paint. Refused: the
@@ -250,13 +251,21 @@ wet paper and `mobile`. Refused: one option for each finger rule.
   between them: see `Ribbons.stages`. The line in hand is drawn over a picture of the rest. With no
   line that mixes, a frame takes the same time as before. On a Mac, a frame of a pan over 1000 short lines takes 4 ms when
   none mixes, 18 ms when half of them mix, and 24 ms when all do. Long lines that all cross are the
-  slowest: 60 ms for 200. An export to SVG has no subtract, pigment and grain,
+  slowest: 60 ms for 200. Only the box of the screen that holds ink or paint is drawn apart (Anna, 2026-12-30), so a
+  tiny drawing far out is drawn at each frame. With a heavier drawing, a pan, a zoom or a turn moves a
+  picture of the drawing: 4 ms, whatever the drawing (Anna, 2026-12-30). It is a little soft in a zoom.
+  The drawing is drawn again after 150 ms with no move. A ring around the screen keeps a margin, so no edge
+  blinks (Anna, 2026-12-30): a larger picture holds a quarter of the screen more on each side. It is drawn in
+  parts, one in each frame, and in a pan the next ring copies what the last one holds. On a Mac, the longest frame
+  of a long pan over 200 lines that all cross is 12 ms. A pan faster than the ring can show a bare edge. A drawing
+  that lies whole on the screen needs no ring. Refused: a picture that moves by whole pixels, since a small drawing then
+  jumped at each step of a slow pan. See `Carried`, and `check/jitter.mjs`. An export to SVG has no subtract, pigment and grain,
   and PDF has no add either: these lines cover there.
 - **Lines become pixels only when the person asks** (Anna, 2026-12-24). The switch to a brush converts
-  nothing: the vector lines stay above the paint. On each pad, a hold on the mix button shows the
+  nothing: the vector lines stay above the paint. On each pad, a hold on the mix button always shows the
   squares of a line above it: a slide there and a lift, or a tap, turns the selected lines into pixels,
-  or all of them with no selection, while the pen draws vector lines (Anna, 2026-12-30). With no
-  vector line, or while the pen paints, a hold opens the modes. Refused: the squares in place of the mix button while lines are
+  or all of them with no selection, whatever the brush (Anna, 2026-12-30). Refused: a hold that opens the modes
+  while the pen paints. Refused: the squares in place of the mix button while lines are
   selected, which hid the modes of these lines. The pixels lie in the tiles that the ink meets, and each pixel is a
   cell of paint, as gouache lays it: 2 by 2 for a pad unit on an iPad, 3 by 3 on a phone. A zoom
   shows them as squares. Refused (Anna, 2026-12-29): larger cells with a small picture in each. The pen then paints, with its last brush. The change is one moment of undo. Refused: a switch to wet that turned all the ink into
@@ -1555,7 +1564,7 @@ fill. Each keeps its place, and a left hand has the mirror. A long press opens t
 The lift chooses; a lift on no
 style leaves them open for a tap. The smudge is the brush in use, or gouache after the
 pencil. A tap on the button goes from the vector lines to their fill, or from a brush that
-paints to its smudge. The button shows the style: the tip has the color of the pen, and an
+paints to its smudge. The button shows the style: a nib for the vector lines, a pointed brush for ink, a flat one for gouache (Anna, 2026-12-30). The tip has the color of the pen, and an
 empty tip over a smear smudges. The pencil has no smudge. The settings keep the brush. A
 host limits only the zoom out and the number of wet tiles, for the performance of a phone.
 Refused: a toggle for wet paper beside a list of brushes, arcs around the button, whose first

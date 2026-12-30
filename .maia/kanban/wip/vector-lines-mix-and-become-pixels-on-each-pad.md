@@ -6,9 +6,10 @@ Anna, 2026-12-30: "where is the pixelise button?", then "can we enable mixing fo
 
 - Each vector line and each fill keeps its own mixing mode. It can change later, since the line stays a line.
 - A tap on the mix button opens the ten modes. The mode goes to the selected lines, or to the next line when none is selected.
+- A drag from the mix button opens the modes at once, and the lift chooses, as on the paint button (Anna, 2026-12-30). A tap still opens them.
 - A hold on the mix button shows "Lines to pixels" above it. It turns the selected lines into pixels, or all the lines when none is selected.
 - The two gestures work on each pad. Today the pixels need `Pad.make(~finger=true)`, which the site `pen` and lea do not set.
-- While the pen paints and no line is selected, a hold opens the modes, as today.
+- The hold does the same while the pen paints (Anna, 2026-12-30). It opened the modes there before.
 - Refused: the pixels sign in place of the mix button while lines are selected. It leaves no way to change the mode of these lines.
 
 ## Scenarios
@@ -80,7 +81,9 @@ Scenario: The pixels of a line that mixes look the same
 - The file adds no byte to a stroke. Each stroke already holds an index in the table of brushes, so an entry of the table is now a brush, an opacity and a mode. A new part gives the mode of each entry, and it is there only when a line mixes. An older pen skips it and shows these lines as "over". Refused: a mode in each stroke.
 - The picture that the painter gives for the pixels has the paint under the lines, so a line keeps its look. A line that becomes pixels alone goes under the vector lines that stay, as before.
 - The paint and the ink are drawn on a clear ground, then laid on the paper: a line does not mix with the paper, as paint. With a shader effect, that paint then lies over what the effect draws under the ink.
-- With no vector line on the pad, a hold on the mix button opens the modes.
+- With a heavy drawing (`Carried.weightOf`: the lines that mix by the share of the screen that they cover), a view that moves lays the last picture in its new place (`Carried`, 2026-12-30). The drawing is drawn again after 150 ms with no move, when a quarter of the screen is bare, or when the zoom doubles or halves. A lighter drawing, a line in hand, a selection that moves, a game and the glaze draw each frame as before. A ring around the screen (Anna, 2026-12-30: "so it does not blink so much"): a larger picture holds a quarter of the screen more on each side, in 36 tiles. It is drawn in parts through the canvas, one in each frame, so it needs no large target with smooth edges, which takes 8 times the memory. In a pan, the next ring copies the tiles that the last one holds. By calculation, it takes about 36 MB on an iPad Pro, and twice that while the next one is drawn.
+- The sheet of dots kept the canvas at another place in React once the view turned, so each start and end of a turn made the GPU context again. It now keeps its place.
+- A hold on the mix button always offers the pixels, whatever the brush (Anna, 2026-12-30). With no vector line, they change nothing.
 - `node check/mix.mjs` in `pen/` compares the painter with `Mix.lays` in Chrome and times the frames. On a Mac, a frame of a pan over 200 long lines takes 8 ms when none mixes, 14 ms when 20 mix and 60 ms when all mix. The line in hand takes 4 ms in each case.
 
 ## Export
@@ -97,7 +100,18 @@ Scenario: The pixels of a line that mixes look the same
 - [x] Anna tries it on the iPad: it works, but a complicated drawing with modes other than "=" is sluggish (2026-12-30)
 - [x] The mode "=" is as fast as before: 8 ms for a frame of 1000 lines, before and after
 - [x] Fewer and smaller copies for the other modes
-- [ ] Anna tries the speed again on the iPad
+- [x] Anna tries the speed again on the iPad: still slow (2026-12-30)
+- [x] A picture of the drawing during a pan, a zoom and a turn: 4 ms and not 60 ms on the Mac
+- [x] Anna tries the picture on the iPad: it blinks, she wants a ring around the screen (2026-12-30)
+- [x] A ring around the screen, so the edges do not show
+- [x] Anna tries the ring on the iPad: a tiny drawing far out blinks more, and small paint jitters (2026-12-30)
+- [x] No jump of a tiny drawing far out: the picture moves by parts of a pixel, and only the box with ink or paint is drawn
+- [x] Small paint far out: a pixel is the average of all its cells
+- [x] A hold on the mix button always offers the pixels, whatever the brush
+- [x] Anna tries a tiny drawing far out: it is still (2026-12-30)
+- [x] The nib is the icon of the vector lines, and ink has a pointed brush (Anna, 2026-12-30, from `.maia/drawings/ink-icons.png`). Refused: a bottle, a drop, a brush line
+- [x] A drag from the mix button opens the modes, as the brushes
 - [x] The pixels of a line that mixes
 - [x] The file, SVG and PDF
 - [x] Tests, the docs and lea
+- [x] The commit, when Anna decides it, then a message to the project `morse`: everything is done

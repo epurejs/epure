@@ -48,6 +48,7 @@ module Zone = Zone
 
 module Browser = Browser
 module Canvas = Canvas
+module Carried = Carried
 module Gl = Gl
 module GlKeeps = GlKeeps
 module Host = Host

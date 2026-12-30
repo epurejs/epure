@@ -112,6 +112,9 @@ type tables = {curves: table, inks: table, tiles: table}
 /** A range of curves to draw, with its widest half width. */
 type drawn = Ribbons.drawn = {first: int, count: int, widest: float}
 
+/** The program that lays a picture of one view in another view. */
+type carry = {program: Gl.program, at: string => Gl.location}
+
 /** An effect's pass, compiled, with its uniforms' places. */
 type compiled = {program: Gl.program, at: Dict.t<Gl.location>}
 
@@ -155,19 +158,47 @@ type links = {
  * that lays it, and its copy while a backdrop is glazed. */
 type layer = {program: Gl.program, image: Gl.location, mutable copy: option<copy>}
 
-/** What a picture of the finished ink shows: the line in hand, the view and the changes. */
-type held = {id: string, frame: Placed.frame, size: (int, int), changes: int}
+/** The changes of the ink, of the paint and of the looks: a picture shows them as they were. */
+type content = {changes: int, wetted: int, looked: int}
+
+/** What a picture of the finished ink shows: the line in hand, the view and the content. `heavy` when it took long to draw: see `Carried`. */
+type held = {
+  id: option<string>,
+  frame: Placed.frame,
+  size: (int, int),
+  content: content,
+  /** The pixels that the picture holds, and whether they hold the whole drawing. */
+  box: Carried.box,
+  whole: bool,
+  heavy: bool,
+}
+
+/** A picture of the screen and of a ring around it, with the parts of it still to draw: see `Carried`. */
+type ring = {copy: copy, frame: Placed.frame, content: content, mutable parts: array<Carried.part>}
 
 /** What the lines that mix need on the GPU: their programs, a copy of what is under a
  * line, and the picture of the paint and the finished ink with no ground, since a line
  * does not mix with the paper. `held` tells what the picture shows, while the line in hand
- * goes on: only that line is then drawn again. */
+ * goes on: only that line is then drawn again. While the view moves, `carry` lays a
+ * picture of another view in its place, `laid`: the `ring`, or the picture of the screen.
+ * `making` is the next ring. `carried` is the last view that a picture was laid for, and
+ * `rests` waits for the view to rest. */
 type mixing = {
   lines: mixer,
   areas: mixer,
   below: copy,
   mutable picture: option<copy>,
   mutable held: option<held>,
+  carry: carry,
+  mutable laid: option<(copy, Placed.frame)>,
+  /** Where a small drawing is drawn, apart from the canvas. */
+  mutable corner: option<Gl.corner>,
+  /** The boxes of the lines, for the content that they were read of. */
+  mutable boxes: (option<content>, Map.t<Pad.stroke, Ink.bounds>),
+  mutable ring: option<ring>,
+  mutable making: option<ring>,
+  mutable carried: option<Placed.frame>,
+  mutable rests: option<timeoutId>,
 }
 
 type context = {
@@ -256,6 +287,10 @@ type t = {
   /** The content has holes now, in the stencil: the places of a game. */
   mutable holed: bool,
   mutable asked: bool,
+  /** Something asked for this frame, not only the next part of the ring. */
+  mutable stirred: bool,
+  /** The times that the ink took its look again. */
+  mutable looked: int,
   mutable stops: array<unit => unit>,
   /** The page's background under the canvas, red, green and blue from 0 to 1,
    * read with the theme. */
@@ -538,6 +573,22 @@ uniform mediump sampler2D u_layer;
 out vec4 color;
 void main() {
   color = texelFetch(u_layer, ivec2(gl_FragCoord.xy), 0);
+}`
+
+/** A picture of another view: see `Carried.place`. It is clear past its edges. */
+let carryFragment = `#version 300 es
+precision highp float;
+uniform highp sampler2D u_layer;
+uniform vec2 u_size;
+uniform vec2 u_start;
+uniform vec2 u_right;
+uniform vec2 u_up;
+out vec4 color;
+void main() {
+  vec2 share = gl_FragCoord.xy / u_size;
+  vec2 at = u_start + u_right * share.x + u_up * share.y;
+  bool within = all(greaterThanEqual(at, vec2(0.0))) && all(lessThanEqual(at, vec2(1.0)));
+  color = within ? textureLod(u_layer, at, 0.0) : vec4(0.0);
 }`
 
 let layerOf = (gl: Gl.t) => {
@@ -881,6 +932,20 @@ let mixingOf = (gl: Gl.t): mixing => {
   below: copyOf(gl),
   picture: None,
   held: None,
+  carry: {
+    let program = Gl.program(gl, ~vertex=layerVertex, ~fragment=carryFragment, ~attributes=[])
+    let places = Dict.fromArray(
+      ["u_layer", "u_size", "u_start", "u_right", "u_up"]->Array.map(name => (name, Gl.uniformLocation(gl, program, name))),
+    )
+    {program, at: name => places->Dict.getUnsafe(name)}
+  },
+  laid: None,
+  corner: None,
+  boxes: (None, Map.make()),
+  ring: None,
+  making: None,
+  carried: None,
+  rests: None,
 }
 
 let setsUp = (painter: t) => {
@@ -1019,10 +1084,13 @@ let frames = (gl: Gl.t, u: uniforms, ~frame: frame, ~w, ~h) => {
 /** What is drawn so far, copied to a texture of its size: a screen pass
  * reads it, and the glaze lays the ink from it. The copy reads the
  * multisampled pixels down to one each, so the edges stay smooth. With `parts`, only
- * these pixels are copied: left, bottom, right and top, from the bottom of the picture. */
-let copies = (gl: Gl.t, copy: copy, ~parts=?, ~w, ~h) => {
+ * these pixels are copied: left, bottom, right and top, from the bottom of the picture.
+ * With `grows`, a larger copy keeps its size: a program reads it pixel by pixel. */
+let copies = (gl: Gl.t, copy: copy, ~parts=?, ~grows=false, ~w, ~h) => {
   let drawn = Gl.drawnFramebuffer(gl)
-  if copy.size != (w, h) {
+  let (wide, high) = copy.size
+  if grows ? wide < w || high < h : copy.size != (w, h) {
+    let (w, h) = grows ? (Math.Int.max(wide, w), Math.Int.max(high, h)) : (w, h)
     Gl.bindTexture(gl, Gl.texture2d, copy.texture)
     Gl.texImageEmpty(gl, w, h)
     Gl.bindFramebuffer(gl, Gl.drawFramebuffer, Nullable.make(copy.target))
@@ -1107,7 +1175,7 @@ let drawsRuns = (painter: t, context: context, runs: array<Ribbons.run>, ~shift=
       }
     | Mixed({boxes, lines: parts}) => {
         let copied = shift == Ink.noShift ? partsOf(boxes->Array.map(box => pixelsOf(box, frame, ~w, ~h))) : [(0, 0, w, h)]
-        copies(gl, below, ~parts=copied, ~w, ~h)
+        copies(gl, below, ~parts=copied, ~grows=true, ~w, ~h)
         // A copy of a new size takes the first texture unit.
         binds(gl, context.lines, ~unit=0)
         mixesOver(painter, lines, below, ~frame, ~w, ~h)
@@ -1134,7 +1202,7 @@ let drawsLive = (painter: t, context: context, ~below: option<copy>=?, ~frame: f
     let below = switch below {
     | Some(below) => below
     | None => {
-        copies(gl, context.mixing.below, ~w, ~h)
+        copies(gl, context.mixing.below, ~grows=true, ~w, ~h)
         context.mixing.below
       }
     }
@@ -1227,7 +1295,7 @@ let drawsInk = (painter: t, context: context, ~only: option<Set.t<string>>=?, ~l
       }
     | mode => {
         let {areas, below} = context.mixing
-        copies(gl, below, ~w, ~h)
+        copies(gl, below, ~grows=true, ~w, ~h)
         mixesOver(painter, areas, below, ~frame, ~w, ~h)
         Gl.uniform1i(gl, areas.mode, mode)
         shiftsArea(areas.u, stroke)
@@ -1590,9 +1658,167 @@ let mixesIn = (painter: t, ~frame, ~w, ~h) => {
     }
 }
 
+let contentOf = (painter: t): content => {
+  changes: painter.ribbons.changes,
+  wetted: painter.pad.wetted,
+  looked: painter.looked,
+}
+
+/** The picture is of this drawing, at this view or another: nothing but the view changed,
+ * and the drawing takes long to draw. */
+let steady = (painter: t, context: context, ~w, ~h) => {
+  let pad = painter.pad
+  switch context.mixing.held {
+  | Some({id: None, heavy: true, size, content}) =>
+    size == (w, h) &&
+    content == contentOf(painter) &&
+    pad.live == None &&
+    pad.hand != Moving &&
+    pad.hand != Sizing &&
+    pad.box.kept.game == None &&
+    Pad.glazes(pad) == None
+  | _ => false
+  }
+}
+
+let freesCopy = (gl: Gl.t, {texture, target}: copy) => {
+  Gl.deleteTexture(gl, texture)
+  Gl.deleteFramebuffer(gl, target)
+}
+
+/** The picture to lay for this view: the ring, or the picture of the screen when the ring
+ * leaves more of the screen bare. None when both leave too much. */
+let carriedIn = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
+  let {ring, picture, held} = context.mixing
+  let content = contentOf(painter)
+  let (w, h) = (Int.toFloat(w), Int.toFloat(h))
+  let found = (copy: copy, from, ~whole=false) => {
+    let (wide, high) = copy.size
+    let size = (Int.toFloat(wide), Int.toFloat(high))
+    Carried.serves(~from, ~to=frame, ~size, ~whole, ~w, ~h)
+      ? Some((whole ? 0. : Carried.bareOf(Carried.placeOf(~from, ~to=frame, ~size, ~w, ~h)), (copy, from)))
+      : None
+  }
+  let ring = switch ring {
+  | Some({copy, frame, content: known}) if known == content => found(copy, frame)
+  | _ => None
+  }
+  let picture = switch (picture, held) {
+  | (Some(copy), Some({frame, box, whole})) => found(copy, Carried.shifted(frame, box.x, box.y), ~whole)
+  | _ => None
+  }
+  switch (ring, picture) {
+  | (Some((bare, _)), Some((less, laid))) if less < bare => Some(laid)
+  | (Some((_, laid)), _) | (None, Some((_, laid))) => Some(laid)
+  | (None, None) => None
+  }
+}
+
+let stopsRest = (mixing: mixing) => {
+  mixing.rests->Option.forEach(clearTimeout)
+  mixing.rests = None
+  mixing.carried = None
+}
+
+/** Waits for the view to rest, then `asks` for the drawing itself. */
+let waitsRest = (mixing: mixing, ~frame, ~asks) =>
+  if mixing.carried != Some(frame) {
+    stopsRest(mixing)
+    mixing.carried = Some(frame)
+    mixing.rests = Some(setTimeout(() => {
+        stopsRest(mixing)
+        mixing.held = None
+        asks()
+      }, Carried.rest))
+  }
+
+/** The pixels that hold ink or paint, and whether they hold the whole drawing. With a line
+ * in hand, a selection that moves or a game, it is the screen. */
+let inkedBox = (painter: t, context: context, ~screen, ~frame: frame, ~w, ~h): (Carried.box, bool) => {
+  let pad = painter.pad
+  let all: Carried.box = {x: 0, y: 0, w, h}
+  if !screen || painter.holed || pad.live != None || pad.hand == Moving || pad.hand == Sizing || Pad.freshly(pad) {
+    (all, false)
+  } else {
+    let view = viewOf(frame, ~w, ~h)
+    let strokes = Pad.strokesIn(pad, view)
+    if strokes->Array.some(stroke => isHeld(pad, stroke)) {
+      (all, false)
+    } else {
+      let mixing = context.mixing
+      let content = contentOf(painter)
+      let boxes = switch mixing.boxes {
+      | (Some(known), boxes) if known == content => boxes
+      | _ => {
+          let boxes = Map.make()
+          mixing.boxes = (Some(content), boxes)
+          boxes
+        }
+      }
+      let joins = (a: Ink.bounds, b: Ink.bounds): Ink.bounds => {
+        left: Math.min(a.left, b.left),
+        top: Math.min(a.top, b.top),
+        right: Math.max(a.right, b.right),
+        bottom: Math.max(a.bottom, b.bottom),
+      }
+      let inked = strokes->Array.reduce(Ink.empty, (sum, stroke) =>
+        joins(
+          sum,
+          switch boxes->Map.get(stroke) {
+          | Some(box) => box
+          | None => {
+              let box = Pad.widthBox(pad, stroke)
+              boxes->Map.set(stroke, box)
+              box
+            }
+          },
+        )
+      )
+      let tiles = pad.paper.tiles->Dict.valuesToArray
+      let painted = tiles->Array.reduce(inked, (sum, tile) => {
+        let left = Int.toFloat(tile.column) *. Wet.side
+        let top = Int.toFloat(tile.row) *. Wet.side
+        joins(sum, {left, top, right: left +. Wet.side, bottom: top +. Wet.side})
+      })
+      switch Carried.boxOf(painted, frame, ~w, ~h) {
+      | Some((box, whole)) => (box, whole && strokes->Array.length == pad.strokes->Array.length)
+      | None => (all, false)
+      }
+    }
+  }
+}
+
+/** Draws a picture of `w` by `h` pixels: in the corner when it is small, since each copy
+ * for a line that mixes costs the whole target on an iPad, else on the canvas. */
+let inCorner = (painter: t, mixing: mixing, ~w, ~h, ~most, draws) => {
+  let gl = painter.gl
+  if 2 * w * h > most {
+    draws()
+  } else {
+    let corner = switch mixing.corner {
+    | Some(corner) if corner.w >= w && corner.h >= h && corner.w * corner.h <= 4 * w * h => Some(corner)
+    | known => {
+        known->Option.forEach(corner => corner.frees())
+        mixing.corner = Gl.corner(gl, w, h)
+        mixing.corner
+      }
+    }
+    switch corner {
+    | Some({target}) => {
+        let drawn = Gl.drawnFramebuffer(gl)
+        Gl.bindFramebuffer(gl, Gl.framebuffer, Nullable.make(target))
+        draws()
+        Gl.bindFramebuffer(gl, Gl.framebuffer, drawn)
+      }
+    | None => draws()
+    }
+  }
+}
+
 /** The paint and the finished ink on a clear ground, copied to `mixing.picture`. While a
- * line is in hand and the view is still, the picture stays: no paint changes meanwhile. */
-let picturesInk = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
+ * line is in hand and the view is still, the picture stays: no paint changes meanwhile.
+ * Only a picture of the `screen` is held. */
+let picturesInk = (painter: t, context: context, ~screen, ~frame: frame, ~w, ~h) => {
   let gl = painter.gl
   let pad = painter.pad
   let mixing = context.mixing
@@ -1604,16 +1830,40 @@ let picturesInk = (painter: t, context: context, ~frame: frame, ~w, ~h) => {
       picture
     }
   }
-  let now = switch vectorIn(pad) {
-  | Some({id}) if !painter.holed => Some({id, frame, size: (w, h), changes: painter.ribbons.changes})
-  | _ => None
+  let (box, whole) = inkedBox(painter, context, ~screen, ~frame, ~w, ~h)
+  let now = if !screen || painter.holed {
+    None
+  } else {
+    let {runs, areas} = seenIn(painter, viewOf(frame, ~w, ~h))
+    let mixed = areas->Array.filter(((stroke, _)) => Pad.modeOf(stroke) != 0)->Array.length
+    let cost = mixed + runs->Option.mapOr(0, ((still, moves)) => Carried.costOf(still) + Carried.costOf(moves))
+    Some({
+      id: vectorIn(pad)->Option.map(({id}) => id),
+      frame,
+      size: (w, h),
+      content: contentOf(painter),
+      box,
+      whole,
+      heavy: Carried.weightOf(cost, ~share=Int.toFloat(box.w * box.h) /. Int.toFloat(w * h)) >= Carried.heavy && pad.hand != Moving && pad.hand != Sizing,
+    })
   }
-  if now == None || now != mixing.held {
-    clears(gl, ~w, ~h, (0., 0., 0., 0.))
-    digs(painter, context, ~frame, ~w, ~h)
-    drawsPaint(painter, context, ~frame, ~w, ~h)
-    drawsInk(painter, context, ~live=false, ~frame, ~w, ~h)
-    copies(gl, picture, ~w, ~h)
+  stopsRest(mixing)
+  let stays = now != None && vectorIn(pad) != None && now == mixing.held
+  if !stays {
+    let draws = (~frame, ~w, ~h) => {
+      clears(gl, ~w, ~h, (0., 0., 0., 0.))
+      digs(painter, context, ~frame, ~w, ~h)
+      drawsPaint(painter, context, ~frame, ~w, ~h)
+      drawsInk(painter, context, ~live=false, ~frame, ~w, ~h)
+      copies(gl, picture, ~w, ~h)
+    }
+    if box.w == w && box.h == h {
+      draws(~frame, ~w, ~h)
+    } else {
+      inCorner(painter, mixing, ~w=box.w, ~h=box.h, ~most=w * h, () =>
+        draws(~frame=Carried.shifted(frame, box.x, box.y), ~w=box.w, ~h=box.h)
+      )
+    }
     mixing.held = now
   }
 }
@@ -1626,8 +1876,26 @@ let laysPicture = (painter: t, context: context, picture: copy, ~frame, ~w, ~h) 
   Gl.activeTexture(gl, Gl.textureUnit0)
   Gl.bindTexture(gl, Gl.texture2d, picture.texture)
   Gl.bindVertexArray(gl, context.fx.empty)
-  Gl.useProgram(gl, context.layer.program)
-  Gl.uniform1i(gl, context.layer.image, 0)
+  switch context.mixing.laid {
+  | Some((copy, from)) => {
+      Gl.bindTexture(gl, Gl.texture2d, copy.texture)
+      let {program, at} = context.mixing.carry
+      let (w, h) = (Int.toFloat(w), Int.toFloat(h))
+      let (wide, high) = copy.size
+      let {start, right, up} = Carried.placeOf(~from, ~to=frame, ~size=(Int.toFloat(wide), Int.toFloat(high)), ~w, ~h)
+      let sets = (name, (x, y)) => Gl.uniform2f(gl, at(name), x, y)
+      Gl.useProgram(gl, program)
+      Gl.uniform1i(gl, at("u_layer"), 0)
+      sets("u_size", (w, h))
+      sets("u_start", start)
+      sets("u_right", right)
+      sets("u_up", up)
+    }
+  | _ => {
+      Gl.useProgram(gl, context.layer.program)
+      Gl.uniform1i(gl, context.layer.image, 0)
+    }
+  }
   Gl.enable(gl, Gl.blend)
   Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
   Gl.drawArrays(gl, Gl.triangles, 0, 3)
@@ -1651,12 +1919,145 @@ let paints = (painter: t, context: context, ~frame, ~w, ~h) =>
   }
 
 let freesPicture = (gl: Gl.t, mixing: mixing) => {
-  mixing.picture->Option.forEach(({texture, target}) => {
-    Gl.deleteTexture(gl, texture)
-    Gl.deleteFramebuffer(gl, target)
-  })
+  mixing.picture->Option.forEach(freesCopy(gl, _))
+  mixing.ring->Option.forEach(({copy}) => freesCopy(gl, copy))
+  mixing.making->Option.forEach(({copy}) => freesCopy(gl, copy))
+  stopsRest(mixing)
+  mixing.corner->Option.forEach(corner => corner.frees())
+  mixing.corner = None
+  mixing.laid = None
+  mixing.ring = None
+  mixing.making = None
   mixing.picture = None
   mixing.held = None
+}
+
+/** Copies pixels from one picture to a place in another. */
+let moves = (gl: Gl.t, from: copy, to: copy, ~w, ~h, ~at=(0, 0), ~place as (x, y)) => {
+  let (left, bottom) = at
+  let drawn = Gl.drawnFramebuffer(gl)
+  Gl.bindFramebuffer(gl, Gl.readFramebuffer, Nullable.make(from.target))
+  Gl.bindFramebuffer(gl, Gl.drawFramebuffer, Nullable.make(to.target))
+  Gl.blitFramebuffer(gl, left, bottom, left + w, bottom + h, x, y, x + w, y + h)
+  Gl.bindFramebuffer(gl, Gl.readFramebuffer, drawn)
+  Gl.bindFramebuffer(gl, Gl.drawFramebuffer, drawn)
+}
+
+/** Draws a part of the ring and puts it in its place. The canvas holds the part, then the
+ * frame, which clears it. */
+let drawsPart = (painter: t, context: context, ring: ring, ~w, ~h) =>
+  ring.parts
+  ->Array.shift
+  ->Option.forEach(part => {
+    let gl = painter.gl
+    let {below} = context.mixing
+    let (frame, (wide, high), place) = Carried.partOf(ring.frame, part, ~w, ~h)
+    clears(gl, ~w=wide, ~h=high, (0., 0., 0., 0.))
+    drawsPaint(painter, context, ~frame, ~w=wide, ~h=high)
+    drawsInk(painter, context, ~live=false, ~frame, ~w=wide, ~h=high)
+    // Smooth edges are copied only to the same place: so by way of `below`.
+    copies(gl, below, ~grows=true, ~w=wide, ~h=high)
+    moves(gl, below, ring.copy, ~w=wide, ~h=high, ~place)
+  })
+
+/** The next ring around this view, with what the last one holds. */
+let startsRing = (painter: t, context: context, ~content, ~frame: frame, ~w, ~h) => {
+  let gl = painter.gl
+  let (wide, high) = Carried.ringSize(~w, ~h)
+  let copy = copyOf(gl)
+  Gl.bindTexture(gl, Gl.texture2d, copy.texture)
+  Gl.texImageEmpty(gl, wide, high)
+  let drawn = Gl.drawnFramebuffer(gl)
+  Gl.bindFramebuffer(gl, Gl.drawFramebuffer, Nullable.make(copy.target))
+  Gl.framebufferTexture2D(gl, copy.texture)
+  Gl.bindFramebuffer(gl, Gl.drawFramebuffer, drawn)
+  copy.size = (wide, high)
+  let last = switch context.mixing.ring {
+  | Some(ring) if ring.content == content && ring.copy.size == copy.size =>
+    Carried.panned(~from=ring.frame, ~to=frame, ~w, ~h)->Option.map(pan => (ring, pan))
+  | _ => None
+  }
+  switch last {
+  | Some((ring, (columns, rows, parts))) => {
+      let (tileWide, tileHigh) = Carried.tileOf(~w, ~h)
+      let (x, y) = (columns * tileWide, rows * tileHigh)
+      // From the bottom left: a ring lower on the paper starts lower in the last one.
+      moves(
+        gl,
+        ring.copy,
+        copy,
+        ~w=wide - Math.Int.abs(x),
+        ~h=high - Math.Int.abs(y),
+        ~at=(Math.Int.max(0, x), Math.Int.max(0, -y)),
+        ~place=(Math.Int.max(0, -x), Math.Int.max(0, y)),
+      )
+      {copy, frame: Carried.shifted(ring.frame, x, y), content, parts}
+    }
+  | None => {copy, frame: Carried.ringOf(frame, ~w, ~h), content, parts: Carried.wholeRing->Array.copy}
+  }
+}
+
+/** Goes on with the ring, by one part. `true` when it is not whole yet. A view that is
+ * `still` wants a ring at its own zoom and angle, so the first move changes no line; a view
+ * that moves wants room around the screen. */
+let rings = (painter: t, context: context, ~still, ~draws, ~frame: frame, ~w, ~h) => {
+  let gl = painter.gl
+  let mixing = context.mixing
+  let content = contentOf(painter)
+  let size = Carried.ringSize(~w, ~h)
+  let current = (ring: ring) =>
+    ring.content == content &&
+    ring.copy.size == size &&
+    (!still || (ring.frame.k == frame.k && ring.frame.angle == frame.angle))
+  let drops = () => {
+    mixing.making->Option.forEach(({copy}) => freesCopy(gl, copy))
+    mixing.making = None
+  }
+  switch mixing.ring {
+  // Past a picture of the whole drawing there is nothing: it needs no ring.
+  | _ if mixing.held->Option.mapOr(false, held => held.whole) => {
+      drops()
+      mixing.ring->Option.forEach(({copy}) => freesCopy(gl, copy))
+      mixing.ring = None
+      false
+    }
+  | Some(ring) if current(ring) && Carried.roomy(~from=ring.frame, ~to=frame, ~w, ~h) => {
+      drops()
+      false
+    }
+  | _ if !draws => true
+  | _ => {
+      let (wide, high) = size
+      let making = switch mixing.making {
+      | Some(making)
+        if current(making) &&
+        (still
+          ? Carried.roomy(~from=making.frame, ~to=frame, ~w, ~h)
+          : Carried.serves(
+              ~from=making.frame,
+              ~to=frame,
+              ~size=(Int.toFloat(wide), Int.toFloat(high)),
+              ~w=Int.toFloat(w),
+              ~h=Int.toFloat(h),
+            )) => making
+      | _ => {
+          drops()
+          let making = startsRing(painter, context, ~content, ~frame, ~w, ~h)
+          mixing.making = Some(making)
+          making
+        }
+      }
+      drawsPart(painter, context, making, ~w, ~h)
+      if making.parts == [] {
+        mixing.ring->Option.forEach(({copy}) => freesCopy(gl, copy))
+        mixing.ring = Some(making)
+        mixing.making = None
+        false
+      } else {
+        true
+      }
+    }
+  }
 }
 
 /** The strokes written in the place of a hidden content, since it is hidden:
@@ -1694,16 +2095,46 @@ let drawsFresh = (painter: t, context: context, game: Game.t, ~frame, ~w, ~h) =>
 }
 
 /** The ink drawn before the page, when the page is glazed or a line mixes. Else its
- * layers are let go. With `apart`, there is no ground, so the ink mixes where it is. */
-let prepares = (painter: t, context: context, ~apart=false, ~frame, ~w, ~h) => {
+ * layers are let go. With `apart`, there is no ground, so the ink mixes where it is. With
+ * `asks`, for the screen, a view that moves or rests can keep the picture that is there:
+ * `asks(true)` wants the drawing itself, and `asks(false)` the next part of the ring. */
+let prepares = (painter: t, context: context, ~apart=false, ~asks=?, ~frame, ~w, ~h) => {
   switch Pad.glazes(painter.pad) {
   | Some(_) => drawsLayer(painter, context, ~frame, ~w, ~h)
   | None => freesLayer(painter.gl, context.layer)
   }
-  if !apart && mixesIn(painter, ~frame, ~w, ~h) {
-    picturesInk(painter, context, ~frame, ~w, ~h)
-  } else {
-    freesPicture(painter.gl, context.mixing)
+  let mixing = context.mixing
+  mixing.laid = None
+  let draws = () =>
+    if !apart && mixesIn(painter, ~frame, ~w, ~h) {
+      picturesInk(painter, context, ~screen=asks != None, ~frame, ~w, ~h)
+    } else {
+      freesPicture(painter.gl, mixing)
+    }
+  switch asks {
+  | None => draws()
+  | Some(asks) => {
+      let steady = () => steady(painter, context, ~w, ~h)
+      let still = mixing.held->Option.mapOr(false, held => held.frame == frame)
+      let laid = steady() && !still ? carriedIn(painter, context, ~frame, ~w, ~h) : None
+      let stays = laid != None || (still && !painter.stirred && steady())
+      if stays {
+        laid->Option.forEach(_ => waitsRest(mixing, ~frame, ~asks=() => asks(true)))
+      } else {
+        draws()
+      }
+      // A frame that draws the drawing leaves the ring for the next one.
+      if steady() && rings(painter, context, ~still=laid == None, ~draws=stays, ~frame, ~w, ~h) {
+        asks(false)
+      }
+      // The part can end a ring, which frees the one before it: the picture is chosen again.
+      mixing.laid = switch (laid, mixing.picture, mixing.held) {
+      | (Some(_), _, _) => carriedIn(painter, context, ~frame, ~w, ~h)
+      | (None, Some(picture), Some({box})) if picture.size != (w, h) =>
+        Some((picture, Carried.shifted(frame, box.x, box.y)))
+      | _ => None
+      }
+    }
   }
 }
 
@@ -1954,7 +2385,8 @@ let rec draws = (painter: t) =>
       // With a ground, what falls is behind the content. Without one, the
       // content has the paper, so what falls is over it.
       let behind = !Pad.holdsPdf(pad) || pad.backdrop->Option.mapOr(false, ({?ground}) => ground != None)
-      prepares(painter, context, ~frame, ~w, ~h)
+      prepares(painter, context, ~asks=stirs => asks(painter, ~stirs), ~frame, ~w, ~h)
+      painter.stirred = false
       drawsGround(painter, context, ~screen=true, ~frame, ~w, ~h, ~between=() => {
         if behind {
           acts()
@@ -2006,8 +2438,12 @@ let rec draws = (painter: t) =>
   | _ => ()
   }
 
-/** Asks for one frame: several asks in a frame draw once. */
-and asks = (painter: t) =>
+/** Asks for one frame: several asks in a frame draw once. Without `stirs`, only the ring
+ * around the screen goes on. */
+and asks = (painter: t, ~stirs=true) => {
+  if stirs {
+    painter.stirred = true
+  }
   if !painter.asked {
     painter.asked = true
     frame(() => {
@@ -2015,6 +2451,7 @@ and asks = (painter: t) =>
       draws(painter)
     })
   }
+}
 
 /** A picture of a shot's rectangle: the ground, the paint and the ink drawn
  * again off screen, with no effect, as a PNG in base64. */
@@ -2186,6 +2623,7 @@ let syncsStrokes = (painter: t, ~recolors=false) => {
   painter.context->Option.forEach(context => context.fx.stale = true)
   Ribbons.syncs(painter.ribbons, painter.pad, ~looks=looks(painter.pad))
   if recolors {
+    painter.looked = painter.looked + 1
     Ribbons.recolors(painter.ribbons, ~looks=looks(painter.pad))
   }
   asks(painter)
@@ -2231,6 +2669,8 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
       ratio: 1.,
       holed: false,
       asked: false,
+      stirred: true,
+      looked: 0,
       stops: [],
       ground: [1., 1., 1.],
       drawn: 0,
@@ -2318,6 +2758,7 @@ let dispose = (painter: t) => {
   painter.stops->Array.forEach(stop => stop())
   painter.context->Option.forEach(context => {
     freesLayer(painter.gl, context.layer)
+    stopsRest(context.mixing)
     context.probe->Option.forEach(probe => probe.frees())
   })
   Gl.releases(painter.gl)

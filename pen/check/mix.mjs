@@ -1,6 +1,6 @@
 // Compares the painter with `Mix.lays` in Chrome: a vector line in each mode over another
 // line, over paint and over bare paper, then its change to pixels, the line in hand, a line that moves and a
-// line that crosses itself. Then it times the frames of many lines
+// line that crosses itself, and the picture that a pan carries. Then it times the frames of many lines
 // that mix. `node check/mix.mjs <folder>` also writes a picture there. It takes about 30 s.
 import { createRequire } from 'node:module'
 import { mkdirSync } from 'node:fs'
@@ -139,41 +139,109 @@ const answer = await page.evaluate(async () => {
   touch('Up', 260, 100)
   await wait(3)
   near('a line that moved', (await picture(true))(260, 100), over('multiply', 1))
-  // Many lines that mix.
-  const times = {}
   const canvas = document.querySelector('.scribble__surface canvas')
   const gl = canvas.getContext('webgl2')
+  // A pan, a zoom and a turn carry a picture of many lines that mix: it lies where the
+  // drawing is. The ring around the screen fills its edge.
+  await starts()
+  for (let k = 0; k < 20; k++) line({ ...vector, color: yellow + 'ff', width: 30, mix: 'multiply' }, [[100, 200 + k * 2], [1600, 200 + k * 2]])
+  line({ ...vector, color: blue + 'ff', width: 60, mix: 'over' }, [[400, 100], [400, 600]])
+  await wait(3)
+  const sees = () => new Promise((done) => requestAnimationFrame(() => {
+    const [w, h] = [canvas.width, canvas.height]
+    const all = new Uint8Array(w * h * 4)
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, all)
+    done((x, y) => { const at = 4 * ((h - 1 - Math.round(2 * y)) * w + Math.round(2 * x)); return [...all.slice(at, at + 4)] })
+  }))
+  const edge = canvas.width / 2 - 5
+  // The time of one frame, JS and GPU: from the callback before the painter's to the one
+  // after it, which waits for the GPU.
   const pixel = new Uint8Array(4)
+  const timed = (changes) => new Promise((done) => {
+    let start = 0
+    requestAnimationFrame(() => (start = performance.now()))
+    changes()
+    requestAnimationFrame(() => {
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+      done(performance.now() - start)
+    })
+  })
+  const rests = () => new Promise((done) => setTimeout(done, 700))
+  for (const [name, view] of [
+    ['a pan', { x: 60, y: 20, zoom: 1 }],
+    ['a zoom in', { x: 60, y: 20, zoom: 1.3 }],
+    ['a zoom out', { x: -60, y: -20, zoom: 0.85 }],
+    ['a turn', { x: 60, y: 20, zoom: 1, angle: 0.05 }],
+  ]) {
+    pad.view = { x: 0, y: 0, zoom: 1 }
+    await rests()
+    pad.view = view
+    const moving = await sees()
+    await rests()
+    pad.wetted++
+    const rested = await sees()
+    const [cos, sin] = [Math.cos(view.angle ?? 0), Math.sin(view.angle ?? 0)]
+    for (const [px, py] of [[400, 220], [400, 400], [250, 220], [250, 350], [600, 218]]) {
+      const [dx, dy] = [(px - view.x) * view.zoom, (py - view.y) * view.zoom]
+      const [x, y] = [dx * cos - dy * sin, dx * sin + dy * cos]
+      near(`${name} at ${px},${py}`, moving(x, y), rested(x, y), 2)
+    }
+    const y = (218 - view.y) * view.zoom + (view.angle ? edge * sin : 0)
+    near(`${name}, the edge`, moving(edge, y), rested(edge, y), 2)
+    if (rested(edge, y)[2] > 200) failures.push(`${name}: no line at the edge: ${rested(edge, y)}`)
+  }
+  // A long pan: the next ring is there before the edge of the last one shows.
+  pad.view = { x: 0, y: 0, zoom: 1 }
+  await rests()
+  for (let x = 6; x <= 600; x += 6) {
+    pad.view = { x, y: 0, zoom: 1 }
+    const color = (await sees())(edge, 218)
+    if (color[2] > 200) { failures.push(`a long pan: the edge is bare at ${x}`); break }
+  }
+  // The ring of a pan holds copies of the last one: its colors are those of the drawing.
+  for (const [dx, dy] of [[5, 3], [-5, -3], [4, -3]]) {
+    pad.view = { x: 300, y: 100, zoom: 1 }
+    await rests()
+    let view
+    for (let k = 1; k <= 45; k++) {
+      view = { x: 300 + dx * k, y: 100 + dy * k, zoom: 1 }
+      pad.view = view
+      await wait(1)
+    }
+    pad.view = view = { ...view, x: view.x + dx }
+    const moving = await sees()
+    await rests()
+    pad.wetted++
+    const rested = await sees()
+    for (const x of [5, 200, 440, 700, 895]) for (const y of [5, 100, 200, 300, 500, 695])
+      near(`a pan by ${dx},${dy} at ${x},${y}`, moving(x, y), rested(x, y), 2)
+  }
+  if (!document.contains(canvas)) failures.push('a turn makes the canvas again')
+  // Many lines that mix.
+  const times = {}
+  const middle = (list) => +[...list].sort((a, b) => a - b)[list.length >> 1].toFixed(1)
   for (const count of [0, 1, 20, 200]) {
     await starts()
     for (let k = 0; k < 200; k++) {
       const [a, b] = [(k * 137) % 800 + 40, (k * 211) % 600 + 40]
       line({ color: yellow + 'ff', width: 12, mix: k < count ? 'multiply' : 'over' }, [[a, b], [a / 2 + 200, 640 - b], [800 - a, b / 2 + 100]])
     }
-    await wait(3)
-    const frames = []
-    for (let k = 0; k < 40; k++) {
-      pad.view = { x: k % 7, y: k % 5, zoom: 1 + (k % 10) / 20 }
-      await new Promise((done) => requestAnimationFrame(done))
-      const start = performance.now()
-      await new Promise((done) => setTimeout(done, 0))
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
-      frames.push(performance.now() - start)
-    }
-    frames.sort((a, b) => a - b)
+    await rests()
+    const [frames, drawn, hand, tiles] = [[], [], [], []]
+    for (let k = 0; k < 40; k++) frames.push(await timed(() => (pad.view = { x: k % 7, y: k % 5, zoom: 1 + (k % 10) / 20 })))
+    // Each of these views is too far from the last for a picture.
+    for (let k = 0; k < 20; k++) drawn.push(await timed(() => (pad.view = { x: k, y: 0, zoom: k % 2 ? 1 : 0.4 })))
+    pad.view = { x: 0, y: 0, zoom: 1 }
+    await rests()
+    // A pan that leaves its ring draws the next one, by a tile in each frame.
+    for (let x = 6; x <= 600; x += 6) tiles.push(await timed(() => (pad.view = { x, y: 0, zoom: 1 })))
+    pad.view = { x: 0, y: 0, zoom: 1 }
+    await rests()
     const go = down({ color: blue + 'ff', mix: 'multiply' }, [[50, 50], [400, 300]])
-    const hand = []
-    for (let k = 0; k < 20; k++) {
-      at('Move', [400 + k * 5, 300 + k * 5])
-      await new Promise((done) => requestAnimationFrame(done))
-      const start = performance.now()
-      await new Promise((done) => setTimeout(done, 0))
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
-      hand.push(performance.now() - start)
-    }
+    await wait(2)
+    for (let k = 0; k < 20; k++) hand.push(await timed(() => at('Move', [400 + k * 5, 300 + k * 5])))
     go()
-    hand.sort((a, b) => a - b)
-    times[`${count} of 200 lines mix`] = { panMs: +frames[20].toFixed(1), panWorstMs: +frames.at(-1).toFixed(1), handMs: +hand[10].toFixed(1) }
+    times[`${count} of 200 lines mix`] = { panMs: middle(frames), longPanMs: middle(tiles), longPanWorstMs: +Math.max(...tiles).toFixed(1), longPanSlow: tiles.filter((ms) => ms > 12).map(Math.round).join(' '), drawnMs: middle(drawn), handMs: middle(hand) }
   }
   await starts()
   mix.modes.forEach(({ name }, k) => {
