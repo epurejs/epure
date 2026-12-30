@@ -1,9 +1,9 @@
 Feature: Phone
 
-  The phone page is the pen with the host options `mobile` and `finger`:
+  The phone page is the pen with the host option `mobile`:
   the mobile tray, docked at the bottom with the board under it, as on the
-  iPad but in the sizes of the croquis, and a finger that draws. The host
-  option `finger` holds the rules of a finger on a phone: a finger draws,
+  iPad but in the sizes of the croquis, and a finger that draws. The
+  option holds the rules of a finger on a phone: a finger draws,
   two fingers pan and zoom, a still finger picks a color, a rest on wet
   paper or on the board loads the brush, a hold on the mix button
   offers to turn the vector lines into pixels, and the canvas has no page. The gravity and the back

@@ -332,7 +332,7 @@ let shapeIcon = (~form, ~angle, ~outline) => {
  * like undo or redo, an arc over the top, which looks like headphones, and a
  * page under the arrows, which is junk at this size: the paper button says
  * already that all this is the paper. */
-let rotateIcon = path("M2.5 7.25H7.5A9.25 9.25 0 0 1 16.75 16.5V21.5M7.25 2.5L2.5 7.25L7.25 12M12 16.75L16.75 21.5L21.5 16.75")
+let rotateIcon = path("M4 8H8.5A7.75 7.75 0 0 1 16.25 15.75V20.25M7.5 4.5L4 8L7.5 11.5M12.75 16.75L16.25 20.25L19.75 16.75")
 
 let gravityIcon = icon(
   <>
@@ -1482,6 +1482,7 @@ let listens = (pad: Pad.t, element: Dom.element, ~fits: unit => unit) => {
     kind: event.pointerType == "touch" ? Touch : Pen,
     x: event.clientX,
     y: event.clientY,
+    mouse: event.pointerType == "mouse",
   }
   // The pointers down on the tray, by their type. Safari may give no lift, as when
   // the tray hides under the finger. A first pointer of a type says that the ones

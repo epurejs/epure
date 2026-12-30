@@ -20,7 +20,6 @@ given("the phone page", ({step}) => {
   let host = Fixture.host()
   let made = (~start=?, ~zoom=?, ~tiles=?) => {
     let pad = Pad.make(
-      ~finger=true,
       ~mobile=true,
       ~onSettings=json => {
         host.saved = Some(json)

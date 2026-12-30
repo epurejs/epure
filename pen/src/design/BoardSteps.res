@@ -29,7 +29,7 @@ given("a blank pad with a board of paint", ({step}) => {
   host.saved = Some(Pad.saving(Ink.defaults, Tray.first(), None))
   let fingers = ref(false)
   let make = () => {
-    let pad = Pad.make(~finger=fingers.contents, ~settings=?host.saved, ~onSettings=json => {
+    let pad = Pad.make(~settings=?host.saved->Fixture.withFinger(~on=fingers.contents), ~onSettings=json => {
       host.saved = Some(json)
       host.heard->Array.push(json)
     })

@@ -158,6 +158,7 @@ let mostLaned = 2
 let mostSingle = 8
 let mostFew = 4
 let laneReads = Tune.reads
+let tracesAt = Tune.tracesAt
 
 let touches = `
 ${Mix.glsl}
@@ -262,6 +263,8 @@ vec4 lays(vec4 old, vec4 before, vec2 mid, vec4 dab, vec2 from, vec4 b, float lo
     * mixShare(u_mode, floor(mid.x), floor(mid.y));
   // With the rim, as Wet.dab: the fresh paint of the band on what the cell
   // lacks, and the mix of the disc over what it had.
+  // As Tune.grainAt, for the smudge of the pencil.
+  if (u_smudges > 1.5) k *= 0.02 + 0.98 * smoothstep(0.35, 0.7, mixNoise(floor(mid.x) * 0.7, floor(mid.y) * 0.7, 3.0));
   float toward = had + (holds - had) * s;
   if (rimmed && had < TRACE) k *= s;
   float left = rimmed ? had + (toward - had) * k : had;
@@ -498,23 +501,12 @@ void main() {
   o = cell;
 }`
 
-/** Each cell takes the color of its pixel in a picture, rows from the bottom, as
- * `Wet.soaks`: the color unmultiplied, in OKLCH as `Color.ofBytes`, and the
- * amount from the alpha. */
-let soakFragment = `#version 300 es
-precision highp float;
-${common}
-uniform highp sampler2D u_picture;
-uniform ivec2 u_from;
-uniform int u_high;
-out vec4 o;
-void main() {
-  ivec2 at = ivec2(gl_FragCoord.xy) + u_from;
-  vec4 sum = texelFetch(u_picture, ivec2(at.x, u_high - 1 - at.y), 0);
+/** The cell for a pixel in sRGB, its color multiplied by its alpha. */
+let cellOf = `
+vec4 cellOf(vec4 sum) {
   float amount = sum.a;
   if (amount < TRACE) {
-    o = vec4(0.0);
-    return;
+    return vec4(0.0);
   }
   vec3 rgb = min(vec3(1.0), sum.rgb / sum.a);
   vec3 lin = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, rgb));
@@ -528,7 +520,24 @@ void main() {
   // A grey has no hue: atan(0, 0) is not a number on some GPUs, and each mix
   // with it lost its color (Anna, 2026-12-24).
   float h = c > 1e-5 ? degrees(atan(b, a)) : 0.0;
-  o = vec4(l, c, h < 0.0 ? h + 360.0 : h, amount);
+  return vec4(l, c, h < 0.0 ? h + 360.0 : h, amount);
+}
+`
+
+/** Each cell takes the color of its pixel in a picture, rows from the bottom, as
+ * `Wet.soaks`: the color unmultiplied, in OKLCH as `Color.ofBytes`, and the
+ * amount from the alpha. */
+let soakFragment = `#version 300 es
+precision highp float;
+${common}
+${cellOf}
+uniform highp sampler2D u_picture;
+uniform ivec2 u_from;
+uniform int u_high;
+out vec4 o;
+void main() {
+  ivec2 at = ivec2(gl_FragCoord.xy) + u_from;
+  o = cellOf(texelFetch(u_picture, ivec2(at.x, u_high - 1 - at.y), 0));
 }`
 
 /** A picture on the GPU, rows from the bottom, for the dry lines of a tile,
@@ -542,6 +551,43 @@ out vec4 o;
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy) + u_from;
   o = texelFetch(u_picture, ivec2(at.x, u_high - 1 - at.y), 0);
+}`
+
+/** A part of the dry lines in a band becomes paint of their cells, as `Wet.moistens`: the
+ * cells first, then, with `u_lines`, the traces that stay. */
+let moistFragment = `#version 300 es
+precision highp float;
+${common}
+${cellOf}
+uniform vec2 u_origin;
+uniform vec2 u_a;
+uniform vec2 u_b;
+uniform float u_reach;
+uniform int u_lines;
+uniform highp sampler2D u_old;
+uniform highp sampler2D u_dry;
+uniform highp sampler2D u_dryBefore;
+uniform float u_traces;
+out vec4 o;
+void main() {
+  ivec2 texel = ivec2(gl_FragCoord.xy);
+  vec2 mid = u_origin + vec2(texel) + 0.5;
+  vec2 ab = u_b - u_a;
+  float length2 = dot(ab, ab);
+  float t = length2 > 0.0 ? clamp(dot(mid - u_a, ab) / length2, 0.0, 1.0) : 0.0;
+  vec4 line = texelFetch(u_dry, texel, 0);
+  if (line.a <= 0.0 || distance(mid, u_a + t * ab) > u_reach) discard;
+  vec4 left = min(line, floor(texelFetch(u_dryBefore, texel, 0) * 255.0 * u_traces + 0.001) / 255.0);
+  if (u_lines == 1) {
+    o = left;
+    return;
+  }
+  float gives = left.a >= 1.0 ? 0.0 : ${glsl(Tune.spreads)} * (line.a - left.a) / (1.0 - left.a);
+  vec4 one = cellOf(line);
+  if (gives <= 0.0 || one.w <= 0.0) discard;
+  vec4 old = texelFetch(u_old, texel, 0);
+  float whole = gives + old.w * (1.0 - gives);
+  o = vec4(old.w < TRACE ? one.xyz : blend(old.xyz, one.xyz, gives / whole), whole);
 }`
 
 /** The eraser: `Wet.wipe`, with `Board.toSegment`. */
@@ -621,6 +667,7 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
       laned: compile(chainLaned),
       lay: compile(layFragment),
       wipe: compile(wipeFragment),
+      moist: compile(moistFragment),
       soak: compile(soakFragment),
       line: compile(lineFragment),
     }
@@ -884,7 +931,7 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
     const nib = first.nib
     gl.uniform4f(at("u_nib"), nib.ratio, Math.cos(nib.angle), Math.sin(nib.angle), nib.reach)
     gl.uniform2fv(at("u_waves"), nib.waves)
-    gl.uniform1f(at("u_smudges"), first.smudges ? 1 : 0)
+    gl.uniform1f(at("u_smudges"), first.grained ? 2 : first.smudges ? 1 : 0)
     const within = first.within
     gl.uniform4f(at("u_within"), within.left, within.top, within.right, within.bottom)
     gl.uniform1f(at("u_margin"), within.margin)
@@ -966,10 +1013,12 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
         })
       // The touches cover the dry lines in every mode. The units 4 and 5 always
       // hold a picture that no lay draws into.
-      const covers = !!held.dry
+      const covers = !!held.dry && !first.moist
       const under = scratchOf(gl.RGBA8, covers ? held.side : 1)
       if (covers) blit(held.dryTarget, under.target, held.side)
       const old = part.before === part.handle ? null : part.before?.held
+      // A new scratch took the unit in use.
+      bindsUnit(2, before ?? was)
       bindsUnit(4, under.texture)
       bindsUnit(5, covers && old?.dry ? old.dry : under.texture)
       // The spare also takes what the touches before these changed.
@@ -1029,6 +1078,41 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
         if (held.dry) clears(held.dryTarget, gl.RGBA8, true, before?.dry)
       })
     })
+  const moistens = ({ parts, a, b, reach, opacity }) =>
+    keeps(() => {
+      parts.forEach(({ handle: { held }, before, column, row, x0, y0, x1, y1 }) => {
+        if (!held.dry) return
+        const copies = (target, internal) => {
+          const copy = scratchOf(internal, held.side)
+          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target)
+          gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, copy.target)
+          gl.blitFramebuffer(x0, y0, x1 + 1, y1 + 1, x0, y0, x1 + 1, y1 + 1, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+          return copy.texture
+        }
+        // The two copies come first: a new texture takes the unit in use, and the first smudge
+        // read the colors of the lines as paint, a dark red (Anna, 2026-12-30).
+        const paint = copies(held.target, gl.RGBA16F)
+        const lines = copies(held.dryTarget, gl.RGBA8)
+        bindsUnit(0, paint)
+        bindsUnit(1, lines)
+        bindsUnit(2, before && before.held !== held && before.held.dry ? before.held.dry : lines)
+        for (const last of [0, 1])
+          draws(programs.moist, last ? held.dryTarget : held.target, x0, y0, x1 - x0 + 1, y1 - y0 + 1, (at) => {
+            gl.uniform2f(at("u_origin"), column * held.side, row * held.side)
+            gl.uniform2f(at("u_a"), a.x, a.y)
+            gl.uniform2f(at("u_b"), b.x, b.y)
+            gl.uniform1f(at("u_reach"), reach)
+            gl.uniform1f(at("u_traces"), tracesAt(opacity))
+            gl.uniform1i(at("u_lines"), last)
+            gl.uniform1i(at("u_old"), 0)
+            gl.uniform1i(at("u_dry"), 1)
+            gl.uniform1i(at("u_dryBefore"), 2)
+          })
+        // The spare takes these cells too.
+        const { stale } = held
+        if (stale) held.stale = { x0: Math.min(stale.x0, x0), y0: Math.min(stale.y0, y0), x1: Math.max(stale.x1, x1), y1: Math.max(stale.y1, y1) }
+      })
+    })
   // A picture on the GPU, rows from the bottom, goes into the cells of the
   // tiles, rows from the top: its paint, or its dry lines, or paint that covers them.
   const soaks = (parts, raster) =>
@@ -1052,7 +1136,7 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
       })
       gl.disable(gl.BLEND)
     })
-  return { makes, copies, reads, writes, texel, bytes, sends, brush, peeks, dabs, wipes, soaks, held: undefined }
+  return { makes, copies, reads, writes, texel, bytes, sends, brush, peeks, dabs, wipes, moistens, soaks, held: undefined }
 }`)
 
 /** The texture of a tile's cells, and of its dry lines, if it has some. */

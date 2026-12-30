@@ -112,12 +112,12 @@ type settings = {
   /** On dry paper, the pen paints with `brushName`, ink or the pencil. Else it
    * draws vector lines. On wet paper, the brush is gouache. */
   brushOn: bool,
-  /** The finger mode: a finger draws as the pen. Off, a finger scrolls, and
-   * only moves the tray. */
+  /** The finger mode, off until the person turns it on: a finger draws until a
+   * pen comes (`penMet`), and then smudges while the pen paints. Off, a finger
+   * scrolls, and only moves the tray. */
   finger: bool,
-  /** The person chose the finger mode with its switch: a mobile host then
-   * keeps their choice, and else starts with the finger. */
-  fingerChosen: bool,
+  /** A pen touched the pad once: the device has one. A mouse is no pen. */
+  penMet: bool,
   /** The person chose the switch "zoom" (`screenWidth`): a mobile host then
    * keeps their choice, and else starts with it on. */
   zoomChosen: bool,
@@ -177,7 +177,7 @@ let defaults = {
   brushName: "gouache",
   brushOn: false,
   finger: false,
-  fingerChosen: false,
+  penMet: false,
   zoomChosen: false,
   zoomWell: false,
   boardOpen: false,

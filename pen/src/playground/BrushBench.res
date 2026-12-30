@@ -1177,6 +1177,7 @@ let start = {
     smudge: 0.,
     rim: 0.,
     smudges: false,
+    grained: false,
     cell: 1.,
   },
   start: 1.,

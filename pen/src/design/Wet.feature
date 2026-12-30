@@ -647,6 +647,113 @@ Feature: Wet paper
     Then the paper at (92,40) holds 1 of paint
     And the paper is bare at (70,40)
 
+  # The pen draws and the finger smudges (Anna, 2026-12-30): with the finger mode on, and
+  # after a pencil came. The finger smudges as gouache, whatever the pen paints with:
+  # the paint of ink and of the pencil goes into the wet paper first. The brush of the pen
+  # keeps its color, its load and its style. The first 6 px of the finger smudge nothing, so
+  # a tap still shows and hides the tray. A finger that rests loads nothing. The lines of the
+  # pencil are dry for the brush of the pen. The finger takes a part of them, spreads it and
+  # leaves traces, as on graphite. Refused: lines that stay dry for the finger too, and lines
+  # that blur as gouache.
+
+  Scenario: The finger smudges while the pen paints, and the pen keeps its brush
+    Given a pad where the finger draws
+    And a pencil came to the pad
+    And the setting "width" is 32
+    And the pen tapped the "red" well
+    And the pen drew through "(100,40) (200,40)"
+    And the pen tapped the "blue" well
+    When one finger draws through "(40,40) (150,40)"
+    Then the paper at (92,40) holds between 0.3 and 0.95 of paint
+    And the paper holds the color of the "red" well at (180,40)
+    And the brush holds the color of the "blue" well with a full load
+    And the brush drops "half" after a stroke
+    And the paint button shows "gouache"
+    When the pen draws through "(40,120) (100,120)"
+    Then the paper holds the color of the "blue" well at (70,120)
+
+  Scenario: The finger smudges with its own size, whatever the width of the pen
+    Given a pad where the finger draws
+    And a pencil came to the pad
+    And the setting "width" is 32
+    And the pen tapped the "red" well
+    And the pen drew through "(100,40) (200,40)"
+    And the setting "width" is 2
+    When one finger draws through "(150,-40) (150,100)"
+    Then the paper at (137,60) holds between 0.01 and 0.95 of paint
+    And the paper is bare at (120,60)
+
+  Scenario: Undo takes back what the finger smudged
+    Given a pad where the finger draws
+    And a pencil came to the pad
+    And the setting "width" is 32
+    And the pen tapped the "red" well
+    And the pen drew through "(100,40) (200,40)"
+    When one finger draws through "(40,40) (150,40)"
+    And the pen taps the tool "undo"
+    Then the paper at (92,40) holds 1 of paint
+    And the paper is bare at (70,40)
+
+  Scenario: A finger tap smudges nothing, and shows or hides the tray
+    Given a pad where the finger draws
+    And a pencil came to the pad
+    When one finger taps (60,60)
+    Then the tray hides or shows
+    And the pad can undo "nothing"
+
+  Scenario: A palm smudges nothing while the pen writes
+    Given a pad where the finger draws
+    And a pencil came to the pad
+    And the setting "width" is 32
+    And the pen tapped the "red" well
+    And the pen drew through "(100,40) (200,40)"
+    When the pen writes at (300,200), and a palm slides through "(40,40) (150,40)"
+    Then the paper at (92,40) holds 1 of paint
+
+  Scenario: The finger smudges the line of the pencil, and the pen keeps the pencil
+    Given a pad where the finger draws
+    And a pencil came to the pad
+    And the pen took the brush "pencil"
+    And the pen drew through "(10,30) (60,30)"
+    When one finger draws through "(30,10) (30,50)"
+    Then the paint of the brush is bare at (15,30)
+    And the dry line at (30,30) shows by 0.45
+    And the paper at (30,30) holds between 0.05 and 0.95 of paint
+    And the dry line at (57,30) shows by 1
+    And the paint button shows "pencil"
+    When the pen draws through "(10,60) (60,60)"
+    Then the brush holds 1 line of "pencil"
+
+  Scenario: The smudge of the pencil moves its dry line
+    Given a pad where the finger draws
+    And the pen took the brush "pencil"
+    And the pen drew through "(10,30) (60,30)"
+    And the pen taps the paint button
+    When the pen draws through "(30,10) (30,50)"
+    Then the dry line at (30,30) shows by 0.45
+    And the dry line at (15,30) shows by 1
+    When the pen taps the paint button
+    And the pen draws through "(10,60) (60,60)"
+    Then the brush holds 1 line of "pencil"
+
+  Scenario: Undo gives back the dry line that the finger smudged
+    Given a pad where the finger draws
+    And a pencil came to the pad
+    And the pen took the brush "pencil"
+    And the pen drew through "(10,30) (60,30)"
+    When one finger draws through "(30,10) (30,50)"
+    And the pen taps the tool "undo"
+    Then the dry line at (30,30) shows by 1
+
+  Scenario: Two fingers leave the line of the pencil as it is
+    Given a pad where the finger draws
+    And a pencil came to the pad
+    And the pen took the brush "pencil"
+    And the pen drew through "(10,30) (60,30)"
+    When one finger draws through "(30,10) (30,30) (30,50)", and a second one comes after 100 ms
+    Then the brush holds 1 line of "pencil"
+    And the paint of the brush shows at (30,30)
+
   # Over paint, a brush that mixes is wet at 100%: it takes the paint and lays it
   # farther on. It gets drier with the opacity, down to 50% (Anna, 2026-12-26).
   # Refused: a dry brush at each opacity.

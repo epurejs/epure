@@ -170,8 +170,9 @@ Feature: Tray
   Refused: a second eraser in the brush options, useless beside the one of
   the bar.
 
-  The finger switches the finger mode. On, a finger draws as the pen does,
-  as with the host's option `finger`, and acts on the tray as the pen. Off,
+  The finger switches the finger mode, off until the person turns it on. On,
+  a finger smudges while the pen paints, or draws until a pen comes (see
+  Gestures), and acts on the tray as the pen. Off,
   the pen mode: a finger scrolls and zooms the page, and on the tray it only
   moves the tray: on a well, an option, the handle or the bar, it acts on
   nothing. The four buttons of the bar are the exception: a finger taps
@@ -179,8 +180,8 @@ Feature: Tray
   presses it for the ring of a phone, 1.5 times larger with its dot and
   drop, dials the line and taps it for the brush options, and taps the
   eraser on and off. The handle of the board answers a finger too: a tap
-  opens or closes the board, and a drag sizes it. The device keeps the switch, as what the pen holds. The host's
-  options `finger` and `mobile` turn it on at the start. The tray is the
+  opens or closes the board, and a drag sizes it. The device keeps the switch, as what the pen holds. No option of the host
+  turns it on; on a phone, it is always on. The tray is the
   same: the color and the line open their rows, as with the pen.
   Refused: the croquis's rules for the finger, the ring in the middle of the
   window at a tap on the color, the sheet at a tap on the line and the ring
@@ -432,7 +433,7 @@ Feature: Tray
   lies up, and the thin dot just above the finger is the point
   that selects. The ring of the color button lies so the finger reaches the
   ring and the square, with the dot as near to its color as it can. The
-  rules of the croquis's phone page stay with the host's option `finger`.
+  rules of the croquis's phone page come with `mobile`.
   Refused: another design for the finger: the mobile tray is the iPad's.
   Refused: the pen mode at the start of a phone, where a finger only moved
   a tray that cannot move. Refused: the finger switch on a phone: a tap on
@@ -831,7 +832,7 @@ Feature: Tray
 
   Scenario: The paint options hold the most used first, then the palette, the paper, the rows and the number
     When the pen taps the color button
-    Then the paint options hold "pick, finger, palette, paper, rows, number"
+    Then the paint options hold "pick, finger, rotate, palette, paper, rows, number"
 
   Scenario: For a right hand, the most used stand at the left and the number at the far right
     When the pen taps the color button
@@ -848,7 +849,7 @@ Feature: Tray
   Scenario: With the theme, the paint options fill one line of seven
     Given the host gives the theme switch
     When the pen taps the color button
-    Then the paint options hold "pick, theme, finger, palette, paper, rows, number"
+    Then the paint options hold "pick, finger, rotate, palette, paper, rows, number"
     And the option "number" is in column 7 of line 1 of the options
 
   # The paper options
@@ -857,7 +858,7 @@ Feature: Tray
     Given the pen opened the paint options
     When the pen taps the option "paper"
     Then the paper options are open
-    And the paper options hold "paper color, pages, rotate, clear paper, no guides, lines, squares, no margin, normal margin, wide margin, 5 mm, 7 mm, 8 mm, 12 mm, 16 mm, mm"
+    And the paper options hold "paper color, pages, clear paper, no guides, lines, squares, no margin, normal margin, wide margin, 5 mm, 7 mm, 8 mm, 12 mm, 16 mm, mm"
 
   Scenario: With a paper color, a tap on the filled sheet is a tap on the paper
     Given the desk color is set to "#ffe0a0ff"
@@ -872,12 +873,12 @@ Feature: Tray
   Scenario: Over the images of a PDF, the paper options hold no page
     Given the host lays the images of a PDF
     And the pen opened the paper options
-    Then the paper options hold "paper color, rotate, clear paper"
+    Then the paper options hold "paper color, clear paper"
 
   Scenario: With the pages on, the color is the color of the pages
     Given the pen opened the paper options
     When the pen taps the option "pages"
-    Then the paper options hold "page color, pages, rotate, clear paper, no guides, lines, squares, no margin, normal margin, wide margin, 5 mm, 7 mm, 8 mm, 12 mm, 16 mm, mm"
+    Then the paper options hold "page color, pages, clear paper, no guides, lines, squares, no margin, normal margin, wide margin, 5 mm, 7 mm, 8 mm, 12 mm, 16 mm, mm"
 
   Scenario: With the pages on, the clear sign gives the pages their first color, and keeps the desk
     Given the desk color is set to "#2f353dff"
@@ -1048,8 +1049,10 @@ Feature: Tray
     Then the pen's drop is "empty"
     And the paint button shows "gouache smudge"
 
-  Scenario: The pencil has no smudge
+  Scenario: The pencil has its smudge too
     Given the pen took the style "pencil"
+    When the pen taps the option "paint"
+    Then the paint button shows "pencil smudge"
     When the pen taps the option "paint"
     Then the paint button shows "pencil"
 
@@ -1109,10 +1112,6 @@ Feature: Tray
     When the host loads the pad again from its settings
     Then the finger mode is on
     And the device keeps the field "finger"
-
-  Scenario: The host's option finger turns the finger mode on
-    Given a pad where the finger draws
-    Then the finger mode is on
 
   Scenario: In finger mode, a finger tap on a well gives it to the pen
     Given the finger mode is turned on
@@ -1736,10 +1735,10 @@ Feature: Tray
     When the pen takes the style "smudge"
     Then the paint button shows "ink smudge"
 
-  Scenario: After the pencil, the smudge is the one of gouache
+  Scenario: After the pencil, the smudge is the one of the pencil
     Given the pen took the style "pencil"
     When the pen takes the style "smudge"
-    Then the paint button shows "gouache smudge"
+    Then the paint button shows "pencil smudge"
 
   Scenario: A tap after the smudge paints with the same brush
     Given the pen took the style "ink"
@@ -1958,7 +1957,7 @@ Feature: Tray
   Scenario: Mobile, the paint options show neither the fill nor wet paper: they lie in the bar
     Given a mobile pad in a window of 390 by 844
     When a finger taps the color button
-    Then the paint options hold "pick, palette, paper, rows, number"
+    Then the paint options hold "pick, rotate, palette, paper, rows, number"
 
   Scenario: Mobile, the tray is the floating one, 1.4 times larger
     Given a mobile pad in a window of 390 by 844
@@ -4627,7 +4626,7 @@ Feature: Tray
 
   Scenario: The device keeps what the pen holds now and its own setup
     When the pen taps the "red" well
-    Then the device keeps "color, width, opacity, pressure, tool, gravity, finger, fingerChosen, screenWidth, zoomChosen, boardOpen, tray, trayHidden"
+    Then the device keeps "color, width, opacity, pressure, tool, gravity, finger, penMet, screenWidth, zoomChosen, boardOpen, tray, trayHidden"
 
   Scenario: The rows, the drop and the paper of another device come, and the pen stays
     Given the pen's pressure is set "off"

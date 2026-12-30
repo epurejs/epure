@@ -1,6 +1,7 @@
 ---
 title: The pen draws and the finger smudges
 tags: pen
+order: -18
 wip: the-pen-draws-and-the-finger-smudges.md
 ---
 

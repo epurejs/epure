@@ -47,7 +47,7 @@ given("a blank pad", ({step}) => {
 
   // With `finger`: a new pad, with the strokes of the one before.
   step("a pad where the finger draws", () => {
-    let next = Pad.make(~finger=true)
+    let next = Pad.make(~settings=?Fixture.withFinger(None))
     next.loads(pad.contents.strokes)
     pad := next
   })
@@ -62,11 +62,8 @@ given("a blank pad", ({step}) => {
     pad.contents.takes(Down(at))
     pad.contents.takes(Up(at))
   })
-  step("the person turned the finger mode on again", () =>
-    pad.contents.sets({...pad.contents.settings, finger: true, fingerChosen: true})
-  )
   step("the page opens again with its settings", () =>
-    pad := Pad.make(~finger=true, ~settings=pad.contents.settings->JSON.stringifyAny->Option.getOrThrow->JSON.parseOrThrow)
+    pad := Pad.make(~settings=pad.contents.settings->JSON.stringifyAny->Option.getOrThrow->JSON.parseOrThrow)
   )
   step("the finger mode is {string}", state => expect(pad.contents.finger).toBe(state == "on"))
   step("the pen drew a stroke {string} in {string} with the width {number} at {number}% through {string}", (
@@ -367,6 +364,16 @@ given("a blank pad", ({step}) => {
   )
   step("the selection is {string}", names =>
     expect(pad.contents.selection->Array.map(nameOf)->Array.join(" ")).toBe(names)
+  )
+  step("something is selected", () => expect(pad.contents.selection).not.toEqual([]))
+  step("one finger {string}", does =>
+    expect(
+      switch Pad.fingerDoes(pad.contents) {
+      | Moves => "selects"
+      | Draws => "draws"
+      | Smudges => "smudges"
+      },
+    ).toBe(does)
   )
   step("nothing is selected", () => expect(pad.contents.selection).toEqual([]))
   step("the tray shows", () => expect(pad.contents.trayHidden).toBe(false))

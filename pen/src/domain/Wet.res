@@ -21,7 +21,8 @@
 // The pencil is dry (Anna, 2026-12-24: gouache took its color as if it was
 // paint). A tile keeps its lines in a picture of their own, `dry`, over the
 // paint. A brush takes nothing from it: the paint that the brush lays covers
-// it, by the share that each touch lays.
+// it, by the share that each touch lays. Only a finger smudges it: the lines under
+// the finger become paint first (Anna, 2026-12-30).
 //
 // The rules here run on the CPU, and the scenarios check them. A view may
 // give the paper an `engine` that runs the same rules on the GPU: each tile
@@ -111,6 +112,8 @@ type dab = {
   nib: Nib.t,
   /** The brush is the smudge: see `Tune.clearing`. */
   smudges: bool,
+  /** With the grain of the paper: see `Tune.grainAt`. */
+  grained: bool,
   within: sheet,
   /** The line along which the brush goes, with no sense: its lanes lie across
    * it. The dot of a pen that does not move has none. */
@@ -119,6 +122,8 @@ type dab = {
   tiles: array<under>,
   /** The brush may mix: see `Tune.lanes`. */
   laned: bool,
+  /** The brush covers no dry line: see `moistens`. */
+  moist: bool,
 }
 
 type wipe = {parts: array<part>, a: spot, b: spot, reach: float, opacity: float}
@@ -143,6 +148,8 @@ type rec engine = {
   /** The touches of a piece of a stroke, in their order. */
   dabs: array<dab> => unit,
   wipes: wipe => unit,
+  /** The dry lines in the band become paint: `moistens`. */
+  moistens: wipe => unit,
   /** A picture on the GPU soaks into these parts of tiles. */
   soaks: (array<part>, raster) => unit,
   /** The brush that the last stroke answered: the GPU holds it. */
@@ -727,7 +734,7 @@ let gathered = (brush: brush): brush =>
  * across its `axis`. Bare paper counts as paint with an amount of 0. Refused: a
  * smudge that drags each cell under it, in place of a smudge that works well on
  * ink. */
-let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~nib=Nib.round, ~ahead=p, ~from=p, ~way: option<spot>=?, ~axis: option<spot>=?, ~cost, ~opacity, ~mode=0, ~model: Tune.model=Tune.model, ~within=?, ~before=kept) => {
+let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~nib=Nib.round, ~ahead=p, ~from=p, ~way: option<spot>=?, ~axis: option<spot>=?, ~cost, ~opacity, ~mode=0, ~model: Tune.model=Tune.model, ~moist=false, ~within=?, ~before=kept) => {
   let r = Math.max(radius, thinnest)
   let model = {...model, rim: Tune.rimAt(model.rim, ~radius=r)}
   let {fill, pick, ink} = model
@@ -909,6 +916,7 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~nib=Nib.round
               (had >= trace || curves || mixes ? Math.min(1., ink *. Tune.lays(~shape, ~fill, ~load, ~d, ~opacity)) : 1.) *.
               opacity *.
               mix(1., step, s) *.
+              (model.grained ? Tune.grainAt(~x=Int.toFloat(cx), ~y=Int.toFloat(cy)) : 1.) *.
               Mix.share(mode, ~x=Int.toFloat(cx), ~y=Int.toFloat(cy))
             // With the rim, the fresh paint of the band, and the mix of the
             // disc over the paint the cell had, as one share of the paint.
@@ -936,7 +944,7 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~nib=Nib.round
             let mixed = had < trace ? paint : amount < trace ? colorOf(tile, index) : Board.blend(colorOf(tile, index), paint, k /. amount)
             let current = colorOf(tile, index)
             let (mixed, amount) = capped(mixed, amount, ~had, ~paint, ~old, ~opacity=curves ? opacity *. profile : opacity, ~current)
-            if tile.dry != None {
+            if tile.dry != None && !moist {
               // Where the ground was bare, the band covers the lines as it
               // covers the paper: the soft edge of the disc left them in
               // streaks (Anna, 2026-12-25). Where the line fades, it covers
@@ -1069,6 +1077,76 @@ let axisAfter = (axis: option<spot>, from: spot, p: spot, ~radius): option<spot>
  * lost what it took from the paper). */
 let same = (held: brush, brush: brush) => held.load == brush.load && held.color == brush.color && held.amount == brush.amount
 
+/** The paint of a cell with its dry lines over it, as one color: for
+ * the text, which keeps no picture, and for a finger that smudges them. */
+let flat = (tile: tile, index): (Color.t, float) => {
+  let (color, amount) = (colorOf(tile, index), amountOf(tile, index))
+  switch tile.dry {
+  | Some({pixels}) if dried(tile, index) => {
+      let at = k => pixels->byte(4 * index + k)
+      let alpha = at(3)
+      let cover = Int.toFloat(alpha) /. 255.
+      let whole = cover +. amount *. (1. -. cover)
+      let one = k => Math.Int.min(255, at(k) * 255 / alpha)
+      let line = Color.ofBytes(one(0), one(1), one(2))
+      (amount < trace ? line : Board.blend(color, line, cover /. whole), whole)
+    }
+  | _ => (color, amount)
+  }
+}
+
+/** A part of the dry lines in the band from a to b becomes paint of their cells, that the
+ * finger then smudges (Anna, 2026-12-30). The whole stroke leaves `Tune.traces` of each line
+ * as it was in `before`. In cells. */
+let moistens = (paper: t, kept: patch, a: spot, b: spot, ~reach, ~opacity, ~before) => {
+  let left = floor(Math.min(a.x, b.x) -. reach)
+  let top = floor(Math.min(a.y, b.y) -. reach)
+  let right = Math.ceil(Math.max(a.x, b.x) +. reach)->Float.toInt
+  let bottom = Math.ceil(Math.max(a.y, b.y) +. reach)->Float.toInt
+  switch paper.engine.contents {
+  | Some(engine) =>
+    engine.moistens({
+      parts: gpuParts(paper, engine, kept, left, top, right, bottom, ~existing=true, ~before),
+      a,
+      b,
+      reach,
+      opacity,
+    })
+  | None =>
+    for cy in top to bottom {
+      for cx in left to right {
+        let there = cellAt(paper, cx, cy)->Option.mapOr(false, ((tile, index)) => dried(tile, index))
+        if there && Board.toSegment({x: Int.toFloat(cx) +. 0.5, y: Int.toFloat(cy) +. 0.5}, a, b) <= reach {
+          let (tile, index) = writable(paper, kept, cx, cy, ~before)
+          tile.dry->Option.forEach(({pixels}) => {
+            let old = switch tileBefore(before, tile) {
+            | Some({dry: Some(dry)}) => dry.pixels
+            | _ => pixels
+            }
+            let at = k => 4 * index + k
+            let had = Int.toFloat(pixels->byte(at(3))) /. 255.
+            let one = k => Math.Int.min(255, pixels->byte(at(k)) * 255 / pixels->byte(at(3)))
+            let line = Color.ofBytes(one(0), one(1), one(2))
+            for k in 0 to 3 {
+              let trace = Math.floor(Int.toFloat(old->byte(at(k))) *. Tune.tracesAt(opacity) +. 0.001)->Float.toInt
+              pixels->setByte(at(k), Math.Int.min(pixels->byte(at(k)), trace))
+            }
+            let left = Int.toFloat(pixels->byte(at(3))) /. 255.
+            let gives = left >= 1. ? 0. : Tune.spreads *. (had -. left) /. (1. -. left)
+            if gives > 0. {
+              let (color, amount) = (colorOf(tile, index), amountOf(tile, index))
+              let whole = gives +. amount *. (1. -. gives)
+              sets(tile, index, amount < trace ? line : Board.blend(color, line, gives /. whole), whole)
+            } else {
+              changes(tile)
+            }
+          })
+        }
+      }
+    }
+  }
+}
+
 /** The brush from a to b, its radius going from `radii`'s first to its
  * second, all in pad units, with a touch every third of the radius and at least
  * every half cell. A dot takes six touches, so it is as strong as a line, and costs as
@@ -1077,8 +1155,9 @@ let same = (held: brush, brush: brush) => held.load == brush.load && held.color 
  * `before` holds the tiles as they were before the whole stroke, for its
  * opacity: by default the patch, when the patch holds that stroke alone.
  * With an engine, the GPU lays the touches and keeps the brush: the answer
- * holds the load the touches spent, and `settled` reads the brush back. */
-let stroke = (paper: t, kept: patch, brush: brush, a: spot, b: spot, ~radii, ~nib=Nib.round, ~opacity, ~mode=0, ~model: Tune.model=Tune.model, ~dries=true, ~within=?, ~before=kept) => {
+ * holds the load the touches spent, and `settled` reads the brush back. With `moist`, it
+ * smudges the dry lines too. */
+let stroke = (paper: t, kept: patch, brush: brush, a: spot, b: spot, ~radii, ~nib=Nib.round, ~opacity, ~mode=0, ~model: Tune.model=Tune.model, ~dries=true, ~moist=false, ~within=?, ~before=kept) => {
   let {shape, fill, pick, rim} = model
   let units = Math.hypot(b.x -. a.x, b.y -. a.y)
   // A wide brush spends less of its load for the same way.
@@ -1097,6 +1176,9 @@ let stroke = (paper: t, kept: patch, brush: brush, a: spot, b: spot, ~radii, ~ni
   let at = t => ({x: mix(a.x, b.x, t), y: mix(a.y, b.y, t)}: spot)
   let way: option<spot> = length > 0. ? Some({x: (b.x -. a.x) /. length, y: (b.y -. a.y) /. length}) : None
   let axis = ref(brush.axis)
+  if moist {
+    moistens(paper, kept, a, b, ~reach=Math.max(first, last) *. nib.reach +. 2., ~opacity, ~before)
+  }
   switch paper.engine.contents {
   | None => {
       let brush = ref(brush)
@@ -1105,7 +1187,7 @@ let stroke = (paper: t, kept: patch, brush: brush, a: spot, b: spot, ~radii, ~ni
         let radius = mix(first, last, t)
         let from = at(Int.toFloat(k - 1) /. Int.toFloat(count))
         axis := axisAfter(axis.contents, from, at(t), ~radius)
-        brush := dab(paper, kept, brush.contents, at(t), ~radius, ~nib, ~way?, ~axis=?(way == None ? None : axis.contents), ~ahead=at(t +. front *. (radius +. 1.)), ~from, ~cost=costAt(count, t), ~opacity, ~mode, ~model, ~within?, ~before)
+        brush := dab(paper, kept, brush.contents, at(t), ~radius, ~nib, ~way?, ~axis=?(way == None ? None : axis.contents), ~ahead=at(t +. front *. (radius +. 1.)), ~from, ~cost=costAt(count, t), ~opacity, ~mode, ~model, ~moist, ~within?, ~before)
       }
       {...brush.contents, axis: ?axis.contents}
     }
@@ -1151,7 +1233,7 @@ let stroke = (paper: t, kept: patch, brush: brush, a: spot, b: spot, ~radii, ~ni
           Math.ceil(Math.max(p.y, from.y) +. far)->Float.toInt + 1,
           ~before,
         )
-        touches->Array.push({parts, p, from, radius, cost: costAt(count, t), opacity, mode, shape, fill, pick, rim, nib, smudges: model.smudges, within, axis: line, tiles, laned})
+        touches->Array.push({parts, p, from, radius, cost: costAt(count, t), opacity, mode, shape, fill, pick, rim, nib, smudges: model.smudges, grained: model.grained, within, axis: line, tiles, laned, moist})
       }
       engine.dabs(touches)
       let answer = {...brush, load: left, axis: ?axis.contents}
@@ -1674,24 +1756,6 @@ let bounds = (paper: t): option<Ink.bounds> =>
 let chroma = 0.4
 
 let toByte = value => Math.round(Math.max(0., Math.min(1., value)) *. 255.)->Float.toInt
-
-/** The paint of a cell with its dry lines over it, as one color: the text
- * keeps no picture. */
-let flat = (tile: tile, index): (Color.t, float) => {
-  let (color, amount) = (colorOf(tile, index), amountOf(tile, index))
-  switch tile.dry {
-  | Some({pixels}) if dried(tile, index) => {
-      let at = k => pixels->byte(4 * index + k)
-      let alpha = at(3)
-      let cover = Int.toFloat(alpha) /. 255.
-      let whole = cover +. amount *. (1. -. cover)
-      let one = k => Math.Int.min(255, at(k) * 255 / alpha)
-      let line = Color.ofBytes(one(0), one(1), one(2))
-      (amount < trace ? line : Board.blend(color, line, cover /. whole), whole)
-    }
-  | _ => (color, amount)
-  }
-}
 
 let tileText = (tile: tile) => {
   cpu(tile)

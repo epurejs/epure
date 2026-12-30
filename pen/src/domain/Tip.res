@@ -28,12 +28,14 @@
 
 //
 // The pencil draws over the paint and takes none of it (Anna, 2026-12-24: a
-// brush as Procreate makes them). A stroke first covers a mask, where a cell
-// keeps its largest cover, then the paint goes over the paper as it was before
-// the stroke, once: a line that crosses itself keeps one tone. The tip sweeps
+// brush as Procreate makes them). A stroke first covers a mask, then the paint goes over
+// the paper as it was before the stroke, once. The mask counts the passes of the tip: a
+// pencil that goes up and down on one place ends black at 100%, with no pressure too, and at the opacity
+// of the pen under it. Refused: one tone for a line that crosses itself
+// (Anna, 2026-12-30). The tip sweeps
 // the line with no gap, so it needs no stamps and leaves no beads. Two textures
 // make its cover (Anna, 2026-12-24): the grain of the paper, which stays in
-// place under all the lines, and a chance of the pen, new for each line. The
+// place under all the lines, and a chance of the pen, new for each line and along it. The
 // tip presses less at its side, so the textures break the edge: a clean edge
 // looked like paint. A hard pressure keeps some of the hollows.
 
@@ -67,16 +69,22 @@ type tips = {
   hardness: float,
   /** How much the hollows of the paper show under a light pressure. */
   grain: float,
-  /** The chance of the pen: its share of the texture, and how much it eats
-   * the edge of the line. */
+  /** How much the chance of the pen eats the edge of the line. */
   loose: float,
-  /** The width at no pressure, as a share of the width of the pen. */
+  /** The share of the pen in the texture, over that of the paper. The texture of the
+   * paper stays in place: with 60% of it, a pencil that went up and down showed the paper as
+   * a coin under a sheet (Anna, 2026-12-30). */
+  own: float,
+  /** The width at no pressure, as a share of the width of the pen. Refused for the pencil:
+   * 0.15, so thin at a light touch and so wide at a hard one (Anna, 2026-12-30). */
   thin: float,
   /** The flow that no pressure takes away. */
   fade: float,
   /** The noise of the pressure, over the pressure itself, and its length in pad
    * units. A hand never presses the same twice, so lines on one spot fill the
-   * hollows of the paper one after the other, and end black (Anna, 2026-12-26). */
+   * hollows of the paper one after the other, and end black (Anna, 2026-12-26).
+   * Refused: 0.7 for the pencil, whose dark and light parts looked like Morse code
+   * (Anna, 2026-12-30). */
   bump: float,
   wave: float,
 }
@@ -135,9 +143,13 @@ let pieces = (points: array<point>) => {
  * one (Anna, 2026-12-24). */
 let fullFlow = 3.2
 
-/** The pressure of a line with no pressure, as a finger's, over the normal
- * one: the middle of a hand, not the full flow (Anna, 2026-12-24). */
+/** The pressure that gives the width of the pen, over the normal one: the middle of a
+ * hand (Anna, 2026-12-24). */
 let middleForce = 1.8
+
+/** The pressure of a line that feels none, as a mouse's, for its flow. Refused: 1.8, the
+ * middle of a hand, which was too dark (Anna, 2026-12-30). */
+let calmForce = 1.3
 
 /** The width, over that of the pen, and the flow of a tip where the pen
  * presses `force` times the normal pressure. The middle pressure gives the
@@ -172,7 +184,7 @@ let pointsOf = (raw: array<Ink.point>, settings: Ink.settings, ~scale=1, ~tips: 
         (settings.width *. share, flow)
       }
     | Some(tips) => {
-        let (_, flow) = pressedTip(tips, ~force=middleForce)
+        let (_, flow) = pressedTip(tips, ~force=calmForce)
         (width, flow)
       }
     | None => (width, 1.)
@@ -214,7 +226,7 @@ type rule = {moves?: moves, tips?: tips}
 let ruleOf = kind =>
   switch kind {
   | Ink => {moves: {mixes: 2.5, full: 0.8, fills: 0.25, reach: 2600., takes: 0.45}}
-  | Pencil => {tips: {hardness: 0.5, grain: 1., loose: 0.4, thin: 0.15, fade: 0.9, bump: 0.7, wave: 6.}}
+  | Pencil => {tips: {hardness: 0.1, grain: 1., loose: 0.3, own: 0.85, thin: 0.7, fade: 0.9, bump: 0.1, wave: 6.}}
   }
 
 /** How a line starts. */

@@ -30,18 +30,21 @@ Feature: Gestures
   not want a new color. The touch of the pen on the page clears it at once,
   and draws nothing until the next touch, with every tool.
 
-  A host can give the option `finger`. With it, one finger draws as the
-  pen does, and two fingers pan and zoom. A finger then never scrolls,
+  The finger mode is off until the person turns it on, and the device keeps
+  it. No option of the host turns it on. With it, and until a pencil comes,
+  one finger draws as the pen does, and two fingers pan and zoom. A finger then never scrolls,
   circles or drags the tray. A second finger within 250 ms of the first
   touch takes the stroke of the first back, since it was the start of a
   pinch. A later second finger ends the stroke, and the stroke stays. The
-  pencil still writes. Without the option, a finger never draws.
+  pencil still writes. Without the mode, a finger never draws. A phone has
+  no pencil: its finger always draws.
   No page can ask if a tablet has a pencil. So the first touch of a pencil,
-  not of a mouse, turns the pen mode on, and the device starts in it from
-  then on. The finger switch gives the finger back, and the pencil then
-  changes nothing. A phone keeps the finger (Anna, 2026-12-25).
+  not of a mouse, tells it, and the device remembers it. The finger then
+  smudges while the pencil paints, see Wet, and selects while the pencil
+  draws vector lines (Anna, 2026-12-30). Refused: the first touch of a pencil
+  turns the finger mode off (Anna, 2026-12-25).
 
-  With the option `finger`, a finger that stays still for 330 ms on dry
+  While the finger draws, one that stays still for 330 ms on dry
   paper, within 6 px, takes its dot back and picks. On a line, the
   topmost one, it gives the pen only the color of the line: the pen keeps
   its width and its opacity. Bare paper gives nothing. The finger then
@@ -250,23 +253,33 @@ Feature: Gestures
     When the pen draws on the screen through (300,300) and (400,300)
     Then the pad has 2 strokes
 
-  Scenario: The first touch of a pencil turns the pen mode on, and the device keeps it
-    Given a pad where the finger draws
-    When a pencil touches the tablet at (300,300) and lifts
-    Then the finger mode is "off"
-    When the page opens again with its settings
-    Then the finger mode is "off"
+  # The finger mode and the pen (Anna, 2026-12-30)
 
-  Scenario: The pencil leaves the finger mode that the person chose
+  Scenario: After a pencil came, the finger draws no more
     Given a pad where the finger draws
-    And the person turned the finger mode on again
     When a pencil touches the tablet at (300,300) and lifts
     Then the finger mode is "on"
+    And one finger "selects"
+    When the page opens again with its settings
+    Then the finger mode is "on"
+    And one finger "selects"
 
-  Scenario: A mouse does not turn the pen mode on
+  Scenario: A mouse is no pencil
     Given a pad where the finger draws
     When a mouse clicks at (300,300)
-    Then the finger mode is "on"
+    Then one finger "draws"
+
+  Scenario: With the finger mode off, the finger selects after a pencil or with none
+    Then one finger "selects"
+    When a pencil touches the tablet at (300,300) and lifts
+    Then one finger "selects"
+
+  Scenario: With vector lines, the finger selects
+    Given a pad where the finger draws
+    And a pencil touches the tablet at (500,500) and lifts
+    When one finger circles through "50,50 250,50 250,150 50,150 50,60"
+    Then the pad has 2 strokes
+    And something is selected
 
   # With the finger, a still finger picks a color
 

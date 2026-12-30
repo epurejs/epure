@@ -1,5 +1,5 @@
-// The pen of the chat page: the pen with the host option `finger`, so one finger
-// draws, and on a phone `mobile`, so the tray is docked at the bottom with the
+// The pen of the chat page: on a phone, `mobile`, so one finger
+// draws and the tray is docked at the bottom with the
 // board under it. On an iPad, the tray floats. It has wet paper, the gravity and the back guard. The check gives the image of
 // what the screen shows to the chat. It keeps its settings in the browser, under
 // the name of the phone page that it was.
@@ -118,7 +118,6 @@ let pad = Pad.make(
   ~onSettings=settings => Browser.stores(settingsKey, JSON.stringify(settings)),
   ~onTune=logsTune,
   ~onTrace=traces,
-  ~finger=true,
   ~mobile=onPhone,
   // The limits of morse, so its phone page tries them.
   ~start=onPhone ? 2. : 1.,

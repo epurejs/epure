@@ -341,7 +341,7 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
     buffer = gl.createBuffer()
     gl.bindVertexArray(lines)
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-    for (const [place, size, from] of [[0, 3, 0], [1, 1, 4], [2, 3, POINT], [3, 1, POINT + 4], [4, 1, POINT + 5]]) {
+    for (const [place, size, from] of [[0, 3, 0], [1, 1, 4], [2, 3, POINT], [3, 1, POINT + 4], [4, 1, POINT + 5], [5, 1, 3], [6, 1, POINT + 3]]) {
       gl.enableVertexAttribArray(place)
       gl.vertexAttribPointer(place, size, gl.FLOAT, false, 4 * POINT, 4 * from)
       gl.vertexAttribDivisor(place, 1)
@@ -474,7 +474,7 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
   const maskOf = (key) => {
     let mask = open.masks.get(key)
     if (!mask) {
-      mask = masks.pop() ?? target(gl.R8, sideOf())
+      mask = masks.pop() ?? target(gl.RGBA16F, sideOf())
       clears(mask)
       open.masks.set(key, mask)
     }
@@ -485,7 +485,17 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
     steps++
     const { tips } = rule
     const first = Math.max(0, next - 1)
-    let data = stroke.points.subarray(POINT * first, POINT * end)
+    // The pencil needs no time: its place holds the way of the pen, in textures. The
+    // texture becomes another one after a few widths of the tip.
+    let data = stroke.points.slice(POINT * first, POINT * end)
+    for (let i = 0; i < end - first; i++) {
+      const [k, at] = [POINT * i, first + i]
+      if (at > 0 && stroke.walks.length === at) {
+        const [a, b] = [pointAt(at - 1), pointAt(at)]
+        stroke.walks.push(stroke.walks[at - 1] + Math.hypot(b.x - a.x, b.y - a.y) / (12 + 3 * (a.r + b.r)))
+      }
+      data[k + 3] = stroke.walks[at]
+    }
     // A dot is a piece from a point to itself.
     if (end - first === 1) data = new Float32Array([...data, ...data])
     let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
@@ -527,6 +537,7 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
         nibs(sweep, 0)
         gl.uniform3f(sweep.at("u_look"), tips.hardness, tips.grain, tips.loose)
         gl.uniform2f(sweep.at("u_bump"), tips.bump, tips.wave)
+        gl.uniform1f(sweep.at("u_own"), tips.own)
         // The chance comes from the start of the line, so the same line is
         // the same at each drawing.
         gl.uniform2f(sweep.at("u_seed"), (Math.abs(stroke.points[0]) * 71.3) % 911, (Math.abs(stroke.points[1]) * 57.7) % 787)
@@ -535,7 +546,8 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
         gl.bindFramebuffer(gl.FRAMEBUFFER, mask.frame)
         gl.bindVertexArray(lines)
         gl.enable(gl.BLEND)
-        gl.blendEquation(gl.MAX)
+        gl.blendEquationSeparate(gl.MAX, gl.FUNC_ADD)
+        gl.blendFunc(gl.ONE, gl.ONE)
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, data.length / POINT - 1)
         gl.blendEquation(gl.FUNC_ADD)
         gl.disable(gl.BLEND)
@@ -654,7 +666,7 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
         if (tiles.size === 0) { kind = start.kind; setsCells(scale()) }
         rule = ruleOf(kind)
         allows = start.allows
-        stroke = { ...start, points: undefined, count: 0 }
+        stroke = { ...start, points: undefined, count: 0, walks: [0] }
         tip = undefined
         next = 0
         level = start.load

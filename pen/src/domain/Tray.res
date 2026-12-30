@@ -314,34 +314,35 @@ let penWell =
 let eraserWell = penWell + 1
 
 /** The paint options, the most used first, on the strong side: the
- * eyedropper, the theme when the host gives its switch, and the finger (Anna,
- * 2026-12-26: the brush options had no room for the shape). The fill and
+ * eyedropper, the finger (Anna, 2026-12-26: the brush options had no room for the
+ * shape), and on a phone the theme, when the host gives its switch. The fill and
  * wet paper lie in the bar, docked too, and an option shows only once
- * (Anna, 2026-12-22). The things set once stand apart, at the far end: the
- * ring or the hexagons, the paper, the rows of wells and the number of the
+ * (Anna, 2026-12-22). The others stand apart, at the far end: the
+ * switch that turns the paper (Anna, 2026-12-30: it goes on and off often, and was too far in the
+ * paper options), the ring or the hexagons, the paper, the rows of wells and the number of the
  * palette. A left hand mirrors them. They
  * always fit one line of seven. */
 let paintCells = (~themeSwitch, ~mobile=false): array<cell> => {
   let most = [
     Extra(Pick),
-    ...themeSwitch ? [Extra(Theme)] : [],
+    ...themeSwitch && mobile ? [Extra(Theme)] : [],
     // A phone has no pen: the finger mode is always on, with no switch.
     ...mobile ? [] : [Extra(Fingers)],
   ]
-  let once = [Extra(Palettes), Extra(Paper), Extra(Rows), Extra(Numbers)]
+  let once = [Extra(Rotate), Extra(Palettes), Extra(Paper), Extra(Rows), Extra(Numbers)]
   let free = perRow - Array.length(most) - Array.length(once)
   [...most, ...Array.make(~length=Math.Int.max(free, 0), Gap), ...once]
 }
 
 /** The paper options, under the paint options, in one line: the color, the pages
- * when the host lays no backdrop, the switch that turns the paper, and at the end the
+ * when the host lays no backdrop, the theme on a tablet when the host gives its switch, and at the end the
  * clearing of the color. The color is that of the pages while they show, and
  * of the paper else (Anna, 2026-12-28). Refused: two colors, of which one did
  * nothing with no pages. Two lines follow with the choices of the pages: the guides and
  * the margin, then the distances. */
-let paperCells = (~pages, ~on): array<cell> => {
+let paperCells = (~pages, ~on, ~themeSwitch=false): array<cell> => {
   let color = Well(pages && on ? pageSwatch : deskSwatch)
-  let first = pages ? [color, Extra(Sheets), Extra(Rotate)] : [color, Extra(Rotate)]
+  let first = [color, ...pages ? [Extra(Sheets)] : [], ...themeSwitch ? [Extra(Theme)] : []]
   [
     ...first,
     ...Array.make(~length=perRow - 1 - first->Array.length, Gap),
@@ -1048,7 +1049,7 @@ let helpOf = (cell: cell) =>
   | Extra(Hand) => ("Left or right hand", "Tap to turn the tray around for the hand that holds the pen.")
   | Extra(Fingers) => (
       "Draw with the finger",
-      "Tap so that your finger draws as the pen does. Tap again so that a finger only moves the page and the tray.",
+      "Tap so that your finger smudges the paint of the pen, or draws when you have no pen. Tap again so that a finger only moves and selects.",
     )
   | Extra(Sheets) => ("Pages", "Tap to show or hide pages under your drawing.")
   | Extra(Rotate) => (
@@ -2091,7 +2092,7 @@ let moves = (menu: menu, p: spot, context: context): menu => {
 
 // The machine.
 
-type pointer = {id: int, kind: Gesture.kind, x: float, y: float}
+type pointer = {id: int, kind: Gesture.kind, x: float, y: float, mouse?: bool}
 
 type event =
   | Down(pointer, cell)

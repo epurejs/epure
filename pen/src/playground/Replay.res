@@ -22,8 +22,7 @@ module Page = {
   let make = (~case: Case.t) => {
     let pad = React.useMemo0(() => {
       let pad = Pad.make(
-        ~settings=?case.settings,
-        ~finger=case.finger->Option.getOr(false),
+        ~settings=?(case.finger == Some(true) ? case->Case.holding(Dict.fromArray([("finger", JSON.Boolean(true))])) : case).settings,
         ~mobile=case.mobile->Option.getOr(false),
         ~page={...Pages.defaults, desk: "#fffdf7ff"},
       )

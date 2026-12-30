@@ -162,3 +162,7 @@
   - Far out, a pixel shows the average of all the cells of paint under it, so small paint no longer jitters as it moves.
   - The nib is the icon of the vector lines, and ink has a pointed brush.
   - The start and the end of a turn of the view no longer make the canvas and its GPU context again.
+  - The finger mode is always in the tray of a tablet, and off until the person turns it on. With it, the pen draws and a finger smudges the paint, and the dry lines of the pencil too; with vector lines, the finger selects. The finger draws until a pen comes to the device, which the setting `penMet` keeps. The option `~finger` of `Pad.make` and the setting `fingerChosen` are gone: give `~mobile=true` on a phone.
+  - The switch that turns the paper lies in the paint options, beside the ring, with a smaller icon. On a tablet, the theme goes to the paper options.
+  - A tap on the paint button goes from the pencil to its smudge too.
+  - The pencil goes black where one line goes up and down on one place. Its texture is new at each pass, and has no light and dark parts.

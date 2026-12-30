@@ -7,12 +7,29 @@ type host = {mutable saved: option<JSON.t>, heard: array<JSON.t>}
 
 let host = (): host => {saved: None, heard: []}
 
+/** The saved settings with the finger mode on, and no pen met: one finger draws. A
+ * line keeps its width on the screen. */
+let withFinger = (saved: option<JSON.t>, ~on=true): option<JSON.t> =>
+  on
+    ? Some(
+        Object(
+          Dict.fromArray([
+            ("finger", JSON.Boolean(true)),
+            ("screenWidth", JSON.Boolean(true)),
+            ...switch saved {
+            | Some(Object(fields)) => fields->Dict.toArray->Array.filter(((name, _)) => name != "finger" && name != "screenWidth")
+            | _ => []
+            },
+          ]),
+        ),
+      )
+    : saved
+
 /** A pad made from what the host saved, that tells the host each change.
  * With `finger`, one finger draws. */
-let pad = (~finger=?, host: host) =>
+let pad = (~finger=false, host: host) =>
   Pad.make(
-    ~finger?,
-    ~settings=?host.saved,
+    ~settings=?host.saved->withFinger(~on=finger),
     ~onSettings=json => {
       host.saved = Some(json)
       host.heard->Array.push(json)

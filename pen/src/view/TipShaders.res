@@ -130,11 +130,14 @@ layout(location = 1) in float a_fromFlow;
 layout(location = 2) in vec3 a_to;
 layout(location = 3) in float a_toFlow;
 layout(location = 4) in float a_turn; // how the pen turns the tip there
+layout(location = 5) in float a_fromWalk; // the way of the pen up to there, in textures
+layout(location = 6) in float a_toWalk;
 uniform float u_cells;
 out vec2 v_at;
 flat out vec4 v_from;
 flat out vec4 v_to;
 flat out vec2 v_turn;
+flat out vec2 v_walk;
 void main() {
   float edge = 1.0 / u_cells;
   vec2 low = min(a_from.xy - a_from.z * u_nib.w, a_to.xy - a_to.z * u_nib.w) - edge;
@@ -143,6 +146,7 @@ void main() {
   v_from = vec4(a_from, a_fromFlow);
   v_to = vec4(a_to, a_toFlow);
   v_turn = vec2(cos(a_turn), sin(a_turn));
+  v_walk = vec2(a_fromWalk, a_toWalk);
   gl_Position = vec4((v_at - u_box.xy) / u_box.zw * 2.0 - 1.0, 0.0, 1.0);
 }`
 
@@ -154,13 +158,35 @@ in vec2 v_at;
 flat in vec4 v_from;
 flat in vec4 v_to;
 flat in vec2 v_turn;
+flat in vec2 v_walk;
 // The paper as the tip sees it, once the pen turned it.
 vec2 turned(vec2 at) { return vec2(v_turn.x * at.x + v_turn.y * at.y, v_turn.x * at.y - v_turn.y * at.x); }
 uniform float u_cells;
 uniform vec3 u_look; // the hardness, the grain and the chance of the pen
 uniform vec2 u_seed; // the place of the chance of this line
 uniform vec2 u_bump; // the noise of the pressure, and its length
+uniform float u_own; // the share of the pen in the texture, over that of the paper
 out vec4 o;
+// The texture of the pen after this way: it becomes another one along the line. The two
+// weights keep its contrast, so a line has no light and dark parts.
+float penAt(float walk) {
+  float z = floor(walk), turn = 1.5707963 * (walk - z);
+  float one = noise(v_at / 0.4 + u_seed + mod(z, 97.0) * vec2(37.3, 61.7));
+  float two = noise(v_at / 0.4 + u_seed + mod(z + 1.0, 97.0) * vec2(37.3, 61.7));
+  return 0.5 + (one - 0.5) * cos(turn) + (two - 0.5) * sin(turn);
+}
+// The part of one pass of the tip over this cell that this piece makes: the parts of a
+// whole pass make 1.
+float passOf(float reach) {
+  vec2 along = v_to.xy - v_from.xy;
+  float h = length(along);
+  if (h < 1e-4) return 0.0;
+  vec2 from = v_at - v_from.xy, way = along / h;
+  float off = from.x * way.y - from.y * way.x;
+  float a = dot(from, way);
+  float chord = sqrt(max(reach * reach - off * off, 0.25 / (u_cells * u_cells)));
+  return max(0.0, min(h, a + chord) - max(0.0, a - chord)) / (2.0 * chord);
+}
 float away() {
   vec2 along = v_to.xy - v_from.xy;
   float h = length(along);
@@ -196,12 +222,14 @@ void main() {
   // The chance of the pen moves the edge in, by 1 unit at most.
   float d = out_ + u_look.z * min(1.0, 0.5 * tip.x) * noise(v_at / 0.8 + u_seed.yx);
   float cover = clamp(0.5 - d * u_cells, 0.0, 1.0);
-  float side = u_look.x < 1.0 ? smoothstep(0.0, 1.0, -d / max(tip.x, 1e-3) / (1.0 - u_look.x)) : 1.0;
-  float paper = 0.65 * noise(v_at / 0.45) + 0.35 * noise(v_at / 1.2 + vec2(0.0, 17.0));
-  float pen = noise(v_at / 0.5 + u_seed);
+  // The root keeps the soft edge wide: else only the middle of the line shows, as a thin
+  // sharp one (Anna, 2026-12-30).
+  float side = u_look.x < 1.0 ? sqrt(smoothstep(0.0, 1.0, -d / max(tip.x, 1e-3) / (1.0 - u_look.x))) : 1.0;
+  float paper = 0.65 * noise(v_at / 0.36) + 0.35 * noise(v_at / 1.2 + vec2(0.0, 17.0));
+  float pen = penAt(mix(v_walk.x, v_walk.y, clamp(k, 0.0, 1.0)));
   // Two textures mixed are flatter than one: the last factor gives the
   // contrast back.
-  float rough = 0.5 + (mix(paper, pen, u_look.z) - 0.5) * (1.0 + 0.8 * u_look.z);
+  float rough = 0.5 + (mix(paper, pen, u_own) - 0.5) * 0.79 / length(vec2(0.74 * (1.0 - u_own), u_own));
   // The pressure of the hand moves slowly up and down: three noises make about
   // a normal law, with a deviation of 1.
   vec2 far = v_at / u_bump.y;
@@ -210,9 +238,17 @@ void main() {
   float bump = max(0.75, 1.0 + u_bump.x * (hand - 0.5) / 0.13);
   // The hardest pressure stops under the deepest hollows.
   float press = min(1.35, tip.y * side * bump);
-  float filled = smoothstep(0.0, 1.0, (press * (1.35 - 0.5 * press) - rough) / 0.3 + 0.35);
+  float filled = smoothstep(0.0, 1.0, (press * (1.35 - 0.5 * press) - rough) / 0.7 + 0.43);
   // A light flow is also paler on the tops of the grain.
-  o = vec4(cover * mix(min(1.0, press), filled * mix(0.4, 1.0, tip.y), u_look.y));
+  // The grain grows with the width, as with the side of a lead: a wide line is
+  // paler and shows the paper more. The grain has many greys. Refused: a grain that is full or
+  // bare, which looked like a wax crayon, and a thin line with almost no grain, which looked like
+  // a fine pen (Anna, 2026-12-30).
+  float wide = smoothstep(0.7, 5.0, tip.x);
+  float grain = u_look.y * mix(0.75, 1.0, wide);
+  float lays = cover * mix(0.8 * min(1.0, press), filled * mix(0.4, 1.0, tip.y), grain) * mix(1.0, 0.75, wide);
+  // The largest cover, and the graphite of all the passes, which adds up.
+  o = vec4(vec3(lays), passOf(tip.x) * -log(1.0 - min(lays, 0.98)));
 }`
 
 /** The paper as it was before the stroke, with the stroke over it once. The
@@ -230,7 +266,8 @@ vec3 labOf(vec3 density) {
 void main() {
   ivec2 cell = ivec2(gl_FragCoord.xy);
   vec4 base = texelFetch(u_base, cell, 0);
-  float cover = texelFetch(u_mask, cell, 0).r * u_opacity * modeShare();
+  vec4 mask = texelFetch(u_mask, cell, 0);
+  float cover = max(mask.r, 1.0 - exp(-mask.a)) * u_opacity * modeShare();
   if (cover <= 0.0) { o = base; return; }
   vec3 paint = modeOf(u_density);
   float rest = min(base.a, 1.0) * (1.0 - cover);

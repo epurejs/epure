@@ -235,6 +235,8 @@ type model = {
   rim: float,
   /** The smudge: it mixes with bare paper as with paint, whatever its load. */
   smudges: bool,
+  /** The smudge of the pencil: its hollows take almost none of it. */
+  grained: bool,
   /** The px of a cell of the paper: 1 on the pad, 2 on the bench, which
    * draws a quarter of the pixels. The soft edge reads the radius in px. */
   cell: float,
@@ -259,7 +261,35 @@ let model = {
   spacing: 1. /. 3.,
   rim: 1.5,
   smudges: false,
+  grained: false,
   cell: 1.,
+}
+
+/** A finger smudges with its own size, in points of the screen at each zoom, and with its own
+ * strength, whatever the brush of the pen. Refused: twice the width of the pen, which felt
+ * as a line, and 50% or 80% for gouache, too weak (Anna, 2026-12-30). */
+let fingerWidth = 40.
+
+/** The strength of the finger, times the opacity of the pen (Anna, 2026-12-30): all of it on
+ * gouache. Ink keeps traces of its lines. */
+let fingerOpacity = brush => brush == "ink" ? 0.65 : 1.
+
+/** A smudge on the dry lines of the pencil leaves this share of them in place, as traces,
+ * and spreads this share of the rest; what is left goes away with the finger. Refused: a
+ * smudge that takes the whole line and blurs it as gouache (Anna, 2026-12-30). */
+let traces = 0.45
+
+/** The share that stays, for a smudge at this opacity. */
+let tracesAt = opacity => 1. -. (1. -. traces) *. opacity
+let spreads = 0.75
+
+/** How much of a touch of the smudge of the pencil a cell takes, by the grain of the paper
+ * there: a hollow takes almost none, and stays as it was. Refused: a smudge as smooth as an
+ * airbrush (Anna, 2026-12-30), and a cell that keeps more than the finger carries, where the
+ * graphite grew along the way. */
+let grainAt = (~x, ~y) => {
+  let t = Math.max(0., Math.min(1., (Mix.noise(x *. 0.7, y *. 0.7, 3.) -. 0.35) /. 0.35))
+  0.02 +. 0.98 *. t *. t *. (3. -. 2. *. t)
 }
 
 /** The smudge goes twice as far (Anna, 2026-12-23: it ran out too fast). */

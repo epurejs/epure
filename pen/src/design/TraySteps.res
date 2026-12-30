@@ -150,12 +150,11 @@ given("a blank pad with its first tray", ({step}) => {
   let make = () =>
     Pad.make(
       ~onPage=page => pageHeard->Array.push(page),
-      ~settings=?host.saved,
+      ~settings=?host.saved->Fixture.withFinger(~on=fingers.contents),
       ~onSettings=json => {
         host.saved = Some(json)
         host.heard->Array.push(json)
       },
-      ~finger=fingers.contents,
       ~onTheme=?themed.contents ? Some(_ => ()) : None,
       ~onTap=?takesTaps.contents
         ? Some(
@@ -474,7 +473,6 @@ given("a blank pad with its first tray", ({step}) => {
   step("the host saved the setting {string} as {string}", (name, value) => saves(name, String(value)))
   step("the host saved the pen mode that the person chose", () => {
     saves("finger", Boolean(false))
-    saves("fingerChosen", Boolean(true))
   })
   step("the host sets the picker {string}", picker =>
     pad.contents.sets({...pad.contents.settings, picker})
@@ -2504,7 +2502,7 @@ given("a blank pad with its first tray", ({step}) => {
       Board,
       ...Tray.paintCells(~themeSwitch=true)->Array.filter(cell => cell != Gap),
       ...Tray.brushCells(~shaped=true),
-      ...Tray.paperCells(~pages=true, ~on=false)->Array.filter(cell => cell != Gap),
+      ...Tray.paperCells(~pages=true, ~on=false, ~themeSwitch=true)->Array.filter(cell => cell != Gap),
       ...Tray.keepCells(~index=0)->Array.filter(cell => cell != Gap),
       Keep(KeepZoom),
       ...Tray.paletteCells,

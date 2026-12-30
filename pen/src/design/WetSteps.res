@@ -34,12 +34,11 @@ given("a blank pad with wet paper", ({step}) => {
   let cells = ref(None)
   let make = (~paint=?) =>
     Pad.make(
-      ~finger=fingers.contents,
       ~mobile=mobile.contents,
       // The finger draws on a screen of 2 pixels for a unit, and the pen of 1.
       ~scale=?(cells.contents),
       ~tiles=?most.contents,
-      ~settings=?host.saved,
+      ~settings=?host.saved->Fixture.withFinger(~on=fingers.contents),
       ~onSettings=json => {
         host.saved = Some(json)
         host.heard->Array.push(json)
@@ -47,6 +46,7 @@ given("a blank pad with wet paper", ({step}) => {
       ~paint?,
     )
   let pad = ref(make())
+  let hiddenBefore = ref(false)
 
   let place = (): Tray.spot => {
     let {x, y} = Pad.trayPlace(pad.contents)
@@ -211,7 +211,29 @@ given("a blank pad with wet paper", ({step}) => {
     pad.contents.tilts(tilt)
     Fixture.traces(pad.contents, points(text))
   })
-  step("one finger taps ({number},{number})", (x, y) => Fixture.taps(pad.contents, x, y))
+  step("a pencil came to the pad", () => pad.contents.sets({...pad.contents.settings, penMet: true}))
+  step("one finger draws through {string}", text => Fixture.traces(pad.contents, points(text)))
+  step("one finger draws through {string}, and a second one comes after {number} ms", (text, ms) => {
+    let path = points(text)
+    path->Array.forEachWithIndex(({x, y}, index) => {
+      let at = Fixture.pointer(~id=51, ~kind=Touch, ~x, ~y, ~t=Int.toFloat(index))
+      pad.contents.takes(index == 0 ? Down(at) : Move(at))
+    })
+    pad.contents.takes(Down(Fixture.pointer(~id=52, ~kind=Touch, ~x=300., ~y=300., ~t=ms)))
+  })
+  step("the pen writes at ({number},{number}), and a palm slides through {string}", (x, y, text) => {
+    pad.contents.takes(Down(Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x, ~y)))
+    Fixture.traces(pad.contents, points(text))
+  })
+  step("the tray hides or shows", () => expect(pad.contents.trayHidden).toBe(!hiddenBefore.contents))
+  step("the pad can undo {string}", can => expect(pad.contents.undoable).toBe(can == "something"))
+  step("the paint button shows {string}", style =>
+    expect((Pad.smudges(pad.contents) ? "smudge of " : "") ++ Pad.styleShown(pad.contents)).toBe(style)
+  )
+  step("one finger taps ({number},{number})", (x, y) => {
+    hiddenBefore := pad.contents.trayHidden
+    Fixture.taps(pad.contents, x, y)
+  })
   step("one finger stays {number} ms at ({number},{number})", (ms, x, y) =>
     ignore(Fixture.staysStill(pad.contents, x, y, ms))
   )

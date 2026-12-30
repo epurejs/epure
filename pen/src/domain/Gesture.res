@@ -2,7 +2,7 @@
 // a new state and the pad's actions out. The pen writes. One finger taps
 // or drags, and from empty paper it chooses to scroll or to loop. A hold of
 // the pen opens nothing: the tray holds the tools. Two fingers pan and zoom. A touch while the pen writes is a palm, and is ignored until it
-// lifts. With `finger`, the host's option for a phone, one finger draws,
+// lifts. With `finger`, as on a phone, one finger draws,
 // and a second one soon after takes its stroke back. The view's timer tells
 // `rests` that a finger stays still.
 
@@ -276,9 +276,10 @@ let draws = (finger: pointer) =>
 /** The pen touches the paper: a move of the pen with no pressure is a hover. */
 let touches = EpureSurface.Pointer.touches
 
-/** With `finger`, the host's option for a phone, one finger draws as the
- * pen does. With `turns`, two fingers turn the pad. */
-let rec moves = (state: state, event: event, view: view, ~finger=false, ~zooms=anyZoom, ~turns=false): (state, array<action>) =>
+/** With `finger`, one finger draws as the pen does. With `rubs`, it smudges
+ * from its first `slop` on, and a shorter touch is a tap. With `turns`, two
+ * fingers turn the pad. */
+let rec moves = (state: state, event: event, view: view, ~finger=false, ~rubs=false, ~zooms=anyZoom, ~turns=false): (state, array<action>) =>
   switch (state, event) {
   // Safari on the iPad sometimes gives the moves of a pencil contact with no
   // down. A move of the pen with pressure, from a pen that does not write,
@@ -289,11 +290,11 @@ let rec moves = (state: state, event: event, view: view, ~finger=false, ~zooms=a
       [Ends],
     )
   | (Writing({pen}), Move(pointer)) if pointer.id != pen && touches(pointer) =>
-    moves(state, Down(pointer), view, ~finger, ~zooms, ~turns)
+    moves(state, Down(pointer), view, ~finger, ~rubs, ~zooms, ~turns)
   | (Idle | Pressing(_) | Pinching(_) | Lingering(_), Move(pointer)) if touches(pointer) =>
-    moves(state, Down(pointer), view, ~finger, ~zooms, ~turns)
+    moves(state, Down(pointer), view, ~finger, ~rubs, ~zooms, ~turns)
   | (Drawing(drawing), Move(pointer)) if pointer.id != drawing.finger && touches(pointer) =>
-    moves(state, Down(pointer), view, ~finger, ~zooms, ~turns)
+    moves(state, Down(pointer), view, ~finger, ~rubs, ~zooms, ~turns)
   // The pen always writes, and ends whatever the fingers did. A new touch
   // of the pen ends the stroke before it, even when that stroke's up has
   // not come yet: Safari can send it late, or as a cancel.
@@ -390,6 +391,21 @@ let rec moves = (state: state, event: event, view: view, ~finger=false, ~zooms=a
       }),
       [],
     )
+  // With `rubs`, the finger that leaves its place smudges from there. It never
+  // rests: a rest loads a brush, and this one has no paint.
+  | (Pressing({finger, start, moved: false, at}), Move(pointer))
+    if rubs && pointer.id == finger => {
+      let now = spotOf(pointer)
+      if Math.hypot(now.x -. start.x, now.y -. start.y) > slop {
+        let first = {...pointer, x: start.x, y: start.y, t: ?at}
+        (
+          Drawing({finger, since: at, start, last: now, anchor: start, waited: 0., still: false, taken: false}),
+          [Starts(pointOf(view, first)), Extends(pointOf(view, pointer))],
+        )
+      } else {
+        (state, [])
+      }
+    }
   | (Pressing({finger, start, last, moved, at, speed, decided}), Move(pointer))
     if pointer.id == finger => {
       let now = spotOf(pointer)
@@ -452,10 +468,10 @@ let cancels = (state: state, pointer: pointer) =>
   | _ => (state, [])
   }
 
-let step = (state: state, event: event, view: view, ~finger=false, ~zooms=anyZoom, ~turns=false): (state, array<action>) =>
+let step = (state: state, event: event, view: view, ~finger=false, ~rubs=false, ~zooms=anyZoom, ~turns=false): (state, array<action>) =>
   switch event {
   | Cancel(pointer) => cancels(state, pointer)
-  | _ => moves(state, event, view, ~finger, ~zooms, ~turns)
+  | _ => moves(state, event, view, ~finger, ~rubs, ~zooms, ~turns)
   }
 
 /** The view's timer: the finger `id` has stayed down `ms`. A finger that

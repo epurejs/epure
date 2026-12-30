@@ -58,7 +58,7 @@ Feature: Page
   is a step of undo. Changes of the desk in a row are one step. The color
   that the host sets stays out of the history.
 
-  With the option `finger`, the canvas has no page: the whole canvas is
+  With the option `mobile`, the canvas has no page: the whole canvas is
   paper, in the desk's color, and the paint goes anywhere (Anna,
   2026-12-23). The image that the pad gives is what the screen shows, at
   its pan and its zoom. Refused: one wet page, the first screen fixed at the
@@ -388,8 +388,8 @@ Feature: Page
     When the pane is 400 by 600 px
     Then the ground shows no page, on the paper's color
 
-  Scenario: With the finger, the image is what the screen shows
-    Given a pad where the finger draws
+  Scenario: On a phone, the image is what the screen shows
+    Given a pad on a phone
     And the pane is 400 by 600 px
     And the view is at (100,50) with zoom 0.5
     And the finger drew through "(0,100) (400,100)"

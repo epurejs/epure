@@ -1,7 +1,7 @@
 Feature: Turn
 
   A person who writes at an angle turns the paper under the hand (lea and
-  Anna, 2026-12-28). The switch "rotate" of the paper options is off by
+  Anna, 2026-12-28). The switch "rotate" of the paint options is off by
   default, and stays on the device. On, two fingers turn the pad while they
   pinch and pan it, at each angle, and each angle stays at the lift. Off, the
   pad goes back to 0° around the middle of the screen.

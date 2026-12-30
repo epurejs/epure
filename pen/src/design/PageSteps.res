@@ -68,8 +68,9 @@ given("a blank pad with pages", ({step}) => {
     pad := Pad.make(~page=?File.pageOf(bytes), ~pages=asks)
     pad.contents.loads(File.decode(bytes))
   }
-  // With `finger`: a phone's pad, which allows wet paper and lays no pages.
-  step("a pad where the finger draws", () => pad := Pad.make(~finger=true))
+  // With the finger mode on.
+  step("a pad on a phone", () => pad := Pad.make(~mobile=true))
+  step("a pad where the finger draws", () => pad := Pad.make(~settings=?Fixture.withFinger(None)))
   step("the pane is {number} by {number} px", (width, height) => pad.contents.pane = {width, height})
   step("the view is at ({number},{number}) with zoom {number}", (x, y, zoom) =>
     pad.contents.view = {x, y, zoom}

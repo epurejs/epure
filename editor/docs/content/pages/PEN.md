@@ -141,7 +141,7 @@ its opacity: see [The eraser](#the-eraser). The pen keeps its own. A color
 brings the pen back. With the switch "zoom", the eraser keeps its width on the screen at any
 zoom, as a line does, so a zoom in erases finer.
 
-The pen draws, and a finger never draws, unless the host gives the option `finger`: see
+The pen draws, and a finger draws only on a phone, or with the finger mode until a pen comes: see
 [The finger](#the-finger). Circle lines with a finger, from an
 empty place: the finger paints an area over the ink, and the lift selects what
 it circled and shows the box and the red cross. Start the circle sideways. A
@@ -186,10 +186,30 @@ undecided -> loop  {20 px sideways}
 
 ## The finger
 
-A host gives the option `finger`, with `Pad.make(~finger=true)`, to draw with the finger on a
-phone, as in a chat. This one option holds every rule for a finger. The gravity and the back
-guard are options of their own. The chat page, `pen/chat.html`, turns all three on, with
-wet paper and `mobile`. Refused: one option for each finger rule.
+**On a tablet, the pen draws and the finger smudges** (Anna, 2026-12-30). The switch "finger"
+lies in the tray of each pad. It is off until the person turns it on, and the device keeps it. No option of
+the host turns it on.
+
+| The finger mode | One finger on the page |
+|---|---|
+| Off | selects, moves the selection and scrolls |
+| On, and no pen came to the device yet | draws |
+| On, and the pen paints with gouache, ink or the pencil | smudges the paint, 40 pt wide on the screen at each zoom and with each brush, and as strong as the opacity of the pen says |
+| On, and the pen draws vector lines or a fill | selects, moves the selection and scrolls |
+
+The finger smudges as gouache with each brush: the paint of ink goes into the wet paper first. The lines of
+the pencil are dry for the brush of the pen, but a smudge takes a part of the lines, spreads
+it and leaves 45% of each as a trace, as on graphite. The smudge of the pencil shows the grain of the paper. Ink keeps traces too, at 65%, and gouache takes the full smudge. Refused: lines that stay dry for the finger too, and lines that blur as gouache. The brush of the pen keeps its color, its load and its style, and
+undo takes a smudge back. The first 6 px smudge nothing: a tap still shows and hides the tray. With lines
+selected, the finger moves them. Two fingers pan and zoom, and a palm does nothing while the pen writes. The
+first touch of a pen, on the page or on the tray, tells the pad that the device has one, and the device
+remembers it (`penMet`); a mouse is no pen. Refused: a first touch that turns the finger mode off (Anna, 2026-12-25).
+Refused: the smudge of ink, which moves only the paint of ink that is not in the paper yet.
+
+**On a phone, the finger draws.** A host gives the option `mobile`, with `Pad.make(~mobile=true)`, as in
+a chat. This one option holds every rule for a finger. The gravity and the back
+guard are options of their own. The chat page, `pen/chat.html`, turns all three on for a phone, with
+wet paper. Refused: one option for each finger rule. These rules hold on a tablet too, while its finger draws:
 
 - **A finger draws**, as the pen does, and two fingers pan and zoom. A finger then never
   scrolls, circles or drags the tray. The pencil still writes.
@@ -290,7 +310,7 @@ wet paper and `mobile`. Refused: one option for each finger rule.
 - **The width stays on the screen** at any zoom: the switch "zoom" is on.
 
 **The pen of the chat.** `pen/chat.html` is a small chat, to try the pen as a host uses it. Its pen
-has the option `finger`, and on a phone it is a mobile pad: the mobile tray, docked at the bottom with the board under it, and the finger mode on at every start. It starts
+is a mobile pad on a phone: the mobile tray, docked at the bottom with the board under it, and a finger that draws. It starts
 with the seven colors of the croquis in the first row, the gravity on and a blue pen 6 px wide,
 and keeps its settings in the browser. A check alone at the top right gives the image of the
 page to the chat, through `Check.ends`, and a home button under it shows once the view moved:
@@ -1076,7 +1096,7 @@ from the prototype below in a few rules:
   the host gave back last. Refused: a fixed count of moments, since 200
   moments of whole tiles reach hundreds of MB on any device.
 - **The switch to wet keeps the strokes as ink** for the pencil, since a pen
-  file keeps strokes and cannot keep paint. With the option `finger`, it
+  file keeps strokes and cannot keep paint. A hold on the mix button
   turns all the ink into pixels: see [The finger](#the-finger).
 
 The rest of this section is the prototype of Try it.
@@ -1562,10 +1582,9 @@ the button opens the styles at once, in a rectangle of 2 columns right above it.
 row the closest to it: gouache and the smudge, the pencil and ink, vector lines and their
 fill. Each keeps its place, and a left hand has the mirror. A long press opens them too.
 The lift chooses; a lift on no
-style leaves them open for a tap. The smudge is the brush in use, or gouache after the
-pencil. A tap on the button goes from the vector lines to their fill, or from a brush that
+style leaves them open for a tap. The smudge is the brush in use. A tap on the button goes from the vector lines to their fill, or from a brush that
 paints to its smudge. The button shows the style: a nib for the vector lines, a pointed brush for ink, a flat one for gouache (Anna, 2026-12-30). The tip has the color of the pen, and an
-empty tip over a smear smudges. The pencil has no smudge. The settings keep the brush. A
+empty tip over a smear smudges. The smudge of the pencil moves its dry lines (Anna, 2026-12-30); the one of gouache or ink leaves them. The settings keep the brush. A
 host limits only the zoom out and the number of wet tiles, for the performance of a phone.
 Refused: a toggle for wet paper beside a list of brushes, arcs around the button, whose first
 symbols were too far from it, a host that chooses the brushes, a long press alone to open the styles, and
@@ -1589,8 +1608,8 @@ most used first, on the strong side, then the things set once at the far
 end. For a right hand, from the left: **pick** (the eyedropper for the pen,
 the pipette of the hexagons; refused: the first sign, which looked like a
 crutch), **fill** (the filled area) and **wet** when the host allows wet
-paper, both only docked, **theme** when the host gives its switch; the empty places; then
-**ring or hexagons**, **paper**, **rows** and the number of the **palette** at the far right. A left hand mirrors
+paper, both only docked, the **finger**, on a phone the **theme** when the host gives its switch; the empty places; then
+**turn the paper**, **ring or hexagons**, **paper**, **rows** and the number of the **palette** at the far right. A left hand mirrors
 them. Rows: two rows of wells, then one, then none; mobile, one, none, two.
 
 The paper opens its options under the paint options; a second tap closes
@@ -1600,7 +1619,7 @@ them.
   color, or only its outline with none. While its options are open, a disc, a
   line and a darker lane link them to it. The first line: the **color**, a
   disc that a tap gives the pen's color, a tap when it has it already clears
-  it, and a hold opens its ring; the **pages**; **turn the paper**; and
+  it, and a hold opens its ring; the **pages**; the theme, when the host gives its switch to a tablet; and
   **no color** at the far right, which gives the first color back and erases
   no ink. The color is the color of the pages while they show, and else of
   the paper. Refused (Anna, 2026-12-28): one color for the paper and one for
@@ -1610,12 +1629,12 @@ them.
   width from each edge) or a wide one (20%). The second: the **spacing** in
   mm, 5, 7, 8, 12 or 16. The choice in use has the ring. With no guides, the
   spacings are pale, and a tap on one shows the lines. Refused (Anna,
-  2026-12-28): one sign for each, that a tap turns to the next choice. The
-  switch **turn the paper**, off at first, lets two fingers turn the paper
+  2026-12-28): one sign for each, that a tap turns to the next choice. Over the images of a PDF there is no page.
+- **Turn the paper**, beside the ring or the hexagons (Anna, 2026-12-30: it goes on and off often, and was too far
+  in the paper options). The switch, off at first, lets two fingers turn the paper
   while they pinch and pan it. A tremble of the fingers, up to 1.5°, turns nothing. Each angle stays at the lift, and it is part of
   the drawing: the file and the preview keep it (Anna, 2026-12-29). Turned off, the
-  paper goes back to 0°. Refused: a small angle that goes to 0° at the lift. The device keeps the switch. Over the
-  images of a PDF there is no page.
+  paper goes back to 0°. Refused: a small angle that goes to 0° at the lift. The device keeps the switch.
 - **The ring or the hexagons**, one sign that a tap turns: what a press on the color
   button opens. The hexagons of the fixed colors open around the press; a slide to a
   hexagon and a lift choose its color, and a finger selects with the dot above it.
@@ -1651,8 +1670,8 @@ of the brush take the place of redo: a hold on undo still offers redo. The line 
 sets the width and the opacity of the eraser while the eraser is on. Refused: a second eraser in the brush options,
 useless beside the one of the bar.
 
-**The finger mode.** On, a finger draws as the pen does, as with the host's
-option `finger`, and acts on the tray as the pen. Off, the pen mode: a
+**The finger mode.** On, a finger smudges or draws on the page, see
+[The finger](#the-finger), and acts on the tray as the pen. Off, the pen mode: a
 finger scrolls and zooms the page, and on the tray it only moves the tray,
 from a well, an option, the handle or the bar, and acts on nothing. The
 four buttons of the bar are the exception: a finger taps undo and holds it
@@ -1660,8 +1679,7 @@ for redo, taps the color for the paint options and presses it for the
 ring of a phone, 1.5 times larger with its dot and drop, dials the line and
 taps it for the brush options, and taps the eraser on and off; it taps the
 handle to open or close the board, and drags it to size the board. The
-device keeps the switch, in the setting `finger`, as what the pen holds;
-the host's options `finger` and `mobile` turn it on at the start. Refused:
+device keeps the switch, in the setting `finger`, as what the pen holds. Refused:
 the croquis's rules for the finger, the ring in the middle of the window
 at a tap on the color, the sheet at a tap on the line and the ring of a
 tube at a hold: the phone uses the mobile tray. Refused: a finger that

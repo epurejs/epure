@@ -92,7 +92,7 @@ pad.fullLoad = fullLoad
 /** The box of a case: what its widest ink covers, with a margin, in whole
  * units. */
 let boxOf = (case: Case.t): EpureSurface.Model.rect => {
-  let alone = Pad.make(~finger=true)
+  let alone = Pad.make()
   let plain =
     case->Case.holding(
       Dict.fromArray([("paper", JSON.String("strokes")), ("pressure", JSON.Boolean(true))]),
