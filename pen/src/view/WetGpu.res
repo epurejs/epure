@@ -158,6 +158,7 @@ uniform vec3 u_tune;
 uniform float u_rim;
 uniform float u_smudges;
 uniform vec4 u_within;
+uniform float u_margin;
 
 vec4 dabAt(int j) { return texelFetch(u_dabs, ivec2(j, 0), 0); }
 vec2 fromAt(int j) { return texelFetch(u_dabs, ivec2(j, 1), 0).xy; }
@@ -177,9 +178,15 @@ vec2 placeAt(int j, int k) {
   vec2 place = lanePlace(k);
   return floor(dab.xy + (axis * place.x + vec2(-axis.y, axis.x) * place.y) * dab.z);
 }
-// As Wet.readIn: out of the box, the nearest cell in it.
+// As Wet.isBare: the middle of a cell lies in the margin of the canvas.
+bool isIn(vec2 mid, float by) {
+  return all(greaterThan(mid, u_within.xy - by)) && all(lessThan(mid, u_within.zw + by));
+}
+bool isBare(vec2 mid) { return isIn(mid, u_margin) && !isIn(mid, 0.0); }
+// As Wet.readIn: in the margin, the nearest cell of the canvas.
 vec2 cellAt(int j, int k) {
-  return clamp(placeAt(j, k), u_within.xy, u_within.zw - 1.0);
+  vec2 place = placeAt(j, k);
+  return isBare(floor(place) + 0.5) ? clamp(floor(place), u_within.xy, u_within.zw - 1.0) : place;
 }
 // As step in Wet.dab.
 float strideOf(int j) {
@@ -226,7 +233,6 @@ vec4 lays(vec4 old, vec4 before, vec2 mid, vec4 dab, vec2 from, vec4 b, float lo
   float d = dpx / side;
   float had = old.w;
   float dry = load > 0.0 ? tuneNarrows(load) : 0.0;
-  bool inside = mid.x > u_within.x && mid.x < u_within.z && mid.y > u_within.y && mid.y < u_within.w;
   // The rule of the board has a rim, as Tune.covers: the disc over paint,
   // the band on bare paper.
   bool rimmed = u_rim > 0.0 && u_tune.y == 0.0;
@@ -237,7 +243,7 @@ vec4 lays(vec4 old, vec4 before, vec2 mid, vec4 dab, vec2 from, vec4 b, float lo
   float bandRadius = nibToward(dab.z, off);
   float band = !rimmed ? 1.0 : dry <= 0.0 ? 0.0 : clamp((bandRadius * dry - bandPx) / rim + 0.5, 0.0, 1.0) * (1.0 - s);
   bool touches = rimmed ? (disc > 0.0 && (had >= TRACE || (s > 0.0 && holds >= TRACE))) || band > 0.0 : d <= 1.0 && (had >= TRACE || d < dry);
-  if (!touches || !inside) return old;
+  if (!touches || isBare(mid)) return old;
   d = min(d, 1.0);
   float k = disc * (had >= TRACE || mixes ? tuneLays(u_tune.x, u_tune.y, load, d, u_opacity) : 1.0) * u_opacity * mix(1.0, stride, s)
     * mixShare(u_mode, floor(mid.x), floor(mid.y));
@@ -868,6 +874,7 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
     gl.uniform1f(at("u_smudges"), first.smudges ? 1 : 0)
     const within = first.within
     gl.uniform4f(at("u_within"), within.left, within.top, within.right, within.bottom)
+    gl.uniform1f(at("u_margin"), within.margin)
   }
   // At most MOST touches: the probe, the chain of the brush, then each tile.
   const piece = (list) => {

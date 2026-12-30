@@ -8,7 +8,9 @@ type t = Pad.t
 type file = File.bytes
 
 /** A new pad, with a blank page. With `~canvas={width: 300., height: 400.}`, the
- * drawing stays in a sheet of this size, in CSS pixels at zoom 1. */
+ * drawing has a sheet of this size, in CSS pixels at zoom 1, with room for sketches around it. `around: "#d9ccb4ff"`
+ * in it colors the screen around the sheet; the sheet has the color `page.desk`,
+ * or `page.color` with the pages on. */
 let make = Pad.make
 
 /** The person draws on the pad: `<Pen.Draw pad />`. */

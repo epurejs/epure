@@ -7,7 +7,7 @@ module View = Gesture.View
 
 given("a pad with a portrait canvas", ({step}) => {
   let (width, height, w, h) = (1000., 800., 300., 400.)
-  let canvas: Pad.size = {width: w, height: h}
+  let canvas: Pad.canvas = {width: w, height: h}
   let pad = Host.make(~canvas)
   pad.fits({width, height})
   Pad.measures(pad, ~at={x: 0., y: 0.}, {width, height})
@@ -52,14 +52,15 @@ given("a pad with a portrait canvas", ({step}) => {
   })
   step("there is paint at ({number},{number})", (x, y) => expect(amount(x, y)).toBeGreaterThan(0.5))
   step("the paint at ({number},{number}) is still full", (x, y) => expect(amount(x, y)).toBeGreaterThan(0.98))
-  step("no paint lies out of the canvas", () => {
+  step("no paint lies in the margin", () => {
     let out = ref(0)
     pad.paper.tiles->Dict.valuesToArray->Array.forEach(tile => {
       let side = Wet.wideOf(tile.scale)
       for index in 0 to side * side - 1 {
         let unit = (place, cell) => (Int.toFloat(place * side + cell) +. 0.5) /. Int.toFloat(tile.scale)
         let (x, y) = (unit(tile.column, mod(index, side)), unit(tile.row, index / side))
-        if (x < 0. || y < 0. || x > w || y > h) && Wet.amountOf(tile, index) > 0. {
+        let isIn = by => x > -.by && y > -.by && x < w +. by && y < h +. by
+        if isIn(Pad.safeMargin) && !isIn(0.) && Wet.amountOf(tile, index) > 0. {
           out := out.contents + 1
         }
       }
@@ -67,6 +68,27 @@ given("a pad with a portrait canvas", ({step}) => {
     expect(out.contents).toBe(0)
   })
   step("the drawing is empty", () => expect(Check.isEmpty(pad)).toBe(true))
+  step("the pen draws lines, {number} wide", width => sets({...pad.settings, paper: "strokes", width}))
+  step("the lines have the themes {string}", themes =>
+    expect(pad.strokes->Array.map(stroke => Pad.inkTheme(pad, stroke)->Pair.first)->Array.join(" ")).toBe(themes)
+  )
+  let ground = () =>
+    Pad.groundOf(pad, ~view={left: -1000., top: -1000., right: 2000., bottom: 2000.})->Option.mapOr([], ({rects}) => rects)
+  let turnsOn = spacing =>
+    pad.setsPage({...Pages.defaults, on: true, guides: "lines", spacing, margin: false})
+  step("the host turns the pages on, with lines every {number} mm", turnsOn)
+  step("the host gives a canvas of {number} by {number}", (width, height) => pad.canvas = Some({width, height}))
+  step("one page fills the canvas", () =>
+    expect(ground()->Array.filterMap(({x, y, width, height}) => height > Pages.thin ? Some((x, y, width, height)) : None)).toEqual([
+      (0., 0., w, h),
+    ])
+  )
+  let lines = () => ground()->Array.filter(({height}) => height == Pages.thin)
+  step("each line of the page goes from one edge of the canvas to the other", () => {
+    expect(lines()->Array.length->Int.toFloat).toBeGreaterThan(0.)
+    lines()->Array.forEach(({x, width}) => expect((x, width)).toEqual((0., w)))
+  })
+  step("the page has {number} lines", count => expect(lines()->Array.length).toBe(count))
   step("the pad has {number} line", count => expect(pad.strokes->Array.length).toBe(count))
 
   let isWhole = (pad: Pad.t) => {
@@ -110,5 +132,35 @@ given("a pad with a portrait canvas", ({step}) => {
     isWhole(next.contents)
   })
   step("the pad loads a file with no canvas", async () => await Host.load(pad, await File.encode([], pad.settings)))
+  let host = Pages.defaults
+  step("the host gives the paper {string}, and {string} around it", (desk, around) => {
+    pad.setsPage({...host, desk})
+    pad.canvas = Some({...canvas, around})
+  })
+  step("the host gives the paper {string}, and no color around it", desk => pad.setsPage({...host, desk}))
+  step("the theme is {string}", theme => pad.theme = theme)
+  step("the pen gives the paper the color {string}", color => pad.setsDesk(color))
+  step("the color in the canvas is {string}", color => expect(Pad.deskOf(pad)).toBe(color))
+  step("the color around the canvas is {string}", color => expect(Pad.aroundOf(pad)).toBe(color))
+  step("the limit is drawn for a {string} paper", theme => expect(Pad.limitTheme(pad)).toBe(theme))
+  step("a new pad loads the file of the drawing, with its page", async () => {
+    let file = await File.encode([], pad.settings, ~page=pad.page, ~canvas=?pad.canvas)
+    next := Host.make()
+    await Host.load(next.contents, file)
+  })
+  step("a new pad loads the file of the drawing, with its lines", async () => {
+    let file = await File.encode(pad.strokes, pad.settings, ~canvas=?pad.canvas)
+    next := Host.make()
+    await Host.load(next.contents, file)
+  })
+  step("the new pad has {number} line", count => expect(next.contents.strokes->Array.length).toBe(count))
+  step("the new pad has {string} in the canvas, and {string} around it", (paper, around) =>
+    expect((Pad.deskOf(next.contents), Pad.aroundOf(next.contents))).toEqual((paper, around))
+  )
+  step("a viewer of the file has {string} in the canvas and around it", async color => {
+    let file = await File.encode([], pad.settings, ~page=pad.page, ~canvas=?pad.canvas)
+    let shown = Viewing.shows(await Viewing.drawingOf(file), ~window={width, height})
+    expect((Pad.deskOf(shown), Pad.aroundOf(shown))).toEqual((color, color))
+  })
   step("the pad has no canvas", () => expect(pad.canvas).toEqual(None))
 })

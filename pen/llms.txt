@@ -74,9 +74,12 @@ Pen.clear(pad)
   `fill` covers the box of the host, which needs a position. Another drawing needs
   another `key`.
 - `Pen.make(~canvas={width: 300., height: 400.})` keeps the drawing in a sheet of this
-  size, in pad units (CSS pixels at zoom 1). A thin limit shows it, nothing goes out
-  of it, and the save asks for no region: the canvas is the preview. The file keeps
-  it. Choose it before the drawing starts.
+  size, in pad units (CSS pixels at zoom 1). A thin limit shows it, a margin of 24
+  units around it stays bare, and sketches can lie farther out. The save asks for no region: the canvas is the preview. The file keeps
+  it. Choose it before the drawing starts. `around: "#d9ccb4ff"` in it colors the screen
+  around the sheet: the sheet has the color `page.desk`, or `page.color` with the pages on.
+  The lines of the page then go from edge to edge, and an A4 is 800 by 1131. A picture and
+  `<Pen.View>` show the sheet alone, with no sketch.
 - `Pen.make` is `Pen.Pad.make`, and `Pen.Draw` is `Pen.ScribbleView`.
 
 ## Key facts

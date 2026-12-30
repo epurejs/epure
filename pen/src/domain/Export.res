@@ -235,19 +235,17 @@ let capsule = (cut: Ink.cut) => {
 type drawn = {content: string, forms: array<(string, Ink.bounds)>}
 
 let pdfPage = (
-  sheet: int,
+  ~size as (width, height): (float, float),
+  ~corner as (left, top): (float, float),
+  ~color: string,
   strokes: array<Pad.stroke>,
   ~settings: Ink.settings,
   ~themeOf: Pad.stroke => (string, Ink.tokens),
-  ~page: Pages.t,
   ~opacityName: float => string,
 ): drawn => {
-  let (width, height) = a4
   let forms = []
-  let left = Pages.left
-  let top = Pages.topOf(sheet)
-  let around = `${number(left -. 1000.)} ${number(top -. 1000.)} ${number(Pages.width +. 2000.)} ${number(
-      Pages.height +. 2000.,
+  let around = `${number(left -. 1000.)} ${number(top -. 1000.)} ${number(width /. scale +. 2000.)} ${number(
+      height /. scale +. 2000.,
     )} re`
   let gs = alpha => alpha < 1. ? `${opacityName(alpha)} gs ` : ""
   let areas = strokes->Array.filterMap(stroke =>
@@ -298,7 +296,7 @@ let pdfPage = (
   let cm = `${scale->Float.toString} 0 0 ${(-.scale)->Float.toString} ${(-.left *. scale)->Float.toString} ${(height +. top *. scale)->Float.toString} cm`
   {
     content: [
-      `${rgb(Ink.opaque(page.color))} rg 0 0 ${width->Float.toString} ${height->Float.toString} re f`,
+      `${rgb(Ink.opaque(color))} rg 0 0 ${width->Float.toString} ${height->Float.toString} re f`,
       `q ${cm}`,
       ...areas,
       ...lines,
@@ -310,14 +308,28 @@ let pdfPage = (
 
 /** The pages with ink as a PDF document, or none when there is no ink.
  * `themeOf` gives each stroke the theme and the tokens it shows with, as the
- * painter colors it. The text is ASCII, so a character is a byte. */
+ * painter colors it. With the `canvas` of the pad, the canvas is the one page, and a
+ * sketch around it is not in the document. The text is ASCII, so a character is a byte. */
 let pdf = (
   strokes: array<Pad.stroke>,
   ~settings: Ink.settings,
   ~themeOf: Pad.stroke => (string, Ink.tokens),
   ~page: Pages.t,
-) =>
-  switch inkedPages(strokes) {
+  ~canvas: option<Pad.canvas>=?,
+) => {
+  let size = canvas->Option.mapOr(a4, ({width, height}) => (width *. scale, height *. scale))
+  let inked = switch canvas {
+  | None =>
+    inkedPages(strokes)->Array.map(((sheet, list)) => ((Pages.left, Pages.topOf(sheet)), page.color, list))
+  | Some({width, height}) => {
+      let sheet: Ink.bounds = {left: 0., top: 0., right: width, bottom: height}
+      switch strokes->Array.filter(stroke => Rtree.touches(sheet, boxOf(stroke, ~settings))) {
+      | [] => []
+      | list => [((0., 0.), page.on ? page.color : page.desk == "" ? Pages.white : page.desk, list)]
+      }
+    }
+  }
+  switch inked {
   | [] => None
   | inked => {
       let alphas: array<float> = []
@@ -331,8 +343,8 @@ let pdf = (
         }
         `/A${index->Int.toString}`
       }
-      let drawn = inked->Array.map(((sheet, list)) =>
-        pdfPage(sheet, list, ~settings, ~themeOf, ~page, ~opacityName)
+      let drawn = inked->Array.map(((corner, color, list)) =>
+        pdfPage(~size, ~corner, ~color, list, ~settings, ~themeOf, ~opacityName)
       )
       let objects: array<string> = []
       let adds = body => {
@@ -349,7 +361,7 @@ let pdf = (
           `/A${index->Int.toString} << /Type /ExtGState /ca ${number(alpha)} /CA ${number(alpha)} >>`
         )
         ->Array.join(" ")
-      let (width, height) = a4
+      let (width, height) = size
       let kids = drawn->Array.map(one => {
         let forms = one.forms->Array.mapWithIndex(((body, box), index) => {
           let form = adds(
@@ -364,7 +376,7 @@ let pdf = (
         })
         let content = adds(stream("", one.content))
         adds(
-          `<< /Type /Page /Parent ${tree->Int.toString} 0 R /MediaBox [0 0 ${width->Float.toString} ${height->Float.toString}] /Resources << /ExtGState << ${states} >> /XObject << ${forms->Array.join(
+          `<< /Type /Page /Parent ${tree->Int.toString} 0 R /MediaBox [0 0 ${number(width)} ${number(height)}] /Resources << /ExtGState << ${states} >> /XObject << ${forms->Array.join(
               " ",
             )} >> >> /Contents ${content->Int.toString} 0 R >>`,
         )
@@ -391,3 +403,4 @@ let pdf = (
       )
     }
   }
+}

@@ -2083,7 +2083,7 @@ so a small negative number stays small.
 | 7 | The preview, always the first part. Its type (JPEG 0, PNG 1, WebP 2), its width and height in pixels, its frame (left, top, right, bottom, in quarters of a pad unit), then the file of the picture |
 | 8 | The tile table. For each tile: its column, its row and its number of layers. For each layer: its kind, its scale, its coding (raw 0, deflate 1, WebP 2) and its byte length |
 | 9 | The angle at which the person left the drawing, clockwise, in hundredths of a degree. A straight drawing has no such part |
-| 10 | The canvas: its width and its height, in whole pad units. A paper with no end has no such part |
+| 10 | The canvas: its width and its height, in whole pad units, then the color around it when the host gives one. A paper with no end has no such part |
 
 An app skips a part with a tag that it does not know. It can read the band table and
 decompress only the bands that it shows. A file from an older pen has no band boxes, no
@@ -2329,16 +2329,28 @@ measures the box.
 ### Canvas
 
 `Pen.make(~canvas={width: 300., height: 400.})` gives the drawing a canvas: a sheet of this size
-in pad units, with its corner at (0,0). A thin limit shows it while the person paints, and nothing goes
-out of it: no paint, no ink, no line. The drawing starts with the whole canvas in view.
+in pad units, with its corner at (0,0). A thin limit shows it while the person paints. A margin of 24
+units around it stays bare, so its edges are clean. Farther out, the person draws sketches and
+experiments. A line crosses the margin and continues on the other side (Anna, 2026-12-29). Refused:
+no paint out of the canvas, and a line that stays on the side where it starts. The drawing starts with the whole canvas in view.
 
 At a save, the canvas is the preview, and the pen asks for no region. Its picture is upright, to the
 nearest quarter turn of the paper. The file keeps the canvas, so `Pen.load` and `<Pen.View file />`
-have it too. The picture and the viewer do not show the limit.
+have it too, and it keeps the sketches. The picture and the viewer show only the canvas: no limit and
+no sketch.
+
+`Pen.make(~canvas={width: 1024., height: 768., around: "#d9ccb4ff"})` colors the screen around the
+canvas. The canvas has the paper's color, `page.desk`, or `page.color` with the pages on. It fills both with no `around`. The file
+keeps the color around, but a picture and the viewer show only the paper. The limit is dark on a
+light paper and light on a dark one, in each theme.
+
+With the pages on, the canvas is the one page: it has the color of the page, and its lines go from
+edge to edge. A true A4 is 800 by 1131. Refused: the pages in the canvas, with an empty frame of 24 units.
 
 The host proposes the canvas before the drawing starts (Anna, 2026-12-29). Refused: a button in the
-paper options, since the choice comes once, and paint could then lie outside. A vector line that goes out
-keeps its points, and an export to SVG or PDF still draws them.
+paper options, since the choice comes once, before the drawing. A vector line that goes out
+keeps its points. `Export.pdf` with `~canvas` gives one page of the size of the canvas, with no sketch.
+An export to SVG draws the sketches and the margin too.
 
 ### Painting
 

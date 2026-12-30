@@ -120,12 +120,17 @@ type hand = Lifted | Moving | Sizing | Undecided | Circling | Scrolling
  * its item. */
 type links = Never | Selected | Always
 
+/** A canvas: its size in pad units, and the color around it on the screen, as
+ * "#rrggbbaa". The color in it is the pad's paper, which fills both with no `around`. */
+type canvas = {width: float, height: float, around?: string}
+
 type size = {width: float, height: float}
 
 /** A canvas has whole units, as the cells of the paper need. */
-let wholeUnits = ({width, height}: size): size => {
+let wholeUnits = ({width, height, ?around}: canvas): canvas => {
   width: Math.max(1., Math.round(width)),
   height: Math.max(1., Math.round(height)),
+  around: ?(around == Some("") ? None : around),
 }
 
 /** The frame of a picture of a rectangle of the pad: its corner in pad
@@ -209,7 +214,9 @@ type t = {
   /** The canvas: a sheet of this size in pad units, with its corner at (0,0). Nothing
    * shows out of it, and it is the preview at a save. None for a paper with no end.
    * The host gives it at the start (Anna, 2026-12-29), and a file gives it back. */
-  mutable canvas: option<size>,
+  mutable canvas: option<canvas>,
+  /** What lies around the canvas shows: not for who only looks at the drawing. */
+  mutable sketches: bool,
   /** The view at the start, with no canvas: see `homeOf`. */
   firstView: Gesture.view,
   /** The smallest zoom and the largest one that the pinch reaches. */
@@ -1891,6 +1898,30 @@ let pagesOf = (pad: t) =>
     0
   }
 
+/** The color of the canvas: the page's with the pages on, or the paper's. "" is the
+ * theme's ground. */
+let paperOf = (pad: t) => holdsPdf(pad) ? "" : pad.page.on ? pad.page.color : deskOf(pad)
+
+/** The color around the canvas on the screen: the host's, or the paper's. "" is the
+ * theme's ground. */
+let aroundOf = (pad: t) =>
+  switch pad.canvas {
+  | _ if !pad.sketches => paperOf(pad)
+  | Some({around}) => around
+  | _ => paperOf(pad)
+  }
+
+/** The color under a line, from the middle of its points: the canvas's, or the one
+ * around it. With no canvas, the desk's. */
+let colorUnder = (pad: t, points: array<Ink.point>) =>
+  switch pad.canvas {
+  | Some({width, height}) if points != [] =>
+    let {left, top, right, bottom} = Ink.bounds(points)
+    let (x, y) = ((left +. right) /. 2., (top +. bottom) /. 2.)
+    x >= 0. && y >= 0. && x <= width && y <= height ? paperOf(pad) : aroundOf(pad)
+  | _ => deskOf(pad)
+  }
+
 /** The theme and the page's colors a stroke shows with. The ink on a page
  * that the host declares takes the theme of that page. The ink on a page of
  * the pen takes the colors of a light page, as lea gives them, and none of
@@ -1899,9 +1930,9 @@ let inkTheme = (pad: t, stroke: stroke) =>
   switch pad.backdrop->Option.flatMap(Backdrop.pageUnder(_, stroke.raw)) {
   | Some({theme}) => themed(pad, theme)
   | None if holdsPdf(pad) => (pad.theme, pad.tokens)
-  | None if pad.page.on && Pages.onPage(stroke.raw) => themed(pad, themeOfColor(pad.page.color))
+  | None if pad.canvas == None && pad.page.on && Pages.onPage(stroke.raw) => themed(pad, themeOfColor(pad.page.color))
   | None =>
-    switch deskOf(pad) {
+    switch colorUnder(pad, stroke.raw) {
     | "" => (pad.theme, pad.tokens)
     | desk => themed(pad, themeOfColor(desk))
     }
@@ -1925,7 +1956,10 @@ let inkKey = (pad: t) => {
     : `${pad.theme}|${pad.page.on ? themeOfColor(pad.page.color) : "off"}|${switch deskOf(pad) {
         | "" => "theme"
         | desk => themeOfColor(desk)
-        }}`
+        }}${pad.canvas->Option.mapOr("", ({width, height}) => {
+          let around = aroundOf(pad)
+          `|${width->Float.toString} ${height->Float.toString} ${around == "" ? "theme" : themeOfColor(around)}`
+        })}`
   `${under}|${declaredKey(pad)}`
 }
 
@@ -1952,7 +1986,17 @@ let screenOf = (pad: t): EpureSurface.Model.rect => {
 /** What the pad lays under the ink in this rectangle of the pad, when the
  * host lays no image: a paper of the host is the desk. */
 let groundOf = (pad: t, ~view: Ink.bounds) =>
-  holdsPdf(pad) ? None : Some(Pages.groundOf({...pad.page, desk: deskOf(pad)}, ~pages=pad.pages, ~view))
+  if holdsPdf(pad) {
+    None
+  } else {
+    let page = {...pad.page, desk: deskOf(pad)}
+    Some(
+      switch pad.canvas {
+      | Some({width, height}) => Pages.groundOn(page, ~width, ~height)
+      | None => Pages.groundOf(page, ~pages=pad.pages, ~view)
+      },
+    )
+  }
 
 /** The pages that meet this rectangle of the pad, where the ink glazes: the
  * host's images, or the pad's own pages. Around them, the ink covers. */
@@ -2147,6 +2191,18 @@ let trayLayout = (pad: t): Tray.layout => {
 let canvasBox = (pad: t): option<Ink.bounds> =>
   pad.canvas->Option.map(({width, height}): Ink.bounds => {left: 0., top: 0., right: width, bottom: height})
 
+/** Nothing is drawn so near the canvas, in pad units: farther out, the person draws
+ * sketches (Anna, 2026-12-29). */
+let safeMargin = 24.
+
+/** The canvas and its bare margin, for the paint. */
+let sheetOf = (pad: t): option<Wet.sheet> =>
+  canvasBox(pad)->Option.map(({left, top, right, bottom}): Wet.sheet => {left, top, right, bottom, margin: safeMargin})
+
+/** The theme that the limit of the canvas is drawn for: the paper's, so it shows on a
+ * light paper in a dark theme. */
+let limitTheme = (pad: t) => trayTheme(pad)->Option.getOr(pad.theme)
+
 /** The angle at which the drawing is saved: the one that the person left. A canvas is a
  * sheet, so its picture is upright, to the nearest quarter turn. */
 let savedAngle = (pad: t) => {
@@ -2155,12 +2211,17 @@ let savedAngle = (pad: t) => {
   pad.canvas == None ? angle : View.normal(Math.round(angle /. quarter) *. quarter)
 }
 
-/** The line in hand lies out of the canvas. */
-let beyond = (pad: t, live: stroke) =>
+/** The line in hand lies in the margin of the canvas alone, where nothing shows. */
+let unseen = (pad: t, live: stroke) =>
   canvasBox(pad)->Option.mapOr(false, box => {
     let half = widthOf(live, pad.settings) /. 2.
     let {left, top, right, bottom} = Ink.bounds(live.raw)
-    !Rtree.touches(box, {left: left -. half, top: top -. half, right: right +. half, bottom: bottom +. half})
+    let line: Ink.bounds = {left: left -. half, top: top -. half, right: right +. half, bottom: bottom +. half}
+    !Rtree.touches(box, line) &&
+    line.left >= box.left -. safeMargin &&
+    line.top >= box.top -. safeMargin &&
+    line.right <= box.right +. safeMargin &&
+    line.bottom <= box.bottom +. safeMargin
   })
 
 /** The canvas as the frame of a preview: a frame is turned by the angle around its
@@ -2178,7 +2239,7 @@ let canvasMargin = 16.
 
 /** The view that shows the whole canvas at this angle, over the docked tray. It is not
  * larger than the first zoom, which shows the paint at its best. */
-let canvasView = (pad: t, {width, height}: size, ~angle): Gesture.view => {
+let canvasView = (pad: t, {width, height}: canvas, ~angle): Gesture.view => {
   let top = pad.insets.top +. canvasMargin
   let bottom = (pad.mobile ? Math.min(pad.pane.height, trayPlace(pad).y -. pad.paneAt.y) : pad.pane.height) -. canvasMargin
   let (c, s) = (Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle)))
@@ -2626,7 +2687,7 @@ let make = (
   // The cells of paint for a pad unit: the pixels of the screen.
   ~scale: int=Wet.ofScreen(),
   // The canvas: see the field.
-  ~canvas: option<size>=?,
+  ~canvas: option<canvas>=?,
 ): t => {
   let firstView = {...origin, zoom: Gesture.within(start->Option.getOr(Gesture.startOf(zooms)), ~zooms)}
   let (wells, trayAt) = readTray(settings)
@@ -2865,7 +2926,7 @@ let make = (
     })
     let laid = kept.past->Array.filterMap(moment => moment.laid)
     [...kept.before, ...laid]->Array.forEach(one =>
-      laysAgain(pad.paper, scratch, one, ~within=?canvasBox(pad), ~alone=false)
+      laysAgain(pad.paper, scratch, one, ~within=?sheetOf(pad), ~alone=false)
     )
     wets(pad)
   }
@@ -2970,7 +3031,7 @@ let make = (
       let back = switch moment.laid {
       | Some(laid) if lost(moment) => {
           let patch = Dict.make()
-          laysAgain(pad.paper, patch, laid, ~within=?canvasBox(pad))
+          laysAgain(pad.paper, patch, laid, ~within=?sheetOf(pad))
           wets(pad)
           let wet = Some({Surface.tiles: None, paints: [(wetLayer, wetChange(pad, patch))]})
           {...back, patch: Surface.join(wet, back.patch)}
@@ -3371,7 +3432,7 @@ let make = (
           // A line with the tilt waits for no pressure.
           if lifted || settings.gravity || Ink.settled(raw) {
             pad.brush = Some(
-              brushed(pad.paper, opened(pad), wetBrush(pad), raw, settings, ~zoom, ~laid=laidPoints.contents, ~within=?canvasBox(pad)),
+              brushed(pad.paper, opened(pad), wetBrush(pad), raw, settings, ~zoom, ~laid=laidPoints.contents, ~within=?sheetOf(pad)),
             )
             laidPoints := raw->Array.length
             // The GPU keeps the brush during the line: it comes back at the lift.
@@ -3585,7 +3646,7 @@ let make = (
         settles(pad)
         let brush = wetBrush(pad)
         let settings = pad.settings
-        ignore(filled(pad.paper, opened(pad), outline, brush, settings, ~within=?canvasBox(pad)))
+        ignore(filled(pad.paper, opened(pad), outline, brush, settings, ~within=?sheetOf(pad)))
         pad.outcome = "painted: wet fill"
         wets(pad)
         refills(pad)
@@ -3637,13 +3698,13 @@ let make = (
             })
         }
       }
-    // A line that never met the canvas shows nothing: the pad keeps nothing of it.
-    | Ends if pad.live->Option.mapOr(false, live => beyond(pad, live)) => {
+    // A line in the margin of the canvas shows nothing: the pad keeps nothing of it.
+    | Ends if pad.live->Option.mapOr(false, live => unseen(pad, live)) => {
         hand := None
         pad.live = None
         pad.tail = 0
         pad.points = 0
-        pad.outcome = "nothing: out of the canvas"
+        pad.outcome = "nothing: in the margin of the canvas"
       }
     | Ends =>
       pad.live->Option.forEach(live => {
@@ -5020,6 +5081,7 @@ let make = (
     crossAt: derived(crossOf),
     view: firstView,
     canvas: canvas->Option.map(wholeUnits),
+    sketches: true,
     firstView,
     zooms,
     wells,

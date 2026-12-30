@@ -579,7 +579,7 @@ let encode = async (
   ~webp: option<Webp.encoder>=Some(Webp.encode),
   ~preview: option<preview>=?,
   ~angle=0.,
-  ~canvas: option<Pad.size>=?,
+  ~canvas: option<Pad.canvas>=?,
 ): bytes => {
   let prepared = prepares(strokes, settings)
   let (inkTable, inks) = tableOf(prepared->Array.map(one => one.ink), inkKey)
@@ -661,11 +661,12 @@ let encode = async (
     zigzag(turnPart, turn)
     parts->Array.push((9, ofInts(turnPart)))
   }
-  // In whole pad units. An older pen skips the part.
-  canvas->Option.forEach(({width, height}) => {
+  // In whole pad units, then the color around it when there is one. An older pen skips the part.
+  canvas->Option.forEach(({width, height, ?around}) => {
     let canvasPart: writer = []
     varint(canvasPart, Math.round(width)->Float.toInt)
     varint(canvasPart, Math.round(height)->Float.toInt)
+    around->Option.forEach(color => writesColor(canvasPart, color))
     parts->Array.push((10, ofInts(canvasPart)))
   })
   let paint = switch paper {
@@ -776,7 +777,7 @@ type table = {
   page: option<Pages.t>,
   /** In radians. A straight drawing has no such part. */
   angle: float,
-  canvas: option<Pad.size>,
+  canvas: option<Pad.canvas>,
   tiles: array<tile>,
   data: bytes,
 }
@@ -851,8 +852,9 @@ let table = (data: bytes): table => {
     | 9 => angle := Int.toFloat(readsZigzag(r)) *. Math.Constants.pi /. 18000.
     | 10 => {
         let width = Int.toFloat(readsVarint(r))
-        let size: Pad.size = {width, height: Int.toFloat(readsVarint(r))}
-        canvas := Some(size)
+        let height = Int.toFloat(readsVarint(r))
+        let sheet: Pad.canvas = {width, height, around: ?(r.at < finish ? Some(readsColor(r)) : None)}
+        canvas := Some(sheet)
       }
     | 8 =>
       placed :=

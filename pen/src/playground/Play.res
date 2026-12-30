@@ -206,6 +206,7 @@ let exportsPdf = () =>
     ~settings=pad.settings,
     ~themeOf=stroke => Pad.inkTheme(pad, stroke),
     ~page=pad.page,
+    ~canvas=?pad.canvas,
   )->Option.forEach(pdf => downloadsBlob(`${stem()}.pdf`, pdf, "application/pdf"))
 
 /** The longest side of the PNG, in pixels: a GPU draws at least this size. */

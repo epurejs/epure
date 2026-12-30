@@ -11,7 +11,7 @@ type drawing = {
   /** How far the person left it turned, in radians. */
   angle: float,
   /** Nothing shows out of it. */
-  canvas: option<Pad.size>,
+  canvas: option<Pad.canvas>,
 }
 
 let drawingOf = async (bytes: File.bytes): drawing => {
@@ -28,11 +28,13 @@ let lays = (pad: Pad.t, drawing: drawing) =>
   drawing.paper.tiles->Dict.forEachWithKey((tile, key) => pad.paper.tiles->Dict.set(key, tile))
 
 /** A pad that shows the drawing, in the frame of its preview, at the
- * angle that the person left. The tiles do not
+ * angle that the person left. The sketches around the canvas and the color there are
+ * only for the person who draws: here the paper fills the box. The tiles do not
  * go through `loads`: it copies them for undo, and nobody draws here. */
 let shows = (drawing: drawing, ~window: Case.screen, ~fill=false): Pad.t => {
   let {width, height} = window
   let pad = Pad.make(~page=?drawing.page, ~canvas=?drawing.canvas)
+  pad.sketches = false
   pad.fits({width, height})
   pad.loads(drawing.strokes, ~angle=drawing.angle)
   lays(pad, drawing)

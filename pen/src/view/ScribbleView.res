@@ -92,7 +92,7 @@ module Limit = {
         let {x, y} = Gesture.View.toScreen(view, {x: 0., y: 0.})
         <svg className="scribble__layer">
           <rect
-            className="limit"
+            className={`limit limit--${Pad.limitTheme(pad)}`}
             x={number(x)}
             y={number(y)}
             width={number(width *. view.zoom)}

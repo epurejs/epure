@@ -1437,11 +1437,59 @@ let backdropOf = (ground: Pages.ground): Backdrop.t => {
   kept: [],
 }
 
+/** One color around the canvas, over all that was drawn there: as far as the `margin`,
+ * or all that the frame shows. "" is a clear ground. With no canvas, nothing. */
+let fillsAround = (painter: t, context: context, ~color, ~margin: option<float>=?, ~frame, ~w, ~h) =>
+  Pad.canvasBox(painter.pad)->Option.forEach(({right, bottom}) => {
+    let gl = painter.gl
+    let back = context.back
+    let view = viewOf(frame, ~w, ~h)
+    let color = color == "" ? "transparent" : color
+    let ground: Backdrop.tile = {key: `pen-page:${color}`, image: plain(color), x: 0., y: 0., width: 1., height: 1.}
+    Gl.useProgram(gl, back.program)
+    places(gl, back.at, frame, ~w, ~h)
+    Gl.uniform1i(gl, back.at("u_image"), 0)
+    Gl.disable(gl, Gl.depthTest)
+    Gl.disable(gl, Gl.stencilTest)
+    // It replaces what is there.
+    Gl.disable(gl, Gl.blend)
+    Gl.activeTexture(gl, Gl.textureUnit0)
+    Gl.bindVertexArray(gl, context.fx.empty)
+    Gl.bindTexture(gl, Gl.texture2d, imageOf(gl, back, ground))
+    let (left, top, far, low) = switch margin {
+    | Some(margin) => (-.margin, -.margin, right +. margin, bottom +. margin)
+    | None => (
+        Math.min(view.left, 0.) -. 1.,
+        Math.min(view.top, 0.) -. 1.,
+        Math.max(view.right, right) +. 1.,
+        Math.max(view.bottom, bottom) +. 1.,
+      )
+    }
+    [
+      (left, top, far -. left, -.top),
+      (left, bottom, far -. left, low -. bottom),
+      (left, 0., -.left, bottom),
+      (right, 0., far -. right, bottom),
+    ]->Array.forEach(((x, y, width, height)) => {
+      Gl.uniform4f(gl, back.at("u_rect"), x, y, width, height)
+      Gl.drawArrays(gl, Gl.triangleStrip, 0, 4)
+    })
+    Gl.enable(gl, Gl.blend)
+  })
+
+/** The margin of the canvas is bare again, over the lines that cross it. Who only looks
+ * at the drawing sees the paper alone, with no sketch. */
+let baresMargin = (painter: t, context: context, ~frame, ~w, ~h) => {
+  let margin = painter.pad.sketches ? Some(Pad.safeMargin) : None
+  fillsAround(painter, context, ~color=Pad.aroundOf(painter.pad), ~margin?, ~frame, ~w, ~h)
+}
+
 /** The paper, then the backdrop: its ground, then its tiles. When the host
  * lays no image, the pad lays its own: the desk, or a clear ground on the
  * theme's ground, then the pages. A game shows `between` the ground and the
- * tiles. With `clear`, the desk color does not come. */
-let drawsGround = (painter: t, context: context, ~between=() => (), ~clear=false, ~frame, ~w, ~h) => {
+ * tiles. With `clear`, the desk color does not come. On the `screen`, the canvas has
+ * its color around it: a picture never holds that color. */
+let drawsGround = (painter: t, context: context, ~between=() => (), ~clear=false, ~screen=false, ~frame, ~w, ~h) => {
   let gl = painter.gl
   let pad = painter.pad
   let view = viewOf(frame, ~w, ~h)
@@ -1455,6 +1503,9 @@ let drawsGround = (painter: t, context: context, ~between=() => (), ~clear=false
   | _ => (0., 0., 0., 0.)
   }
   clears(gl, ~w, ~h, ground)
+  if screen {
+    fillsAround(painter, context, ~color=Pad.aroundOf(pad), ~frame, ~w, ~h)
+  }
   let under = backdrop->Option.flatMap(backdrop => backdrop.ground)->Option.getOr([])
   let tiles = backdrop->Option.mapOr([], backdrop => backdrop.tiles)
   if under->Array.length > 0 {
@@ -1469,41 +1520,6 @@ let drawsGround = (painter: t, context: context, ~between=() => (), ~clear=false
   | _ => dropsBackdrop(painter, context)
   }
 }
-
-/** Out of the canvas, the paper alone, over all that was drawn: the ends of the lines and
- * the paint of the brush in hand. With no canvas, nothing. */
-let coversAround = (painter: t, context: context, ~clear=false, ~frame, ~w, ~h) =>
-  Pad.canvasBox(painter.pad)->Option.forEach(({right, bottom}) => {
-    let gl = painter.gl
-    let pad = painter.pad
-    let back = context.back
-    let view = viewOf(frame, ~w, ~h)
-    let desk = clear || Pad.holdsPdf(pad) ? "" : Pad.deskOf(pad)
-    let color = desk == "" ? "transparent" : desk
-    let ground: Backdrop.tile = {key: `pen-page:${color}`, image: plain(color), x: 0., y: 0., width: 1., height: 1.}
-    Gl.useProgram(gl, back.program)
-    places(gl, back.at, frame, ~w, ~h)
-    Gl.uniform1i(gl, back.at("u_image"), 0)
-    Gl.disable(gl, Gl.depthTest)
-    Gl.disable(gl, Gl.stencilTest)
-    // It replaces what is there.
-    Gl.disable(gl, Gl.blend)
-    Gl.activeTexture(gl, Gl.textureUnit0)
-    Gl.bindVertexArray(gl, context.fx.empty)
-    Gl.bindTexture(gl, Gl.texture2d, imageOf(gl, back, ground))
-    let (left, top) = (Math.min(view.left, 0.) -. 1., Math.min(view.top, 0.) -. 1.)
-    let (far, low) = (Math.max(view.right, right) +. 1., Math.max(view.bottom, bottom) +. 1.)
-    [
-      (left, top, far -. left, -.top),
-      (left, bottom, far -. left, low -. bottom),
-      (left, 0., -.left, bottom),
-      (right, 0., far -. right, bottom),
-    ]->Array.forEach(((x, y, width, height)) => {
-      Gl.uniform4f(gl, back.at("u_rect"), x, y, width, height)
-      Gl.drawArrays(gl, Gl.triangleStrip, 0, 4)
-    })
-    Gl.enable(gl, Gl.blend)
-  })
 
 /** The picture of a place: its content, its paint and its ink on a clear
  * ground. The places that act already are not in it. */
@@ -1614,7 +1630,7 @@ let rec draws = (painter: t) =>
       // content has the paper, so what falls is over it.
       let behind = !Pad.holdsPdf(pad) || pad.backdrop->Option.mapOr(false, ({?ground}) => ground != None)
       prepares(painter, context, ~frame, ~w, ~h)
-      drawsGround(painter, context, ~frame, ~w, ~h, ~between=() => {
+      drawsGround(painter, context, ~screen=true, ~frame, ~w, ~h, ~between=() => {
         if behind {
           acts()
         }
@@ -1646,7 +1662,7 @@ let rec draws = (painter: t) =>
       } else {
         inks(painter, context, ~frame, ~w, ~h)
       }
-      coversAround(painter, context, ~frame, ~w, ~h)
+      baresMargin(painter, context, ~frame, ~w, ~h)
       switch game {
       | Some((game, _)) if painter.holed => drawsFresh(painter, context, game, ~frame, ~w, ~h)
       | _ => ()
@@ -1688,7 +1704,8 @@ let shoots = (painter: t, shot: Pad.shot): option<string> =>
       drawsGround(painter, context, ~clear=shot.clear, ~frame, ~w=shot.w, ~h=shot.h)
       drawsPaint(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
       inks(painter, context, ~frame, ~w=shot.w, ~h=shot.h)
-      coversAround(painter, context, ~clear=shot.clear, ~frame, ~w=shot.w, ~h=shot.h)
+      // A picture holds the canvas alone, with no sketch.
+      fillsAround(painter, context, ~color=shot.clear ? "" : Pad.paperOf(painter.pad), ~frame, ~w=shot.w, ~h=shot.h)
       let picture = off.reads()
       asks(painter)
       picture
@@ -1722,7 +1739,7 @@ let rasters = (painter: t, ~x, ~y, ~columns, ~rows, ~only: option<array<string>>
           drawsFreshPaint(painter, context, ~frame, ~w, ~h)
         }
         inks(painter, context, ~only?, ~frame, ~w, ~h)
-        coversAround(painter, context, ~clear=true, ~frame, ~w, ~h)
+        fillsAround(painter, context, ~color="", ~margin=Pad.safeMargin, ~frame, ~w, ~h)
       }
       // With an engine, the picture stays on the GPU: no read back.
       switch context.engine {
@@ -1774,10 +1791,10 @@ let reads = (painter: t, context: context, ~px, ~py) => {
     let frame = {...whole, x, y}
     probe.binds()
     prepares(painter, context, ~frame, ~w=1, ~h=1)
-    drawsGround(painter, context, ~frame, ~w=1, ~h=1)
+    drawsGround(painter, context, ~screen=true, ~frame, ~w=1, ~h=1)
     drawsPaint(painter, context, ~frame, ~w=1, ~h=1)
     inks(painter, context, ~frame, ~w=1, ~h=1)
-    coversAround(painter, context, ~frame, ~w=1, ~h=1)
+    baresMargin(painter, context, ~frame, ~w=1, ~h=1)
     let pixel = probe.pixel()->Array.map(value => Int.toFloat(value) /. 255.)
     // The glaze's layer was drawn one pixel wide: the next frame draws it again.
     if Pad.glazes(pad) != None {

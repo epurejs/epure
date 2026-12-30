@@ -110,13 +110,6 @@ let ticks = (size, step) => {
   Array.fromInitializer(~length=Math.Int.max(0, count), index => Int.toFloat(index + 1) *. step *. mm)
 }
 
-/** The lines of a page, from its top, in pad units. */
-let lineTops = (page: t) => stepOf(page)->Option.mapOr([], step => ticks(297., step))
-
-/** The columns of the squares, from the left of a page, in pad units. */
-let columnLefts = (page: t) =>
-  page.guides == "squares" ? stepOf(page)->Option.mapOr([], step => ticks(210., step)) : []
-
 /** A rectangle of one color on the pad. */
 type rect = {color: string, x: float, y: float, width: float, height: float}
 
@@ -125,12 +118,13 @@ let marginColor = "#d4d4d4ff"
 let lineColor = "#e6e6e6ff"
 let thin = 1.2
 
-/** The rectangles of a page: the page, its lines and columns from edge to
- * edge, then its margin lines over them. */
-let rectsOf = (page: t, number: int): array<rect> => {
-  let y = topOf(number)
-  let rows = lineTops(page)
-  let columns = columnLefts(page)
+/** The rectangles of a sheet at a place: the sheet, its lines and columns from edge
+ * to edge, then its margin lines over them. */
+let rectsIn = (page: t, ~left, ~y, ~width, ~height): array<rect> => {
+  // A size in mm, with no rest of the division: a line on the edge does not show.
+  let inMm = size => Math.round(size /. mm *. 1000.) /. 1000.
+  let rows = stepOf(page)->Option.mapOr([], step => ticks(inMm(height), step))
+  let columns = page.guides == "squares" ? stepOf(page)->Option.mapOr([], step => ticks(inMm(width), step)) : []
   let inset = marginOf(page) *. width
   [
     [{color: page.color, x: left, y, width, height}],
@@ -160,6 +154,9 @@ let rectsOf = (page: t, number: int): array<rect> => {
   ]->Array.flat
 }
 
+/** The rectangles of a page, from 1. */
+let rectsOf = (page: t, number: int) => rectsIn(page, ~left, ~y=topOf(number), ~width, ~height)
+
 /** What lies under the ink: the desk, and the rectangles of the pages that
  * meet the view, given in pad units. */
 type ground = {desk: string, rects: array<rect>}
@@ -174,4 +171,12 @@ let groundOf = (page: t, ~pages: int, ~view: Shape.bounds): ground => {
     }
   }
   {desk: page.desk, rects}
+}
+
+/** With a canvas, the canvas is the one page: its lines go from edge to edge (Anna,
+ * 2026-12-29). Refused: the pages in the canvas, with an empty frame of a gap around
+ * them. */
+let groundOn = (page: t, ~width, ~height): ground => {
+  desk: page.desk,
+  rects: page.on ? rectsIn(page, ~left=0., ~y=0., ~width, ~height) : [],
 }

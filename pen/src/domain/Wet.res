@@ -85,6 +85,10 @@ type part = {handle: handle, before: option<handle>, column: int, row: int, x0: 
 
 type under = {held: option<handle>, before: option<handle>, column: int, row: int}
 
+/** A canvas in the paper: a margin around it stays bare, and the brush paints in it
+ * and past the margin. */
+type sheet = {left: float, top: float, right: float, bottom: float, margin: float}
+
 type dab = {
   parts: array<part>,
   p: spot,
@@ -107,7 +111,7 @@ type dab = {
   nib: Nib.t,
   /** The brush is the smudge: see `Tune.clearing`. */
   smudges: bool,
-  within: Ink.bounds,
+  within: sheet,
   /** The line along which the brush goes, with no sense: its lanes lie across
    * it. The dot of a pen that does not move has none. */
   axis: option<spot>,
@@ -370,20 +374,28 @@ let inCells = (paper: t, p: spot): spot => {
   {x: p.x *. k, y: p.y *. k}
 }
 
-let boxInCells = (paper: t, box: Ink.bounds): Ink.bounds => {
+let sheetInCells = (paper: t, box: sheet): sheet => {
   let k = Int.toFloat(paper.scale.contents)
-  {left: box.left *. k, top: box.top *. k, right: box.right *. k, bottom: box.bottom *. k}
+  {left: box.left *. k, top: box.top *. k, right: box.right *. k, bottom: box.bottom *. k, margin: box.margin *. k}
 }
 
-/** A place that the brush reads, brought into the box `within`: out of it, the brush
- * reads the nearest cell inside, so a smudge that comes back in brings no bare paper. */
-let readIn = (p: spot, within: option<Ink.bounds>): spot =>
+/** The middle of this cell lies in the margin of the canvas. */
+let isBare = (cx, cy, {left, top, right, bottom, margin}: sheet) => {
+  let x = Int.toFloat(cx) +. 0.5
+  let y = Int.toFloat(cy) +. 0.5
+  let isIn = by => x > left -. by && x < right +. by && y > top -. by && y < bottom +. by
+  isIn(margin) && !isIn(0.)
+}
+
+/** A place that the brush reads. In the margin, the brush reads the nearest cell of the
+ * canvas, so a smudge that comes back in brings no bare paper from there. */
+let readIn = (p: spot, within: option<sheet>): spot =>
   switch within {
-  | None => p
-  | Some({left, top, right, bottom}) => {
+  | Some({left, top, right, bottom} as sheet) if isBare(floor(p.x), floor(p.y), sheet) => {
       x: Math.max(left, Math.min(right -. 1., floor(p.x)->Int.toFloat)),
       y: Math.max(top, Math.min(bottom -. 1., floor(p.y)->Int.toFloat)),
     }
+  | _ => p
   }
 
 let colorOf = (tile: tile, index): Color.t => {
@@ -720,11 +732,7 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~nib=Nib.round
   let model = {...model, rim: Tune.rimAt(model.rim, ~radius=r)}
   let {fill, pick, ink} = model
   let inside = (cx, cy) =>
-    within->Option.mapOr(true, (box: Ink.bounds) => {
-      let x = Int.toFloat(cx) +. 0.5
-      let y = Int.toFloat(cy) +. 0.5
-      x > box.left && x < box.right && y > box.top && y < box.bottom
-    })
+    !(within->Option.mapOr(false, isBare(cx, cy, _)))
   let {color, load} = brush
   let shape = Tune.shapeAt(model, ~load)
   // The paint under the brush that it picks up: under its center, or, with
@@ -947,7 +955,7 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~nib=Nib.round
   }
 }
 
-let everywhere: Ink.bounds = {left: -1e9, top: -1e9, right: 1e9, bottom: 1e9}
+let everywhere: sheet = {left: -1e9, top: -1e9, right: 1e9, bottom: 1e9, margin: 0.}
 
 /** The tile on the GPU as it was before the stroke, from the tiles that
  * `before` kept: none when it was bare, and `held` when it did not change. */
@@ -959,14 +967,10 @@ let beforeOf = (engine: engine, before: patch, key, held) =>
   }
 
 /** The parts of the tiles on the GPU in the cells from (x0, y0) to (x1, y1),
- * inclusive, inside `within`. Each tile is kept in the patch as it was
+ * inclusive. Each tile is kept in the patch as it was
  * before its first change; a missing one is made, unless `existing`, or
  * `limited` on a full paper. */
-let gpuParts = (paper: t, engine: engine, kept: patch, x0, y0, x1, y1, ~within: Ink.bounds, ~existing=false, ~limited=true, ~before=kept) => {
-  let x0 = Math.Int.max(x0, floor(within.left) - 1)
-  let y0 = Math.Int.max(y0, floor(within.top) - 1)
-  let x1 = Math.Int.min(x1, Math.ceil(within.right)->Float.toInt + 1)
-  let y1 = Math.Int.min(y1, Math.ceil(within.bottom)->Float.toInt + 1)
+let gpuParts = (paper: t, engine: engine, kept: patch, x0, y0, x1, y1, ~existing=false, ~limited=true, ~before=kept) => {
   let parts = []
   let scale = paper.scale.contents
   let wide = wideOf(scale)
@@ -1069,7 +1073,7 @@ let same = (held: brush, brush: brush) => held.load == brush.load && held.color 
  * second, all in pad units, with a touch every third of the radius and at least
  * every half cell. A dot takes six touches, so it is as strong as a line, and costs as
  * one unit. Each touch takes from the load, unless the brush never `dries`.
- * No cell out of the box `within` takes paint or gives it. Answers the brush at b.
+ * No cell in the margin of the canvas `within` takes paint or gives it. Answers the brush at b.
  * `before` holds the tiles as they were before the whole stroke, for its
  * opacity: by default the patch, when the patch holds that stroke alone.
  * With an engine, the GPU lays the touches and keeps the brush: the answer
@@ -1085,7 +1089,7 @@ let stroke = (paper: t, kept: patch, brush: brush, a: spot, b: spot, ~radii, ~ni
   }
   let (first, last) = (radiusOf(paper, Pair.first(radii)), radiusOf(paper, Pair.second(radii)))
   let (a, b) = (inCells(paper, a), inCells(paper, b))
-  let within = within->Option.map(boxInCells(paper, _))
+  let within = within->Option.map(sheetInCells(paper, _))
   let length = Math.hypot(b.x -. a.x, b.y -. a.y)
   let step = Math.max(0.5, Math.min(first, last) *. Nib.spacing(nib, model.spacing))
   let count = length > 0. ? Math.ceil(length /. step)->Float.toInt : 6
@@ -1128,8 +1132,14 @@ let stroke = (paper: t, kept: patch, brush: brush, a: spot, b: spot, ~radii, ~ni
         let line = way == None ? None : axis.contents
         let far = radius *. nib.reach
         let wide = laned ? far +. 3. : 0.
-        let first = readIn({x: p.x -. wide, y: p.y -. wide}, Some(within))
-        let last = readIn({x: p.x +. wide, y: p.y +. wide}, Some(within))
+        // The brush reads around its center, and in the canvas for what lies in the margin.
+        let first: spot = {x: p.x -. wide, y: p.y -. wide}
+        let last: spot = {x: p.x +. wide, y: p.y +. wide}
+        let {left, top, right, bottom, margin} = within
+        let near =
+          first.x < right +. margin && last.x > left -. margin && first.y < bottom +. margin && last.y > top -. margin
+        let first: spot = near ? {x: Math.min(first.x, right -. 1.), y: Math.min(first.y, bottom -. 1.)} : first
+        let last: spot = near ? {x: Math.max(last.x, left), y: Math.max(last.y, top)} : last
         let tiles = gpuUnder(paper, engine, floor(first.x), floor(first.y), floor(last.x), floor(last.y), ~before)
         let parts = gpuParts(
           paper,
@@ -1139,7 +1149,6 @@ let stroke = (paper: t, kept: patch, brush: brush, a: spot, b: spot, ~radii, ~ni
           floor(Math.min(p.y, from.y) -. far) - 1,
           Math.ceil(Math.max(p.x, from.x) +. far)->Float.toInt + 1,
           Math.ceil(Math.max(p.y, from.y) +. far)->Float.toInt + 1,
-          ~within,
           ~before,
         )
         touches->Array.push({parts, p, from, radius, cost: costAt(count, t), opacity, mode, shape, fill, pick, rim, nib, smudges: model.smudges, within, axis: line, tiles, laned})
@@ -1224,7 +1233,6 @@ let wipe = (paper: t, kept: patch, a: spot, b: spot, ~width, ~opacity=1., ~befor
         floor(Math.min(a.y, b.y) -. reach),
         Math.ceil(Math.max(a.x, b.x) +. reach)->Float.toInt,
         Math.ceil(Math.max(a.y, b.y) +. reach)->Float.toInt,
-        ~within=everywhere,
         ~existing=true,
         ~before,
       )
@@ -1268,7 +1276,7 @@ let fills = (paper: t, kept: patch, outline: array<spot>, brush: brush, ~opacity
   switch (brush.color, outline->Array.length >= 3) {
   | (Some(paint), true) => {
       let outline = outline->Array.map(inCells(paper, _))
-      let within = within->Option.map(boxInCells(paper, _))
+      let within = within->Option.map(sheetInCells(paper, _))
       let xs = outline->Array.map(p => p.x)
       let ys = outline->Array.map(p => p.y)
       let x0 = floor(Math.minMany(xs))
@@ -1314,11 +1322,7 @@ let fills = (paper: t, kept: patch, outline: array<spot>, brush: brush, ~opacity
         }
       }
       let inside = (cx, cy) =>
-        within->Option.mapOr(true, (box: Ink.bounds) => {
-          let x = Int.toFloat(cx) +. 0.5
-          let y = Int.toFloat(cy) +. 0.5
-          x > box.left && x < box.right && y > box.top && y < box.bottom
-        })
+        !(within->Option.mapOr(false, isBare(cx, cy, _)))
       let {shape, fill} = model
       let load = brush.load
       let lays = Tune.lays(~shape, ~fill, ~load, ~d=0.)
@@ -1478,7 +1482,6 @@ let soaks = (paper: t, kept: patch, raster: raster) =>
         raster.y * scale,
         (raster.x + raster.columns) * scale - 1,
         (raster.y + raster.rows) * scale - 1,
-        ~within=everywhere,
         ~existing=raster.lays == Some(Hides),
         // The pad chose the lines that have room: no picture is cut.
         ~limited=false,

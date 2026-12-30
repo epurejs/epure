@@ -70,5 +70,16 @@ Feature: Export
     When the pen draws through "100,100 200,100"
     Then the line of PDF page 1 has the color "0.071 0.071 0.071"
 
+  Scenario: With a canvas, the PDF has one page of its size
+    Given the drawing has a canvas of 400 by 300
+    When the pen draws through "100,100 200,100"
+    Then the PDF has 1 page of 297.64 by 223.23 points
+    And the ink of PDF page 1 starts 74.41 pt right and 74.41 pt down from its corner
+
+  Scenario: A sketch around the canvas is not in the PDF
+    Given the drawing has a canvas of 400 by 300
+    When the pen draws through "500,100 600,100"
+    Then there is no PDF
+
   Scenario: A blank pad gives no PDF
     Then there is no PDF

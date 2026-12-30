@@ -46,7 +46,8 @@ given("a blank pad to export", ({step}) => {
 
   step("there is no picture", () => expect(picture()).toEqual(None))
   let document = () =>
-    Export.pdf(pad.strokes, ~settings=pad.settings, ~themeOf=stroke => Pad.inkTheme(pad, stroke), ~page=pad.page)
+    Export.pdf(pad.strokes, ~settings=pad.settings, ~themeOf=stroke => Pad.inkTheme(pad, stroke), ~page=pad.page, ~canvas=?pad.canvas)
+  step("the drawing has a canvas of {number} by {number}", (width, height) => pad.canvas = Some({width, height}))
   let printed = () => document()->Option.getOrThrow(~message="the pad gives no PDF")
   let all = (text, pattern) =>
     text->String.match(RegExp.fromString(pattern, ~flags="g"))->Option.mapOr(0, found => found->Array.length)
@@ -68,7 +69,7 @@ given("a blank pad to export", ({step}) => {
     let cm = groups(content, `([-\\d.]+) 0 0 ([-\\d.]+) ([-\\d.]+) ([-\\d.]+) cm`)->Array.map(float)
     let start = groups(content, `([-\\d.]+) ([-\\d.]+) m`)->Array.map(float)
     let (a, d, e, f) = (cm->Array.getUnsafe(0), cm->Array.getUnsafe(1), cm->Array.getUnsafe(2), cm->Array.getUnsafe(3))
-    let (_, height) = Export.a4
+    let height = groups(printed(), `/MediaBox \\[0 0 [\\d.]+ ([\\d.]+)\\]`)->Array.map(float)->Array.getUnsafe(0)
     let shown = (
       Math.round((a *. start->Array.getUnsafe(0) +. e) *. 100.) /. 100.,
       Math.round((height -. (d *. start->Array.getUnsafe(1) +. f)) *. 100.) /. 100.,
