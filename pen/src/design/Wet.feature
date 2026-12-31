@@ -818,6 +818,16 @@ Feature: Wet paper
     Then the paper at (35,10) is darker than the "blue" well
     And the paper holds the color of the "blue" well at (35,18)
 
+  Scenario: In the flat mode, 50% on the same color at 50% changes nothing
+    Given the setting "width" is 20
+    And the setting "opacity" is 0.5
+    And the pen tapped the "red" well
+    And the pen drew through "(10,40) (100,40)"
+    And the mixing mode is "flat"
+    When the pen draws through "(55,0) (55,80)"
+    Then the paper at (55,40) holds between 0.49 and 0.51 of paint
+    And the paper at (55,15) holds between 0.49 and 0.51 of paint
+
   Scenario: Undo and redo lay the mode again
     Given the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"

@@ -1,6 +1,6 @@
 Feature: Mixing
 
-  A vector line keeps its own mixing mode (Anna, 2026-12-30), one of the ten that paint
+  A vector line keeps its own mixing mode (Anna, 2026-12-30), one of those that paint
   has: see `Mix`. The line mixes with the paint and the lines under it, in the order of the
   drawing, and never with itself or with the paper: on bare paper it keeps its color, as
   paint does. The fills stay behind all the lines.
@@ -29,6 +29,24 @@ Feature: Mixing
     When the pen draws through "(50,10) (50,90)"
     Then the color at (50,50) is the "multiply" of "#f0d020" over "#2040c0"
     And the color at (50,20) is "#f0d020"
+
+  # Anna, 2026-12-31: "50% orange on top of 50% orange on paper and get zero change".
+  Scenario: A flat line at 50% on itself changes nothing
+    Given the pen has the color "#f08a24" and the opacity 0.5
+    And the pen drew through "(10,200) (90,200)"
+    And the pen has the mode "flat"
+    When the pen draws through "(50,160) (50,240)"
+    Then the color at (50,200) is "#f08a24"
+    And the ink at (50,200) covers 50%
+    And the ink at (50,170) covers 50%
+
+  Scenario: A flat line covers by the larger of the two opacities
+    Given the pen has the color "#f08a24" and the opacity 0.8
+    And the pen drew through "(10,200) (90,200)"
+    And the pen has the mode "flat"
+    And the pen has the color "#2f7fd0" and the opacity 0.3
+    When the pen draws through "(50,160) (50,240)"
+    Then the ink at (50,200) covers 80%
 
   Scenario: The mode of the selected lines changes
     Given the pen drew through "(50,10) (50,90)"

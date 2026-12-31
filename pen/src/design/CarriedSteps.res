@@ -70,7 +70,7 @@ given("a picture of the whole screen", ({step}) => {
         Plain([]),
         Mixed({
           boxes: [],
-          lines: Array.fromInitializer(~length=count, _ => (1, ({first: 0, count: 1, widest: 1.}: Ribbons.drawn))),
+          lines: Array.fromInitializer(~length=count, _ => (1, ({first: 0, count: 1, widest: 1.}: Ribbons.drawn), 0)),
         }),
       ]
   })

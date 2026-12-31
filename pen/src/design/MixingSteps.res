@@ -30,6 +30,9 @@ given("a pad with no finger option", ({step}) => {
   step("the pen has the color {string} and the width {number}", (color, width) =>
     pad.sets({...pad.settings, color: `${color}ff`, width})
   )
+  step("the pen has the color {string} and the opacity {number}", (color, opacity) =>
+    pad.sets({...pad.settings, color: `${color}ff`, opacity})
+  )
   step("the pen has the mode {string}", mix => pad.sets({...pad.settings, mix}))
   step("the pen draws through {string}", draws)
   step("the pen drew through {string}", draws)
@@ -111,6 +114,9 @@ given("a pad with no finger option", ({step}) => {
         )
       }
     })
+  step("the ink at ({number},{number}) covers {number}%", (x, y, share: float) =>
+    expect(100. *. Pair.second(colorAt(x, y))).toBeCloseTo(share, ~digits=0)
+  )
   step("the color at ({number},{number}) is {string}", (x, y, color) =>
     expect(Color.hex(Pair.first(colorAt(x, y)))).toBe(`${color}ff`)
   )

@@ -113,6 +113,7 @@ ${modes}
 in vec2 v_q;
 uniform highp sampler2D u_held;
 uniform highp sampler2D u_paper;
+uniform float u_most; // the amount that a line lays on bare paper
 out vec4 o;
 void main() {
   float k = shareAt(v_q) * modeShare();
@@ -120,6 +121,11 @@ void main() {
   vec4 tip = texture(u_held, v_q * 0.5 + 0.5);
   if (u_mode > 0 && tip.a > 1e-4) tip.rgb = modeOf(tip.rgb / tip.a) * tip.a;
   o = max(paper + k * (tip - paper * u_takes), 0.0);
+  // Flat, the paints mix, and their amount stays at what a line lays or at what was there.
+  if (u_mode == 10) {
+    float most = max(u_most, texelFetch(u_base, ivec2(gl_FragCoord.xy), 0).a);
+    if (o.a > most) o *= most / o.a;
+  }
 }`
 
 /** A piece of the line of a tip, from one point to the next. */
@@ -271,9 +277,10 @@ void main() {
   if (cover <= 0.0) { o = base; return; }
   vec3 paint = modeOf(u_density);
   float rest = min(base.a, 1.0) * (1.0 - cover);
-  float amount = cover + rest;
+  float covered = cover + rest;
+  float amount = mixAmount(u_mode, min(base.a, 1.0), cover);
   if (rest > 1e-4) {
-    vec3 lab = (labOf(paint) * cover + labOf(base.rgb / base.a) * rest) / amount;
+    vec3 lab = (labOf(paint) * cover + labOf(base.rgb / base.a) * rest) / covered;
     float chroma = length(lab.yz);
     float hue = chroma > 1e-5 ? degrees(atan(lab.z, lab.y)) : 0.0;
     paint = -log(clamp(mixRgb(vec3(lab.x, chroma, hue < 0.0 ? hue + 360.0 : hue)), 0.004, 1.0));

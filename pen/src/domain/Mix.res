@@ -28,14 +28,31 @@ let modes: array<mode> = [
   {name: "pigment", sign: "λ", title: "Pigment", help: "The paint mixes as pigments do: blue and yellow give green."},
   {name: "hue", sign: "∠", title: "Hue", help: "The paint gives only its hue: the light and the strength under it stay."},
   {name: "grain", sign: "∷", title: "Grain", help: "The paint settles in grains, as a granulating pigment."},
+  {name: "flat", sign: "≡", title: "Flat", help: "The opacities do not add up: a color on itself changes nothing, as with inks for illustration."},
 ]
+
+/** The place of the flat mode. */
+let flat = 10
+
+/** The amount of paint after a paint of this amount lies on another. Flat, they do not add
+ * up: the larger one stays (Anna, 2026-12-31: "50% orange on top of 50% orange on paper
+ * and get zero change"). */
+let amountOf = (mode: int, ~under: float, ~amount: float) =>
+  mode == flat ? Math.max(under, amount) : amount +. under *. (1. -. amount)
 
 let over = "over"
 
-/** The modes as their rectangle shows them, two in a row, from the row the closest to
- * the button (Anna, 2026-12-29). The list above keeps its own order: a stroke and the
- * GPU know a mode by its place there. */
-let shown = ["over", "difference", "add", "subtract", "hue", "multiply", "lighten", "darken", "grain", "pigment"]
+/** The modes as their rectangle shows them, three in a row, from the row the closest to
+ * the button (Anna, 2026-12-31). The common ones go in pairs, and the last column has the
+ * strange ones. The list above keeps its own order: a stroke, a file and the GPU know a mode
+ * by its place there. */
+let columns = 3
+let shown = [
+  ...["flat", "over", "difference"],
+  ...["multiply", "add", "hue"],
+  ...["darken", "lighten", "subtract"],
+  ...["pigment", "grain"],
+]
 
 let indexOf = (name: string) => Math.Int.max(0, modes->Array.findIndex(mode => mode.name == name))
 
@@ -106,15 +123,16 @@ let lays = (mode: int, ~under as (below, held): (Color.t, float), ~paint: Color.
   float,
 ) => {
   let a = opacity *. share
-  let alpha = a +. held *. (1. -. a)
+  let alpha = amountOf(mode, ~under=held, ~amount=a)
+  let covered = a +. held *. (1. -. a)
   let shown = color => rgbOf(color)->Array.map(Color.toScreen)
   let mixed = shown(target(mode, ~under=below, ~paint))
   let (own, old) = (shown(paint), shown(below))
   let at = index => {
     let of_ = rgb => rgb->Array.getUnsafe(index)
-    alpha == 0.
+    covered == 0.
       ? 0.
-      : ((1. -. a) *. held *. of_(old) +. a *. ((1. -. held) *. of_(own) +. held *. of_(mixed))) /. alpha
+      : ((1. -. a) *. held *. of_(old) +. a *. ((1. -. held) *. of_(own) +. held *. of_(mixed))) /. covered
   }
   (ofRgb([at(0), at(1), at(2)]->Array.map(Color.ofScreen)), alpha)
 }
@@ -171,13 +189,18 @@ vec3 mixTarget(int mode, vec3 under, vec3 paint) {
   if (mode < 1 || mode > 7) return paint;
   return mixOfRgb(mixLight(mode, mixRgb(under), mixRgb(paint)));
 }
+// As amountOf.
+float mixAmount(int mode, float under, float amount) {
+  return mode == 10 ? max(under, amount) : amount + under * (1.0 - amount);
+}
 float mixShare(int mode, float x, float y) {
   return mode == 9 ? clamp(0.15 + 1.4 * mixNoise(x * 0.9, y * 0.9, 0.0), 0.0, 1.0) : 1.0;
 }
 `
 
 /** `lays` in GLSL, for a vector line: the picture under it and its paint in sRGB. The
- * answer lies over the picture with the normal blend, its colors multiplied by its alpha. */
+ * answer lies over the picture with the normal blend, its colors multiplied by its alpha. In
+ * the flat mode, it takes the place of the picture. */
 let line = `
 vec3 mixToLight(vec3 v) {
   return mix(v / 12.92, pow((v + 0.055) / 1.055, vec3(2.4)), step(0.04045, v));
@@ -193,6 +216,13 @@ vec4 mixLine(int mode, vec4 below, vec4 paint, vec2 cell) {
     vec3 own = mixToLight(paint.rgb);
     vec3 light = mode == 8 ? mixRgb(mixTarget(8, mixOfRgb(under), mixOfRgb(own))) : mixLight(mode, under, own);
     shown = mix(shown, mixToScreen(clamp(light, 0.0, 1.0)), below.a);
+  }
+  // The flat mode gives the picture after the line, which takes the place of the one under it.
+  if (mode == 10) {
+    float covered = a + below.a * (1.0 - a);
+    if (covered <= 0.0) return vec4(0.0);
+    float alpha = mixAmount(mode, below.a, a);
+    return vec4((shown * a + below.rgb * (1.0 - a)) * (alpha / covered), alpha);
   }
   return vec4(shown * a, a);
 }

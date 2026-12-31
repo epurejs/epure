@@ -257,12 +257,18 @@ wet paper. Refused: one option for each finger rule. These rules hold on a table
   at the lightest pressure until then (Anna's case 6, 2026-12-23): the hard first
   ms make no dot. The brush bench, `brush.html` on the dev
   server, tries the rules of the brush on a spiral, at once.
-- **Mixing modes.** The mix button shows the sign of the mode. A drag from it opens the ten modes at once, and the
+- **Mixing modes.** The mix button shows the sign of the mode. A drag from it opens the modes at once, and the
   lift chooses, as on the paint button (Anna, 2026-12-30). A tap opens them too. They lie in
-  a rectangle of 2 columns right above it, each a math sign. Each touch mixes the cell toward what the mode
-  makes of the paint and of the cell before the stroke. From the row the closest to the button: over and
-  difference, add and subtract, hue and multiply, lighten and darken, grain and pigment (Anna, 2026-12-29). Each cell keeps one layer of paint. Refused: the
+  a rectangle of 3 columns right above it, each a math sign. Each touch mixes the cell toward what the mode
+  makes of the paint and of the cell before the stroke. From the row the closest to the button: flat, over
+  and difference; multiply, add and hue; darken, lighten and subtract; pigment and grain. The last column has the
+  strange ones (Anna, 2026-12-31). Refused: only four modes. Each cell keeps one layer of paint. Refused: the
   modes of the edges, which needed a second layer, too slow live.
+- **The flat mode** (Anna, 2026-12-31: "50% orange on top of 50% orange on paper and get zero change"). The colors
+  mix as with over, but the opacities do not add up: the larger one stays, as with Ecoline. The rule is
+  `Mix.amountOf`. A flat vector line takes the place of the picture under it, since it can take color away. Ink
+  lays at most what one line lays on bare paper. The pencil still fills the hollows that its first line left, so
+  it gets a little darker on itself. SVG and PDF have no such mode: the line covers there, as with over.
 - **A vector line keeps its own mode** (Anna, 2026-12-30), and the mode can change later. The mix button
   gives a mode to the selected lines, or to the next line with no selection. The line mixes with the
   paint and the lines under it, not with itself or with the paper: on bare paper it keeps its color.
@@ -1515,7 +1521,7 @@ paint and the brush options, linked to the well by a line and a lane (22% of the
 2026-12-28), and the pen stays as it
 is. Refused (Anna, 2026-12-28): the well options in place of the others. The well options change the well only, never the pen. A well has no ring of colors and nothing
 else. The options are toggles of what the well keeps: its color, its line,
-its opacity, its pressure, its brush with wet paper, then at the far right its lock on the
+its opacity, its pressure, its brush with its mixing mode, then at the far right its lock on the
 Teacher color (first row) or its zoom (second row), and empty.
 
 - **A toggle that is on**, the well keeps that thing, has the ring;
@@ -1535,6 +1541,10 @@ Teacher color (first row) or its zoom (second row), and empty.
 - **The pressure** is on or off: a tap turns it over. It gives a well with
   no line the pen's width. A well keeps no drop: the drop is the pen's, in
   the brush options.
+- **The brush** is one of the styles of the paint button, with its mixing mode: gouache, ink, the pencil, the
+  vector lines or the fill (Anna, 2026-12-31). The option shows the icon of the brush, and the sign of the mode in
+  its corner. A tap on the well gives both to the pen. Refused: the name of the brush in words, and a
+  brush that waits while the pen draws vector lines.
 - **Teacher** locks a well of the first row on the Teacher color of its place, from 0 to 4: a color that
   follows the theme and the page, above all the black or white of the first well. The lock holds only the
   color. The last two wells of the row lock their line, 1 and 10. A second tap frees the well, which keeps
@@ -2137,7 +2147,7 @@ so a small negative number stays small.
 | 7 | The preview, always the first part. Its type (JPEG 0, PNG 1, WebP 2), its width and height in pixels, its frame (left, top, right, bottom, in quarters of a pad unit), then the file of the picture |
 | 8 | The tile table. For each tile: its column, its row and its number of layers. For each layer: its kind, its scale, its coding (raw 0, deflate 1, WebP 2) and its byte length |
 | 9 | The angle at which the person left the drawing, clockwise, in hundredths of a degree. A straight drawing has no such part |
-| 11 | The mixing mode of each entry of the table of brushes, as a place in this list: over, multiply, add, subtract, lighten, darken, difference, pigment, hue, grain. A drawing where no line mixes has no such part. A stroke takes no byte more, since it holds the index of its entry |
+| 11 | The mixing mode of each entry of the table of brushes, as a place in this list: over, multiply, add, subtract, lighten, darken, difference, pigment, hue, grain, flat. A drawing where no line mixes has no such part. A stroke takes no byte more, since it holds the index of its entry |
 | 10 | The canvas: its width and its height, in whole pad units, then the color around it when the host gives one. A paper with no end has no such part |
 
 An app skips a part with a tag that it does not know. It can read the band table and

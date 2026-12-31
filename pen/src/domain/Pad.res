@@ -4411,6 +4411,20 @@ let make = (
         ends()
       }
     }
+  // The pen draws vector lines, fills, or paints with this brush.
+  let takesStyle = (pad: t, style: string) =>
+    switch style {
+    | "vector" | "fill" => {
+        setting(pad, {...pad.settings, tool: style == "fill" ? "paint" : "ink"})
+        chooses(pad, heldBrush(pad), ~paints=false)
+      }
+    | brush => {
+        if pad.settings.tool == "eraser" {
+          setting(pad, {...pad.settings, tool: "ink"})
+        }
+        chooses(pad, brush, ~paints=true)
+      }
+    }
   // While a well is selected, what the person changes on the pen goes into
   // the well at once, and turns its toggle on: the color, the line, the
   // opacity, the pressure and the drop. The toggles then take back what she
@@ -4427,7 +4441,7 @@ let make = (
             now.screenWidth != settings.screenWidth && index >= Tray.perRow
               ? now.screenWidth ? {...lined(pad, well), screenWidth: true} : {...well, screenWidth: ?None}
               : well
-          let well = now.mix != settings.mix ? {...well, mix: now.mix, brush: heldBrush(pad)} : well
+          let well = now.mix != settings.mix ? {...well, mix: now.mix, brush: styleOf(pad)} : well
           now.pressure != settings.pressure
             ? now.pressure ? {...lined(pad, well), pressure: true} : {...well, pressure: ?None}
             : well
@@ -4683,10 +4697,6 @@ let make = (
     | Brushes(index) =>
       Tray.styles[index]->Option.forEach(style =>
         switch style {
-        | "vector" | "fill" => {
-            setting(pad, {...pad.settings, tool: style == "fill" ? "paint" : "ink"})
-            chooses(pad, heldBrush(pad), ~paints=false)
-          }
         // The brush in use smudges.
         | "smudge" => {
             if pad.settings.tool == "eraser" {
@@ -4697,11 +4707,10 @@ let make = (
             setting(pad, {...pad.settings, drop: "empty"})
           }
         | brush => {
-            if pad.settings.tool == "eraser" {
-              setting(pad, {...pad.settings, tool: "ink"})
+            if brush != "vector" && brush != "fill" {
+              refills(pad)
             }
-            refills(pad)
-            chooses(pad, brush, ~paints=true)
+            takesStyle(pad, brush)
             // As the other changes of the pen, it goes into the well whose
             // options show.
             pad.wellRow->Option.forEach(index =>
@@ -4714,8 +4723,8 @@ let make = (
       wellOf(pad, index)
       ->Option.flatMap(well => well.brush)
       ->Option.forEach(brush =>
-        if heldBrush(pad) != brush {
-          chooses(pad, brush, ~paints=painting(pad))
+        if styleOf(pad) != brush {
+          takesStyle(pad, brush)
         }
       )
     | Tuned => onTune->Option.forEach(logs => logs(tuneOf(pad)))
@@ -4835,9 +4844,9 @@ let make = (
           // The brush and its mixing mode are one option.
           | KeepBrush =>
             changesWell(pad, index, well =>
-              well.mix == Some(settings.mix) && well.brush == Some(heldBrush(pad))
+              well.mix == Some(settings.mix) && well.brush == Some(styleOf(pad))
                 ? {...well, mix: ?None, brush: ?None}
-                : {...well, mix: settings.mix, brush: heldBrush(pad)}
+                : {...well, mix: settings.mix, brush: styleOf(pad)}
             )
           }
         }

@@ -211,6 +211,9 @@ type moves = {
   mixes: float,
   /** The amount of paint in a full tip. The paper takes about as much. */
   full: float,
+  /** The amount that one line of a full tip lays on bare paper, as measured on lines 6, 30 and
+   * 60 wide (2026-12-31). The flat mode lays no more. */
+  lays: float,
   /** The length of line that fills an empty tip, over its radius. */
   fills: float,
   /** The units of line that take the reserve down to a third of its paint. */
@@ -225,7 +228,7 @@ type rule = {moves?: moves, tips?: tips}
 
 let ruleOf = kind =>
   switch kind {
-  | Ink => {moves: {mixes: 2.5, full: 0.8, fills: 0.25, reach: 2600., takes: 0.45}}
+  | Ink => {moves: {mixes: 2.5, full: 0.8, lays: 0.91, fills: 0.25, reach: 2600., takes: 0.45}}
   | Pencil => {tips: {hardness: 0.1, grain: 1., loose: 0.3, own: 0.85, thin: 0.7, fade: 0.9, bump: 0.1, wave: 6.}}
   }
 

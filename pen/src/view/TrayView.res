@@ -944,13 +944,16 @@ let optionFace = (pad: Pad.t, cell: Tray.cell) =>
       | KeepPressure => pressureIcon
       | KeepBrush => {
           let mix = kept ? held->Option.flatMap(well => well.mix)->Option.getOr(pad.settings.mix) : pad.settings.mix
-          let brush = kept ? held->Option.flatMap(well => well.brush) : Some(Pad.heldBrush(pad))
-          <>
-            {mixDropIcon(Mix.modeOf(mix).sign)}
-            {brush->Option.mapOr(React.null, brush =>
-              <span className="tray__brush-name"> {React.string(brush)} </span>
-            )}
-          </>
+          let brush = kept ? held->Option.flatMap(well => well.brush) : Some(Pad.styleOf(pad))
+          let {sign} = Mix.modeOf(mix)
+          switch brush {
+          | None => mixDropIcon(sign)
+          | Some(brush) =>
+            <>
+              {styleIcon(brush, ~tip=Some("currentColor"))}
+              <b className="tray__badge"> {React.string(sign)} </b>
+            </>
+          }
         }
       | KeepTeacher => <span className="tray__kind"> {sign(~size=18, "teacher")} </span>
       | KeepZoom => zoomIcon

@@ -284,7 +284,7 @@ vec4 lays(vec4 old, vec4 before, vec2 mid, vec4 dab, vec2 from, vec4 b, float lo
   vec3 paint = u_mode == 0 || before.w < TRACE ? own : mixTarget(u_mode, before.xyz, own);
   vec3 mixed = had < TRACE ? paint : amount < TRACE ? old.xyz : blend(old.xyz, paint, k / amount);
   if (u_opacity < 1.0) {
-    amount = min(amount, max(had, before.w + (1.0 - before.w) * u_opacity));
+    amount = min(amount, max(had, mixAmount(u_mode, before.w, u_opacity)));
     amount = max(amount, min(had, before.w * (1.0 - u_opacity)));
     vec3 allowed = blend(before.xyz, paint, u_opacity);
     // As Wet.capped: a brush that took the paint of the ground has a lower

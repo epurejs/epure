@@ -568,15 +568,15 @@ let gap = (a: Color.t, b: Color.t) => {
 }
 
 /** A cell under a stroke of this opacity, below 1: it never covers more
- * than the opacity over the paint it had before the stroke, and its color
+ * than the opacity over the paint it had before the stroke, by the mode, and its color
  * goes toward the paint by at most the opacity. So a tap, or a finger at
  * rest, is as light as the line it shows. */
-let capped = (mixed: Color.t, amount, ~had, ~paint, ~old: (Color.t, float), ~opacity, ~current=?) =>
+let capped = (mixed: Color.t, amount, ~had, ~paint, ~old: (Color.t, float), ~opacity, ~mode, ~current=?) =>
   if opacity >= 1. {
     (mixed, amount)
   } else {
     let (color0, amount0) = old
-    let amount = Math.min(amount, Math.max(had, amount0 +. (1. -. amount0) *. opacity))
+    let amount = Math.min(amount, Math.max(had, Mix.amountOf(mode, ~under=amount0, ~amount=opacity)))
     // The smudge thins the paint by at most the opacity too.
     let amount = Math.max(amount, Math.min(had, amount0 *. (1. -. opacity)))
     let allowed = Board.blend(color0, paint, opacity)
@@ -943,7 +943,7 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~nib=Nib.round
             let paint = mode == 0 || old->Pair.second < trace ? paint : Mix.target(mode, ~under=old->Pair.first, ~paint)
             let mixed = had < trace ? paint : amount < trace ? colorOf(tile, index) : Board.blend(colorOf(tile, index), paint, k /. amount)
             let current = colorOf(tile, index)
-            let (mixed, amount) = capped(mixed, amount, ~had, ~paint, ~old, ~opacity=curves ? opacity *. profile : opacity, ~current)
+            let (mixed, amount) = capped(mixed, amount, ~had, ~paint, ~old, ~opacity=curves ? opacity *. profile : opacity, ~mode, ~current)
             if tile.dry != None && !moist {
               // Where the ground was bare, the band covers the lines as it
               // covers the paper: the soft edge of the disc left them in
@@ -1425,7 +1425,7 @@ let fills = (paper: t, kept: patch, outline: array<spot>, brush: brush, ~opacity
             let paint = mode == 0 || old->Pair.second < trace ? paint : Mix.target(mode, ~under=old->Pair.first, ~paint)
             let current = colorOf(tile, index)
             let mixed = had < trace ? paint : Board.blend(current, paint, weight)
-            let (mixed, amount) = capped(mixed, amount, ~had, ~paint, ~old, ~opacity, ~current)
+            let (mixed, amount) = capped(mixed, amount, ~had, ~paint, ~old, ~opacity, ~mode, ~current)
             if tile.dry != None {
               hides(tile, index, weight *. amount, ~old=?tileBefore(before, tile), ~opacity)
             }

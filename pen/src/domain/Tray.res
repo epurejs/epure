@@ -678,13 +678,13 @@ let offerPlace = (layout: layout, offer: offer): spot => {
  * grid of 4 columns with the button in its corner. */
 type grid = {places: array<spot>, pitch: float, box: box}
 
-let gridOf = (layout: layout, cell: cell, ~count: int, ~window: size): grid => {
+let gridOf = (layout: layout, cell: cell, ~count: int, ~columns=2, ~window: size): grid => {
   let center = barMiddle(layout, cell)
   let side = sideButton(layout.shape)
   let pitch = Math.max(side *. 1.1, 44.)
-  let rows = (count + 1) / 2
+  let rows = (count + columns - 1) / columns
   let pad = 3.
-  let (w, h) = (2. *. pitch +. 2. *. pad, Int.toFloat(rows) *. pitch +. 2. *. pad)
+  let (w, h) = (Int.toFloat(columns) *. pitch +. 2. *. pad, Int.toFloat(rows) *. pitch +. 2. *. pad)
   let far = side /. 2. +. 7.
   let up = center.y -. far -. h >= 0.
   let x = Rings.clamp(center.x, w /. 2., Math.max(w /. 2., window.width -. w /. 2.))
@@ -694,8 +694,8 @@ let gridOf = (layout: layout, cell: cell, ~count: int, ~window: size): grid => {
     box: {x: x -. w /. 2., y: up ? center.y -. far -. h : center.y +. far, w, h},
     places: Array.fromInitializer(~length=count, index => {
       let place: spot = {
-        x: x +. (mod(index, 2) == 0 ? -0.5 : 0.5) *. pitch,
-        y: center.y +. way *. (far +. pad +. (Int.toFloat(index / 2) +. 0.5) *. pitch),
+        x: x +. (Int.toFloat(mod(index, columns)) -. Int.toFloat(columns - 1) /. 2.) *. pitch,
+        y: center.y +. way *. (far +. pad +. (Int.toFloat(index / columns) +. 0.5) *. pitch),
       }
       place
     }),
@@ -712,7 +712,7 @@ let gridAt = (grid: grid, p: spot) =>
 
 /** The place of each mode of `Mix.modes`, in the order that `Mix.shown` gives. */
 let mixGridOf = (layout: layout, ~window) => {
-  let grid = gridOf(layout, Extra(Blend), ~count=Array.length(Mix.modes), ~window)
+  let grid = gridOf(layout, Extra(Blend), ~count=Array.length(Mix.modes), ~columns=Mix.columns, ~window)
   {
     ...grid,
     places: Mix.modes->Array.map(({name}) => grid.places->Array.getUnsafe(Mix.shown->Array.indexOf(name))),

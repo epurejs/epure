@@ -604,10 +604,11 @@ let stages = (ribbons: t, ~isHeld: Pad.stroke => bool) => {
 
 /** What a frame draws one after the other: lines that cover, in ranges as `parts` gives
  * them, or lines that mix with what is drawn before them. The lines of a `Mixed` run do
- * not overlap, so they read one copy of the picture, in their `boxes`. */
+ * not overlap, so they read one copy of the picture, in their `boxes`. Each has its mode,
+ * its curves, and how many of the first ones are cuts. */
 type run =
   | Plain(array<drawn>)
-  | Mixed({boxes: array<Ink.bounds>, lines: array<(int, drawn)>})
+  | Mixed({boxes: array<Ink.bounds>, lines: array<(int, drawn, int)>})
 
 /** The runs of these strokes, two at most for each stage. `boxOf` gives the box of a
  * stroke's ink on the pad. The ranges of lines that cover join as in `parts`, unless
@@ -647,7 +648,11 @@ let runs = (
         : [
             Mixed({
               boxes: mixed->Array.map(({stroke}) => boxOf(stroke)),
-              lines: mixed->Array.map(entry => (Pad.modeOf(entry.stroke), whole(entry))),
+              lines: mixed->Array.map(entry => (
+                Pad.modeOf(entry.stroke),
+                whole(entry),
+                entry.stroke.cuts->Option.mapOr(0, cuts => cuts->Array.length),
+              )),
             }),
           ],
     ]

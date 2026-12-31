@@ -171,3 +171,5 @@
   - The icon of redo above undo has the size of the other icons.
   - The chat page starts with the gravity on only on a phone: on an iPad it is off at first.
   - With the eraser on, its circle shows under the hover of the pencil or the mouse.
+  - A well keeps the vector lines or the fill as its brush too, and a tap on it always gives its brush to the pen. The option shows the icon of the brush.
+  - Add the mixing mode "flat": the opacities do not add up, so 50% of a color on itself changes nothing. An older pen shows its lines as "over". The modes open in three columns.

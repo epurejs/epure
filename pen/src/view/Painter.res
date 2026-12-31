@@ -1150,6 +1150,17 @@ let partsOf = (boxes: array<(int, int, int, int)>) => {
   }
 }
 
+/** Draws in this mode. A flat line can take away from the picture under it, so it takes its
+ * place, where the others lie over it. */
+let inMode = (gl: Gl.t, mode: int, draws) =>
+  if mode == Mix.flat {
+    Gl.blendFunc(gl, Gl.one, 0)
+    draws()
+    Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
+  } else {
+    draws()
+  }
+
 /** A program that mixes reads this picture. */
 let mixesOver = (painter: t, mixer: mixer, below: copy, ~frame, ~w, ~h) => {
   let gl = painter.gl
@@ -1180,9 +1191,21 @@ let drawsRuns = (painter: t, context: context, runs: array<Ribbons.run>, ~shift=
         binds(gl, context.lines, ~unit=0)
         mixesOver(painter, lines, below, ~frame, ~w, ~h)
         shiftsBy(gl, lines.u, shift)
-        parts->Array.forEach(((mode, part)) => {
+        parts->Array.forEach(((mode, {first, count, widest} as part, cuts)) => {
           Gl.uniform1i(gl, lines.mode, mode)
-          drawsCurves(gl, lines.c, [part], ~k=frame.k, ~scale=shift.k)
+          let draws = drawsCurves(gl, lines.c, _, ~k=frame.k, ~scale=shift.k)
+          if mode == Mix.flat {
+            // A cut has no color, but it would write the picture that the lines of its run
+            // share over the ones just drawn. It writes the depth alone.
+            if cuts > 0 {
+              Gl.colorMask(gl, false, false, false, false)
+              draws([{first, count: cuts, widest}])
+              Gl.colorMask(gl, true, true, true, true)
+            }
+            inMode(gl, mode, () => draws([{first: first + cuts, count: count - cuts, widest}]))
+          } else {
+            draws([part])
+          }
         })
       }
     }
@@ -1220,7 +1243,7 @@ let drawsLive = (painter: t, context: context, ~below: option<copy>=?, ~frame: f
       Gl.bindVertexArray(gl, context.liveArea.vao)
       Gl.disable(gl, Gl.depthTest)
       Gl.enable(gl, Gl.stencilTest)
-      drawsArea(gl, area)
+      inMode(gl, mode, () => drawsArea(gl, area))
       Gl.disable(gl, Gl.stencilTest)
     }
   | None =>
@@ -1238,7 +1261,7 @@ let drawsLive = (painter: t, context: context, ~below: option<copy>=?, ~frame: f
       Gl.enable(gl, Gl.depthTest)
       Gl.depthFunc(gl, Gl.less)
       binds(gl, context.live, ~unit=0)
-      drawsCurves(gl, c, parts, ~k=frame.k)
+      inMode(gl, mode, () => drawsCurves(gl, c, parts, ~k=frame.k))
       Gl.disable(gl, Gl.depthTest)
     }
   }
@@ -1301,7 +1324,7 @@ let drawsInk = (painter: t, context: context, ~only: option<Set.t<string>>=?, ~l
         shiftsArea(areas.u, stroke)
       }
     }
-    drawsArea(gl, area)
+    inMode(gl, Pad.modeOf(stroke), () => drawsArea(gl, area))
   })
   Stage.masks(gl, painter.holed)
   Gl.useProgram(gl, context.program)

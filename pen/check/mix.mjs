@@ -103,6 +103,39 @@ const answer = await page.evaluate(async () => {
       near(`${label} over paint`, (await picture(true))(300, 100), over(name, 1))
     }
   }
+  // In the flat mode, the same color at the same opacity changes nothing, in hand and lifted.
+  // The cut of a flat line leaves the lines that share its copy as they are.
+  await starts()
+  const flat = { color: yellow + 'ff', opacity: 0.5, mix: 'flat' }
+  const half = [...bytes(yellow), 128]
+  line({ ...flat, mix: 'over' }, [[40, 100], [360, 100]])
+  const lays = down(flat, [[200, 40], [200, 160]])
+  await wait(3)
+  near('flat in hand on itself', (await picture(true))(200, 100), half, 2)
+  lays()
+  await wait(3)
+  const evened = await picture(true)
+  for (const y of [60, 88, 100, 112, 150]) near(`flat on itself at ${y}`, evened(200, y), half, 2)
+  line({ ...flat, opacity: 0.2 }, [[300, 40], [300, 160]])
+  await wait(2)
+  near('flat, lighter on itself', (await picture(true))(300, 100), half, 2)
+  line({ ...flat, color: blue + 'ff' }, [[100, 40], [100, 160]])
+  await wait(2)
+  {
+    const [color, alpha] = mix.lays(mix.flat, [colors.ofHex(yellow), 0.5], colors.ofHex(blue), 0.5, undefined)
+    near('flat, blue on yellow', (await picture(true))(100, 100), [...bytes(colors.hex(color)), Math.round(alpha * 255)])
+  }
+  await starts()
+  line(flat, [[40, 280], [360, 280]])
+  line({ ...flat, color: blue + 'ff' }, [[40, 330], [360, 330]])
+  pad.sets({ ...pad.settings, tool: 'eraser', eraser: 60 })
+  at('Down', [40, 301]); for (let k = 1; k <= 12; k++) at('Move', [40 + (320 * k) / 12, 301]); at('Up', [360, 301])
+  await wait(3)
+  const erased = await picture(true)
+  if (!pad.strokes.some((stroke) => stroke.cuts?.length)) failures.push('the eraser left no cut')
+  near('beside the cut of a flat line', erased(200, 270), half, 2)
+  near('under the cut of a flat line', erased(200, 290), [0, 0, 0, 0], 2)
+  near('beside the cut of the other', erased(200, 338), [...bytes(blue), 128], 2)
   // The line in hand looks as the finished one, and the picture under it stays.
   await starts()
   line({ color: blue + 'ff', mix: 'over' }, [[40, 100], [360, 100]])

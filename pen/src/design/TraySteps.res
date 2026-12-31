@@ -700,18 +700,18 @@ given("a blank pad with its first tray", ({step}) => {
     let index = Tray.styles->Array.indexOf(name)
     (index, styleGrid().places->Array.getUnsafe(index))
   }
-  let inColumns = (grid: Tray.grid, count: int, name, ~above) => {
+  let inColumns = (grid: Tray.grid, count: int, name, ~columns=2, ~above) => {
     let button = optionMiddle(optionOf(name))
     let far = place => above ? button.y -. place : place -. button.y
     let {places, box, pitch} = grid
     expect(places->Array.length).toBe(count)
-    expect(places->Array.map(({x}) => x)->Set.fromArray->Set.size).toBe(2)
-    // The first two are the closest, one on each side of the button.
+    expect(places->Array.map(({x}) => x)->Set.fromArray->Set.size).toBe(columns)
+    // The first row is the closest, with the button in its middle.
     let closest = places->Array.toSorted((a, b) => far(a.y) -. far(b.y))
     let first = closest->Array.getUnsafe(0)
-    let second = closest->Array.getUnsafe(1)
-    expect(first.y).toBe(second.y)
-    expect((first.x +. second.x) /. 2.).toBeCloseTo(button.x, ~digits=6)
+    let row = closest->Array.slice(~start=0, ~end=columns)
+    row->Array.forEach(({y}) => expect(y).toBe(first.y))
+    expect(row->Array.reduce(0., (sum, {x}) => sum +. x) /. Int.toFloat(columns)).toBeCloseTo(button.x, ~digits=6)
     expect(far(first.y)).toBeLessThan(1.8 *. pitch)
     expect(far(first.y)).toBeGreaterThan(pitch /. 2.)
     places->Array.forEach(({x, y}) => {
@@ -720,19 +720,19 @@ given("a blank pad with its first tray", ({step}) => {
     })
     expect(Tray.gridAt(grid, button)).toEqual(None)
   }
-  step("the mixing modes show {number} options in two columns right above the button {string}", (count: int, name) => {
+  step("the mixing modes show {number} options in three columns right above the button {string}", (count: int, name) => {
     expect(Tray.mixingOf(pad.contents.tray) != None).toBe(true)
-    inColumns(mixGrid(), count, name, ~above=true)
+    inColumns(mixGrid(), count, name, ~columns=Mix.columns, ~above=true)
   })
   step("the mixing modes show these rows, from the top:", (rows: array<array<string>>) => {
     let places = mixGrid().places
     let sorted = Mix.modes->Array.mapWithIndex(({name}, index) => (name, places->Array.getUnsafe(index)))
     sorted->Array.sort(((_, a), (_, b)) => a.y == b.y ? a.x -. b.x : a.y -. b.y)
-    expect(sorted->Array.map(((name, _)) => name)).toEqual(rows->Array.flat->Array.map(String.trim))
+    expect(sorted->Array.map(((name, _)) => name)).toEqual(rows->Array.flat->Array.map(String.trim)->Array.filter(name => name != ""))
   })
-  step("the mixing modes show {number} options in two columns right under the button {string}", (count: int, name) => {
+  step("the mixing modes show {number} options in three columns right under the button {string}", (count: int, name) => {
     expect(Tray.mixingOf(pad.contents.tray) != None).toBe(true)
-    inColumns(mixGrid(), count, name, ~above=false)
+    inColumns(mixGrid(), count, name, ~columns=Mix.columns, ~above=false)
   })
   step("the styles show {number} options in two columns right above the button {string}", (count: int, name) => {
     expect(Tray.brushingOf(pad.contents.tray) != None).toBe(true)
@@ -771,7 +771,7 @@ given("a blank pad with its first tray", ({step}) => {
     let places = styleGrid().places
     let sorted = Tray.styles->Array.mapWithIndex((name, index) => (name, places->Array.getUnsafe(index)))
     sorted->Array.sort(((_, a), (_, b)) => a.y == b.y ? a.x -. b.x : a.y -. b.y)
-    expect(sorted->Array.map(((name, _)) => name)).toEqual(rows->Array.flat->Array.map(String.trim))
+    expect(sorted->Array.map(((name, _)) => name)).toEqual(rows->Array.flat->Array.map(String.trim)->Array.filter(name => name != ""))
   })
   let takesStyle = name => {
     dragsOut("paint")
@@ -782,7 +782,6 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen takes the style {string}", takesStyle)
   step("the pen took the style {string}", takesStyle)
   step("the style of the pen is {string}", name => expect(Pad.styleOf(pad.contents)).toBe(name))
-  step("the brush that waits is {string}", name => expect(Pad.heldBrush(pad.contents)).toBe(name))
   step("the paint button shows {string}", name =>
     expect(Pad.extraSign(pad.contents, Style)->Pair.first).toBe(name)
   )

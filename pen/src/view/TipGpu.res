@@ -415,6 +415,7 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
     const papers = sets("papers")
     reads(papers, "u_paper", 1, view.papers[0])
     modeSets(papers)
+    gl.uniform1f(papers.at("u_most"), moves.lays * Math.min(1, reserve))
     gl.bindFramebuffer(gl.FRAMEBUFFER, view.papers[1].frame)
     gl.viewport(0, 0, view.side * cells, view.side * cells)
     gl.enable(gl.SCISSOR_TEST)

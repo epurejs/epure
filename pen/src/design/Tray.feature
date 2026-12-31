@@ -1601,9 +1601,9 @@ Feature: Tray
   # The mix button
   #
   # It shows the sign of its mixing mode. A drag from it opens the modes at once, and the
-  # lift chooses, as on the paint button (Anna, 2026-12-30). A tap opens them too: a rectangle of 2
+  # lift chooses, as on the paint button (Anna, 2026-12-30). A tap opens them too: a rectangle of 3
   # columns right above it, each option a mode with its math sign, the first ones
-  # the closest to the button (Anna, 2026-12-29). A slide onto a mode and a lift, or a
+  # the closest to the button. The last column has the strange ones (Anna, 2026-12-31). A slide onto a mode and a lift, or a
   # tap on a mode, gives it to the pen, or to the selected lines: see Mixing.feature. A hold
   # always offers to turn vector lines into pixels: see Wet.feature. Refused: arcs around the button, with their first symbols too far
   # from it, and a grid of 4 columns with the button in its corner.
@@ -1622,7 +1622,7 @@ Feature: Tray
   Scenario: A drag from the mix button opens the mixing modes, and the lift chooses
     Given the tray is moved to (300,600)
     When the pen drags out of the option "mix"
-    Then the mixing modes show 10 options in two columns right above the button "mix"
+    Then the mixing modes show 11 options in three columns right above the button "mix"
     When the pen slides to the mode "multiply" and lifts
     Then the mixing mode of the pen is "multiply"
     And the mixing modes are closed
@@ -1638,21 +1638,20 @@ Feature: Tray
     Given the tray is moved to (300,600)
     When the pen drags out of the option "mix"
     Then the mixing modes show these rows, from the top:
-      | grain   | pigment    |
-      | lighten | darken     |
-      | hue     | multiply   |
-      | add     | subtract   |
-      | over    | difference |
+      | pigment  | grain   |            |
+      | darken   | lighten | subtract   |
+      | multiply | add     | hue        |
+      | flat     | over    | difference |
 
   Scenario: A tap on the mix button opens the mixing modes too
     Given the tray is moved to (300,600)
     When the pen taps the option "mix"
-    Then the mixing modes show 10 options in two columns right above the button "mix"
+    Then the mixing modes show 11 options in three columns right above the button "mix"
 
   Scenario: With the tray at the top of the window, the mixing modes open under the button
     Given the tray is moved to (100,0)
     When the pen drags out of the option "mix"
-    Then the mixing modes show 10 options in two columns right under the button "mix"
+    Then the mixing modes show 11 options in three columns right under the button "mix"
 
   Scenario: A slide onto a mode and a lift give it to the brush
     Given the pen dragged out of the option "mix"
@@ -1688,8 +1687,8 @@ Feature: Tray
   # over a smear smudges. The settings keep the brush.
   #
   # A well keeps the brush and its mixing mode as one option. A tap on it gives
-  # both to the pen. The paper is the whole page's: while the pen draws vector
-  # lines, the brush of the well waits until the pen paints. The pen takes the
+  # both to the pen. The vector lines and the fill count as brushes (Anna, 2026-12-31).
+  # Refused: a brush that waits while the pen draws vector lines. The pen takes the
   # brush at the lift, since a switch soaks the lines, and a hold could not
   # take it back.
 
@@ -1800,7 +1799,8 @@ Feature: Tray
     Then the style of the pen is "pencil"
 
   Scenario: The brush of a well holds its mixing mode too
-    Given the brush of the pen is "ink" with the mode "multiply"
+    Given the pen took the style "ink"
+    And the brush of the pen is "ink" with the mode "multiply"
     And the pen held the "red" well
     When the pen taps the option "brush"
     Then the "red" well holds the brush "ink" with the mode "multiply"
@@ -1825,12 +1825,29 @@ Feature: Tray
     Then the style of the pen is "ink"
     And the mixing mode of the pen is "add"
 
-  Scenario: On vector lines, the brush of a well waits
+  Scenario: On vector lines, a tap on a well gives the pen its brush
     Given the "blue" well is given the brush "ink" with the mode "add"
     When the pen taps the "blue" well
-    Then the style of the pen is "vector"
-    And the brush that waits is "ink"
+    Then the style of the pen is "ink"
     And the mixing mode of the pen is "add"
+
+  Scenario: A well keeps the vector lines as its brush
+    Given the pen held the "red" well
+    When the pen taps the option "brush"
+    Then the "red" well holds the brush "vector" with the mode "over"
+
+  Scenario: A tap on a well that keeps the vector lines brings them back
+    Given the "blue" well is given the brush "vector" with the mode "multiply"
+    And the pen took the style "ink"
+    When the pen taps the "blue" well
+    Then the style of the pen is "vector"
+    And the mixing mode of the pen is "multiply"
+
+  Scenario: The vector lines go into the well whose options show
+    Given the pen took the style "ink"
+    And the pen held the "red" well
+    When the pen takes the style "vector"
+    Then the "red" well holds the brush "vector" with the mode "over"
 
   Scenario: After the change to pixels, the pen paints with its last brush
     Given a pad where the finger draws
@@ -1852,7 +1869,8 @@ Feature: Tray
     Then the mixing mode of the pen is "multiply"
 
   Scenario: The brush of a well comes back with the saved settings
-    Given the brush of the pen is "ink" with the mode "multiply"
+    Given the pen took the style "ink"
+    And the brush of the pen is "ink" with the mode "multiply"
     And the pen held the "red" well
     And the pen tapped the option "brush"
     When the host loads the pad again from its settings
