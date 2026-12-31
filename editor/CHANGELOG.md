@@ -3,6 +3,7 @@
 @epure/editor.
 
 - Unreleased
+  - Add `data-caret` on the code block that holds the caret, so a host can hide the empty language of the others. The CSS is in the page of the editor.
   - Add the task states doing `[/]` and cancelled `[-]`, and the keys of a task's box: Left arrow at the start of the text enters it, `x`, `/`, `-` and `o` set the state, Space cycles, Enter toggles, Backspace or Delete removes the box, Tab leaves.
   - Add the number of a numbered list that starts with a task: Left arrow in the box enters it, and digits change it.
   - Fix Left arrow in the box of a task, which stayed in the box: it goes to the block above.

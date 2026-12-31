@@ -33,6 +33,16 @@ let keepsFocus = (element: node) => activeIn(element)->Nullable.toOption == Some
 external listenWindow: (string, event => unit) => unit = "addEventListener"
 @val @scope("window")
 external unlistenWindow: (string, event => unit) => unit = "removeEventListener"
+
+// The same, before any element hears the event, so no handler of the page
+// can stop it.
+@val @scope("window")
+external watchWindow: (string, event => unit, @as(json`true`) _) => unit = "addEventListener"
+@val @scope("window")
+external unwatchWindow: (string, event => unit, @as(json`true`) _) => unit = "removeEventListener"
+type timer
+@val external after: (unit => unit, int) => timer = "setTimeout"
+@val external cancelAfter: timer => unit = "clearTimeout"
 @val @scope("window") external requestFrame: (unit => unit) => int = "requestAnimationFrame"
 @val @scope("window") external cancelFrame: int => unit = "cancelAnimationFrame"
 
@@ -107,6 +117,9 @@ type fileList
 let files = (transfer: transfer) => transfer->fileList->fromFiles
 
 let isText = (node: node) => nodeType(node) == 3
+
+// Whether a stylesheet hides an element.
+let isHidden: node => bool = %raw(`node => getComputedStyle(node).display === "none"`)
 
 // The html of a paste as the tree `Text.Html` reads, parsed by the
 // browser's `DOMParser`, which runs no script of it.

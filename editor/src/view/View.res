@@ -621,6 +621,34 @@ let loose = (root: Browser.node, ~prefix) =>
   | _ => false
   }
 
+// Where a host hides the empty language of a code block, the place before the
+// line break stands at the start of the code. A click there means the code:
+// the ends of the selection that sit there go after the line break.
+let enterCode = (root: Browser.node) =>
+  Browser.selectionIn(root)
+  ->Nullable.toOption
+  ->Option.forEach(selection => {
+    let inCode = (node: Nullable.t<Dom.element>) =>
+      node
+      ->Nullable.toOption
+      ->Option.filter(node => Browser.isText(node) && root->Browser.contains(node))
+      ->Option.flatMap(node => node->Browser.next->Nullable.toOption)
+      ->Option.filter(node =>
+        !Browser.isText(node) && node->Browser.matches(".code__separator") && Browser.isHidden(node)
+      )
+      ->Option.flatMap(separator => separator->Browser.next->Nullable.toOption)
+      ->Option.map(node => (node, Browser.raw(node)->String.length))
+    let (anchor, focus) = (selection->Browser.anchorNode, selection->Browser.focusNode)
+    switch (inCode(anchor), inCode(focus), anchor->Nullable.toOption, focus->Nullable.toOption) {
+    | (None, None, _, _) => ()
+    | (from, to, Some(anchor), Some(focus)) =>
+      let (anchor, at) = from->Option.getOr((anchor, selection->Browser.anchorOffset))
+      let (focus, until) = to->Option.getOr((focus, selection->Browser.focusOffset))
+      selection->Browser.place(anchor, at, focus, until)
+    | _ => ()
+    }
+  })
+
 let same = (a: option<(Doc.point, Doc.point)>, selection: option<Doc.selection>) =>
   switch (a, selection) {
   | (Some((anchor, focus)), Some(model)) => anchor == model.anchor && focus == model.focus
@@ -989,6 +1017,80 @@ module CodeBlock = {
   // Its props hold only strings and the host's function, so an edit in
   // another block leaves it as it is.
   let make = React.memo(make)
+}
+
+// The code block that holds the caret, while the editor holds the focus.
+let caretCode = (root: Dom.element) =>
+  Browser.keepsFocus(root)
+    ? Browser.selectionIn(root)
+      ->Nullable.toOption
+      ->Option.flatMap(selection => selection->Browser.focusNode->Nullable.toOption)
+      ->Option.flatMap(node => Browser.isText(node) ? node->Browser.parent->Nullable.toOption : Some(node))
+      ->Option.flatMap(node => node->Browser.closest("pre.code")->Nullable.toOption)
+      ->Option.filter(code => root->Browser.contains(code))
+    : None
+
+// How long after a lift the mark of the caret waits, in milliseconds: the
+// time of a double click.
+let clickTime = 400
+
+// Marks the code block that holds the caret with `data-caret`, for the
+// host's stylesheet, which may show a line there. That line moves the page,
+// so the mark waits while a pointer is down and until its clicks are over.
+// The answer brings the mark level with the caret.
+let useCaretMark = (root: React.ref<Nullable.t<Dom.element>>) => {
+  let marked: React.ref<option<Dom.element>> = React.useRef(None)
+  let down = React.useRef(false)
+  let clicking = React.useRef(None)
+  let mark = () =>
+    if !down.current && clicking.current == None {
+      let code = root.current->Nullable.toOption->Option.flatMap(caretCode)
+      if marked.current !== code {
+        marked.current->Option.forEach(node => node->Browser.removeAttribute("data-caret"))
+        code->Option.forEach(node => node->Browser.setAttribute("data-caret", ""))
+        marked.current = code
+      }
+    }
+  React.useEffect0(() => {
+    let settle = () => {
+      clicking.current->Option.forEach(Browser.cancelAfter)
+      clicking.current = None
+    }
+    let press = _ => {
+      settle()
+      down.current = true
+    }
+    let lift = _ => {
+      settle()
+      down.current = false
+      clicking.current = Some(
+        Browser.after(() => {
+          clicking.current = None
+          mark()
+        }, clickTime),
+      )
+    }
+    let change = _ => mark()
+    let node = root.current->Nullable.toOption
+    let focuses = ["focusin", "focusout"]
+    let lifts = ["pointerup", "pointercancel"]
+    Browser.watchWindow("pointerdown", press)
+    lifts->Array.forEach(name => Browser.watchWindow(name, lift))
+    Browser.listen("selectionchange", change)
+    node->Option.forEach(node => focuses->Array.forEach(name => node->Browser.on(name, change)))
+    Some(
+      () => {
+        settle()
+        Browser.unwatchWindow("pointerdown", press)
+        lifts->Array.forEach(name => Browser.unwatchWindow(name, lift))
+        Browser.unlisten("selectionchange", change)
+        node->Option.forEach(node =>
+          focuses->Array.forEach(name => node->Browser.off(name, change))
+        )
+      },
+    )
+  })
+  mark
 }
 
 // What a block draws beside its text, which counts as nothing: no caret
@@ -1698,6 +1800,7 @@ let make = (
   // The selection the DOM last showed, as the view read or wrote it, or
   // None when an end sat inside an atom.
   let lastRead = React.useRef(None)
+  let markCaret = useCaretMark(root)
   let drawnAt = React.useRef(state.rebuilt)
   let enters = entersOf(state.live.rules)
   let apply = (~shows=?, edit) => {
@@ -3056,6 +3159,9 @@ let make = (
   let read = () =>
     switch root.current->Nullable.toOption {
     | Some(root) if !state.composing =>
+      if !pointing.current {
+        enterCode(root)
+      }
       let now = selected(root)
       switch now {
       | Some((anchor, focus))
@@ -3194,6 +3300,7 @@ let make = (
       focusRoot()
     }
     reveal()
+    markCaret()
     None
   })
 

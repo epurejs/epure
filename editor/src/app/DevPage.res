@@ -260,6 +260,9 @@ let style = `
   .code[data-highlighted] .code__language { color: var(--grey); }
   .code__layer { position: absolute; inset: 0; padding: inherit; font: inherit; white-space: inherit; overflow-wrap: inherit; tab-size: inherit; color: var(--black); pointer-events: none; }
   .code__language--empty::after { content: "language"; color: var(--grey-light, #d9d9d9); }
+  .code:not([data-caret]) .code__language--empty,
+  .code:not([data-caret]) .code__language--empty + .code__separator,
+  .code:not([data-caret]) .code__line:has(.code__language--empty) { display: none; }
   .code__separator { user-select: none; }
   .editor code { font-family: "IBM Plex Mono", monospace; font-size: 0.85em; background: var(--faint); padding: 0.05em 0.3em; }
   .editor a { color: var(--black); text-decoration: underline; text-decoration-color: var(--bad); text-decoration-thickness: 2px; }

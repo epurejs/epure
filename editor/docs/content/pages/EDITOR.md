@@ -845,6 +845,21 @@ transparent and keeps the caret:
 .code__layer { position: absolute; inset: 0; padding: inherit; font: inherit; white-space: inherit; overflow-wrap: inherit; tab-size: inherit; color: var(--black); pointer-events: none; }
 ```
 
+The code block that holds the caret carries `data-caret`, while the editor
+holds the focus. A host that shows a word in the empty language hides that
+line in every other block, with its line break and its copy in the layer:
+
+```css
+.code:not([data-caret]) .code__language--empty,
+.code:not([data-caret]) .code__language--empty + .code__separator,
+.code:not([data-caret]) .code__line:has(.code__language--empty) { display: none; }
+```
+
+The line moves the page when it shows. So the mark waits while a pointer is
+down and 400 ms after its lift, and a double click finds its word. A click at
+the start of the code whose line is hidden goes to the code, not to the
+language.
+
 The server and the browser draw the same HTML in both views, so a page
 hydrates with no error. A code block draws again when its text, the
 language of a neighbour, or the function changes. Keep the same function

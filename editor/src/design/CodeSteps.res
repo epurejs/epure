@@ -6,6 +6,7 @@ open World
 // A `\n` in a scenario's text is a line break.
 
 @set external setInnerHTML: (Dom.element, string) => unit = "innerHTML"
+@send external blur: Dom.element => unit = "blur"
 @get external className: Dom.element => string = "className"
 
 @module("react-dom/client")
@@ -171,6 +172,7 @@ let text = (on: given, written: string, ~editable, ~highlight: option<View.highl
     let block = code(index)
     typeIn(editor(), block, ~at=0, ~removed=languageOf(block)->String.length, language)
   })
+  on.step("the editor loses the focus", () => act(() => editor()->blur))
   on.step("the host gives the text {string}", (markdown: string) => {
     held := unescaped(markdown)
     act(() => root->ReactDOM.Client.Root.render(element(held.contents)))

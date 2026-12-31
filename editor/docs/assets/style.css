@@ -1052,6 +1052,9 @@ html.lanes-full { overflow: hidden; }
 .prose .editor .code { margin: 0 0 1.1rem; padding: 0.4rem 0.8rem; font-family: var(--mono); font-size: 0.85em; white-space: pre-wrap; background: var(--grey-faint); border-left: 2px solid var(--grey-light); }
 .prose .editor .code__language { color: var(--grey); }
 .prose .editor .code__language--empty::after { content: "language"; color: var(--grey-light); }
+.prose .editor .code:not([data-caret]) .code__language--empty,
+.prose .editor .code:not([data-caret]) .code__language--empty + .code__separator,
+.prose .editor .code:not([data-caret]) .code__line:has(.code__language--empty) { display: none; }
 
 /* The try page: the editor on the whole page, under a thin bar. */
 

@@ -120,6 +120,31 @@ Feature: Code in colours
     And a text "```python\nreturn finite(cover)\n```\n"
     Then the page takes the server's HTML with no error
 
+  # ── The caret ──────────────────────────────────────────────────────────
+
+  # A host may then show the empty language of that block alone.
+  Scenario: The code block that holds the caret is marked
+    Given a host that highlights code
+    And a text "```\nfinite(cover)\n```\n\n```\nballs\n```\n"
+    When the person types " # a test" at the end of code block 1
+    Then code block 1 has attribute "data-caret" with ""
+    And code block 2 has no attribute "data-caret"
+
+  Scenario: The mark goes with the caret to another code block
+    Given a host that highlights code
+    And a text "```\nfinite(cover)\n```\n\n```\nballs\n```\n"
+    When the person types " # a test" at the end of code block 1
+    And the person types " # a test" at the end of code block 2
+    Then code block 1 has no attribute "data-caret"
+    And code block 2 has attribute "data-caret" with ""
+
+  Scenario: An editor with no focus marks no code block
+    Given a host that highlights code
+    And a text "```\nfinite(cover)\n```\n"
+    When the person types " # a test" at the end of code block 1
+    And the editor loses the focus
+    Then code block 1 has no attribute "data-caret"
+
   # ── Neighbours ─────────────────────────────────────────────────────────
 
   Scenario: Two code blocks in a row each receive the language of the other
