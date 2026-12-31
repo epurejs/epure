@@ -40,7 +40,7 @@ given("a pad with no finger option", ({step}) => {
     }
   )
   step("the eraser goes through {string}", text => {
-    pad.sets({...pad.settings, tool: "eraser"})
+    pad.sets({...pad.settings, tool: "eraser", eraser: 40.})
     draws(text)
     pad.sets({...pad.settings, tool: "ink"})
   })

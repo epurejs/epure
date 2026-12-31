@@ -28,6 +28,8 @@ type stroke = {
   gravity?: bool,
   line?: Ink.line,
   area?: array<Ink.cut>,
+  /** The bands of the eraser over a line: they hide its ink, and change no other pixel. */
+  cuts?: array<Ink.cut>,
   /** A brush that paints draws it (`paintsWith`): it is paint, and no line. The
    * pad holds it only while the pen is down. */
   painted?: bool,
@@ -342,6 +344,9 @@ type t = {
   mutable redoable: bool,
   /** The eraser is touching, at this pad point. */
   mutable erasing: option<Ink.point>,
+  /** With the eraser on, the pen or the mouse hovers over the page here, in CSS pixels
+   * of the pane. The view takes it away when it leaves the page. */
+  mutable hovering: option<Gesture.spot>,
   mutable gesture: Gesture.state,
   mutable hand: hand,
   /** The last finger gesture was a scroll, a move or a resize: the next tap only clears the selection. */
@@ -493,11 +498,6 @@ let handleReach = 24.
 
 /** A resize keeps at least this part of the selection's size. */
 let smallest = 0.05
-
-/** Pen points along a cut of the eraser, and the piece it leaves that goes
- * away. */
-let cutStep = 1.5
-let crumb = 2.
 
 /** A glide starts above this speed, and stops below `slowest`, in CSS
  * pixels per ms. */
@@ -801,6 +801,8 @@ let movedPoint = (point: Ink.point, at: Surface.place) => {
   y: point.y +. at.y,
 }
 
+let movedCut = (cut: Ink.cut, moves): Ink.cut => {...cut, a: moves(cut.a), b: moves(cut.b)}
+
 /** A stroke at a place. */
 let movedTo = (stroke: stroke, at: Surface.place) =>
   if at == nowhere {
@@ -828,11 +830,8 @@ let movedTo = (stroke: stroke, at: Surface.place) =>
           }
         )
       ),
-      area: ?(
-        stroke.area->Option.map(cuts =>
-          cuts->Array.map((cut): Ink.cut => {...cut, a: moves(cut.a), b: moves(cut.b)})
-        )
-      ),
+      area: ?stroke.area->Option.map(cuts => cuts->Array.map(cut => movedCut(cut, moves))),
+      cuts: ?stroke.cuts->Option.map(cuts => cuts->Array.map(cut => movedCut(cut, moves))),
     }
   }
 
@@ -1117,6 +1116,10 @@ let strokeAt = (pad: t, at: Gesture.spot) => {
   let under = (stroke: stroke) =>
     switch (stroke.area, stroke.raw) {
     | (Some(_), raw) => inside(raw, point)
+    // The eraser took the ink here.
+    | _ if stroke.cuts->Option.mapOr(false, cuts =>
+        cuts->Array.some(cut => Ink.toSegment(point, cut.a, cut.b) < cut.width /. 2.)
+      ) => false
     | (None, [one]) => Ink.distance(point, one) < widthOf(stroke, pad.settings) /. 2. +. reach
     | (None, raw) =>
       raw->Array.someWithIndex((q, index) =>
@@ -1141,32 +1144,161 @@ let strokeAt = (pad: t, at: Gesture.spot) => {
 
 // The eraser.
 
-/** The two segments come closer than `reach`, by their boxes. */
-let segmentsNear = (p0: Ink.point, p1: Ink.point, a: Ink.point, b: Ink.point, reach) =>
-  Math.max(Math.min(p0.x, p1.x) -. Math.max(a.x, b.x), Math.min(a.x, b.x) -. Math.max(p0.x, p1.x)) <
-  reach &&
-    Math.max(
-      Math.min(p0.y, p1.y) -. Math.max(a.y, b.y),
-      Math.min(a.y, b.y) -. Math.max(p0.y, p1.y),
-    ) <
-    reach
-
 let lengthOf = (points: array<Ink.point>) =>
   points->Array.reduceWithIndex(0., (sum, point, index) =>
     index == 0 ? sum : sum +. Ink.distance(points->Array.getUnsafe(index - 1), point)
   )
 
-/** The eraser, from a to b at this width: a paint area remembers the cut, a
- * line keeps the pieces outside the band, each with its own curves. */
-let cuts = (
-  stroke: stroke,
-  a: Ink.point,
-  b: Ink.point,
-  width: float,
-  settings: Ink.settings,
-  ~pieceId,
-  ~zoom,
-) =>
+/** A value at a distance along a line, between the two places around it. */
+let valueAlong = (alongs: array<float>, values: array<float>, ~none: float) => {
+  let n = alongs->Array.length
+  along =>
+    if n == 0 {
+      none
+    } else {
+      // The last point at or before the distance, by a binary search.
+      let low = ref(0)
+      let high = ref(n - 1)
+      while low.contents < high.contents {
+        let middle = (low.contents + high.contents + 1) / 2
+        if alongs->Array.getUnsafe(middle) <= along {
+          low := middle
+        } else {
+          high := middle - 1
+        }
+      }
+      let i = low.contents
+      switch (alongs[i + 1], values[i + 1]) {
+      | (Some(next), Some(later)) if next > alongs->Array.getUnsafe(i) => {
+          let k = (along -. alongs->Array.getUnsafe(i)) /. (next -. alongs->Array.getUnsafe(i))
+          let earlier = values->Array.getUnsafe(i)
+          earlier +. (later -. earlier) *. Math.max(0., Math.min(1., k))
+        }
+      | _ => values->Array.getUnsafe(i)
+      }
+    }
+}
+
+/** A value of the raw points, one for each, at a distance along them,
+ * between the two points around it. */
+let alongOf = (raw: array<Ink.point>, values: array<float>, ~none: float) => {
+  let alongs = []
+  raw->Array.forEachWithIndex((point, index) => {
+    let along = switch raw[index - 1] {
+    | Some(before) if index > 0 =>
+      alongs->Array.at(-1)->Option.getOr(0.) +. Math.hypot(point.x -. before.x, point.y -. before.y)
+    | _ => 0.
+    }
+    alongs->Array.push(along)
+  })
+  valueAlong(alongs, values, ~none)
+}
+
+/** The half width at a distance along the stroke, when the pen drew it with
+ * the pressure, or a finger with the gravity: each point keeps its factor. */
+let pressedOf = (stroke: stroke, ~half, ~normal) =>
+  if stroke.gravity == Some(true) {
+    let factor = switch stroke.line {
+    // The ends of the curves keep the factors: they are exact there.
+    | Some(Bezier(curves)) if curves != [] =>
+      let alongs = [0.]
+      curves->Array.forEachWithIndex((c, index) => alongs->Array.push(alongs->Array.getUnsafe(index) +. Curve.length(c)))
+      valueAlong(alongs, [(curves->Array.getUnsafe(0)).p0.p, ...curves->Array.map(c => c.p3.p)], ~none=1.)
+    | _ => alongOf(stroke.raw, stroke.raw->Array.map(point => point.p), ~none=1.)
+    }
+    // What the eraser leaves can be thinner than a tilt makes it.
+    Some(along => half *. Ink.clamp(factor(along), 0., Ink.uphill))
+  } else if stroke.pressure == Some(true) {
+    let pressure = alongOf(stroke.raw, Ink.felt(stroke.raw), ~none=normal)
+    Some(along => Ink.pressed(half, pressure(along), ~normal))
+  } else {
+    None
+  }
+
+/** The paths of the lines that the eraser came near, each made once: a stroke never changes. */
+let carved: WeakMap.t<stroke, Carve.path> = WeakMap.make()
+
+/** A line as the circles that it sweeps, on its own curves, with the width of the pressure or
+ * the tilt at the ends of each. */
+let pathOf = (stroke: stroke, settings: Ink.settings) =>
+  switch carved->WeakMap.get(stroke) {
+  | Some(path) => path
+  | None => {
+      let half = widthOf(stroke, settings) /. 2.
+      let halfAt = pressedOf(stroke, ~half, ~normal=settings.normal)->Option.getOr(_ => half)
+      let timeAt = alongOf(stroke.raw, stroke.raw->Array.map(point => point.t->Option.getOr(0.)), ~none=0.)
+      let timed = stroke.raw->Array.some(point => point.t != None)
+      let spotAt = (point: Ink.point, along, bend): Carve.spot => {
+        x: point.x,
+        y: point.y,
+        r: halfAt(along),
+        t: ?(timed ? Some(timeAt(along)) : None),
+        ?bend,
+      }
+      // The curves as the GPU draws them, with its widths at their ends.
+      let curves = Curve.ofLine(lineOf(stroke, settings))
+      let along = ref(0.)
+      let path = curves->Array.get(0)->Option.mapOr([], c => [spotAt(c.p0, 0., None)])
+      curves->Array.forEach(c => {
+        along := along.contents +. Curve.length(c)
+        let {c1, c2} = Curve.straight(c.p0, c.p3)
+        let off = Ink.distance(c1, c.c1) +. Ink.distance(c2, c.c2)
+        let bend: option<Carve.bend> = off < 1e-5 ? None : Some({ax: c.c1.x, ay: c.c1.y, bx: c.c2.x, by: c.c2.y})
+        path->Array.push(spotAt(c.p3, along.contents, bend))
+      })
+      carved->WeakMap.set(stroke, path)->ignore
+      path
+    }
+  }
+
+/** A line with this path: its curves keep their widths at their ends. */
+let withPath = (stroke: stroke, path: Carve.path, settings: Ink.settings) => {
+  let half = widthOf(stroke, settings) /. 2.
+  let points = path->Array.map(({x, y, r, ?t}): Ink.point => {x, y, p: half > 0. ? r /. half : 1., ?t})
+  let curveTo = (a: Ink.point, b: Ink.point, bend: option<Carve.bend>): Ink.cubic => {
+    let c = Curve.straight(a, b)
+    switch bend {
+    | None => {...c, p0: a, p3: b}
+    | Some({ax, ay, bx, by}) => {...c, p0: a, c1: {x: ax, y: ay, p: 1.}, c2: {x: bx, y: by, p: 1.}, p3: b}
+    }
+  }
+  let line: Ink.line = switch points {
+  // A dot has two points on one place.
+  | [one] => Straight([one, one])
+  // A part with no curve is shorter as its points.
+  | points if path->Array.every(spot => spot.bend == None) => Straight(points)
+  | points =>
+    Bezier(
+      points
+      ->Array.slice(~start=1)
+      ->Array.mapWithIndex((b, index) =>
+        curveTo(points->Array.getUnsafe(index), b, (path->Array.getUnsafe(index + 1)).bend)
+      ),
+    )
+  }
+  {...stroke, raw: Ink.along(line), line, pressure: ?None, gravity: true}
+}
+
+let carveSpot = (point: Ink.point): Carve.spot => {x: point.x, y: point.y, r: 0.}
+
+let bandOf = ({a, b, width}: Ink.cut): Carve.band => {from: carveSpot(a), to: carveSpot(b), radius: width /. 2.}
+
+/** The cuts with one more. The moves of the eraser along one straight way are one cut. */
+let withCut = (cuts: array<Ink.cut>, cut: Ink.cut) =>
+  switch cuts->Array.at(-1) {
+  | Some(last)
+    if last.width == cut.width &&
+    last.b.x == cut.a.x &&
+    last.b.y == cut.a.y &&
+    Ink.toSegment(last.b, last.a, cut.b) < 0.002 *. cut.width &&
+    Ink.distance(last.a, cut.b) >= Ink.distance(last.a, last.b) =>
+    [...cuts->Array.slice(~start=0, ~end=-1), {...last, b: cut.b}]
+  | _ => [...cuts, cut]
+  }
+
+/** The eraser, from a to b at this width: a paint area and a line remember the cut. */
+let cuts = (stroke: stroke, a: Ink.point, b: Ink.point, width: float, settings: Ink.settings) => {
+  let cut: Ink.cut = {a, b, width}
   switch stroke.area {
   | Some(area) =>
     let reach = width /. 2.
@@ -1175,64 +1307,29 @@ let cuts = (
       inside(stroke.raw, b) ||
       stroke.raw->Array.some(point => Ink.toSegment(point, a, b) < reach)
     ) {
-      [{...stroke, area: [...area, {a, b, width}]}]
+      {...stroke, area: [...area, cut]}
     } else {
-      [stroke]
+      stroke
     }
-  | None => {
-      let reach = (width +. widthOf(stroke, settings)) /. 2.
-      let near =
-        stroke.raw->Array.someWithIndex((q, index) =>
-          index > 0 && segmentsNear(stroke.raw->Array.getUnsafe(index - 1), q, a, b, reach)
-        )
-      if !near {
-        [stroke]
-      } else {
-        let pieces = []
-        let piece = ref([])
-        let hit = ref(false)
-        let flush = () => {
-          if piece.contents->Array.length > 0 {
-            pieces->Array.push(piece.contents)
-          }
-          piece := []
-        }
-        stroke.raw->Array.forEachWithIndex((q, index) =>
-          if index == 0 {
-            if Ink.toSegment(q, a, b) < reach {
-              hit := true
-            } else {
-              piece.contents->Array.push(q)
-            }
-          } else {
-            let from = stroke.raw->Array.getUnsafe(index - 1)
-            let parts = Math.Int.max(1, Math.Int.ceil(Ink.distance(from, q) /. cutStep))
-            for k in 1 to parts {
-              let point = Ink.lerp(from, q, Int.toFloat(k) /. Int.toFloat(parts))
-              if Ink.toSegment(point, a, b) < reach {
-                hit := true
-                flush()
-              } else {
-                piece.contents->Array.push(point)
-              }
-            }
-          }
-        )
-        if !hit.contents {
-          [stroke]
-        } else {
-          flush()
-          pieces
-          ->Array.filter(points => lengthOf(points) >= crumb)
-          ->Array.map(points => {
-            ...stroke,
-            id: pieceId(),
-            raw: points,
-            line: Brush.line(brushOf(stroke), points, settings, ~zoom, ~width=widthOf(stroke, settings)),
-          })
-        }
-      }
-    }
+  | None =>
+    Carve.touches(pathOf(stroke, settings), bandOf(cut))
+      ? {...stroke, cuts: withCut(stroke.cuts->Option.getOr([]), cut)}
+      : stroke
+  }
+}
+
+/** The parts of a line that still show, each a line of its own with the cuts that touch it. A
+ * line that holds together stays the same stroke: see `Carve`. */
+let splitLine = (stroke: stroke, settings: Ink.settings, ~pieceId) =>
+  switch (stroke.area, stroke.cuts) {
+  | (None, Some(cuts)) =>
+    Carve.parts(pathOf(stroke, settings), cuts->Array.map(bandOf))->Option.mapOr([stroke], parts =>
+      parts->Array.map(path => {
+        let left = cuts->Array.filter(cut => Carve.touches(path, bandOf(cut)))
+        {...withPath(stroke, path, settings), id: pieceId(), cuts: ?(left == [] ? None : Some(left))}
+      })
+    )
+  | _ => [stroke]
   }
 
 let flipped = (value, a, b) => value == a ? b : a
@@ -1513,6 +1610,25 @@ let lineWidth = (pad: t) => pad.settings.width /. widthZoom(pad.settings, pad.vi
 /** The zoom at which the tray shows a width: the page's, or 1 with
  * "screenWidth". */
 let shownZoom = (pad: t) => pad.settings.screenWidth ? 1. : pad.view.zoom
+
+/** Where the circle of the eraser shows, in CSS pixels of the pane: under the pen that
+ * erases, or that hovers with the eraser on (Anna, 2026-12-31). */
+let eraserAt = (pad: t): option<Gesture.spot> =>
+  switch (pad.erasing, pad.hovering, pad.tray) {
+  | (Some(point), _, _) => {
+      let {x, y} = Gesture.toScreen(pad.view, point)
+      Some({x, y})
+    }
+  // The eyedropper has the pen.
+  | (None, _, Dropping(_) | Sampling(_) | Dipping(_)) => None
+  | (None, Some(_) as at, _) if pad.settings.tool == "eraser" && !pad.playing && pad.region == None => at
+  | _ => None
+  }
+
+/** The eraser cuts once in this time, in ms, less than a frame: a cut for each event froze a
+ * wide line. Refused: a cut for each fifth of its width, which moved in steps (Anna,
+ * 2026-12-31). */
+let cutEvery = 12.
 
 /** The width of the eraser in pad units: it follows the line. */
 let eraserWidth = (pad: t) => pad.settings.eraser /. widthZoom(pad.settings, pad.view.zoom)
@@ -2514,6 +2630,11 @@ let rejoined = (parts: array<stroke>, ~id, settings: Ink.settings) =>
           ...whole,
           raw: [...whole.raw, ...part.raw->Array.slice(~start=1)],
           line: Bezier([...curvesOf(whole), ...curvesOf(part)]),
+          cuts: ?switch (whole.cuts, part.cuts) {
+          | (Some(a), Some(b)) => Some([...a, ...b->Array.filter(cut => !(a->Array.includes(cut)))])
+          | (Some(cuts), None) | (None, Some(cuts)) => Some(cuts)
+          | _ => None
+          },
         })
       }
     }
@@ -2805,6 +2926,8 @@ let make = (
   }
   // What the eraser cut, since it touched, and the ink tiles as they were.
   let erased: ref<option<(array<Pile.change<stroke>>, option<Surface.patch>)>> = ref(None)
+  // Where the eraser cut last: its circle goes on at each event.
+  let rubbed: ref<option<Ink.point>> = ref(None)
   // While the pen moves on the tray with a selection, the selected strokes
   // show what the lift would give: the way they changed, and what they show.
   let pending: ref<option<array<Pile.change<stroke>>>> = ref(None)
@@ -3335,12 +3458,44 @@ let make = (
       })
     }
   }
+  // The lines that this stroke of the eraser cut: at the lift, those that fell apart become
+  // several.
+  let cutLines: Set.t<string> = Set.make()
+  let joinsErased = (pad: t, changes, tiles) =>
+    if changes != [] {
+      changing(pad, changes)
+      erased :=
+        erased.contents->Option.map(((before, patch)) => (
+          Pile.joined(before, changes),
+          Surface.join(patch, tiles),
+        ))
+    }
+  let splits = (pad: t) => {
+    let {pile, ink} = owned(pad)
+    let split = []
+    let strokes = cutLines->Set.values->Array.fromIterator->Array.filterMap(id => Pile.find(pile, id))
+    cutLines->Set.clear
+    let changes = Pile.replacing(pile, inOrder(pad, strokes), stroke =>
+      switch ink->Surface.shown(stroke.id) {
+      | None => stroke->splitLine(pad.settings, ~pieceId=fresh)
+      | Some(at) => {
+          let now = movedTo(stroke, at)
+          switch now->splitLine(pad.settings, ~pieceId=fresh) {
+          | [one] if one === now => [stroke]
+          | pieces => {
+              split->Array.push((stroke.id, pieces->Array.map(piece => (piece.id, plain(piece.raw)))))
+              pieces
+            }
+          }
+        }
+      }
+    )
+    joinsErased(pad, changes, split == [] ? None : Some(ink->Surface.split(split)))
+  }
   let erases = (pad: t, a: Ink.point, b: Ink.point) => {
-    let pieceId = () => fresh()
     let width = eraserWidth(pad)
     let reach = width /. 2.
     let {pile, ink} = owned(pad)
-    let split = []
     let near = strokesIn(
       pad,
       {
@@ -3351,38 +3506,19 @@ let make = (
       },
     )
     let changes = Pile.replacing(pile, inOrder(pad, near), stroke => {
-      let cutting = (stroke, a, b) =>
-        cuts(stroke, a, b, width, pad.settings, ~pieceId, ~zoom=pad.view.zoom)
-      switch ink->Surface.shown(stroke.id) {
-      | None => cutting(stroke, a, b)
-      // Paint never stretches: the eraser comes to it.
-      | Some(at) if isArea(stroke) =>
-        let back = (point: Ink.point) => {...point, x: point.x -. at.x, y: point.y -. at.y}
-        cutting(stroke, back(a), back(b))
-      | Some(at) => {
-          let now = movedTo(stroke, at)
-          switch cutting(now, a, b) {
-          | [one] if one === now => [stroke]
-          | pieces => {
-              split->Array.push((
-                stroke.id,
-                pieces->Array.map(piece => (piece.id, plain(piece.raw))),
-              ))
-              pieces
-            }
-          }
-        }
+      // The eraser comes to where the stroke was written: its item moves and stretches both.
+      let back = switch ink->Surface.shown(stroke.id) {
+      | None => point => point
+      | Some(at) => (point: Ink.point) => {...point, x: (point.x -. at.x) /. at.stretch, y: point.y -. at.y}
       }
+      let (a, b) = (back(a), back(b))
+      let after = cuts(stroke, a, b, width, pad.settings)
+      if after !== stroke {
+        cutLines->Set.add(stroke.id)
+      }
+      [after]
     })
-    if changes != [] {
-      let tiles = split == [] ? None : Some(ink->Surface.split(split))
-      changing(pad, changes)
-      erased :=
-        erased.contents->Option.map(((before, patch)) => (
-          Pile.joined(before, changes),
-          Surface.join(patch, tiles),
-        ))
-    }
+    joinsErased(pad, changes, None)
     // The eraser of a brush that paints wipes all the paint.
     if painting(pad) {
       surfaceOf(pad)->Surface.wipes({x: a.x, y: a.y}, {x: b.x, y: b.y}, ~width)
@@ -3575,6 +3711,7 @@ let make = (
       }
     | Starts(point) if pad.settings.tool == "eraser" && !smudges => {
         pad.erasing = Some(point)
+        rubbed := Some(point)
         erased := Some(([], None))
         wiping := None
         erases(pad, point, point)
@@ -3651,9 +3788,19 @@ let make = (
       }
     | Extends(point) =>
       switch pad.erasing {
-      | Some(last) => {
-          erases(pad, last, point)
+      // The pencil gives four events for a frame: the small moves of one frame are one cut.
+      | Some(_) => {
           pad.erasing = Some(point)
+          let last = rubbed.contents->Option.getOr(point)
+          let waits = switch (last.t, point.t) {
+          | (Some(before), Some(now)) =>
+            now -. before < cutEvery && Ink.distance(last, point) < 0.2 *. eraserWidth(pad)
+          | _ => false
+          }
+          if !waits {
+            erases(pad, last, point)
+            rubbed := Some(point)
+          }
         }
       | None =>
         pad.live->Option.forEach(live => {
@@ -3676,6 +3823,12 @@ let make = (
         })
       }
     | Ends if pad.erasing != None => {
+        switch (pad.erasing, rubbed.contents) {
+        | (Some(point), Some(last)) if point !== last => erases(pad, last, point)
+        | _ => ()
+        }
+        rubbed := None
+        splits(pad)
         pad.outcome = "no ink: eraser"
         pad.erasing = None
         let paint = surfaceOf(pad)->Surface.ends
@@ -3900,6 +4053,11 @@ let make = (
         pad.moved = {x: 0., y: 0.}
         if shift.k != 1. || shift.offset.x != 0. || shift.offset.y != 0. {
           let {pile, ink} = owned(pad)
+          let shiftedCuts = cuts =>
+            cuts->Array.map((cut): Ink.cut => {
+              ...movedCut(cut, point => Ink.shifted(point, shift)),
+              width: cut.width *. shift.k,
+            })
           let before = selected(pad)
           let after = before->Array.map(stroke => {
             let stroke = shownStroke(pad, stroke)
@@ -3912,17 +4070,8 @@ let make = (
                   ? Some(Tray.stepWidth(widthOf(stroke, pad.settings) *. shift.k, 0))
                   : stroke.width
               ),
-              area: ?(
-                stroke.area->Option.map(area =>
-                  area->Array.map(
-                    (cut): Ink.cut => {
-                      a: Ink.shifted(cut.a, shift),
-                      b: Ink.shifted(cut.b, shift),
-                      width: cut.width *. shift.k,
-                    },
-                  )
-                )
-              ),
+              area: ?stroke.area->Option.map(shiftedCuts),
+              cuts: ?stroke.cuts->Option.map(shiftedCuts),
             }
           })
           let pairs =
@@ -4131,7 +4280,8 @@ let make = (
     let taken = {
       ...settings,
       color: well.color->Option.getOr(settings.color),
-      tool: well.color != None && settings.tool == "eraser" ? "ink" : settings.tool,
+      // A color or a brush brings the pen back; a width alone keeps the eraser.
+      tool: (well.color != None || well.brush != None) && settings.tool == "eraser" ? "ink" : settings.tool,
       width: well.width->Option.getOr(settings.width),
       opacity: well.opacity->Option.getOr(settings.opacity),
       mix: well.mix->Option.getOr(settings.mix),
@@ -4737,6 +4887,8 @@ let make = (
         refits(pad)
       }
     // A tap on the paint button goes from the vector lines to their fill, and back.
+    // With the eraser on, it only brings the pen back (Anna, 2026-12-30).
+    | Flips(Style) if erasing(pad) => setting(pad, {...pad.settings, tool: "ink"})
     | Flips(Style) if !painting(pad) && !boardFree(pad) =>
       setting(pad, {...pad.settings, tool: pad.settings.tool == "paint" ? "ink" : "paint"})
     // With a brush, it goes from the refill to the smudge, and back (Anna, 2026-12-23).
@@ -5237,6 +5389,7 @@ let make = (
     undoable: false,
     redoable: false,
     erasing: None,
+    hovering: None,
     outcome: "",
     touchesFrozen: false,
     gesture: Idle,
@@ -5285,6 +5438,12 @@ let make = (
             | _ => ()
             }
             watches(pad, Freeze.hears(watch.contents, event))
+            switch event {
+            | Move({kind: Pen} as pointer) if pad.settings.tool == "eraser" && !Gesture.touches(pointer) =>
+              pad.hovering = Some({x: pointer.x, y: pointer.y})
+            | _ if pad.hovering != None => pad.hovering = None
+            | _ => ()
+            }
             if pad.playing && !penWrites(pad, event) {
               ()
             } else if dropperHears(pad, event) {

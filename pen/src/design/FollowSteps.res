@@ -137,7 +137,7 @@ given("a pad with three classes", ({step}) => {
   })
   step("the eraser goes from ({number},{number}) to ({number},{number})", rubs)
   step("the eraser cut the first letter", () => {
-    pad.sets({...pad.settings, eraser: 1.})
+    pad.sets({...pad.settings, eraser: 5.})
     rubs(58., 109., 63., 109.)
   })
   step("the paint tool drew a square from ({number},{number}) to ({number},{number})", (x0, y0, x1, y1) =>

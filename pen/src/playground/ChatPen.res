@@ -1,6 +1,6 @@
 // The pen of the chat page: on a phone, `mobile`, so one finger
 // draws and the tray is docked at the bottom with the
-// board under it. On an iPad, the tray floats. It has wet paper, the gravity and the back guard. The check gives the image of
+// board under it. On an iPad, the tray floats. It has wet paper and the back guard, and the gravity on a phone. The check gives the image of
 // what the screen shows to the chat. It keeps its settings in the browser, under
 // the name of the phone page that it was.
 
@@ -40,8 +40,9 @@ let onPhone: bool = %raw(`Math.min(screen.width, screen.height) < 600`)
  * it has no place yet. */
 let floats: JSON.t => JSON.t = %raw(`settings => ({...settings, trayHidden: false, tray: settings.tray ?? {x: 16, y: 130}})`)
 
-/** The settings the page kept. A new page starts as the croquis did: the
- * gravity on, its colors, and its pen, blue and 6 px wide. */
+/** The settings the page kept. A new page starts as the croquis did, with its
+ * colors, and its pen, blue and 6 px wide. The gravity is on only on a phone:
+ * an iPad has the pressure (Anna, 2026-12-31). */
 let settings = switch Browser.stored(settingsKey)->Option.flatMap(text =>
   try Some(JSON.parseOrThrow(text)) catch {
   | _ => None
@@ -51,12 +52,25 @@ let settings = switch Browser.stored(settingsKey)->Option.flatMap(text =>
 | None =>
   JSON.Object(
     Dict.fromArray([
-      ("gravity", JSON.Boolean(true)),
+      ("gravity", JSON.Boolean(onPhone)),
       ("color", JSON.String("#2f6fd0ff")),
       ("width", JSON.Number(6.)),
       ("wells", wellsJson(wells)),
     ]),
   )
+}
+
+/** Before 2026-12-31, the page started with the gravity on an iPad too, and kept
+ * it. It goes off once there, and then the choice of the person stays. */
+let settings = {
+  let key = "pen.phone.gravityOnPhone"
+  switch (settings, Browser.stored(key)) {
+  | (Object(fields), None) if !onPhone => {
+      Browser.stores(key, "1")
+      JSON.Object(Dict.fromArray([...fields->Dict.toArray, ("gravity", JSON.Boolean(false))]))
+    }
+  | _ => settings
+  }
 }
 
 /** The paper of the croquis, before the person sets one. */

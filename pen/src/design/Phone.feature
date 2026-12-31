@@ -39,7 +39,8 @@ Feature: Phone
   from 1 to 40 px, and a slider.
 
   The page starts with the seven colors of the croquis in its first row of
-  wells, the gravity on, and a blue pen 6 px wide.
+  wells, the gravity on, and a blue pen 6 px wide. On an iPad, the gravity is off at
+  first, since the pen has the pressure (Anna, 2026-12-31).
 
   With the option `holdsBack`, a swipe to go back does not leave the
   drawing: the view puts a step in the history again after each swipe,

@@ -322,6 +322,7 @@ struct Spot {
   float depth;
   float seed;
   float total;
+  bool cut;
 };
 
 // The vertex 'id' of a draw, at 'k' pixels for each pad unit. 'grown' widens
@@ -351,7 +352,10 @@ Spot spot(int id, float k, float grown, float scale) {
   int body = clamp(j - 1, 0, 2 * disc + strip - 1);
   Spot s;
   s.curve = curve;
-  s.color = look / 255.0 * tile.z;
+  // A cut writes its depth and no color, before the ink of its stroke, which the depth test
+  // then keeps out of it. A later stroke is nearer, and an older one is drawn already.
+  s.cut = d.w > 0.5;
+  s.color = s.cut ? vec4(0.0) : look / 255.0 * tile.z;
   s.depth = more.x;
   s.seed = more.y;
   s.total = more.z;

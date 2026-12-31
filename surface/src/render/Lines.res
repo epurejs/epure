@@ -4,7 +4,8 @@
 // its stroke. A stroke takes 12 floats: its color in bytes; its depth, its
 // number, its length and 0; the row of its tile, and its own offset and
 // stretch in `x` in that tile. A tile takes 4 floats: its place, how much of
-// its color shows, and 0. The row 0 of the tiles stays at 0,0: it is for the
+// its color shows, and 0. The last float of a curve is 1 when it is a cut: a band that hides
+// the ink of its stroke. The row 0 of the tiles stays at 0,0: it is for the
 // strokes with no tile.
 // The tables grow by doubling. Each keeps the spans that changed since the
 // painter last sent it, so a change sends only its own rows.
@@ -131,6 +132,7 @@ let adds = (
   ~stroke: int,
   ~at=lines.curves.count,
   ~from=0.,
+  ~cut=false,
   ~halfAt: float => float,
   ~bornAt: float => float,
 ) => {
@@ -157,7 +159,7 @@ let adds = (
       along,
       length,
       Int.toFloat(stroke),
-      0.,
+      cut ? 1. : 0.,
     ]->Array.forEachWithIndex((value, k) => TypedArray.set(table.data, start + k, value))
     along +. length
   })
@@ -206,6 +208,9 @@ let holds = (lines: t, stroke, ~tile, ~dx, ~dy, ~stretch) =>
 
 /** A value of a curve: `k` from 0 to 15. */
 let valueOf = (lines: t, curve, k) => float(lines.curves, curve, k)
+
+/** A cut hides the ink of its stroke. */
+let isCut = (lines: t, curve) => valueOf(lines, curve, 15) > 0.5
 
 let strokeOf = (lines: t, curve) => valueOf(lines, curve, 14)->Float.toInt
 
@@ -259,28 +264,33 @@ let totalOf = (lines: t, stroke) => float(lines.strokes, stroke, 6)
 /** The ribbon of a range as the GPU draws it, at `scale` pixels for each pad
  * unit, covers the point: see `Curve.drawnCovers`. */
 let drawnCovers = (lines: t, (first, count), point: Shape.spot, ~scale) => {
-  let found = ref(false)
-  for curve in first to first + count - 1 {
-    if (
-      !found.contents &&
-      Curve.drawnCovers(
-        cubicOf(lines, curve),
-        ~h0=valueOf(lines, curve, 8),
-        ~h1=valueOf(lines, curve, 9),
-        ~scale,
-        point,
-      )
-    ) {
-      found := true
+  let covers = (~cut) => {
+    let found = ref(false)
+    for curve in first to first + count - 1 {
+      if (
+        !found.contents &&
+        isCut(lines, curve) == cut &&
+        Curve.drawnCovers(
+          cubicOf(lines, curve),
+          ~h0=valueOf(lines, curve, 8),
+          ~h1=valueOf(lines, curve, 9),
+          ~scale,
+          point,
+        )
+      ) {
+        found := true
+      }
     }
+    found.contents
   }
-  found.contents
+  covers(~cut=false) && !covers(~cut=true)
 }
 
 /** The curve of a range whose center line passes nearest the point, and its
  * `t` there, if its ribbon covers the point. */
 let covering = (lines: t, (first, count), point: Shape.spot) => {
   let found = ref(None)
+  let hidden = ref(false)
   for curve in first to first + count - 1 {
     let widest = Math.max(valueOf(lines, curve, 8), valueOf(lines, curve, 9))
     let cubic = cubicOf(lines, curve)
@@ -293,6 +303,7 @@ let covering = (lines: t, (first, count), point: Shape.spot) => {
     if !outside {
       let (t, distance) = Curve.nearest(cubic, point)
       switch found.contents {
+      | _ if isCut(lines, curve) => hidden := hidden.contents || distance < halfAt(lines, curve, t)
       | Some((_, _, best)) if best <= distance => ()
       | _ =>
         if distance <= halfAt(lines, curve, t) {
@@ -301,5 +312,5 @@ let covering = (lines: t, (first, count), point: Shape.spot) => {
       }
     }
   }
-  found.contents->Option.map(((curve, t, _)) => (curve, t))
+  hidden.contents ? None : found.contents->Option.map(((curve, t, _)) => (curve, t))
 }

@@ -1329,6 +1329,10 @@ given("a blank pad with its first tray", ({step}) => {
   let hovers = (x, y) =>
     pad.contents.takes(Move(Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x, ~y, ~pressure=0.)))
   step("the pen hovers over the page at ({number},{number})", hovers)
+  step("the circle of the eraser shows at ({number},{number})", (x, y) =>
+    expect(Pad.eraserAt(pad.contents)).toEqual(Some({x, y}))
+  )
+  step("no circle of the eraser shows", () => expect(Pad.eraserAt(pad.contents)).toEqual(None))
   step("the pen hovers over the first line", () => hovers(160., heightOf(1)))
   step("a mouse moves over the page at ({number},{number})", (x, y) =>
     pad.contents.takes(

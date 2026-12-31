@@ -170,11 +170,13 @@ let ribbonVertex = (hook: option<string>) =>
   `${vertexHead}
 ${Curve.glsl}
 ${declares("out")}
+out float v_shows;
 ${hook->Option.getOr("void vertex(inout Ink k) {}")}
 void main() {
   Spot s = spot(gl_VertexID, u_zoom * u_ratio, u_grow / u_zoom, u_scale);
+  v_shows = s.cut ? 0.0 : 1.0;
   vec2 center = u_anchor + (s.center - u_anchor) * u_scale + u_offset;
-  vec2 at = center + s.dir * (s.halfWidth + u_grow / u_zoom);
+  vec2 at = center + s.dir * (s.halfWidth + (s.cut ? 0.0 : u_grow / u_zoom));
   Ink k = Ink(center, s.normal, at, alongOf(s), s.total, s.across, 0.0, s.halfWidth * u_zoom, s.seed, bornOf(s), s.color);
   vertex(k);
   vec2 clip = screenOf(k.at) * u_ratio / u_size * 2.0 - 1.0;
@@ -195,13 +197,14 @@ void main() {
 let ribbonFragment = (hook: option<string>) =>
   `${fragmentHead}
 ${declares("in")}
+in float v_shows;
 ${hook->Option.getOr("vec4 fragment(Ink k) { return k.color; }")}
 void main() {
   float r = length(v_out) * (v_width + u_grow);
   Ink k = Ink(v_center, v_normal, v_at, v_along, v_total, v_side, max(r - v_width, 0.0), v_width, v_seed, v_born, v_color);
   vec4 c = fragment(k);
   c.a = clamp(c.a, 0.0, 1.0);
-  color = vec4(c.rgb * c.a, c.a);
+  color = vec4(c.rgb * c.a, c.a) * v_shows;
 }`
 
 let particlesVertex = (hook: string) =>

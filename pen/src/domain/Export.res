@@ -65,6 +65,27 @@ let pdfBlend = (stroke: Pad.stroke) =>
   | _ => "Normal"
   }
 
+/** The mask of the cuts of a stroke, and how the stroke takes it: nothing with no cut. */
+let maskOf = (cuts: array<Ink.cut>, ~index, ~box: Ink.bounds) =>
+  if cuts == [] {
+    ("", "")
+  } else {
+    let id = `cuts-${index->Int.toString}`
+    let frame = `x="${number(box.left)}" y="${number(box.top)}" width="${number(box.right -. box.left)}" height="${number(
+        box.bottom -. box.top,
+      )}"`
+    (
+      `<mask id="${id}" maskUnits="userSpaceOnUse" ${frame}><rect ${frame} fill="white"/>${cuts
+        ->Array.map(cut =>
+          `<path d="M${Ink.at(cut.a)}L${Ink.at(cut.b)}" stroke="black" stroke-width="${number(
+              cut.width,
+            )}" stroke-linecap="round"/>`
+        )
+        ->Array.join("")}</mask>`,
+      ` mask="url(#${id})"`,
+    )
+  }
+
 /** A paint area: its outline holds what an odd count of turns holds, less
  * its cuts. */
 let area = (stroke: Pad.stroke, cuts: array<Ink.cut>, ~index, ~box: Ink.bounds, ~color, ~alpha) =>
@@ -73,28 +94,10 @@ let area = (stroke: Pad.stroke, cuts: array<Ink.cut>, ~index, ~box: Ink.bounds, 
   } else {
     let outline =
       stroke.raw->Array.mapWithIndex((point, at) => `${at == 0 ? "M" : "L"}${Ink.at(point)}`)->Array.join("")
-    let id = `cuts-${index->Int.toString}`
-    let mask =
-      cuts == []
-        ? ""
-        : `<mask id="${id}" maskUnits="userSpaceOnUse" x="${number(box.left)}" y="${number(box.top)}" width="${number(
-              box.right -. box.left,
-            )}" height="${number(box.bottom -. box.top)}"><rect x="${number(box.left)}" y="${number(
-              box.top,
-            )}" width="${number(box.right -. box.left)}" height="${number(
-              box.bottom -. box.top,
-            )}" fill="white"/>${cuts
-            ->Array.map(cut =>
-              `<path d="M${Ink.at(cut.a)}L${Ink.at(cut.b)}" stroke="black" stroke-width="${number(
-                  cut.width,
-                )}" stroke-linecap="round"/>`
-            )
-            ->Array.join("")}</mask>`
+    let (mask, masked) = maskOf(cuts, ~index, ~box)
     (
       mask,
-      `<path d="${outline}Z" fill="${attribute(color)}" fill-rule="evenodd"${opacity("fill-opacity", alpha)}${cuts == []
-          ? ""
-          : ` mask="url(#${id})"`}/>`,
+      `<path d="${outline}Z" fill="${attribute(color)}" fill-rule="evenodd"${opacity("fill-opacity", alpha)}${masked}/>`,
     )
   }
 
@@ -163,10 +166,16 @@ let svg = (
       )
     )
     let lines =
-      strokes
-      ->Array.filter(stroke => stroke.area == None)
-      ->Array.map(stroke => blended(stroke, line(stroke, ~settings, ~color=colorOf(stroke), ~alpha=alphaOf(stroke))))
-    let masks = areas->Array.map(((mask, _)) => mask)->Array.join("")
+      strokes->Array.filterMapWithIndex((stroke, index) =>
+        stroke.area != None
+          ? None
+          : {
+              let (mask, masked) = maskOf(stroke.cuts->Option.getOr([]), ~index, ~box)
+              let drawn = line(stroke, ~settings, ~color=colorOf(stroke), ~alpha=alphaOf(stroke))
+              Some((mask, blended(stroke, masked == "" ? drawn : `<g${masked}>${drawn}</g>`)))
+            }
+      )
+    let masks = [...areas, ...lines]->Array.map(((mask, _)) => mask)->Array.join("")
     let width = number(box.right -. box.left)
     let height = number(box.bottom -. box.top)
     let x = number(box.left)
@@ -178,7 +187,7 @@ let svg = (
       // A line does not mix with the background: the ink is a group of its own.
       blends ? `<g style="isolation:isolate">` : "",
       ...areas->Array.map(((_, path)) => path),
-      ...lines,
+      ...lines->Array.map(((_, path)) => path),
       blends ? `</g>` : "",
       `</svg>`,
     ]->Array.join("")
@@ -287,6 +296,8 @@ let pdfPage = (
     let blend = pdfBlend(stroke)
     alpha < 1. || blend != "Normal" ? `${stateName(alpha, blend)} gs ` : ""
   }
+  // The cuts of the eraser: each keeps the ink out of its band.
+  let clipsOf = cuts => cuts->Array.map(cut => `${around} ${capsule(cut)} W* n`)->Array.join(" ")
   let areas = strokes->Array.filterMap(stroke =>
     stroke.area->Option.flatMap(cuts =>
       stroke.raw->Array.length < 3
@@ -294,7 +305,7 @@ let pdfPage = (
         : {
             let outline =
               stroke.raw->Array.mapWithIndex((point, index) => `${at(point)} ${index == 0 ? "m" : "l"}`)->Array.join(" ")
-            let clips = cuts->Array.map(cut => `${around} ${capsule(cut)} W* n`)->Array.join(" ")
+            let clips = clipsOf(cuts)
             let (theme, tokens) = themeOf(stroke)
             Some(
               `q ${gs(Look.opacityOf(stroke, ~theme), stroke)}${clips == "" ? "" : clips ++ " "}${rgb(
@@ -311,10 +322,11 @@ let pdfPage = (
           let (theme, tokens) = themeOf(stroke)
           let color = rgb(Look.colorOf(stroke, ~theme, ~tokens))
           let alpha = Look.opacityOf(stroke, ~theme)
+          let clips = stroke.cuts->Option.mapOr("", cuts => clipsOf(cuts) ++ " ")
           switch piecesOf(stroke, ~settings) {
           | None =>
             Some(
-              `q ${gs(alpha, stroke)}${color} RG ${number(Pad.widthOf(stroke, settings))} w 1 J 1 j ${curvesOf(
+              `q ${gs(alpha, stroke)}${clips}${color} RG ${number(Pad.widthOf(stroke, settings))} w 1 J 1 j ${curvesOf(
                   Pad.lineOf(stroke, settings),
                 )} S Q`,
             )
@@ -324,9 +336,9 @@ let pdfPage = (
               if alpha < 1. || pdfBlend(stroke) != "Normal" {
                 let name = `/G${forms->Array.length->Int.toString}`
                 forms->Array.push((body, boxOf(stroke, ~settings)))
-                Some(`q ${gs(alpha, stroke)}${name} Do Q`)
+                Some(`q ${gs(alpha, stroke)}${clips}${name} Do Q`)
               } else {
-                Some(`q ${body} Q`)
+                Some(`q ${clips}${body} Q`)
               }
             }
           }

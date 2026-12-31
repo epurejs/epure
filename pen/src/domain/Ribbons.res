@@ -100,63 +100,14 @@ let make = () => {
 /** A time long before any stroke of this page. */
 let never = -1e6
 
-/** A value of the raw points, one for each, at a distance along them,
- * between the two points around it. */
-let alongOf = (raw: array<Ink.point>, values: array<float>, ~none: float) => {
-  let alongs = []
-  raw->Array.forEachWithIndex((point, index) => {
-    let along = switch raw[index - 1] {
-    | Some(before) if index > 0 =>
-      alongs->Array.at(-1)->Option.getOr(0.) +. Math.hypot(point.x -. before.x, point.y -. before.y)
-    | _ => 0.
-    }
-    alongs->Array.push(along)
-  })
-  let n = alongs->Array.length
-  along =>
-    if n == 0 {
-      none
-    } else {
-      // The last point at or before the distance, by a binary search.
-      let low = ref(0)
-      let high = ref(n - 1)
-      while low.contents < high.contents {
-        let middle = (low.contents + high.contents + 1) / 2
-        if alongs->Array.getUnsafe(middle) <= along {
-          low := middle
-        } else {
-          high := middle - 1
-        }
-      }
-      let i = low.contents
-      switch (alongs[i + 1], values[i + 1]) {
-      | (Some(next), Some(later)) if next > alongs->Array.getUnsafe(i) => {
-          let k = (along -. alongs->Array.getUnsafe(i)) /. (next -. alongs->Array.getUnsafe(i))
-          let earlier = values->Array.getUnsafe(i)
-          earlier +. (later -. earlier) *. Math.max(0., Math.min(1., k))
-        }
-      | _ => values->Array.getUnsafe(i)
-      }
-    }
-}
+let alongOf = Pad.alongOf
 
 /** The time the pen wrote the point at a distance along the raw points, in
  * seconds, from the pointer's time stamps. */
 let bornOf = (raw: array<Ink.point>) =>
   alongOf(raw, raw->Array.map(point => point.t->Option.mapOr(never, t => t /. 1000.)), ~none=never)
 
-/** The half width at a distance along the stroke, when the pen drew it with
- * the pressure, or a finger with the gravity: each point keeps its factor. */
-let pressedOf = (stroke: Pad.stroke, ~half, ~normal) =>
-  if stroke.gravity == Some(true) {
-    let factor = alongOf(stroke.raw, stroke.raw->Array.map(point => point.p), ~none=1.)
-    Some(along => half *. Ink.clamp(factor(along), Ink.downhill, Ink.uphill))
-  } else if stroke.pressure == Some(true) {
-    let pressure = alongOf(stroke.raw, Ink.felt(stroke.raw), ~none=normal)
-    Some(along => Ink.pressed(half, pressure(along), ~normal))
-  } else {
-    None
-  }
+let pressedOf = Pad.pressedOf
 
 let halfOf = (stroke: Pad.stroke, look: Ribbon.look, ~normal) => pressedOf(stroke, ~half=look.half, ~normal)
 
@@ -330,13 +281,29 @@ let adds = (ribbons: t, ink: Tiles.t, stroke: Pad.stroke, ~rank, ~settings: Ink.
     )
   | None => {
       let curves = Curve.ofLine(Pad.lineOf(stroke, settings))
-      let count = curves->Array.length
+      // The cuts of the eraser lie before the ink that they hide.
+      let cuts = stroke.cuts->Option.getOr([])
+      let hidden = cuts->Array.length
+      let count = curves->Array.length + hidden
       let first = roomFor(ribbons, count)
+      cuts->Array.forEachWithIndex(({a, b, width}, index) =>
+        ignore(
+          Lines.adds(
+            lines,
+            [Curve.straight(a, b)],
+            ~stroke=row,
+            ~at=first + index,
+            ~cut=true,
+            ~halfAt=_ => width /. 2.,
+            ~bornAt=_ => never,
+          ),
+        )
+      )
       let total = Lines.adds(
         lines,
         curves,
         ~stroke=row,
-        ~at=first,
+        ~at=first + hidden,
         ~halfAt=halfOf(stroke, look, ~normal=settings.normal)->Option.getOr(_ => look.half),
         ~bornAt=ribbons.fresh->Set.has(stroke.id) ? bornOf(stroke.raw) : _ => never,
       )
@@ -699,7 +666,11 @@ let entryOf = (ribbons: t, pad: Pad.t, id) =>
 
 /** A stroke's curves, as the GPU draws them. */
 let curvesOf = (ribbons: t, pad: Pad.t, id) =>
-  entryOf(ribbons, pad, id)->Option.mapOr([], ({first, count}) => Lines.cubicsIn(ribbons.lines, (first, count)))
+  entryOf(ribbons, pad, id)->Option.mapOr([], ({first, count}) =>
+    Array.fromInitializer(~length=count, k => first + k)
+    ->Array.filter(curve => !Lines.isCut(ribbons.lines, curve))
+    ->Array.map(curve => Lines.cubicOf(ribbons.lines, curve))
+  )
 
 /** Where the ink at a place lies on its stroke. */
 type ink = {along: float, born: float, number: float}

@@ -3279,6 +3279,22 @@ Feature: Tray
     When the pen taps the tool "eraser"
     Then the eraser of the bar shows it is off
 
+  # Anna, 2026-12-31: the hover shows the tip, only for the eraser.
+  Scenario: With the eraser on, its circle shows under the hover of the pen
+    Given the pen tapped the tool "eraser"
+    When the pen hovers over the page at (300,300)
+    Then the circle of the eraser shows at (300,300)
+
+  Scenario: With the pen on, its hover shows no circle
+    When the pen hovers over the page at (300,300)
+    Then no circle of the eraser shows
+
+  Scenario: The circle goes when the pen comes back
+    Given the pen tapped the tool "eraser"
+    And the pen hovers over the page at (300,300)
+    When the pen taps the tool "eraser"
+    Then no circle of the eraser shows
+
   Scenario: A second tap on the eraser brings the pen back
     Given the pen tapped the tool "eraser"
     When the pen taps the tool "eraser"
@@ -3295,6 +3311,26 @@ Feature: Tray
     When the pen taps the line button
     Then the tool is "ink"
     And the brush options are open
+
+  # Anna, 2026-12-30: the tap acts as coming back to the brush, and it does not toggle.
+  Scenario: With the eraser on, a tap on the paint button only brings the brush back
+    Given the pen took the style "ink"
+    And the pen tapped the tool "eraser"
+    When the pen taps the option "paint"
+    Then the tool is "ink"
+    And the paint button shows "ink"
+
+  Scenario: With the eraser on, a tap on the paint button brings the vector lines back, and no fill
+    Given the pen tapped the tool "eraser"
+    When the pen taps the option "paint"
+    Then the tool is "ink"
+    And the paint button shows "vector"
+
+  Scenario: With the eraser on, another brush brings the pen back
+    Given the pen tapped the tool "eraser"
+    When the pen takes the style "pencil"
+    Then the tool is "ink"
+    And the paint button shows "pencil"
 
   Scenario: With the eraser on, a touch on the line button keeps the eraser
     Given the pen tapped the tool "eraser"

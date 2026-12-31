@@ -236,11 +236,12 @@ let writesInk = (out: writer, ink: Ink.ink) => {
   appends(out, data)
 }
 
-let flagsOf = (~straight, ~area, ~dot, ~pressure, ~gravity) =>
-  (straight ? 1 : 0) + (area ? 2 : 0) + (dot ? 4 : 0) + (pressure ? 8 : 0) + (gravity ? 16 : 0)
+let flagsOf = (~straight, ~area, ~dot, ~pressure, ~gravity, ~cuts) =>
+  (straight ? 1 : 0) + (area ? 2 : 0) + (dot ? 4 : 0) + (pressure ? 8 : 0) + (gravity ? 16 : 0) + (cuts ? 32 : 0)
 
 /** The places of a stroke: its curves or straight points, then the cuts of a
- * paint area. */
+ * paint area or of a line. An older pen does not know the flag of the cuts of a line: it
+ * skips them, and shows the whole line. */
 let writesCurves = (out: writer, prepared: prepared) => {
   let start = startOf(prepared.line)->Option.getOr({x: 0., y: 0., p: 1.})
   let startX = quarter(start.x)
@@ -265,7 +266,7 @@ let writesCurves = (out: writer, prepared: prepared) => {
       point(c.p3.x, c.p3.y)
     })
   }
-  prepared.stroke.area->Option.forEach(cuts => {
+  (prepared.stroke.area == None ? prepared.stroke.cuts : prepared.stroke.area)->Option.forEach(cuts => {
     varint(out, cuts->Array.length)
     cuts->Array.forEach((cut: Ink.cut) => {
       point(cut.a.x, cut.a.y)
@@ -336,7 +337,7 @@ let writesStroke = (
   varint(out, widths->Dict.getUnsafe(prepared.width->Int.toString))
   let pressure = pressured && prepared.stroke.pressure == Some(true)
   let gravity = prepared.stroke.gravity == Some(true)
-  varint(out, flagsOf(~straight, ~area, ~dot, ~pressure, ~gravity))
+  varint(out, flagsOf(~straight, ~area, ~dot, ~pressure, ~gravity, ~cuts=!area && prepared.stroke.cuts != None))
   let box = prepared.box
   let left = Math.floor(onQuarter(box.left))
   let top = Math.floor(onQuarter(box.top))
@@ -1049,6 +1050,7 @@ let readsBand = (file: table, band: band): array<Pad.stroke> => {
     let dot = mod(flags / 4, 2) == 1
     let pressure = mod(flags / 8, 2) == 1
     let gravity = mod(flags / 16, 2) == 1
+    let isCut = mod(flags / 32, 2) == 1
     ignore(readsZigzag(r))
     ignore(readsZigzag(r) + bandTop)
     ignore(readsVarint(r))
@@ -1089,7 +1091,7 @@ let readsBand = (file: table, band: band): array<Pad.stroke> => {
         }),
       )
     }
-    let area = if isArea {
+    let cuts = if isArea || isCut {
       let cuts = readsVarint(r)
       Some(
         Array.fromInitializer(~length=cuts, _ => {
@@ -1135,7 +1137,8 @@ let readsBand = (file: table, band: band): array<Pad.stroke> => {
       ?mix,
       width,
       line,
-      area: ?area,
+      area: ?(isArea ? cuts : None),
+      cuts: ?(isCut && !isArea ? cuts : None),
       pressure: ?(pressure ? Some(true) : None),
       gravity: ?(gravity ? Some(true) : None),
     }

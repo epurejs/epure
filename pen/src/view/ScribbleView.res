@@ -124,22 +124,20 @@ module Notice = {
   })
 }
 
-/** The eraser's circle, while it touches. */
+/** The eraser's circle, while it touches or hovers. */
 module Eraser = {
   @react.component
   let make = leaf((~pad: Pad.t) =>
-    switch pad.erasing {
-    | Some(point) => {
-        let {x, y} = Gesture.toScreen(pad.view, point)
-        <svg className="scribble__layer">
-          <circle
-            className="eraser"
-            cx={number(x)}
-            cy={number(y)}
-            r={number(Math.max(pad.settings.eraser /. 2. *. Pad.shownZoom(pad), 3.))}
-          />
-        </svg>
-      }
+    switch Pad.eraserAt(pad) {
+    | Some({x, y}) =>
+      <svg className="scribble__layer">
+        <circle
+          className="eraser"
+          cx={number(x)}
+          cy={number(y)}
+          r={number(Math.max(pad.settings.eraser /. 2. *. Pad.shownZoom(pad), 3.))}
+        />
+      </svg>
     | None => React.null
     }
   )
@@ -498,12 +496,18 @@ let make = leaf((
             onPoint("cancel", event, at)
             pad.takes(Cancel(at))
           }
+        // The pen went up out of reach, or over the tray.
+        let leave = (_: Browser.pointerEvent) =>
+          if pad.hovering != None {
+            pad.hovering = None
+          }
         let unblocks = Browser.blocksGestures(element)
         let unrolls = Browser.rolls(element, (x, y, dx, dy, by) => pad.rolls(~at={x, y}, ~way={x: dx, y: dy}, ~by))
         element->Browser.listen("pointerdown", down, {"passive": false})
         element->Browser.listen("pointermove", move, {"passive": false})
         element->Browser.listen("pointerup", up, {"passive": false})
         element->Browser.listen("pointercancel", cancel, {"passive": false})
+        element->Browser.listen("pointerleave", leave, {"passive": true})
         () => {
           unblocks()
           unrolls()
@@ -511,6 +515,7 @@ let make = leaf((
           element->Browser.unlisten("pointermove", move)
           element->Browser.unlisten("pointerup", up)
           element->Browser.unlisten("pointercancel", cancel)
+          element->Browser.unlisten("pointerleave", leave)
         }
       },
     )

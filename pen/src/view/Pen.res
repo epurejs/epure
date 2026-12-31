@@ -12,6 +12,7 @@ module Around = Around
 module Backdrop = Backdrop
 module Board = Board
 module Brush = Brush
+module Carve = Carve
 module Case = Case
 module Check = Check
 module Color = Color

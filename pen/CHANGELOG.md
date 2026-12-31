@@ -166,3 +166,8 @@
   - The switch that turns the paper lies in the paint options, beside the ring, with a smaller icon. On a tablet, the theme goes to the paper options.
   - A tap on the paint button goes from the pencil to its smudge too.
   - The pencil goes black where one line goes up and down on one place. Its texture is new at each pass, and has no light and dark parts.
+  - The eraser takes from a vector line only the ink that it touches, and changes no other pixel. A line keeps its `cuts`, and the file has them. Add `Carve`.
+  - With the eraser on, a tap on the paint button brings the brush back, with no toggle to its smudge or to the fill.
+  - The icon of redo above undo has the size of the other icons.
+  - The chat page starts with the gravity on only on a phone: on an iPad it is off at first.
+  - With the eraser on, its circle shows under the hover of the pencil or the mouse.

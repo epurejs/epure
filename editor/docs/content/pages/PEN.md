@@ -311,8 +311,9 @@ wet paper. Refused: one option for each finger rule. These rules hold on a table
 
 **The pen of the chat.** `pen/chat.html` is a small chat, to try the pen as a host uses it. Its pen
 is a mobile pad on a phone: the mobile tray, docked at the bottom with the board under it, and a finger that draws. It starts
-with the seven colors of the croquis in the first row, the gravity on and a blue pen 6 px wide,
-and keeps its settings in the browser. A check alone at the top right gives the image of the
+with the seven colors of the croquis in the first row and a blue pen 6 px wide. The gravity is on at first only
+on a phone, since an iPad has the pressure (Anna, 2026-12-31). It
+keeps its settings in the browser. A check alone at the top right gives the image of the
 page to the chat, through `Check.ends`, and a home button under it shows once the view moved:
 both stay clear of the tray. Refused: a second
 palette for the phone, the croquis's, with its tubes, its sheet and a ring in the middle of the
@@ -1237,6 +1238,19 @@ it, and moves the color toward its paint by the opacity at most. A tap, or a
 finger at rest, is then as light as the preview of the width; a second
 stroke adds more.
 
+#### The eraser on a line
+
+The eraser hides the ink of a vector line under its band, and changes no other pixel (Anna, 2026-12-31: "Exact"). The
+line keeps its curves, its pressure and its place, and remembers the bands of the eraser, its **cuts**. The GPU draws a
+cut as a curve with no color, right before the ink of its line: it writes only the depth, and the depth test then keeps
+the ink out of it. So a cut costs one curve, and its edge is as smooth as the edge of a line.
+
+At the lift, a line is split where nothing of it shows any more: where the circle that the pen drew at a place lies
+wholly under the cuts. An eraser thinner than the line leaves one line, until the gap is as long as the line is wide.
+Refused: a cut across the middle of the line with one width for the whole line, which took too much where the pen pressed
+lightly; a filled outline, which lies behind every line; circles that fit in what remains, which rounded fast changes of
+the pressure beside the band.
+
 #### The eraser
 
 The eraser takes the paint off its band, and it cuts the ink as before.
@@ -1560,8 +1574,10 @@ well: the pen picks, and the well takes the pen's color.
   its opacity. A drag sets the width and the opacity, as under
   [The line button](#the-line-button). A tap opens the brush options, or
   closes them.
-- **The eraser.** A tap chooses it, and a second tap brings the pen back.
+- **The eraser.** A tap chooses it, and a second tap brings the pen back. A tap or a change on the color, on the paint button or on a brush brings the pen back too, and the paint button then toggles nothing (Anna, 2026-12-30).
   While it is on, its edge is the solid dark edge of the line button.
+  Its circle, as wide as it erases, shows under the pencil or the mouse that hovers over
+  the page, and no other tool shows one (Anna, 2026-12-31).
   Refused: a dark fill, much too visible. Undo and the eraser have a light
   background, `#fff6`, so a dark page does not show them much. A
   tap on a well with a color also brings the pen back. While it is on, the
@@ -2139,7 +2155,7 @@ the paint at its next save.
 | Ink | An index in the table of inks |
 | Brush | An index in the table of brushes |
 | Width | An index in the table of widths |
-| Flags | Straight pieces (1), paint area (2), single dot (4), width that follows the pressure (8), width that follows the gravity (16) |
+| Flags | Straight pieces (1), paint area (2), single dot (4), width that follows the pressure (8), width that follows the gravity (16), cuts of a line (32) |
 | Box | Left, top, width and height, in whole pad units |
 | Count | The number of curves |
 | Length | The number of bytes of the curves and the channels |
@@ -2173,7 +2189,7 @@ byte length.
 
 - A **paint area** stores its outline as straight points, then its cuts: two points and
   a width each.
-- An **erased part** of a stroke leaves separate strokes, each with its own curves.
+- An **erased part** of a line is a list of cuts, in the same form as those of a paint area. An older pen skips them and shows the whole line. The parts of a split line are strokes of their own: see [The eraser on a line](#the-eraser-on-a-line).
 
 ### Inks
 
