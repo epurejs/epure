@@ -17,6 +17,11 @@ Home on github is not 'epuremethod' but `epurejs` from now on. I reserved the or
 `epurejs`, `tiliajs` and `radifdb`. No other org.
 :::
 
+::: settled
+**epuremethod.com rests** 2027-01-01
+Nothing is published there, and the site stays as it is. The tools get their home under `epurejs`. Later, one page replaces the site: how Anna works today, with real examples from the maia cards. Refused: an update of the old text, which explains a way of work that Anna left.
+:::
+
 ::: grid Projects
 "name   holds    place"
 "name   remote   commits"

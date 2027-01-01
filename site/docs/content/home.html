@@ -402,6 +402,18 @@
             <path fill="none" d="M52 40 H78 M52 52 H78 M52 64 H70"/>
             <path class="hi" fill="none" d="M52 80 H72"/>
           </symbol>
+          <symbol id="t-composteur" viewBox="0 0 120 120">
+            <!-- the composing stick: a tray, its fixed head, a line of type, the knee with its screw -->
+            <path fill="var(--fill, none)" d="M8 34 H112 V82 H8 Z"/>
+            <path fill="var(--fill, none)" d="M8 28 H18 V82 H8 Z"/>
+            <path fill="var(--fill, none)" d="M18 44 H32 V82 H18 Z M32 44 H42 V82 H32 Z M42 44 H58 V82 H42 Z M58 44 H70 V82 H58 Z"/>
+            <path class="hi" fill="none" d="M21.5 58 L25 49 L28.5 58 M22.7 55 H27.3 M37 49 V58 M46 58 V49 L54 58 V49 M61 53.5 A 3.5 4.5 0 1 0 67 53.5 A 3.5 4.5 0 1 0 61 53.5"/>
+            <path fill="none" d="M21 70 H29 M35 70 H39 M46 70 H54 M61 70 H67"/>
+            <path fill="var(--fill, none)" d="M70 28 H80 V66 H102 V82 H70 Z"/>
+            <circle fill="var(--fill, none)" cx="91" cy="74" r="5"/>
+            <path fill="none" d="M88 77 L94 71"/>
+            <path fill="var(--fill, none)" d="M4 82 H116 V92 H4 Z"/>
+          </symbol>
           <symbol id="t-trait" viewBox="0 0 120 120">
             <!-- the line: a chalk line reel, paid out to its hook -->
             <path fill="var(--fill, none)" d="M18 22 H54 A 14 14 0 0 1 68 36 V54 A 12 12 0 0 1 56 66 H30 A 12 12 0 0 1 18 54 Z"/>
@@ -506,7 +518,7 @@
         <div class="board">
           <header class="board-head">
             <span class="verb">Design</span>
-            <span class="gloss">the épure — written, proven, published</span>
+            <span class="gloss">the épure — drawn, written, proven, published</span>
             <span class="rule"></span>
             <span class="sheetno">Sheet A-01</span>
           </header>
@@ -514,8 +526,8 @@
             <article class="hook absent">
               <div class="hook-top"><span class="job">Write</span><span class="slot">01</span></div>
               <figure class="hook-fig">
-                <svg viewBox="0 0 120 136" role="img" aria-label="A fountain pen, grip section and nib, hanging on its hook"><circle class="peg" cx="60" cy="7" r="3.5"/><use class="shadow" href="#t-plume" y="14"/><use class="tool" href="#t-plume" y="14"/></svg>
-                <figcaption><span class="term">plume</span> <span class="ipa">/plym/</span> — the pen. What the hand holds when the words are set down.</figcaption>
+                <svg viewBox="0 0 120 136" role="img" aria-label="A composing stick holding a line of type, under its hook"><circle class="peg" cx="60" cy="7" r="3.5"/><use class="shadow" href="#t-composteur" y="14"/><use class="tool" href="#t-composteur" y="14"/></svg>
+                <figcaption><span class="term">composteur</span> <span class="ipa">/kɔ̃·pɔs·tœʁ/</span> — the composing stick. Holds the type while a line is set, piece by piece.</figcaption>
               </figure>
               <h3 class="hook-name">@epure/editor</h3>
               <p class="hook-desc">
@@ -550,6 +562,20 @@
               </p>
               <a class="hook-link" href="https://minidoc.dev">minidoc.dev <span class="arrow">↗</span></a>
             </article>
+            <article class="hook">
+              <div class="hook-top"><span class="job">Draw</span><span class="slot">04</span></div>
+              <figure class="hook-fig">
+                <svg viewBox="0 0 120 136" role="img" aria-label="A fountain pen, grip section and nib, hanging on its hook"><circle class="peg" cx="60" cy="7" r="3.5"/><use class="shadow" href="#t-plume" y="14"/><use class="tool" href="#t-plume" y="14"/></svg>
+                <figcaption><span class="term">plume</span> <span class="ipa">/plym/</span> — the pen. What the hand holds when words are not enough.</figcaption>
+              </figure>
+              <h3 class="hook-name">@epure/pen</h3>
+              <p class="hook-desc">
+                Where the design is drawn, and answered: an ink surface to sketch
+                an idea or mark what has to change. Try it in the browser; the
+                drawings stay on your device.
+              </p>
+              <a class="hook-link" href="https://pen.midasum.com">pen.midasum.com <span class="arrow">↗</span></a>
+            </article>
           </div>
         </div>
 
@@ -562,7 +588,7 @@
           </header>
           <div class="hooks">
             <article class="hook absent">
-              <div class="hook-top"><span class="job">Setup</span><span class="slot">04</span></div>
+              <div class="hook-top"><span class="job">Setup</span><span class="slot">05</span></div>
               <figure class="hook-fig">
                 <svg viewBox="0 0 120 136" role="img" aria-label="A chalk line reel hanging on its hook, its line paid out"><circle class="peg" cx="60" cy="7" r="3.5"/><use class="shadow" href="#t-trait" y="14"/><use class="tool" href="#t-trait" y="14"/></svg>
                 <figcaption><span class="term">trait</span> <span class="ipa">/tʁɛ/</span> — the line. Snapped first, at full scale; everything after is measured from it.</figcaption>
@@ -575,7 +601,7 @@
               <a class="hook-link" href="https://github.com/epuremethod/epuremethod.com/tree/main/create">github.com/epuremethod · create <span class="arrow">↗</span></a>
             </article>
             <article class="hook absent">
-              <div class="hook-top"><span class="job">Build</span><span class="slot">05</span></div>
+              <div class="hook-top"><span class="job">Build</span><span class="slot">06</span></div>
               <figure class="hook-fig">
                 <svg viewBox="0 0 120 136" role="img" aria-label="A workbench with a vise, drawn under its hook"><circle class="peg" cx="60" cy="7" r="3.5"/><use class="shadow" href="#t-etabli" y="14"/><use class="tool" href="#t-etabli" y="14"/></svg>
                 <figcaption><span class="term">établi</span> <span class="ipa">/e·ta·bli/</span> — the bench. Everything within reach on one surface.</figcaption>
@@ -588,7 +614,7 @@
               <a class="hook-link" href="https://github.com/epuremethod/epuremethod.com/tree/main/dev">github.com/epuremethod · dev <span class="arrow">↗</span></a>
             </article>
             <article class="hook">
-              <div class="hook-top"><span class="job">State</span><span class="slot">06</span></div>
+              <div class="hook-top"><span class="job">State</span><span class="slot">07</span></div>
               <figure class="hook-fig">
                 <svg viewBox="0 0 120 136" role="img" aria-label="A linden leaf hanging on its hook"><circle class="peg" cx="60" cy="7" r="3.5"/><use class="shadow" href="#t-tilia" y="14"/><use class="tool" href="#t-tilia" y="14"/></svg>
                 <figcaption><span class="term">tilia</span> <span class="ipa">/ti·li·a/</span> — the linden. The carver's wood: even-grained, cuts cleanly, holds detail.</figcaption>
@@ -601,7 +627,7 @@
               <a class="hook-link" href="https://tiliajs.dev">tiliajs.dev <span class="arrow">↗</span></a>
             </article>
             <article class="hook">
-              <div class="hook-top"><span class="job">Data</span><span class="slot">07</span></div>
+              <div class="hook-top"><span class="job">Data</span><span class="slot">08</span></div>
               <figure class="hook-fig">
                 <svg viewBox="0 0 120 136" role="img" aria-label="A drop of sap under its hook"><circle class="peg" cx="60" cy="7" r="3.5"/><use class="shadow" href="#t-seve" y="14"/><use class="tool" href="#t-seve" y="14"/></svg>
                 <figcaption><span class="term">sève</span> <span class="ipa">/sɛv/</span> — the sap. Held through winter, flowing again at thaw.</figcaption>
@@ -625,7 +651,7 @@
           </header>
           <div class="hooks">
             <article class="hook absent">
-              <div class="hook-top"><span class="job">Keep</span><span class="slot">08</span></div>
+              <div class="hook-top"><span class="job">Keep</span><span class="slot">09</span></div>
               <figure class="hook-fig">
                 <svg viewBox="0 0 120 136" role="img" aria-label="A card catalog, hand drawn: a wall of small drawers, two pulled out with their cards standing in them"><circle class="peg" cx="60" cy="7" r="3.5"/><use class="tool" href="#t-fichier" y="14"/></svg>
                 <figcaption><span class="term">fichier</span> <span class="ipa">/fi·ʃje/</span> — the card catalog. One card per record, a drawer per kind, and everyone files into the same one.</figcaption>

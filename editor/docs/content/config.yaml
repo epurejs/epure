@@ -43,6 +43,7 @@ var:
         <li><a href="./demo.html"{{demoCurrent}}>Demo</a>{{demoToc}}</li>
         <li><a href="./try-editor.html">Try the editor</a></li>
         <li><a href="./pen-demo/play.html">Try the pen</a></li>
+        <li><a href="https://pen.midasum.com">pen.midasum.com</a></li>
       </ol>
       <p class="contents__label">Design</p>
       <ol class="contents__pages">

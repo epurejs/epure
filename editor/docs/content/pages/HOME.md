@@ -22,6 +22,9 @@ Both are written for a course on topology, and tested against it.
 
 ## The pen
 
+Draw with it at [pen.midasum.com](https://pen.midasum.com). Your drawings stay on your device. The
+[Pen page](./pen.html) explains how it works.
+
 <div class="shots">
 <figure class="shot"><img src="./screens/pen-pages.png" width="700" alt="An open set in black, and a ball in red around a point, on an A4 page" loading="lazy"><figcaption>The pen writes on A4 pages, one under the other.</figcaption></figure>
 <figure class="shot"><img src="./screens/pen-tray.png" width="742" alt="The tray of wells beside the ink" loading="lazy"><figcaption>A tray of wells holds the colors and the brushes.</figcaption></figure>
