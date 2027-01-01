@@ -1605,24 +1605,59 @@ Feature: Tray
   # columns right above it, each option a mode with its math sign, the first ones
   # the closest to the button. The last column has the strange ones (Anna, 2026-12-31). A slide onto a mode and a lift, or a
   # tap on a mode, gives it to the pen, or to the selected lines: see Mixing.feature. A hold
-  # always offers to turn vector lines into pixels: see Wet.feature. Refused: arcs around the button, with their first symbols too far
+  # opens the modes too (Anna, 2027-01-01). With vector lines on the pad, a small picture in a row of
+  # its own above the modes turns them into pixels: see Wet.feature. It is an action, so it never has
+  # the ring of the mode in use. In a low window, the modes take more columns. Refused: a hold that
+  # offered only the pixels, which hid the modes that a person looks for. Refused: words on the
+  # action, and a button apart from the rectangle. Refused: arcs around the button, with their first symbols too far
   # from it, and a grid of 4 columns with the button in its corner.
 
-  Scenario: A hold on the mix button always offers the pixels
+  Scenario: A hold on the mix button opens the mixing modes
+    Given the tray is moved to (300,600)
     When the pen holds the option "mix"
-    Then the pixels show above the button "mix"
-    And the mixing modes are closed
+    Then the mixing modes show 19 options in three columns right above the button "mix"
+    When the pen slides to the mode "multiply" and lifts
+    Then the mixing mode of the pen is "multiply"
 
-  Scenario: While the pen paints, a hold on the mix button offers the pixels too
-    Given the pen took the style "gouache"
+  Scenario: While the pen paints, a hold on the mix button opens the modes too
+    Given the tray is moved to (300,600)
+    And the pen took the style "gouache"
     When the pen holds the option "mix"
-    Then the pixels show above the button "mix"
+    Then the mixing modes show 19 options in three columns right above the button "mix"
+
+  Scenario: With vector lines, the pixels show above the modes
+    Given the tray is moved to (300,600)
+    And the pen drew 1 lines on the page
+    When the pen taps the option "mix"
+    Then the mixing modes show 19 options in three columns right above the button "mix"
+    And the pixels show in a row of their own above the modes
+
+  Scenario: A tap on the pixels turns the lines into paint and keeps the mode
+    Given a pad where the finger draws
+    And the tray is moved to (300,600)
+    And the brush of the pen is "ink" with the mode "over"
+    And the pen drew 2 lines on the page
+    When the pen taps the option "mix"
+    And the pen taps the pixels above the modes
+    Then the style of the pen is "ink"
     And the mixing modes are closed
+    And the mixing mode of the pen is "over"
+
+  Scenario: With no vector line, the modes show no pixels
+    When the pen taps the option "mix"
+    Then the modes show no pixels
+
+  Scenario: In a low window, the modes take more columns
+    Given the pen drew 1 lines on the page
+    And the window is 420 high
+    And the tray is moved to (300,300)
+    When the pen taps the option "mix"
+    Then all the modes and the pixels lie in the window
 
   Scenario: A drag from the mix button opens the mixing modes, and the lift chooses
     Given the tray is moved to (300,600)
     When the pen drags out of the option "mix"
-    Then the mixing modes show 11 options in three columns right above the button "mix"
+    Then the mixing modes show 19 options in three columns right above the button "mix"
     When the pen slides to the mode "multiply" and lifts
     Then the mixing mode of the pen is "multiply"
     And the mixing modes are closed
@@ -1638,20 +1673,23 @@ Feature: Tray
     Given the tray is moved to (300,600)
     When the pen drags out of the option "mix"
     Then the mixing modes show these rows, from the top:
-      | pigment  | grain   |            |
-      | darken   | lighten | subtract   |
-      | multiply | add     | hue        |
-      | flat     | over    | difference |
+      | xor         |          |            |
+      | fluorescent | solar    | permute    |
+      | opponent    | contrast | film       |
+      | pigment     | grain    | litmus     |
+      | darken      | lighten  | subtract   |
+      | multiply    | add      | hue        |
+      | flat        | over     | difference |
 
   Scenario: A tap on the mix button opens the mixing modes too
     Given the tray is moved to (300,600)
     When the pen taps the option "mix"
-    Then the mixing modes show 11 options in three columns right above the button "mix"
+    Then the mixing modes show 19 options in three columns right above the button "mix"
 
   Scenario: With the tray at the top of the window, the mixing modes open under the button
     Given the tray is moved to (100,0)
     When the pen drags out of the option "mix"
-    Then the mixing modes show 11 options in three columns right under the button "mix"
+    Then the mixing modes show 19 options in three columns right under the button "mix"
 
   Scenario: A slide onto a mode and a lift give it to the brush
     Given the pen dragged out of the option "mix"

@@ -176,3 +176,5 @@
   - Draw a wide line with pressure with a smooth edge, in the SVG and the PDF too. It looked like a succession of circles.
   - Show the grain of the mode "grain" with gouache, on bare paper and on paint.
   - Say "device", not "phone", when no more wet paper fits.
+  - A hold on the mix button opens the mixing modes, as a tap does. With vector lines, a small picture above the modes turns the selected lines, or all of them, into pixels. It no longer stands above the mix button.
+  - Add eight mixing modes: litmus, fluorescent, oil film, opponent, permute, solar, contrast and exclusive or. An older pen shows their lines as "over". In a low window, the modes open in more columns.

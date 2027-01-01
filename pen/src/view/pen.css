@@ -309,10 +309,10 @@
   color: var(--tray-ink); font: 500 17px "Times New Roman", Times, serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
 }
 .scribble .tray__mixer.at { background: var(--pen-tray-contrast); color: var(--pen-tray-panel); }
-/* An offer above a button: its icon is as large as on the bar. */
+/* Redo above undo: its icon is as large as on the bar. */
 .scribble .tray__offer .tray__icon { width: 52%; height: 52%; }
 .scribble .tray__offer.idle .tray__icon { opacity: .25; }
-/* The options of the paint button and of the mix button: a rectangle of 2 columns. */
+/* The options of the paint button and of the mix button: a rectangle over the page. */
 .scribble .tray__menu {
   position: absolute; z-index: 3; pointer-events: auto; border-radius: 26px;
   background: var(--pen-tray-panel); border: 1px solid var(--tray-edge); box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
@@ -322,6 +322,8 @@
   color: var(--tray-ink); font: 500 22px/1 "Times New Roman", Times, serif;
 }
 .scribble .tray__choice .tray__icon { width: 60%; height: 60%; }
+/* Each pixel of the icon is 4 px wide. */
+.scribble .tray__choice .tray__pixels { width: 28.8px; height: 28.8px; fill: currentColor; stroke: none; }
 .scribble .tray .tray__choice.on::after { inset: 3px; }
 .scribble .tray__choice.at { background: var(--pen-tray-contrast); color: var(--pen-tray-panel); }
 /* The sign of the mixing mode, on its button. */

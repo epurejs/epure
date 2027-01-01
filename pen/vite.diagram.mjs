@@ -3,6 +3,7 @@ import { maiaPublic } from './vite.maia.mjs'
 import { still, trace, tunes } from './vite.phone.mjs'
 import { cases } from './vite.cases.mjs'
 import { samples } from './vite.samples.mjs'
+import { docs } from './vite.docs.mjs'
 
 // The diagram page at the root of a fixed port, so the dev cell of maia
 // always finds it. Its tabs open the chat page: Anna is on a phone, and taps
@@ -24,7 +25,7 @@ const opens = {
 
 export default defineConfig({
   base,
-  plugins: [opens, cases, samples, tunes, trace, still],
+  plugins: [opens, docs, cases, samples, tunes, trace, still],
   publicDir: maiaPublic,
   clearScreen: false,
   cacheDir: 'node_modules/.vite-diagram',

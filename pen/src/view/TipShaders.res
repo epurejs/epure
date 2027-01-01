@@ -27,14 +27,12 @@ ${Mix.glsl}
 uniform highp sampler2D u_base; // the paper before the line
 uniform int u_mode;
 vec3 modeOf(vec3 paint) {
-  if (u_mode < 1 || u_mode > 8) return paint;
+  if (mixCovers(u_mode)) return paint;
   vec4 base = texelFetch(u_base, ivec2(gl_FragCoord.xy), 0);
   if (base.a < 0.004) return paint;
   vec3 under = exp(-base.rgb / base.a);
   vec3 mine = exp(-paint);
-  vec3 light = u_mode == 8
-    ? mixRgb(mixTarget(8, mixOfRgb(under), mixOfRgb(mine)))
-    : mixLight(u_mode, under, mine);
+  vec3 light = mixLit(u_mode, under, mine);
   return mix(paint, -log(clamp(light, 0.004, 1.0)), clamp(base.a * 2.0, 0.0, 1.0));
 }
 // The share of the exchange that a cell takes: less of it in the grain.

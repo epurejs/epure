@@ -2330,6 +2330,9 @@ let trayLayout = (pad: t): Tray.layout => {
   {shape: trayShape(pad), place: {x, y}, width: trayWidth(pad), hand: pad.settings.hand}
 }
 
+/** The rectangle of the mix button. */
+let mixGrid = (pad: t) => Tray.mixGridOf(trayLayout(pad), ~lines=pad.strokes != [], ~window=pad.window)
+
 /** The box of the canvas on the paper. */
 let canvasBox = (pad: t): option<Ink.bounds> =>
   pad.canvas->Option.map(({width, height}): Ink.bounds => {left: 0., top: 0., right: width, bottom: height})
@@ -2502,11 +2505,11 @@ let trayContext = (pad: t): Tray.context => {
   paintsAt: at => paintsBoardAt(pad, at),
   paintAt: at => Board.at(pad.board, onBoard(pad, at)),
   bare: pad.wellRows == 0,
-  offerAt: offer => Tray.offerPlace(trayLayout(pad), offer),
+  redoAt: Tray.redoPlace(trayLayout(pad)),
   help: pad.help,
   helped: pad.helped,
   brushRow: pad.brushRow,
-  mixGrid: Tray.mixGridOf(trayLayout(pad), ~window=pad.window),
+  mixGrid: mixGrid(pad),
   styleGrid: Tray.styleGridOf(trayLayout(pad), ~window=pad.window),
   tuneTrack: Tray.tuneTrackOf(trayLayout(pad)),
   safe: trayWidth(pad) *. Tray.safeShare,
@@ -5438,7 +5441,7 @@ let make = (
                 pad.glide = None
                 // A touch on the page closes the hexagons of the palettes.
                 switch pad.tray {
-                | Picking({id: None}) | Brushing({id: None}) | Mixing({id: None}) | Numbering({id: None}) | Offering({id: None}) => pad.tray = Idle
+                | Picking({id: None}) | Brushing({id: None}) | Mixing({id: None}) | Numbering({id: None}) | Redoing({id: None}) => pad.tray = Idle
                 | _ => ()
                 }
               }

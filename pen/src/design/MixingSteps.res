@@ -124,6 +124,20 @@ given("a pad with no finger option", ({step}) => {
     let made = Mix.target(Mix.indexOf(mode), ~under=Color.ofHex(under), ~paint=Color.ofHex(paint))
     expect(Color.hex(Pair.first(colorAt(x, y)))).toBe(Color.hex(made))
   })
+  step("the modes make these colors:", (rows: array<array<string>>) =>
+    rows
+    ->Array.slice(~start=1, ~end=Array.length(rows))
+    ->Array.forEach(row =>
+      switch row->Array.map(String.trim) {
+      | [mode, paint, under, color] => {
+          expect((mode, Mix.known(mode))).toEqual((mode, true))
+          let made = Mix.target(Mix.indexOf(mode), ~under=Color.ofHex(under), ~paint=Color.ofHex(paint))
+          expect((mode, Color.hex(made))).toEqual((mode, `${color}ff`))
+        }
+      | _ => expect("a row").toBe("of four cells")
+      }
+    )
+  )
   // The painter keeps its ribbons from one frame to the next.
   let ribbons = Ribbons.make()
   step("the runs are {string}", text => {

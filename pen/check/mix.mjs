@@ -23,11 +23,11 @@ await page.waitForFunction(() => document.querySelector('.scribble__surface canv
 await page.addStyleTag({ content: 'nav.tabs,.chat,.chat-done,.chat-home,.chat-recorder,.tray-theme{display:none!important}' })
 const answer = await page.evaluate(async () => {
   const { pad } = await import('/src/playground/ChatPen.mjs')
-  const [pads, mix, colors, trays] = await Promise.all(['Pad', 'Mix', 'Color', 'Tray'].map((name) => import(`/src/domain/${name}.mjs`)))
+  const [pads, mix, colors] = await Promise.all(['Pad', 'Mix', 'Color'].map((name) => import(`/src/domain/${name}.mjs`)))
   const wait = (count) => new Promise((done) => { const next = () => (count-- ? requestAnimationFrame(next) : done()); next() })
   const toPixels = async () => {
     const place = pads.trayPlace(pad)
-    const above = trays.offerPlace(pads.trayLayout(pad), 'PixelsOffer')
+    const above = pads.mixGrid(pad).beyond
     const held = { id: 1, kind: 'Pen', x: place.x, y: place.y }
     const slid = { ...held, x: above.x, y: above.y }
     pad.trays({ TAG: 'Down', _0: held, _1: { TAG: 'Extra', _0: 'Blend' } })

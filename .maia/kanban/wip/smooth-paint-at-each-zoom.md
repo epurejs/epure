@@ -122,6 +122,27 @@ Seen in Chrome with three greens. Alone on bare paper, multiply is the same as o
 - The link to pen.midasum.com is in `README.md` and on the site of the editor and the pen. It is also in `site/docs/`, which is not published: epuremethod.com rests (see `docs/repo.md`).
 - Anna, 2027-01-01: "we moved pen into epure because drawing is part of design feedback. Fountain pen = pen, something else = editor". So on the shadow board, the plume is `@epure/pen`. Chosen by Claude: the composing stick (composteur) is `@epure/editor`. Refused: a brush for the pen.
 
+## Lines to pixels in the menu of the modes
+
+Anna, 2027-01-01: "Can we find another way to access pixelise ? (long press to show the mix menu opens pixelise and it is not intuitive)".
+
+- A hold on the mix button opens the modes, as a tap and a drag do, and as a hold on the paint button opens the brushes.
+- "Lines to pixels" stands in the menu, as an icon with no words: "the ui has no text outside the help", "I want something sober" (Anna, 2027-01-01). The help keeps the name. A mode is a sign and the operation is a small picture, with shades. The mode in use has a ring. The operation never has one.
+- The icon is a stroke (thin, wide, thin) that becomes 6 × 6 pixels. Each pixel has the shade of what the stroke covers.
+
+![The real menu, with the icon in 2 columns and in 1](.maia/drawings/lines-to-pixels-inside.png)
+
+In 2 columns, the icon shows the stroke, an arrow and the pixels, and the menu needs one more row. In 1 column, the lower half of one stroke is smooth and its upper half is in pixels, and it takes one place. Anna, 2027-01-01: "1 column, but put it above". So the icon has a row of its own above the modes, the farthest from the button, and the empty place beside the grain is for a new mode. `.maia/drawings/lines-to-pixels.py` writes the two icons.
+
+Refused: a button apart from the menu, pixels with no shades, one wave that becomes pixels, and 10 × 10 pixels.
+
+- It shows only when there are vector lines. It turns the selected lines into pixels, or all of them, as one step of undo, as now.
+- The option above the button (`PixelsOffer`) goes away. Undo keeps its own (`RedoOffer`).
+
+Other way: in the menu of the paint button, beside the vector lines. It fits the meaning, since lines become paint, but that menu then mixes brushes with an action.
+
+**Scenarios.** A hold on the mix button opens the modes. With lines on the pad, the menu shows "Lines to pixels", and a tap on it turns the lines into paint and closes the menu. The mode stays the same. With no line, its row is not there. With lines selected, only these lines change.
+
 ## To go on
 
 - The change in `~/git/lea/app/src/server/Paint.res` belongs with this pen: the new tiles have no `crisp`.
@@ -152,3 +173,7 @@ Seen in Chrome with three greens. Alone on bare paper, multiply is the same as o
 - [x] Anna agrees on the grain of gouache
 - [x] The grain limits the whole stroke of gouache, on the CPU and on the GPU, with its scenarios
 - [x] Anna tries the wide line and the grain of gouache. **works !**
+- [x] Anna chooses an icon of 6 × 6 pixels, in the menu, with no words
+- [x] Anna chooses 1 column for the icon, above the modes
+- [x] Build "Lines to pixels" in the menu, with its scenarios
+- [x] Anna tries "Lines to pixels" above the modes

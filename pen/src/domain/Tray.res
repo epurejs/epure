@@ -96,10 +96,6 @@ type rule = Guide(string) | Edge(string) | Every(float)
  * tap on a number whose palette is not empty. */
 type copying = NoCopy | CopyWaits | CopyAsks(int)
 
-/** What a hold on a button of the bar shows above it: redo over undo, and
- * the change of lines into pixels over the mix button. */
-type offer = RedoOffer | PixelsOffer
-
 /** The toggles of the well options: what the well keeps, and the clearing
  * of the well. */
 type keep =
@@ -133,7 +129,7 @@ type cell =
   | LineButton
   /** An empty place in a row of options, which sets two groups apart. */
   | Gap
-  /** The option above the mix button that turns all the lines into pixels. */
+  /** The option above the mixing modes that turns the lines into pixels. */
   | AllPixels
   /** A mixing mode of the grid that the mix button opens: its
    * index in `Mix.modes`. */
@@ -657,16 +653,9 @@ let barMiddle = (layout: layout, cell: cell): spot => {
   {x: mirrors(layout, x), y}
 }
 
-/** Where a hold on a button shows its offer: above it, or under it with no
- * room. */
-let offerPlace = (layout: layout, offer: offer): spot => {
-  let {x, y} = barMiddle(
-    layout,
-    switch offer {
-    | RedoOffer => Tool(Undo)
-    | PixelsOffer => Extra(Blend)
-    },
-  )
+/** Where a hold on undo shows redo: above it, or under it with no room. */
+let redoPlace = (layout: layout): spot => {
+  let {x, y} = barMiddle(layout, Tool(Undo))
   let far = Math.max(1.5 *. sideButton(layout.shape), 52.)
   {x, y: y -. far < sideButton(layout.shape) /. 2. ? y +. far : y -. far}
 }
@@ -675,44 +664,62 @@ let offerPlace = (layout: layout, offer: offer): spot => {
  * columns right above its button, the first ones the closest to it (Anna,
  * 2026-12-29). Under the button with no room above. `box` is the rectangle.
  * Refused: arcs around the button, whose first symbols were too far from it, and a
- * grid of 4 columns with the button in its corner. */
-type grid = {places: array<spot>, pitch: float, box: box}
+ * grid of 4 columns with the button in its corner. `beyond` is the place of an action, in a row
+ * of its own on the far side: it is not one of the options. */
+type grid = {places: array<spot>, pitch: float, box: box, beyond: option<spot>}
 
-let gridOf = (layout: layout, cell: cell, ~count: int, ~columns=2, ~window: size): grid => {
+let gridOf = (layout: layout, cell: cell, ~count: int, ~columns=2, ~beyond=false, ~window: size): grid => {
   let center = barMiddle(layout, cell)
   let side = sideButton(layout.shape)
   let pitch = Math.max(side *. 1.1, 44.)
   let rows = (count + columns - 1) / columns
   let pad = 3.
-  let (w, h) = (Int.toFloat(columns) *. pitch +. 2. *. pad, Int.toFloat(rows) *. pitch +. 2. *. pad)
+  let (w, h) = (Int.toFloat(columns) *. pitch +. 2. *. pad, Int.toFloat(rows + (beyond ? 1 : 0)) *. pitch +. 2. *. pad)
   let far = side /. 2. +. 7.
   let up = center.y -. far -. h >= 0.
   let x = Rings.clamp(center.x, w /. 2., Math.max(w /. 2., window.width -. w /. 2.))
   let way = up ? -1. : 1.
+  let rowAt = row => center.y +. way *. (far +. pad +. (Int.toFloat(row) +. 0.5) *. pitch)
   {
     pitch,
+    beyond: beyond ? Some({x, y: rowAt(rows)}) : None,
     box: {x: x -. w /. 2., y: up ? center.y -. far -. h : center.y +. far, w, h},
     places: Array.fromInitializer(~length=count, index => {
       let place: spot = {
         x: x +. (Int.toFloat(mod(index, columns)) -. Int.toFloat(columns - 1) /. 2.) *. pitch,
-        y: center.y +. way *. (far +. pad +. (Int.toFloat(index / columns) +. 0.5) *. pitch),
+        y: rowAt(index / columns),
       }
       place
     }),
   }
 }
 
-/** The option of a rectangle under a point of the window. */
-let gridAt = (grid: grid, p: spot) =>
-  grid.places
-  ->Array.findIndex(place =>
-    Math.abs(p.x -. place.x) <= grid.pitch /. 2. && Math.abs(p.y -. place.y) <= grid.pitch /. 2.
-  )
-  ->(index => index < 0 ? None : Some(index))
+let isOn = (grid: grid, place: spot, p: spot) =>
+  Math.abs(p.x -. place.x) <= grid.pitch /. 2. && Math.abs(p.y -. place.y) <= grid.pitch /. 2.
 
-/** The place of each mode of `Mix.modes`, in the order that `Mix.shown` gives. */
-let mixGridOf = (layout: layout, ~window) => {
-  let grid = gridOf(layout, Extra(Blend), ~count=Array.length(Mix.modes), ~columns=Mix.columns, ~window)
+/** The option of a rectangle under a point of the window. */
+let gridAt = (grid: grid, p: spot) => {
+  let index = grid.places->Array.findIndex(place => isOn(grid, place, p))
+  index < 0 ? None : Some(index)
+}
+
+/** The mode under a point of the window, or the change of lines into pixels. */
+let mixAt = (grid: grid, p: spot): option<cell> =>
+  switch grid.beyond {
+  | Some(place) if isOn(grid, place, p) => Some(AllPixels)
+  | _ => gridAt(grid, p)->Option.map(mode => Mixer(mode))
+  }
+
+/** The place of each mode of `Mix.modes`, in the order that `Mix.shown` gives. With vector
+ * `lines` on the pad, the change into pixels stands above them. In a window too low for the
+ * rectangle, it takes more columns. */
+let mixGridOf = (layout: layout, ~lines: bool, ~window: size) => {
+  let rec fitting = columns => {
+    let grid = gridOf(layout, Extra(Blend), ~count=Array.length(Mix.modes), ~columns, ~beyond=lines, ~window)
+    let fits = grid.box.y >= 0. && grid.box.y +. grid.box.h <= window.height
+    fits || columns >= 7 ? grid : fitting(columns + 1)
+  }
+  let grid = fitting(Mix.columns)
   {
     ...grid,
     places: Mix.modes->Array.map(({name}) => grid.places->Array.getUnsafe(Mix.shown->Array.indexOf(name))),
@@ -1641,8 +1648,8 @@ type context = {
   /** No row of wells shows: docked, a drag up or down from the eraser sizes
    * the board, as the handle (Anna, 2026-12-26). */
   bare: bool,
-  /** Where a hold on a button shows its offer. */
-  offerAt: offer => spot,
+  /** Where a hold on undo shows redo. */
+  redoAt: spot,
   /** The help mode: a tap on any part of the tray shows its help, and does
    * nothing else. */
   help: bool,
@@ -2113,9 +2120,9 @@ type state =
   /** A pointer slides on the slider of a curve of the brush. */
   | Tuning({id: int, knob: Tune.knob})
   | Carrying({id: int, last: spot})
-  /** A hold on a button shows its offer above it. `id` is the pointer that
+  /** A hold on undo shows redo above it. `id` is the pointer that
    * slides to it, and `on` says it is there: the lift then does it. */
-  | Offering({id: option<int>, offer: offer, on: bool})
+  | Redoing({id: option<int>, on: bool})
   /** With the paint options closed, the pointer slides over the paint of the board from
    * `start`, now at `at`: the lift takes `color`, the last paint met. */
   | Plucking({id: int, kind: Gesture.kind, at: spot, color: option<Color.t>})
@@ -2167,8 +2174,8 @@ type state =
    * and now `rows`. */
   | Resizing({id: int, start: spot, from: int, rows: int})
   /** The grid of the mixing modes is open. `id` is the pointer that slides
-   * on it, and `on` the mode under it. */
-  | Mixing({id: option<int>, on: option<int>})
+   * on it, and `on` the mode under it, or the change into pixels. */
+  | Mixing({id: option<int>, on: option<cell>})
   /** The rectangle of the styles is open. `id` is the pointer that slides on
    * it, and `on` the style under it. */
   | Brushing({id: option<int>, on: option<int>})
@@ -2355,7 +2362,7 @@ let onBoard = (context: context, at: spot) =>
   }
 
 /** How far from the middle of an offer a pointer still is on it. */
-let offerReach = 30.
+let redoReach = 30.
 
 /** The place on the board that a sliding pointer picks: the tip of a pencil,
  * or a point above a finger, which hides what it touches. It is nearer than on
@@ -2443,17 +2450,21 @@ let rec step = (state: state, event: event, context: context): (state, array<act
       [],
     )
   // The grid of the mixing modes: a slide onto a mode and a lift, or a tap
-  // on a mode, chooses it. A touch elsewhere closes it.
+  // on a mode, chooses it. The change into pixels goes the same way. A touch elsewhere closes it.
   | (Mixing({id: Some(id)}), Move(pointer)) if pointer.id == id => (
-      Mixing({id: Some(id), on: gridAt(context.mixGrid, spotOf(pointer))}),
+      Mixing({id: Some(id), on: mixAt(context.mixGrid, spotOf(pointer))}),
       [],
     )
   | (Mixing({id: Some(id), on}), Up(pointer)) if pointer.id == id =>
     switch on {
-    | Some(mode) => (Idle, [Mixes(mode)])
-    | None => (Mixing({id: None, on: None}), [])
+    | Some(Mixer(mode)) => (Idle, [Mixes(mode)])
+    | Some(AllPixels) => (Idle, [Pixels])
+    | _ => (Mixing({id: None, on: None}), [])
     }
-  | (Mixing({id: None}), Down(pointer, Mixer(mode))) => (Mixing({id: Some(pointer.id), on: Some(mode)}), [])
+  | (Mixing({id: None}), Down(pointer, (Mixer(_) | AllPixels) as cell)) => (
+      Mixing({id: Some(pointer.id), on: Some(cell)}),
+      [],
+    )
   | (Mixing({id: None}), Down(_)) => step(Idle, event, context)
   | (Mixing({id: Some(id)}), Cancel(pointer)) if pointer.id == id => (Idle, [])
   // The styles, the same way.
@@ -2488,25 +2499,20 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     )
   | (Numbering({id: None}), Down(_)) => step(Idle, event, context)
   | (Numbering({id: Some(id)}), Cancel(pointer)) if pointer.id == id => (Idle, [])
-  // The offer above a button, the same way: a slide onto it and a lift, or a
-  // tap.
-  | (Offering({id: Some(id), offer}), Move(pointer)) if pointer.id == id => (
-      Offering({
-        id: Some(id),
-        offer,
-        on: Rings.dist(spotOf(pointer), context.offerAt(offer)) <= offerReach,
-      }),
+  // Redo above undo, the same way: a slide onto it and a lift, or a tap.
+  | (Redoing({id: Some(id)}), Move(pointer)) if pointer.id == id => (
+      Redoing({id: Some(id), on: Rings.dist(spotOf(pointer), context.redoAt) <= redoReach}),
       [],
     )
-  | (Offering({id: Some(id), offer, on}), Up(pointer)) if pointer.id == id =>
-    on ? (Idle, [offer == RedoOffer ? Acts(Redo) : Pixels]) : (Offering({id: None, offer, on: false}), [])
-  | (Offering({id: None, offer}), Down(pointer, Tool(Redo) | AllPixels))
-    if Rings.dist(spotOf(pointer), context.offerAt(offer)) <= offerReach => (
-      Offering({id: Some(pointer.id), offer, on: true}),
+  | (Redoing({id: Some(id), on}), Up(pointer)) if pointer.id == id =>
+    on ? (Idle, [Acts(Redo)]) : (Redoing({id: None, on: false}), [])
+  | (Redoing({id: None}), Down(pointer, Tool(Redo)))
+    if Rings.dist(spotOf(pointer), context.redoAt) <= redoReach => (
+      Redoing({id: Some(pointer.id), on: true}),
       [],
     )
-  | (Offering({id: None}), Down(_)) => step(Idle, event, context)
-  | (Offering({id: Some(id)}), Cancel(pointer)) if pointer.id == id => (Idle, [])
+  | (Redoing({id: None}), Down(_)) => step(Idle, event, context)
+  | (Redoing({id: Some(id)}), Cancel(pointer)) if pointer.id == id => (Idle, [])
   // In the help mode, a tap on any cell shows its help and does nothing
   // else, but on a well, which the pen takes too (Anna, 2026-12-27). A long press
   // leaves the help mode.
@@ -2750,15 +2756,11 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     // Refused (Anna, 2026-12-26): a hold that turns the width of the eraser.
     // With the eraser on, the line button does.
     // Refused (Anna, 2026-12-26): a hold that repeats undo.
-    | Tool(Undo) => (Offering({id: Some(id), offer: RedoOffer, on: false}), [])
-    // A hold on the mix button always offers the pixels, above it, whatever the brush
-    // (Anna, 2026-12-30): the selected lines, or all of them. Refused: a hold that did it
-    // at once, which nothing showed, a tap that did it, which hid the modes of the
-    // selected lines, and a hold that opened the modes while the pen painted.
-    | Extra(Blend) => (
-        Offering({id: Some(id), offer: PixelsOffer, on: false}),
-        [],
-      )
+    | Tool(Undo) => (Redoing({id: Some(id), on: false}), [])
+    // A hold on the mix button opens its modes, as a tap and a drag do, with the change
+    // into pixels above them (Anna, 2027-01-01). Refused: a hold that offered only the
+    // pixels, since a person who holds the button looks for the modes.
+    | Extra(Blend) => (Mixing({id: Some(id), on: None}), [])
     // A long press opens the styles, as a drag does (Anna, 2026-12-29).
     | Extra(Style) => (Brushing({id: Some(id), on: None}), [])
     | Extra(Numbers) => (Numbering({id: Some(id), at: start, on: None}), [])
@@ -2926,7 +2928,7 @@ let menuOf = (state: state) =>
 /** A pointer is down on the tray, or on what the tray opened. */
 let isHeld = (state: state) =>
   switch state {
-  | Idle | Dropping(_) | Picking({id: None}) | Offering({id: None}) => false
+  | Idle | Dropping(_) | Picking({id: None}) | Redoing({id: None}) => false
   | _ => true
   }
 
@@ -3036,7 +3038,7 @@ let palettesOf = (state: state, ~hand) =>
   | _ => None
   }
 
-/** The rectangle of the mixing modes is open, with the mode under the pointer. */
+/** The rectangle of the mixing modes is open, with the option under the pointer. */
 let mixingOf = (state: state) =>
   switch state {
   | Mixing({on}) => Some(on)
@@ -3058,10 +3060,10 @@ let brushingOf = (state: state) =>
   | _ => None
   }
 
-/** The offer that shows above a button, and whether the pointer is on it. */
-let offering = (state: state) =>
+/** Redo shows above undo, and whether the pointer is on it. */
+let redoing = (state: state) =>
   switch state {
-  | Offering({offer, on}) => Some((offer, on))
+  | Redoing({on}) => Some(on)
   | _ => None
   }
 

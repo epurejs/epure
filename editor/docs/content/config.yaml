@@ -26,6 +26,8 @@ var:
   penToc: ""
   penIconsCurrent: ""
   penIconsToc: ""
+  penModesCurrent: ""
+  penModesToc: ""
   wetStorageCurrent: ""
   wetStorageToc: ""
   labCurrent: ""
@@ -52,6 +54,7 @@ var:
         <li><a href="./editor.html"{{indexCurrent}}>The editor</a>{{indexToc}}</li>
         <li><a href="./image.html"{{imageCurrent}}>Images</a>{{imageToc}}</li>
         <li><a href="./pen.html"{{penCurrent}}>Pen</a>{{penToc}}</li>
+        <li><a href="./pen-modes.html"{{penModesCurrent}}>Mixing modes</a>{{penModesToc}}</li>
         <li><a href="./pen-icons.html"{{penIconsCurrent}}>Pen icons</a>{{penIconsToc}}</li>
         <li><a href="./wet-storage.html"{{wetStorageCurrent}}>Wet storage</a>{{wetStorageToc}}</li>
         <li><a href="./lab.html"{{labCurrent}}>Ink lab</a>{{labToc}}</li>
@@ -229,6 +232,14 @@ build:
       pageBody: { file: pages/PEN.md, transform: docsMd }
       penToc: { file: pages/PEN.md, transform: docsToc }
       penCurrent: ' aria-current="page"'
+  - output: "{{output}}/pen-modes.html"
+    input: "{{shell}}"
+    var:
+      title: Mixing modes — Editor
+      running: Mixing modes
+      pageBody: { file: pages/PEN-MODES.md, transform: docsMd }
+      penModesToc: { file: pages/PEN-MODES.md, transform: docsToc }
+      penModesCurrent: ' aria-current="page"'
   - output: "{{output}}/pen-icons.html"
     input: "{{shell}}"
     var:

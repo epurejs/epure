@@ -59,9 +59,9 @@ let fingers = ref(10)
 
 let pointer = (~id, ~kind, ~x, ~y, ~pressure=1., ~t=?): Gesture.pointer => {id, kind, x, y, pressure, ?t}
 
-/** A hold on the mix button, a slide to the pixels above it and a lift. */
+/** A hold on the mix button, a slide to the pixels above the modes and a lift. */
 let turnsToPixels = (pad: Pad.t, ~kind: Gesture.kind=Pen) => {
-  let above = Tray.offerPlace(Pad.trayLayout(pad), PixelsOffer)
+  let above = Pad.mixGrid(pad).beyond->Option.getOrThrow(~message="the modes show no pixels")
   let place = Pad.trayPlace(pad)
   let at: Tray.pointer = {id: pen, kind, x: place.x, y: place.y}
   let to = {...at, x: above.x, y: above.y}

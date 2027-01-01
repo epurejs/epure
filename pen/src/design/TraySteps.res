@@ -690,7 +690,7 @@ given("a blank pad with its first tray", ({step}) => {
     stays(cell, optionMiddle(cell), Int.toFloat(Tray.holdOf(cell, Pen)), ~lift=false)
   }
   // The rectangles of the mix button and of the paint button.
-  let mixGrid = () => Tray.mixGridOf(Pad.trayLayout(pad.contents), ~window=pad.contents.window)
+  let mixGrid = () => Pad.mixGrid(pad.contents)
   let styleGrid = () => Tray.styleGridOf(Pad.trayLayout(pad.contents), ~window=pad.contents.window)
   let modeAt = name => {
     let index = Mix.indexOf(name)
@@ -738,9 +738,24 @@ given("a blank pad with its first tray", ({step}) => {
     expect(Tray.brushingOf(pad.contents.tray) != None).toBe(true)
     inColumns(styleGrid(), count, name, ~above=true)
   })
-  step("the pixels show above the button {string}", (_: string) =>
-    expect(Tray.offering(pad.contents.tray)->Option.map(Pair.first)).toEqual(Some(PixelsOffer))
+  step("the pixels show in a row of their own above the modes", () => {
+    let {places, box, pitch, beyond} = mixGrid()
+    let {x, y} = beyond->Option.getOrThrow(~message="the modes show no pixels")
+    let top = places->Array.reduce(Float.Constants.positiveInfinity, (top, place) => Math.min(top, place.y))
+    expect(top -. y).toBeCloseTo(pitch, ~digits=6)
+    expect((x > box.x, x < box.x +. box.w, y > box.y)).toEqual((true, true, true))
+  })
+  step("the modes show no pixels", () => expect(mixGrid().beyond).toEqual(None))
+  step("the pen taps the pixels above the modes", () =>
+    taps(AllPixels, mixGrid().beyond->Option.getOrThrow(~message="the modes show no pixels"))
   )
+  step("the window is {number} high", (height: float) =>
+    pad.contents.window = {...pad.contents.window, height}
+  )
+  step("all the modes and the pixels lie in the window", () => {
+    let {y, h} = mixGrid().box
+    expect((y >= 0., y +. h <= pad.contents.window.height)).toEqual((true, true))
+  })
   step("the mixing modes are closed", () => expect(Tray.mixingOf(pad.contents.tray)).toEqual(None))
   step("the tray is moved to ({number},{number})", (x, y) => pad.contents.trayAt = Some({x, y}))
   step("the pen slides to the mode {string} and lifts", name => {
@@ -828,17 +843,17 @@ given("a blank pad with its first tray", ({step}) => {
   step("the page has {number} lines", (count: int) =>
     expect(pad.contents.strokes->Array.length).toBe(count)
   )
-  let redoAt = () => Tray.offerPlace(Pad.trayLayout(pad.contents), RedoOffer)
+  let redoAt = () => Tray.redoPlace(Pad.trayLayout(pad.contents))
   step("the pen slides to redo and lifts", () => {
     moves(redoAt())
     lifts()
   })
   step("the pen taps redo above undo", () => taps(Tool(Redo), redoAt()))
   step("redo shows above undo", () => {
-    expect(Tray.offering(pad.contents.tray) != None).toBe(true)
+    expect(Tray.redoing(pad.contents.tray) != None).toBe(true)
     expect(redoAt().y).toBeLessThan(Tray.barMiddle(Pad.trayLayout(pad.contents), Tool(Undo)).y)
   })
-  step("redo is hidden", () => expect(Tray.offering(pad.contents.tray)).toEqual(None))
+  step("redo is hidden", () => expect(Tray.redoing(pad.contents.tray)).toEqual(None))
   step("a finger drags from the eraser by ({number},{number})", (dx, dy) => {
     let {x, y} = Tray.barMiddle(Pad.trayLayout(pad.contents), Tool(Eraser))
     down(~id=7, ~kind=Touch, Tool(Eraser), {x, y})
@@ -1529,7 +1544,7 @@ given("a blank pad with its first tray", ({step}) => {
   step("the pen redoes the palettes", () => {
     let undo = toolMiddle("undo")
     stays(Tool(Undo), undo, 330., ~lift=false)
-    moves(Tray.offerPlace(Pad.trayLayout(pad.contents), RedoOffer))
+    moves(Tray.redoPlace(Pad.trayLayout(pad.contents)))
     lifts()
   })
   step("undo has nothing to take back", () => expect(Pad.undoes(pad.contents)).toBe(false))

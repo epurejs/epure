@@ -260,13 +260,21 @@ wet paper. Refused: one option for each finger rule. These rules hold on a table
   at the lightest pressure until then (Anna's case 6, 2026-12-23): the hard first
   ms make no dot. The brush bench, `brush.html` on the dev
   server, tries the rules of the brush on a spiral, at once.
-- **Mixing modes.** The mix button shows the sign of the mode. A drag from it opens the modes at once, and the
-  lift chooses, as on the paint button (Anna, 2026-12-30). A tap opens them too. They lie in
+- **Mixing modes.** The page [Mixing modes](./pen-modes.html) shows and explains each. The mix button shows the sign of the mode. A drag from it opens the modes at once, and the
+  lift chooses, as on the paint button (Anna, 2026-12-30). A tap and a hold open them too. They lie in
   a rectangle of 3 columns right above it, each a math sign. Each touch mixes the cell toward what the mode
   makes of the paint and of the cell before the stroke. From the row the closest to the button: flat, over
-  and difference; multiply, add and hue; darken, lighten and subtract; pigment and grain. The last column has the
+  and difference; multiply, add and hue; darken, lighten and subtract; pigment, grain and litmus; then the other strange modes. The last column has the
   strange ones (Anna, 2026-12-31). Refused: only four modes. Each cell keeps one layer of paint. Refused: the
   modes of the edges, which needed a second layer, too slow live.
+- **Eight strange modes** (Anna, 2027-01-01: "a few weird and crazy mixing mode"). All eight stay: "they are all
+  absolutely genius". *Litmus*: a warm paint is an acid, a cool one a base, and each turns the hue under it its own way.
+  *Fluorescent*: the paint takes the blue light under it and gives it back as its own color. *Oil film*: the light of
+  the two colors is the thickness of a film, and its interference gives the color. *Opponent*: only the axis from
+  red to green comes from the paint (Hering). *Permute*: the paint puts the channels in other places. *Solar*: past
+  the full light, a channel folds back to the dark (Sabattier). *Contrast*: the color under the paint goes away from it
+  (Chevreul). *Exclusive or*: the bits that are the same go out, four for each channel. In a low window, the rectangle
+  takes more columns. SVG and PDF have none of these modes: the line covers there.
 - **Multiply makes the brush dirty.** A gouache brush that used a little of its paint takes some of the paint under it
   at each touch. With multiply, that is the dark paint that the brush just made. So a green line over a red one
   goes on in brown, past the red, on bare paper. With over, the brush takes its own color and stays clean. Kept
@@ -298,10 +306,11 @@ wet paper. Refused: one option for each finger rule. These rules hold on a table
   jumped at each step of a slow pan. See `Carried`, and `check/jitter.mjs`. An export to SVG has no subtract, pigment and grain,
   and PDF has no add either: these lines cover there.
 - **Lines become pixels only when the person asks** (Anna, 2026-12-24). The switch to a brush converts
-  nothing: the vector lines stay above the paint. On each pad, a hold on the mix button always shows the
-  squares of a line above it: a slide there and a lift, or a tap, turns the selected lines into pixels,
-  or all of them with no selection, whatever the brush (Anna, 2026-12-30). Refused: a hold that opens the modes
-  while the pen paints. Refused: the squares in place of the mix button while lines are
+  nothing: the vector lines stay above the paint. With vector lines on the pad, a small picture stands above
+  the mixing modes, in a row of its own: a stroke that becomes pixels. A slide there and a lift, or a tap, turns the
+  selected lines into pixels, or all of them with no selection, whatever the brush (Anna, 2027-01-01). It is an action, so it
+  never has the ring of the mode in use. Refused: a hold on the mix button that offered only the pixels, which hid the
+  modes. Refused: words on the action, and a button apart from the rectangle. Refused: the squares in place of the mix button while lines are
   selected, which hid the modes of these lines. The pixels lie in the tiles that the ink meets, and each pixel is a
   cell of paint, as gouache lays it: 2 by 2 for a pad unit on an iPad, 3 by 3 on a phone. A zoom
   shows them as squares. Refused (Anna, 2026-12-29): larger cells with a small picture in each. The pen then paints, with its last brush. The change is one moment of undo. Refused: a switch to wet that turned all the ink into
@@ -1113,7 +1122,7 @@ from the prototype below in a few rules:
   the host gave back last. Refused: a fixed count of moments, since 200
   moments of whole tiles reach hundreds of MB on any device.
 - **The switch to wet keeps the strokes as ink** for the pencil, since a pen
-  file keeps strokes and cannot keep paint. A hold on the mix button
+  file keeps strokes and cannot keep paint. The small picture above the mixing modes
   turns all the ink into pixels: see [The finger](#the-finger).
 
 The rest of this section is the prototype of Try it.
@@ -2157,7 +2166,7 @@ so a small negative number stays small.
 | 7 | The preview, always the first part. Its type (JPEG 0, PNG 1, WebP 2), its width and height in pixels, its frame (left, top, right, bottom, in quarters of a pad unit), then the file of the picture |
 | 8 | The tile table. For each tile: its column, its row and its number of layers. For each layer: its kind, its scale, its coding (raw 0, deflate 1, WebP 2) and its byte length |
 | 9 | The angle at which the person left the drawing, clockwise, in hundredths of a degree. A straight drawing has no such part |
-| 11 | The mixing mode of each entry of the table of brushes, as a place in this list: over, multiply, add, subtract, lighten, darken, difference, pigment, hue, grain, flat. A drawing where no line mixes has no such part. A stroke takes no byte more, since it holds the index of its entry |
+| 11 | The mixing mode of each entry of the table of brushes, as a place in this list: over, multiply, add, subtract, lighten, darken, difference, pigment, hue, grain, flat, litmus, fluorescent, film, opponent, permute, solar, contrast, xor. A drawing where no line mixes has no such part. A stroke takes no byte more, since it holds the index of its entry |
 | 10 | The canvas: its width and its height, in whole pad units, then the color around it when the host gives one. A paper with no end has no such part |
 
 An app skips a part with a tag that it does not know. It can read the band table and

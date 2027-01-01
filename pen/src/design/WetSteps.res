@@ -383,21 +383,22 @@ given("a blank pad with wet paper", ({step}) => {
     expect((laysAt(~load=1., ~d=0.5, one), laysAt(~load=1., ~d=0.5, other))).toEqual((1., 1.))
   )
   step("the pen holds the mix button", holdsWet)
-  // A hold, a slide to the option above the button, or beside it, and a lift.
+  // A hold, a slide to the pixels above the modes, or beside them, and a lift.
   let holdsAndSlides = far => {
     let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: place().x, y: place().y}
-    let above = Tray.offerPlace(Pad.trayLayout(pad.contents), PixelsOffer)
+    let above = Pad.mixGrid(pad.contents).beyond->Option.getOrThrow(~message="the modes show no pixels")
     pad.contents.trays(Down(at, Extra(Blend)))
     pad.contents.trays(Held(Fixture.pen))
     let to = {...at, x: above.x +. far, y: above.y}
     pad.contents.trays(Move(to))
     pad.contents.trays(Up(to))
   }
-  step("the pen holds the mix button, slides to the pixels above it and lifts", () => holdsAndSlides(0.))
+  step("the pen holds the mix button, slides to the pixels above the modes and lifts", () => holdsAndSlides(0.))
   step("the pen holds the mix button, slides beside the pixels and lifts", () => holdsAndSlides(-120.))
-  step("the pixels show above the mix button", () =>
-    expect(Tray.offering(pad.contents.tray)->Option.map(Pair.first)).toEqual(Some(PixelsOffer))
-  )
+  step("the modes show with the pixels above them", () => {
+    expect(Tray.mixingOf(pad.contents.tray) != None).toBe(true)
+    expect(Pad.mixGrid(pad.contents).beyond != None).toBe(true)
+  })
   let allPixels = () => {
     pad.contents.selection = pad.contents.strokes->Array.map(stroke => stroke.id)
     Fixture.turnsToPixels(pad.contents)

@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import { cases } from './vite.cases.mjs'
 import { samples } from './vite.samples.mjs'
+import { docs } from './vite.docs.mjs'
 import { maiaPublic } from './vite.maia.mjs'
 import { still, trace, tunes } from './vite.phone.mjs'
 
@@ -11,7 +12,7 @@ import { still, trace, tunes } from './vite.phone.mjs'
 // the chat page: see `still`.
 
 export default defineConfig({
-  plugins: [cases, samples, tunes, trace, still],
+  plugins: [docs, cases, samples, tunes, trace, still],
   publicDir: maiaPublic,
   // It finds its WebAssembly beside its own files.
   optimizeDeps: { exclude: ['@jsquash/webp'] },

@@ -469,15 +469,41 @@ let mixDropIcon = (sign: string) =>
     <text className="tray__sign" x="12" y="19.4" textAnchor="middle"> {React.string(sign)} </text>
   </svg>
 
-/** The selected lines become pixels: the squares of a line. */
-let pixelsIcon = icon(
-  <path
-    d="M4.5 14.5H9.5V19.5H4.5ZM9.5 9.5H14.5V14.5H9.5ZM14.5 4.5H19.5V9.5H14.5Z"
-    fill="currentColor"
-    fillOpacity="0.35"
-    className="tray__pixels"
-  />,
-)
+/** Lines become pixels: a stroke, smooth in its lower half, and in its upper half the pixels of a
+ * grid of 6 by 6, each with the shade of what the stroke covers (Anna, 2027-01-01).
+ * `.maia/drawings/lines-to-pixels.py` computes it. */
+let pixelsIcon = {
+  let side = 20. /. 6.
+  let pixels = [
+    (3., 0., "0.17"),
+    (4., 0., "0.58"),
+    (5., 0., "0.3"),
+    (2., 1., "0.19"),
+    (3., 1., "0.95"),
+    (4., 1., "0.56"),
+    (2., 2., "0.75"),
+    (3., 2., "1"),
+    (4., 2., "0.19"),
+  ]
+  <svg className="tray__icon tray__pixels" viewBox="0 0 24 24" ariaHidden=true>
+    <path
+      d="M3.2 20.7L4.2 20.9L5.2 20.9L6.1 20.8L7.1 20.7L8 20.4L9 20L9.8 19.5L10.7 18.9L11.4 18.2L12.1 17.5L12.8 16.7L13.4 15.8L13.9 15L14.4 14.1L14.8 13.3L15.1 12.4L15.3 12H8.7L8.5 12.4L8.2 13.3L8 14L7.7 14.8L7.5 15.5L7.3 16.2L7 16.9L6.8 17.5L6.4 18L6 18.5L5.5 19L4.9 19.3L4.1 19.6L3.2 19.7Z"
+    />
+    {pixels
+    ->Array.map(((column, row, shade)) =>
+      <rect
+        key={`${number(column)} ${number(row)}`}
+        x={number(2. +. column *. side)}
+        y={number(2. +. row *. side)}
+        width={number(side)}
+        height={number(side)}
+        fillOpacity=shade
+        shapeRendering="crispEdges"
+      />
+    )
+    ->React.array}
+  </svg>
+}
 
 /** The rows of wells: two lines, one, or a dotted line for none. */
 let rowsIcon = (rows: int) =>
@@ -1372,44 +1398,61 @@ module Grid = {
   }
 }
 
-/** The mixing modes, while the mix button has them open. */
+/** The mixing modes, while the mix button has them open. Above them, the change of lines into
+ * pixels: a small picture, and never a ring, since it is no mode (Anna, 2027-01-01). */
 module MixGrid = {
   @react.component
   let make = leaf((~pad: Pad.t) =>
     switch Tray.mixingOf(pad.tray) {
     | None => React.null
-    | Some(on) =>
-      <Grid
-        pad
-        grid={Tray.mixGridOf(Pad.trayLayout(pad), ~window=pad.window)}
-        on
-        current={Mix.indexOf(Pad.mixShown(pad))}
-        titles={Mix.modes->Array.map(mode => mode.title)}
-        cellOf={index => Tray.Mixer(index)}
-        faceOf={index => React.string((Mix.modes->Array.getUnsafe(index)).sign)}
-      />
+    | Some(on) => {
+        let grid = Pad.mixGrid(pad)
+        let corner = frameCorner(pad)
+        <>
+          <Grid
+            pad
+            grid
+            on={switch on {
+            | Some(Mixer(mode)) => Some(mode)
+            | _ => None
+            }}
+            current={Mix.indexOf(Pad.mixShown(pad))}
+            titles={Mix.modes->Array.map(mode => mode.title)}
+            cellOf={index => Tray.Mixer(index)}
+            faceOf={index => React.string((Mix.modes->Array.getUnsafe(index)).sign)}
+          />
+          {grid.beyond->Option.mapOr(React.null, ({x, y}) =>
+            <div
+              className={`tray__choice${on == Some(AllPixels) ? " at" : ""}`}
+              dataTestId={testIdOf(AllPixels)}
+              style={around({x: x -. corner.x, y: y -. corner.y}, grid.pitch)}
+            >
+              {pixelsIcon}
+            </div>
+          )}
+        </>
+      }
     }
   )
 }
 
-/** The offer above a button, while a hold shows it: filled under the pointer,
+/** Redo above undo, while a hold shows it: filled under the pointer,
  * and pale when it has nothing to do. */
-module Offer = {
+module RedoAbove = {
   @react.component
   let make = leaf((~pad: Pad.t) =>
-    switch Tray.offering(pad.tray) {
+    switch Tray.redoing(pad.tray) {
     | None => React.null
-    | Some((offer, on)) => {
+    | Some(on) => {
         let layout = Pad.trayLayout(pad)
         let corner = frameCorner(pad)
-        let {x, y} = Tray.offerPlace(layout, offer)
-        let idle = offer == RedoOffer ? !Pad.redoes(pad) : pad.strokes == []
+        let {x, y} = Tray.redoPlace(layout)
         <div
-          className={`tray__mixer tray__offer${on ? " at" : ""}${idle ? " idle" : ""}`}
-          dataTestId={testIdOf(offer == RedoOffer ? Tool(Redo) : AllPixels)}
+          className={`tray__mixer tray__offer${on ? " at" : ""}${Pad.redoes(pad) ? "" : " idle"}`}
+          dataTestId={testIdOf(Tool(Redo))}
           style={around({x: x -. corner.x, y: y -. corner.y}, Math.max(Tray.sideButton(layout.shape), 44.))}
         >
-          {offer == RedoOffer ? redoIcon : pixelsIcon}
+          {redoIcon}
         </div>
       }
     }
@@ -1663,7 +1706,7 @@ module Frame = {
       <MixGrid pad />
       <BrushList pad />
       <NumberMenu pad />
-      <Offer pad />
+      <RedoAbove pad />
     </div>
   })
 }

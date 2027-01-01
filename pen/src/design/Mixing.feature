@@ -7,8 +7,8 @@ Feature: Mixing
 
   A drag from the mix button opens the modes, and the lift chooses, as on the paint button
   (Anna, 2026-12-30). A tap opens them too. The mode goes to the selected lines, or to the
-  pen for its next line. A hold on the button offers to turn lines into pixels: the
-  selected ones, or all of them, whatever the brush. Refused: the sign of the
+  pen for its next line. A hold opens them too (Anna, 2027-01-01). A row above the
+  modes turns lines into pixels: the selected ones, or all of them, whatever the brush. Refused: the sign of the
   pixels in place of the mix button while lines are selected, which hid the mode of these
   lines.
 
@@ -29,6 +29,28 @@ Feature: Mixing
     When the pen draws through "(50,10) (50,90)"
     Then the color at (50,50) is the "multiply" of "#f0d020" over "#2040c0"
     And the color at (50,20) is "#f0d020"
+
+  # Anna, 2027-01-01: "a few weird and crazy mixing mode". All eight stay. They come from
+  # chemistry, optics and color theory. Blue #2f6fd0 and yellow #f2c230 lie under the paint.
+  Scenario: The strange modes make colors of their own
+    Then the modes make these colors:
+      | mode        | paint   | under   | color   |
+      | litmus      | #f08a24 | #2f6fd0 | #be3e5b |
+      | fluorescent | #f08a24 | #2f6fd0 | #d68f5c |
+      | film        | #f08a24 | #2f6fd0 | #41bfaf |
+      | opponent    | #f08a24 | #2f6fd0 | #8c4bcc |
+      | permute     | #f08a24 | #2f6fd0 | #ca7938 |
+      | solar       | #f08a24 | #2f6fd0 | #dff9f4 |
+      | contrast    | #f08a24 | #2f6fd0 | #0063ac |
+      | xor         | #f08a24 | #2f6fd0 | #ddffee |
+      | litmus      | #2b9fc4 | #f2c230 | #ffafba |
+      | fluorescent | #2b9fc4 | #f2c230 | #e8b58d |
+      | film        | #2b9fc4 | #f2c230 | #b6cd1d |
+      | opponent    | #2b9fc4 | #f2c230 | #b1dc33 |
+      | permute     | #2b9fc4 | #f2c230 | #a9a9cd |
+      | solar       | #2b9fc4 | #f2c230 | #e19df4 |
+      | contrast    | #2b9fc4 | #f2c230 | #ffd59e |
+      | xor         | #2b9fc4 | #f2c230 | #dd22ff |
 
   # Anna, 2026-12-31: "50% orange on top of 50% orange on paper and get zero change".
   Scenario: A flat line at 50% on itself changes nothing
@@ -121,12 +143,6 @@ Feature: Mixing
   Scenario: With lines on the pad, a drag from the mix button opens the modes, not the pixels
     When the pen drags out of the mix button
     Then the modes are open
-
-  Scenario: On a pad with no line, the pixels change nothing
-    Given the pen taps undo
-    When the pen holds the mix button and chooses the pixels
-    Then the pad has 0 lines
-    And the pen still draws vector lines
 
   # The runs of the painter: a copy of the picture costs much more than a line, so the
   # lines that mix share it when they do not meet, whatever lines come between them.
