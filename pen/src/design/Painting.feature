@@ -102,6 +102,24 @@ Feature: Painting
     Then the ribbon covers (879.7,550)
     And the ribbon does not cover (881.7,550.3)
 
+  # A very wide line looked like a succession of circles, with bumps at its edge (Anna,
+  # 2027-01-01): the width was known only at the ends of each curve, and the sides lay
+  # square to the curve. Now a curve is cut where its width bends, and its sides lean to
+  # touch the circles at both ends. The cuts are only in the drawing. Refused: a finer fit,
+  # which adds points to the file and keeps the circles.
+  Scenario: A very wide line whose pressure goes up and down has a smooth edge
+    When the pen draws a wave 60 wide whose pressure goes up and down
+    Then the edge of the ribbon at zoom 2 lies within 0.3 of the circles of the pen
+    And the fitted line has fewer curves than the ribbon
+
+  Scenario: The line in hand has the same smooth edge
+    When the pen holds a wave 60 wide whose pressure goes up and down
+    Then the edge of the live ribbon at zoom 2 lies within 0.3 of the circles of the pen
+
+  Scenario: A line with no pressure keeps its curves
+    When the pen draws a wave 60 wide with one pressure
+    Then the ribbon has the curves of the fitted line
+
   Scenario: A pen tap that trembles is a full disc at every width, at zoom 1
     A pen tap moves by a few tenths of a pixel before it lifts. Fitted, those
     points made one short curve that turns sharply: its two half discs face

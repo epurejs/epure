@@ -174,6 +174,43 @@ let alongAt = (c: Shape.cubic, t) => {
 
 let length = (c: Shape.cubic) => alongAt(c, 1.)
 
+/** A half width may lie this far from the straight one that the GPU draws, in pad units. */
+let widthTolerance = 0.05
+
+/** The curves, cut where the half width does not go straight from one end to the other: the
+ * GPU knows it only at the ends of a curve, and a change of the pressure inside a long curve was
+ * lost (Anna, 2027-01-01: a very wide line looked like a succession of circles). `halfAt`
+ * gives the half width at a distance along the line, and the first curve starts at `from`. A
+ * piece much shorter than it is wide stays whole: its ends show as one circle. */
+let widened = (curves: array<Shape.cubic>, ~halfAt: float => float, ~from=0.) => {
+  let out = []
+  let rec cuts = (c, along, depth) => {
+    let whole = length(c)
+    let (h0, h1) = (halfAt(along), halfAt(along +. whole))
+    let bends = t => Math.abs(halfAt(along +. alongAt(c, t)) -. (h0 +. (h1 -. h0) *. t)) > widthTolerance
+    if (
+      depth < 8 && whole > Math.max(0.1, 0.05 *. Math.max(h0, h1)) && (bends(0.5) || bends(0.25) || bends(0.75))
+    ) {
+      let (a, b) = halves(c)
+      cuts(a, along, depth + 1)
+      cuts(b, along +. length(a), depth + 1)
+    } else {
+      out->Array.push(c)
+    }
+  }
+  curves->Array.reduce(from, (along, c) => {
+    cuts(c, along, 0)
+    along +. length(c)
+  })->ignore
+  out
+}
+
+/** How much the sides of a curve lean: its half width grows by this much for each unit of its
+ * length. A side then touches the circles at both ends, where a side square to the curve left
+ * a corner at each. At 1 or -1, one circle holds the other. */
+let lean = (~h0, ~h1, ~length) =>
+  length > 1e-6 ? Math.max(-1., Math.min(1., (h1 -. h0) /. length)) : 0.
+
 /** The place on the curve nearest to a point, and its distance. */
 let nearest = (c: Shape.cubic, point: Shape.spot) => {
   let away = t => {
@@ -205,16 +242,46 @@ let nearest = (c: Shape.cubic, point: Shape.spot) => {
   (best.contents, near.contents)
 }
 
+/** A circle of the curve covers the point: its half width goes from `h0` to `h1`. */
+let sweeps = (c: Shape.cubic, ~h0, ~h1, point: Shape.spot) => {
+  let over = t => {
+    let on = at(c, t)
+    Math.hypot(on.x -. point.x, on.y -. point.y) -. (h0 +. (h1 -. h0) *. t)
+  }
+  let best = ref(0.)
+  let least = ref(over(0.))
+  let tries = t => {
+    let d = over(Math.max(0., Math.min(1., t)))
+    if d < least.contents {
+      best := Math.max(0., Math.min(1., t))
+      least := d
+    }
+  }
+  for index in 1 to 16 {
+    tries(Int.toFloat(index) /. 16.)
+  }
+  let step = ref(1. /. 16.)
+  for _ in 1 to 14 {
+    step := step.contents /. 2.
+    let from = best.contents
+    tries(from -. step.contents)
+    tries(from +. step.contents)
+  }
+  least.contents <= 0.
+}
+
 /** The ribbon of a curve as the GPU draws it, at `scale` pixels for each pad
  * unit, covers the point: a half disc behind its start, its strip of straight
  * pieces, and a half disc ahead of its end. The half discs are taken as round;
- * the half width goes from `h0` to `h1`. */
+ * the half width goes from `h0` to `h1`, and the sides lean with it: see `lean`. */
 let drawnCovers = (c: Shape.cubic, ~h0, ~h1, ~scale, point: Shape.spot) => {
+  let leans = lean(~h0, ~h1, ~length=length(c))
+  let square = Math.sqrt(1. -. leans *. leans)
   let half = (center: Shape.point, radius, (tx, ty), ahead) => {
     let dx = point.x -. center.x
     let dy = point.y -. center.y
     let along = dx *. tx +. dy *. ty
-    Math.hypot(dx, dy) <= radius && (ahead ? along >= 0. : along <= 0.)
+    Math.hypot(dx, dy) <= radius && (ahead ? along >= -.leans *. radius : along <= -.leans *. radius)
   }
   let side = ((ux, uy), (vx, vy)) => (vx -. ux) *. (point.y -. uy) -. (vy -. uy) *. (point.x -. ux)
   let inside = (a, b, d) => {
@@ -229,7 +296,9 @@ let drawnCovers = (c: Shape.cubic, ~h0, ~h1, ~scale, point: Shape.spot) => {
     let on = index == 0 ? c.p0 : index == n ? c.p3 : at(c, t)
     let (tx, ty) = direction(c, t)
     let width = h0 +. (h1 -. h0) *. t
-    ((on.x -. ty *. width, on.y +. tx *. width), (on.x +. ty *. width, on.y -. tx *. width))
+    let (x, y) = (on.x -. tx *. leans *. width, on.y -. ty *. leans *. width)
+    let wide = width *. square
+    ((x -. ty *. wide, y +. tx *. wide), (x +. ty *. wide, y -. tx *. wide))
   }
   let strip = ref(false)
   for index in 0 to n - 1 {
@@ -308,7 +377,8 @@ float alongAt(vec2 p0, vec2 c1, vec2 c2, vec2 p3, float t) {
   return sum * t * 0.5;
 }
 
-// A vertex of a curve: its center on the curve, its direction out of it,
+// A vertex of a curve: its center on the curve, its direction out of it, which leans with the
+// half width as 'lean' says,
 // and where it lies across the ribbon, from -1 to 1.
 struct Spot {
   vec2 center;
@@ -350,6 +420,10 @@ Spot spot(int id, float k, float grown, float scale) {
   int disc = u_sides - 1;
   int strip = 2 * (u_pieces + 1);
   int body = clamp(j - 1, 0, 2 * disc + strip - 1);
+  // The stretch changes the length of the curve about as much as that of its chord.
+  float chord = distance(a.xy, b.zw);
+  float whole = d.y * (chord > 1e-6 ? distance(p0, p3) / chord : 1.0);
+  float leans = whole > 1e-6 ? clamp((c.y - c.x) / whole, -1.0, 1.0) : 0.0;
   Spot s;
   s.curve = curve;
   // A cut writes its depth and no color, before the ink of its stroke, which the depth test
@@ -368,7 +442,7 @@ Spot spot(int id, float k, float grown, float scale) {
     s.normal = vec2(-T.y, T.x);
     s.center = s.t == 0.0 ? p0 : s.t == 1.0 ? p3 : bezier(p0, c1, c2, p3, s.t);
     s.halfWidth = mix(c.x, c.y, s.t) * scale;
-    s.dir = s.normal * s.across;
+    s.dir = s.normal * s.across * sqrt(1.0 - leans * leans) - T * leans;
   } else {
     // A half disc: behind the start, or ahead of the end. Its rim goes from
     // the side +1 to the side -1 by 'u', and its vertices zigzag to its tip.
@@ -379,13 +453,17 @@ Spot spot(int id, float k, float grown, float scale) {
     s.center = back ? p0 : p3;
     vec2 T = direction(p0, c1, c2, p3, s.t);
     s.normal = vec2(-T.y, T.x);
-    int h = sidesOf((s.halfWidth + grown) * k, u_sides);
+    // The angle from the direction of the curve to its side: a quarter turn with no lean.
+    float side = acos(-leans);
+    float arc = back ? PI - side : side;
+    int h = clamp(int(ceil(float(sidesOf((s.halfWidth + grown) * k, u_sides)) * arc * 2.0 / PI)), 2, u_sides);
     m = min(m, h - 1);
     float near = float((m + 1) / 2) / float(h);
     float far = 1.0 - float(m / 2) / float(h);
     float u = back ? (m % 2 == 1 ? 1.0 - near : 1.0 - far) : (m % 2 == 1 ? near : far);
     s.across = cos(PI * u);
-    s.dir = s.normal * s.across + (back ? -T : T) * sin(PI * u);
+    float turn = back ? side + 2.0 * arc * u : side - 2.0 * arc * u;
+    s.dir = T * cos(turn) + s.normal * sin(turn);
   }
   return s;
 }

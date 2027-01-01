@@ -17,6 +17,9 @@ let count: int = %raw(`Number(new URLSearchParams(location.search).get("lanes"))
 /** The cells for a unit: `?scale=3`, as on a phone. */
 let scale: int = %raw(`Number(new URLSearchParams(location.search).get("scale") ?? 1)`)
 
+/** The mixing mode of each stroke: `?mix=grain`. */
+let mix: string = %raw(`new URLSearchParams(location.search).get("mix") ?? "over"`)
+
 type spot = Gesture.spot
 
 let red: Wet.brush = {color: Some({l: 0.6, c: 0.2, h: 25.}), load: 1.}
@@ -39,6 +42,7 @@ let strokes = (paper: Wet.t, brush: Wet.brush, a: spot, b: spot, ~radius, ~opaci
         at(Int.toFloat(k) /. Int.toFloat(count)),
         ~radii=(radius, radius),
         ~opacity,
+        ~mode=Mix.indexOf(mix),
         ~nib?,
         ~model?,
       )

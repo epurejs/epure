@@ -316,6 +316,88 @@ given("a blank pad", ({step}) => {
     expect(ink(first.p0.x, first.p0.y).number).toBe(number)
   })
 
+  // A wave of the pen, 60 wide at the normal pressure, which goes up and down.
+  let wave = (~presses) =>
+    Array.fromInitializer(~length=111, k => {
+      let k = Int.toFloat(k)
+      let p = 0.2 +. (presses ? 0.13 *. Math.sin(k /. 7.) : 0.)
+      ({x: 120. +. k *. 6.5, y: 300. +. 40. *. Math.sin(k /. 18.), p, t: k *. 8.}: Ink.point)
+    })
+  let wide = width =>
+    pad.sets({...pad.settings, width, pressure: true, normal: 0.2, screenWidth: false, gravity: false})
+  step("the pen draws a wave {number} wide whose pressure goes up and down", width => {
+    wide(width)
+    Fixture.draws(pad, wave(~presses=true))
+    follows()
+  })
+  step("the pen draws a wave {number} wide with one pressure", width => {
+    wide(width)
+    Fixture.draws(pad, wave(~presses=false))
+    follows()
+  })
+  step("the pen holds a wave {number} wide whose pressure goes up and down", width => {
+    wide(width)
+    wave(~presses=true)->Array.forEachWithIndex((p, index) => {
+      let at = Fixture.pointer(~id=Fixture.pen, ~kind=Pen, ~x=p.x, ~y=p.y, ~pressure=p.p, ~t=?p.t)
+      pad.takes(index == 0 ? Down(at) : Move(at))
+      follows()
+    })
+  })
+  // The places near the edge that a ribbon gets wrong: inside all the circles that the pen
+  // swept by more than `most` and not covered, or outside them by more and covered. The
+  // circles lie close together on `curves`, with the width of the pressure at each.
+  let wrong = (stroke, lines: Lines.t, curves, ~zoom, ~most) => {
+    let half = Pad.widthOf(stroke, pad.settings) /. 2.
+    let halfAt = Pad.pressedOf(stroke, ~half, ~normal=pad.settings.normal)->Option.getOr(_ => half)
+    let along = ref(0.)
+    let circles = curves->Array.flatMap(c => {
+      let from = along.contents
+      along := from +. Curve.length(c)
+      let count = Math.ceil(Curve.length(c))->Float.toInt + 1
+      Array.fromInitializer(~length=count + 1, k => {
+        let t = Int.toFloat(k) /. Int.toFloat(count)
+        (Curve.at(c, t), halfAt(from +. Curve.alongAt(c, t)))
+      })
+    })
+    let found = []
+    for row in 0 to 60 {
+      for column in 0 to 210 {
+        let spot = point(40. +. 4. *. Int.toFloat(column), 180. +. 4. *. Int.toFloat(row))
+        let off =
+          circles->Array.reduce(infinity, (least, (c, r)) =>
+            Math.min(least, Math.hypot(c.x -. spot.x, c.y -. spot.y) -. r)
+          )
+        if Math.abs(off) > most && Math.abs(off) < 6. {
+          let covers = Lines.drawnCovers(lines, (0, lines.curves.count), spot, ~scale=zoom)
+          if covers != (off < 0.) {
+            found->Array.push((spot.x, spot.y, off))
+          }
+        }
+      }
+    }
+    found
+  }
+  let lastLine = () => {
+    let stroke = pad.strokes->Array.at(-1)->Option.getOrThrow(~message="the pad has no stroke")
+    (stroke, Curve.ofLine(Pad.lineOf(stroke, pad.settings)))
+  }
+  step("the edge of the ribbon at zoom {number} lies within {number} of the circles of the pen", (zoom, most) => {
+    let (stroke, curves) = lastLine()
+    expect(wrong(stroke, ribbons.lines, curves, ~zoom, ~most)).toEqual([])
+  })
+  step("the edge of the live ribbon at zoom {number} lies within {number} of the circles of the pen", (zoom, most) => {
+    let stroke = pad.live->Option.getOrThrow(~message="no line in hand")
+    expect(wrong(stroke, live.lines, Ribbons.liveCurves(live), ~zoom, ~most)).toEqual([])
+  })
+  step("the fitted line has fewer curves than the ribbon", () => {
+    let (_, curves) = lastLine()
+    expect(curves->Array.length < ribbons.lines.curves.count).toBe(true)
+  })
+  step("the ribbon has the curves of the fitted line", () => {
+    let (_, curves) = lastLine()
+    expect(ribbons.lines.curves.count).toBe(curves->Array.length)
+  })
+
   // A pen tap on glass moves by a few tenths of a pixel before it lifts.
   step("the pen taps ({number},{number}) with a tremor", (x, y) => {
     let tremor = [(0., 0.), (0.2, 0.1), (0.3, -0.1), (0.1, -0.2), (-0.1, 0.), (0., 0.2)]

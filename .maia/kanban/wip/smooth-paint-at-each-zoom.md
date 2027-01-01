@@ -49,6 +49,79 @@ Settled (Anna, 2026-12-29): `Pen.make`, `Pen.save`, `Pen.load`, `Pen.clear`, `<P
 - `Host.res` holds the code. `Pen.res` includes it and lists each module, so no module of the package can read `Pen`. A new module goes in the list: `Entry.test.res` checks it.
 - It needs `"namespace-entry": "Pen"` in `rescript.json`. ReScript 12.3.1 reads it, but its documentation does not name it: check it at each new version of ReScript.
 
+## A very wide line with a smooth edge
+
+Anna, 2027-01-01: the lines of a very big width look like a succession of circles, and the edges are bumpy. Agreed: "You can build".
+
+![A vector line 60 wide, with a pressure that changes](.maia/drawings/wide-line-bumps.png)
+
+Measured in Chrome with one line, 60 wide, on each brush: only the vector line shows the bumps. Gouache, ink and the pencil sweep smoothly.
+
+**Cause.**
+
+- The width is read only at the two ends of each curve, and goes straight between them (`Lines.adds`). The fit cuts the curves by the path alone, so a change of pressure inside a long curve is lost, and the edge has a corner at each joint.
+- The side of a curve lies square to its path (`Curve.glsl`). Where the width changes, the round end is wider than that side, so a circle shows at each joint.
+
+**Scenarios.**
+
+- A wide line whose pressure goes up and down has an edge with no corner and no circle.
+- The line in hand and the finished line have the same edge.
+- The eraser, a tap and an export find the same edge as the screen.
+- A line with no pressure does not change.
+
+**Technical approach.**
+
+- Cut a curve in two while the width in its middle is far from the straight one, by a tolerance in pixels. Only the drawing has these cuts: the stroke and the file do not change.
+- Lean the sides and the round ends by the slope of the width, `(h1 - h0) / length`, so each side touches both circles. The table of curves already holds the three values.
+- One rule in `Curve.res` serves the shader, `drawnCovers`, `Carve` and `Export`.
+
+**Built.** `Curve.widened` cuts, `Curve.lean` leans, and `Export.taper` gives the outline of a piece in an SVG and a PDF.
+
+- 1500 written lines go from 28359 curves to 28497, and a frame takes the same time. The pen moves that write them take 1.4 s in place of 0.9 s, for 61500 points.
+- The eraser moves no pixel outside its band, in Chrome.
+
+**Trial**, outside the code of the pen: the same stroke, drawn by this rule on a canvas. The edge is smooth. With a tolerance of 0.05 unit, its 19 curves become 113 pieces.
+
+![Before on top, after under it](.maia/drawings/wide-line-before-after.png)
+
+Refused: a lower tolerance of the fit, which adds points to the path and to the file, and keeps the circles.
+
+## The grain mode with gouache
+
+Anna, 2027-01-01: "why isn't the :: mode working with gouache ?" Agreed: "You can build". Built, with the same pixels as the trial.
+
+![Over on top, grain under it: the vector line, gouache and ink](.maia/drawings/grain-brushes.png)
+
+**Cause**, seen in Chrome on bare paper and on paint. The code is `Wet.dab` and `lays` in `WetGpu.res`.
+
+- On bare paper, the band lays the fresh paint with no grain: `Mix.share` is only in the mix over paint.
+- On paint, each touch takes its share again, and the touches that follow one another fill the grain.
+
+**Technical approach.** The share of the cell limits the whole stroke, as the opacity does in `Wet.capped`: the cap is the opacity times the share, on bare paper and on paint. The same rule goes in the GLSL.
+
+![Before on top, after under it](.maia/drawings/grain-before-after.png)
+
+The picture is a trial with the shader changed in memory. The over mode gives the same pixels.
+
+**Known.** The noise of the grain is not the same on the CPU as on the GPU: `mixHash` needs more digits than the GPU has. `pen/wet.html?mix=grain` shows it. So a paper painted with no GPU has other grains. It was so before. The smudge in the grain mode has the same limit.
+
+**Scenarios.** A gouache line in the grain mode shows its grain on bare paper and on paint. A line that crosses itself keeps the same grain.
+
+## Multiply makes the end of a gouache line dark or brown
+
+Anna, 2027-01-01: "Why is the end of the second one brown ? Explain before fixing this bug because it is nice in some places. Do not fix". Then: "I think that this makes the brush more interesting and 'ill behaving' exactly what most digital drawing applications miss. Let's keep it." **Kept**, in the Pen page and in a scenario of `Wet.feature`.
+
+Seen in Chrome with three greens. Alone on bare paper, multiply is the same as over. On paint, two causes, in `Wet.dab` and in `lays` and `picks` of `WetGpu.res`:
+
+- **The brush gets dirty with what it made.** This is Anna's picture (`.maia/sent/pasted-2027-01-01-18-07-51.png`), reproduced: a green line over a red one, then on bare paper. Under a load of 0.95 (`Tune.pure`), each touch takes some of the paint under it into the brush (`picks`). With over, that is the green that the brush just laid, so it stays green. With multiply, it is the dark red that the touch just made. Past the red, bare paper has nothing to multiply, so the line shows the color of the brush: brown.
+- On a long crossing, the brush also multiplies that dirty color again, so the crossing gets darker along the way.
+- **A thin paint counts as a full one.** `Mix.target` gets the color under the brush, not its amount. Where almost no paint is left, the full multiply still shows. The vector line weighs it by the amount (`Mix.lays`).
+
+## The pen on the websites
+
+- The link to pen.midasum.com is in `README.md` and on the site of the editor and the pen. It is also in `site/docs/`, which is not published: epuremethod.com rests (see `docs/repo.md`).
+- Anna, 2027-01-01: "we moved pen into epure because drawing is part of design feedback. Fountain pen = pen, something else = editor". So on the shadow board, the plume is `@epure/pen`. Chosen by Claude: the composing stick (composteur) is `@epure/editor`. Refused: a brush for the pen.
+
 ## To go on
 
 - The change in `~/git/lea/app/src/server/Paint.res` belongs with this pen: the new tiles have no `crisp`.
@@ -70,3 +143,12 @@ Settled (Anna, 2026-12-29): `Pen.make`, `Pen.save`, `Pen.load`, `Pen.clear`, `<P
 - [x] Save and view with one line each, with `fill` and the turn of the phone
 - [ ] Morse takes the new pack, with `Pen.save` and `Pen.View` in place of its own code
 - [x] Build the simple API on `Pen`
+- [x] Anna agrees on the smooth edge of a very wide line
+- [x] Bind the scenarios of the smooth edge
+- [x] Cut the curves where the width bends, for the line in hand and the finished line
+- [x] Lean the sides and the round ends by the slope of the width
+- [x] The eraser, the tap and the export follow the same edge
+- [x] Compare the picture of the wide line before and after, and time the frames of many lines
+- [x] Anna agrees on the grain of gouache
+- [x] The grain limits the whole stroke of gouache, on the CPU and on the GPU, with its scenarios
+- [x] Anna tries the wide line and the grain of gouache. **works !**

@@ -123,9 +123,9 @@ given("a blank pad to export", ({step}) => {
     let line = svg->String.indexOf(`fill="none"`)
     expect((area > 0, area < line)).toEqual((true, true))
   })
-  step("the line is a group of pieces", () => {
-    let group = groups(drawn(), `<g fill="none" stroke="[^"]+"[^>]*>(.*)</g>`)->Array.getUnsafe(0)
+  step("the line is a group of filled pieces", () => {
+    let group = groups(drawn(), `<g fill="#[^"]+"[^>]*>(.*)</g>`)->Array.getUnsafe(0)
     let pieces = group->String.split("<path")->Array.length - 1
-    expect(pieces >= Export.pieces).toBe(true)
+    expect(pieces >= 1).toBe(true)
   })
 })

@@ -101,27 +101,69 @@ let area = (stroke: Pad.stroke, cuts: array<Ink.cut>, ~index, ~box: Ink.bounds, 
     )
   }
 
-/** The pieces a curve is cut into when its width follows the pressure. */
-let pieces = 8
+/** The pixels for one pad unit in an export: they set the pieces of a line drawn with the
+ * pressure. */
+let fine = 8.
 
-/** The pieces of a line drawn with the pressure: each a straight piece and
- * its own width. None for a line of one width. */
+/** The outline of a straight piece whose half width goes from `ha` to `hb`: its round ends, and
+ * the two sides that touch them, as the GPU draws it (see `Curve.lean`). A piece whose one
+ * circle holds the other is that circle. It gives the first point, then the cubic curves. */
+let taper = (a: Ink.point, b: Ink.point, ha, hb) => {
+  let (dx, dy) = (b.x -. a.x, b.y -. a.y)
+  let length = Math.hypot(dx, dy)
+  let side = Math.acos(-.Curve.lean(~h0=ha, ~h1=hb, ~length))
+  let way = length > 0. ? Math.atan2(~y=dy, ~x=dx) : 0.
+  let turn = 2. *. Math.Constants.pi
+  let on = (c: Ink.point, r, angle): Ink.point => {
+    x: c.x +. r *. Math.cos(angle),
+    y: c.y +. r *. Math.sin(angle),
+    p: 1.,
+  }
+  // Each part of an arc turns a quarter at most.
+  let arc = (c, r, from, to) => {
+    let count = Math.Int.max(1, Math.ceil(Math.abs(to -. from) /. (turn /. 4.) -. 1e-6)->Float.toInt)
+    let step = (to -. from) /. Int.toFloat(count)
+    let pull = 4. /. 3. *. Math.tan(step /. 4.) *. r
+    Array.fromInitializer(~length=count, k => {
+      let (u, v) = (from +. step *. Int.toFloat(k), from +. step *. Int.toFloat(k + 1))
+      let (p, q) = (on(c, r, u), on(c, r, v))
+      let one: Ink.point = {...p, x: p.x -. pull *. Math.sin(u), y: p.y +. pull *. Math.cos(u)}
+      let two: Ink.point = {...q, x: q.x +. pull *. Math.sin(v), y: q.y -. pull *. Math.cos(v)}
+      (one, two, q)
+    })
+  }
+  let straight = (p: Ink.point, q: Ink.point) => (p, q, q)
+  (
+    on(a, ha, way +. side),
+    [
+      straight(on(a, ha, way +. side), on(b, hb, way +. side)),
+      ...arc(b, hb, way +. side, way -. side),
+      straight(on(b, hb, way -. side), on(a, ha, way -. side)),
+      ...arc(a, ha, way -. side, way +. side -. turn),
+    ],
+  )
+}
+
+/** The pieces of a line drawn with the pressure, each as its outline. None for a line of one
+ * width. */
 let piecesOf = (stroke: Pad.stroke, ~settings: Ink.settings) =>
   Ribbons.pressedOf(stroke, ~half=Pad.widthOf(stroke, settings) /. 2., ~normal=settings.normal)->Option.map(halfAt => {
     let along = ref(0.)
-    Curve.ofLine(Pad.lineOf(stroke, settings))->Array.flatMap(c => {
-      let from = along.contents
-      along := from +. Curve.length(c)
-      Array.fromInitializer(~length=pieces, k => {
-        let t0 = Int.toFloat(k) /. Int.toFloat(pieces)
-        let t1 = Int.toFloat(k + 1) /. Int.toFloat(pieces)
-        (Curve.at(c, t0), Curve.at(c, t1), 2. *. halfAt(from +. Curve.alongAt(c, (t0 +. t1) /. 2.)))
+    Pad.drawnOf(Pad.lineOf(stroke, settings), Some(halfAt))->Array.flatMap(c => {
+      let h0 = halfAt(along.contents)
+      along := along.contents +. Curve.length(c)
+      let h1 = halfAt(along.contents)
+      let count = Curve.pieces(c, ~scale=fine)
+      Array.fromInitializer(~length=count, k => {
+        let t0 = Int.toFloat(k) /. Int.toFloat(count)
+        let t1 = Int.toFloat(k + 1) /. Int.toFloat(count)
+        taper(Curve.at(c, t0), Curve.at(c, t1), h0 +. (h1 -. h0) *. t0, h0 +. (h1 -. h0) *. t1)
       })
     })
   })
 
 /** A line of one width is one path. A line drawn with the pressure is cut
- * into short pieces, each of its own width, in a group that lays the
+ * into short pieces, each with its own outline, in a group that lays the
  * opacity once over them all. */
 let line = (stroke: Pad.stroke, ~settings: Ink.settings, ~color, ~alpha) => {
   let color = attribute(color)
@@ -131,11 +173,15 @@ let line = (stroke: Pad.stroke, ~settings: Ink.settings, ~color, ~alpha) => {
         Pad.widthOf(stroke, settings),
       )}" stroke-linecap="round" stroke-linejoin="round"${opacity("stroke-opacity", alpha)}/>`
   | Some(parts) =>
-    `<g fill="none" stroke="${color}" stroke-linecap="round" stroke-linejoin="round"${opacity(
+    `<g fill="${color}"${opacity(
         "opacity",
         alpha,
       )}>${parts
-      ->Array.map(((a, b, width)) => `<path d="M${Ink.at(a)}L${Ink.at(b)}" stroke-width="${number(width)}"/>`)
+      ->Array.map(((first, curves)) =>
+        `<path d="M${Ink.at(first)}${curves
+          ->Array.map(((one, two, last)) => `C${Ink.at(one)} ${Ink.at(two)} ${Ink.at(last)}`)
+          ->Array.join("")}Z"/>`
+      )
       ->Array.join("")}</g>`
   }
 }
@@ -331,8 +377,15 @@ let pdfPage = (
                 )} S Q`,
             )
           | Some(parts) => {
-              let drawn = parts->Array.map(((a, b, width)) => `${number(width)} w ${at(a)} m ${at(b)} l S`)->Array.join(" ")
-              let body = `${color} RG 1 J 1 j ${drawn}`
+              let drawn = 
+                parts
+                ->Array.map(((first, curves)) =>
+                  `${at(first)} m ${curves
+                    ->Array.map(((one, two, last)) => `${at(one)} ${at(two)} ${at(last)} c`)
+                    ->Array.join(" ")} f`
+                )
+                ->Array.join(" ")
+              let body = `${color} rg ${drawn}`
               if alpha < 1. || pdfBlend(stroke) != "Normal" {
                 let name = `/G${forms->Array.length->Int.toString}`
                 forms->Array.push((body, boxOf(stroke, ~settings)))

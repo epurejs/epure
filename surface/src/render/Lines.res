@@ -306,7 +306,8 @@ let covering = (lines: t, (first, count), point: Shape.spot) => {
       | _ if isCut(lines, curve) => hidden := hidden.contents || distance < halfAt(lines, curve, t)
       | Some((_, _, best)) if best <= distance => ()
       | _ =>
-        if distance <= halfAt(lines, curve, t) {
+        let (h0, h1) = (valueOf(lines, curve, 8), valueOf(lines, curve, 9))
+        if distance <= halfAt(lines, curve, t) || (h0 != h1 && Curve.sweeps(cubic, ~h0, ~h1, point)) {
           found := Some((curve, t, distance))
         }
       }

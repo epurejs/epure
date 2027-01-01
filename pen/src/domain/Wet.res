@@ -900,6 +900,10 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~nib=Nib.round
             ? (had >= trace || (s > 0. && holds >= trace)) && disc > 0. || band > 0.
             : d <= 1. && (had >= trace || d < dry)
           if touches && inside(cx, cy) && takesCell(paper, cx, cy) {
+            // The grain of the cell limits the whole stroke, as the opacity does. Refused: a
+            // grain in each touch, which the touches that follow one another filled, with none
+            // on bare paper (Anna, 2027-01-01).
+            let opacity = opacity *. Mix.share(mode, ~x=Int.toFloat(cx), ~y=Int.toFloat(cy))
             // The weight of the touch, and the paint over the cell as one
             // layer: its amount, and its color toward the paint by the share
             // of the touch in it.
@@ -916,8 +920,7 @@ let dab = (paper: t, kept: patch, brush: brush, p: spot, ~radius, ~nib=Nib.round
               (had >= trace || curves || mixes ? Math.min(1., ink *. Tune.lays(~shape, ~fill, ~load, ~d, ~opacity)) : 1.) *.
               opacity *.
               mix(1., step, s) *.
-              (model.grained ? Tune.grainAt(~x=Int.toFloat(cx), ~y=Int.toFloat(cy)) : 1.) *.
-              Mix.share(mode, ~x=Int.toFloat(cx), ~y=Int.toFloat(cy))
+              (model.grained ? Tune.grainAt(~x=Int.toFloat(cx), ~y=Int.toFloat(cy)) : 1.)
             // With the rim, the fresh paint of the band, and the mix of the
             // disc over the paint the cell had, as one share of the paint.
             // The disc brings the cell toward the amount of its lane, up or

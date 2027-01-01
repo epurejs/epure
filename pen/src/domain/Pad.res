@@ -1215,6 +1215,13 @@ let pressedOf = (stroke: stroke, ~half, ~normal) =>
     None
   }
 
+/** The curves of a line as the GPU draws them: cut where the width of the pressure or of the
+ * tilt does not go straight. Only the drawing has these cuts. */
+let drawnOf = (line: Ink.line, halfAt: option<float => float>) => {
+  let curves = Curve.ofLine(line)
+  halfAt->Option.mapOr(curves, halfAt => Curve.widened(curves, ~halfAt))
+}
+
 /** The paths of the lines that the eraser came near, each made once: a stroke never changes. */
 let carved: WeakMap.t<stroke, Carve.path> = WeakMap.make()
 
@@ -1225,7 +1232,8 @@ let pathOf = (stroke: stroke, settings: Ink.settings) =>
   | Some(path) => path
   | None => {
       let half = widthOf(stroke, settings) /. 2.
-      let halfAt = pressedOf(stroke, ~half, ~normal=settings.normal)->Option.getOr(_ => half)
+      let pressed = pressedOf(stroke, ~half, ~normal=settings.normal)
+      let halfAt = pressed->Option.getOr(_ => half)
       let timeAt = alongOf(stroke.raw, stroke.raw->Array.map(point => point.t->Option.getOr(0.)), ~none=0.)
       let timed = stroke.raw->Array.some(point => point.t != None)
       let spotAt = (point: Ink.point, along, bend): Carve.spot => {
@@ -1236,7 +1244,7 @@ let pathOf = (stroke: stroke, settings: Ink.settings) =>
         ?bend,
       }
       // The curves as the GPU draws them, with its widths at their ends.
-      let curves = Curve.ofLine(lineOf(stroke, settings))
+      let curves = drawnOf(lineOf(stroke, settings), pressed)
       let along = ref(0.)
       let path = curves->Array.get(0)->Option.mapOr([], c => [spotAt(c.p0, 0., None)])
       curves->Array.forEach(c => {
@@ -3402,7 +3410,7 @@ let make = (
     pad.notice = kept == 0
       ? None
       : Some(
-          `The phone holds no more wet paper. ${kept->Int.toString} ${kept == 1 ? "line stays" : "lines stay"} ink.`,
+          `The device holds no more wet paper. ${kept->Int.toString} ${kept == 1 ? "line stays" : "lines stay"} ink.`,
         )
     switch pad.frames {
     | Some(frame) if strokes != [] || freshly(pad) => {

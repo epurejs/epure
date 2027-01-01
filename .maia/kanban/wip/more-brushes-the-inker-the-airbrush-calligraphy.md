@@ -4,8 +4,18 @@ This card comes from the old board of `editor/` and from the board of `finger/`,
 
 The done card "Every pen has all the brushes and all the paint modes" gives the brushes to each host, with the paint button.
 
+## Irregular vector shapes and dots
+
+Anna, 2026-12-29: "I want irregular vector shapes and dots."
+
+- Today a vector line has a round tip, and its width follows only the pressure and the gravity. A dot is a perfect disc. The option "shape" of the brush options shows only while the pen paints.
+- This replaces "The vector pen writes; it does not change" below.
+- `Nib.res` holds the rules of the irregular outline for gouache, ink and the pencil: one new outline at each touch, the same after undo and redo.
+- Not designed yet: how the outline of a vector line and of a dot is drawn at each zoom, and what the pen file keeps.
+
 ## Plan
 
+- [ ] Irregular vector shapes and dots: the scenarios and the design
 - [ ] Tune the pencil with Anna's hand: the grain at a light pressure, the softness of the edge
 - [ ] The inker and the airbrush: new settings of the same engine
 - [ ] Measure ink on a phone with vector lines on the page: the painter then sends their picture again at each change

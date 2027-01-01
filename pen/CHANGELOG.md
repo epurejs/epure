@@ -173,3 +173,6 @@
   - With the eraser on, its circle shows under the hover of the pencil or the mouse.
   - A well keeps the vector lines or the fill as its brush too, and a tap on it always gives its brush to the pen. The option shows the icon of the brush.
   - Add the mixing mode "flat": the opacities do not add up, so 50% of a color on itself changes nothing. An older pen shows its lines as "over". The modes open in three columns.
+  - Draw a wide line with pressure with a smooth edge, in the SVG and the PDF too. It looked like a succession of circles.
+  - Show the grain of the mode "grain" with gouache, on bare paper and on paint.
+  - Say "device", not "phone", when no more wet paper fits.

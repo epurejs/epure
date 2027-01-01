@@ -142,8 +142,9 @@ let widestOf = (curves: array<Ink.cubic>, ~halfAt: float => float) => {
  * with its widest half width. */
 let inkBoxOf = (stroke: Pad.stroke, line: Ink.line, ~settings: Ink.settings) => {
   let half = Pad.widthOf(stroke, settings) /. 2.
-  let curves = Curve.ofLine(line)
-  let halfAt = pressedOf(stroke, ~half, ~normal=settings.normal)->Option.getOr(_ => half)
+  let pressed = pressedOf(stroke, ~half, ~normal=settings.normal)
+  let curves = Pad.drawnOf(line, pressed)
+  let halfAt = pressed->Option.getOr(_ => half)
   (curves, grown(Ink.lineBox(Bezier(curves)), widestOf(curves, ~halfAt)))
 }
 
@@ -280,7 +281,8 @@ let adds = (ribbons: t, ink: Tiles.t, stroke: Pad.stroke, ~rank, ~settings: Ink.
       0.,
     )
   | None => {
-      let curves = Curve.ofLine(Pad.lineOf(stroke, settings))
+      let pressed = halfOf(stroke, look, ~normal=settings.normal)
+      let curves = Pad.drawnOf(Pad.lineOf(stroke, settings), pressed)
       // The cuts of the eraser lie before the ink that they hide.
       let cuts = stroke.cuts->Option.getOr([])
       let hidden = cuts->Array.length
@@ -304,7 +306,7 @@ let adds = (ribbons: t, ink: Tiles.t, stroke: Pad.stroke, ~rank, ~settings: Ink.
         curves,
         ~stroke=row,
         ~at=first + hidden,
-        ~halfAt=halfOf(stroke, look, ~normal=settings.normal)->Option.getOr(_ => look.half),
+        ~halfAt=pressed->Option.getOr(_ => look.half),
         ~bornAt=ribbons.fresh->Set.has(stroke.id) ? bornOf(stroke.raw) : _ => never,
       )
       ({stroke, rank, row, first, count, widest: widestIn(lines, (first, count)), area: None, stage: 0}, total)
@@ -788,11 +790,14 @@ let lives = (live: live, stroke: option<Pad.stroke>, ~tail: int, ~looks: looks, 
           | _ => []
           }
           let bornAt = bornOf(stroke.raw)
-          let halfAt = halfOf(stroke, look, ~normal)->Option.getOr(_ => look.half)
+          let pressed = halfOf(stroke, look, ~normal)
+          let halfAt = pressed->Option.getOr(_ => look.half)
+          let drawn = curves =>
+            pressed == None ? curves : Curve.widened(curves, ~halfAt, ~from=live.frozenAlong)
           live.written = live.frozen
           Lines.truncates(lines, live.frozen)
           if curves->Array.length > live.fitted {
-            let fresh = curves->Array.slice(~start=live.fitted)->Array.flatMap(c => Curve.splits(c))
+            let fresh = curves->Array.slice(~start=live.fitted)->Array.flatMap(c => Curve.splits(c))->drawn
             live.frozenAlong = Lines.adds(lines, fresh, ~stroke=0, ~from=live.frozenAlong, ~halfAt, ~bornAt)
             live.fitted = curves->Array.length
             live.frozen = lines.curves.count
@@ -803,7 +808,7 @@ let lives = (live: live, stroke: option<Pad.stroke>, ~tail: int, ~looks: looks, 
           }
           let rest = stroke.raw->Array.slice(~start=curves == [] ? 0 : tail)
           live.total = rest != []
-            ? Lines.adds(lines, Curve.through([...joined, ...rest]), ~stroke=0, ~from=live.frozenAlong, ~halfAt, ~bornAt)
+            ? Lines.adds(lines, Curve.through([...joined, ...rest])->drawn, ~stroke=0, ~from=live.frozenAlong, ~halfAt, ~bornAt)
             : live.frozenAlong
           Lines.sets(lines, 0, ~color=look.color, ~depth=0., ~seed=Int.toFloat(seed), ~total=live.total)
         }

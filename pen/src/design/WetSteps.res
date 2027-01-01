@@ -669,6 +669,31 @@ given("a blank pad with wet paper", ({step}) => {
     let amount = paintAt(x, y)->Pair.second
     expect((amount, amount >= least && amount <= most)).toEqual((amount, true))
   })
+  // The cells of a row, each with the share that the grain lets it take.
+  let grains = (x0, x1, y) => {
+    let scale = Int.toFloat(pad.contents.paper.scale.contents)
+    let count = ((x1 -. x0) *. scale)->Float.toInt
+    Array.fromInitializer(~length=count, k => {
+      let cx = Math.floor(x0 *. scale) +. Int.toFloat(k)
+      let cy = Math.floor(y *. scale)
+      (paintAt((cx +. 0.5) /. scale, (cy +. 0.5) /. scale), Mix.share(Mix.indexOf("grain"), ~x=cx, ~y=cy))
+    })
+  }
+  step("the cells from ({number},{number}) to ({number},{number}) hold paint by their grain", (x0, y, x1, _) => {
+    let cells = grains(x0, x1, y)
+    expect(cells->Array.filter((((_, amount), share)) => Math.abs(amount -. share) > 0.02)).toEqual([])
+    expect(cells->Array.some(((_, share)) => share < 0.5)).toBe(true)
+  })
+  step("the cells from ({number},{number}) to ({number},{number}) took the {string} well over the {string} one by their grain", (x0, y, x1, _, paint, under) => {
+    let (own, old) = (wellPaint(paint), wellPaint(under))
+    let cells = grains(x0, x1, y)
+    expect(
+      cells->Array.filter((((color, _), share)) =>
+        Wet.gap(old, color) > Wet.gap(old, Board.blend(old, own, share)) +. 0.01
+      ),
+    ).toEqual([])
+    expect(cells->Array.some(((_, share)) => share < 0.5)).toBe(true)
+  })
   step("the paper at ({number},{number}) holds less paint than at ({number},{number})", (x, y, u, v) =>
     expect(paintAt(x, y)->Pair.second).toBeLessThan(paintAt(u, v)->Pair.second)
   )

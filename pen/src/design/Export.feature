@@ -37,10 +37,12 @@ Feature: Export
     And the paint tool draws through "80,80 220,80 220,120 80,120 80,80"
     Then the paint area comes before the line
 
-  Scenario: A line drawn with the pressure is cut into pieces of their own width
+  Scenario: A line drawn with the pressure is cut into pieces with their own outline
+    Each side of a piece touches the round ends, as on the screen. Refused: pieces
+    of one width each, which left steps at the edge.
     Given the width follows the pressure
     When the pen draws through "100,100 200,100"
-    Then the line is a group of pieces
+    Then the line is a group of filled pieces
 
   Scenario: The PDF has one A4 page for each page with ink
     When the pen draws through "100,100 200,100"

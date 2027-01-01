@@ -4,6 +4,9 @@ This page proposes how the pen chooses its color and its width. Each
 proposal below is a prototype: try it with the mouse, a finger or the pen.
 The inputs are built in `@epure/pen`.
 
+To draw with the pen now, open [pen.midasum.com](https://pen.midasum.com): a simple place to draw
+and paint, where the drawings stay on your device.
+
 ## Demo
 
 This is `@epure/pen` itself. Its palette is the tray of
@@ -264,6 +267,13 @@ wet paper. Refused: one option for each finger rule. These rules hold on a table
   and difference; multiply, add and hue; darken, lighten and subtract; pigment and grain. The last column has the
   strange ones (Anna, 2026-12-31). Refused: only four modes. Each cell keeps one layer of paint. Refused: the
   modes of the edges, which needed a second layer, too slow live.
+- **Multiply makes the brush dirty.** A gouache brush that used a little of its paint takes some of the paint under it
+  at each touch. With multiply, that is the dark paint that the brush just made. So a green line over a red one
+  goes on in brown, past the red, on bare paper. With over, the brush takes its own color and stays clean. Kept
+  (Anna, 2027-01-01): it "makes the brush more interesting and ill behaving, exactly what most digital drawing
+  applications miss". Refused: a brush that keeps its own color when it multiplies. A vector line stays clean.
+- **The grain of gouache** limits the whole stroke, as the opacity does (Anna, 2027-01-01), so it shows on bare
+  paper and on paint. Refused: a grain in each touch, which the next touches filled.
 - **The flat mode** (Anna, 2026-12-31: "50% orange on top of 50% orange on paper and get zero change"). The colors
   mix as with over, but the opacities do not add up: the larger one stays, as with Ecoline. The rule is
   `Mix.amountOf`. A flat vector line takes the place of the picture under it, since it can take color away. Ink
@@ -2441,6 +2451,11 @@ of each curve makes a round cap at each end of the stroke, and a round outer sid
 sharp turn. A half disc is a polygon, so the edge keeps its 4 samples to a pixel. Its count
 of sides follows its radius on the screen, within a quarter pixel too. The half width and
 the time the pen wrote the ink go from one end of a curve to the other.
+
+**The sides lean with the width** (Anna, 2027-01-01: a very wide line looked like a
+succession of circles). A curve is cut where its half width bends by more than 0.05 unit, and
+each side touches the circles at both ends. The cuts are only in the drawing: see
+`Curve.widened` and `Curve.lean`. Refused: a finer fit, which adds points to the file.
 
 **A curve takes 4 texels of a float texture:** its four points, the half width and the
 time at each end, how far along its stroke it starts, its length and its stroke. A second

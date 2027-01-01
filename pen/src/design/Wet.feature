@@ -110,7 +110,7 @@ Feature: Wet paper
   with the tiles of gouache among them. A line whose tiles are
   all wet already costs nothing: it always soaks (Anna, 2026-12-23). The
   other lines soak while the budget has room, the nearest the middle of the
-  screen first; the rest stay ink, and the pad says how many: "The phone
+  screen first; the rest stay ink, and the pad says how many: "The device
   holds no more wet paper. 3 lines stay ink." Refused (Anna, 2026-12-23): a zone of the budget's size that a
   finger moved, with a check and a cross. The change to pixels is one moment
   of undo: its undo gives the strokes back.
@@ -818,6 +818,21 @@ Feature: Wet paper
     Then the paper at (35,10) is darker than the "blue" well
     And the paper holds the color of the "blue" well at (35,18)
 
+  # A brush that multiplies gets dirty: it takes the dark paint that it just made, and carries it
+  # past the crossing. Over red, a green ends brown. Kept (Anna, 2027-01-01): "this makes the
+  # brush more interesting and ill behaving, exactly what most digital drawing applications
+  # miss". With over, the brush takes its own color, and stays clean. Refused: a brush that
+  # keeps its own color when it multiplies.
+
+  Scenario: A brush that multiplies carries the dark paint past the crossing
+    Given the setting "width" is 20
+    And the pen tapped the "red" well
+    And the pen drew through "(10,150) (100,150)"
+    And the pen tapped the "blue" well
+    And the mixing mode is "multiply"
+    When the pen draws through "(55,40) (55,200)"
+    Then the paper at (55,190) is darker than the "blue" well
+
   Scenario: In the flat mode, 50% on the same color at 50% changes nothing
     Given the setting "width" is 20
     And the setting "opacity" is 0.5
@@ -827,6 +842,32 @@ Feature: Wet paper
     When the pen draws through "(55,0) (55,80)"
     Then the paper at (55,40) holds between 0.49 and 0.51 of paint
     And the paper at (55,15) holds between 0.49 and 0.51 of paint
+
+  # The grain limits the whole stroke, as the opacity does (Anna, 2027-01-01). Refused: a grain
+  # in each touch: bare paper had none, and the touches that follow one another filled it.
+
+  Scenario: In the grain mode, gouache shows its grain on bare paper
+    Given the setting "width" is 20
+    And the pen tapped the "red" well
+    And the mixing mode is "grain"
+    When the pen draws through "(10,40) (60,40)"
+    Then the cells from (20,40) to (40,40) hold paint by their grain
+
+  Scenario: A gouache line that crosses itself keeps its grain
+    Given the setting "width" is 20
+    And the pen tapped the "red" well
+    And the mixing mode is "grain"
+    When the pen draws through "(10,40) (60,40) (10,40)"
+    Then the cells from (20,40) to (40,40) hold paint by their grain
+
+  Scenario: In the grain mode, gouache shows its grain on paint
+    Given the setting "width" is 20
+    And the pen tapped the "red" well
+    And the pen drew through "(10,40) (60,40)"
+    And the pen tapped the "blue" well
+    And the mixing mode is "grain"
+    When the pen draws through "(30,20) (30,60)"
+    Then the cells from (26,40) to (34,40) took the "blue" well over the "red" one by their grain
 
   Scenario: Undo and redo lay the mode again
     Given the pen tapped the "red" well
@@ -1394,7 +1435,7 @@ Feature: Wet paper
     Then the pad has 1 stroke
     And the paper has 4 tiles
     And the paper is bare at (1225,30)
-    And the pad says "The phone holds no more wet paper. 1 line stays ink."
+    And the pad says "The device holds no more wet paper. 1 line stays ink."
 
   Scenario: A line in tiles that hold pixels already is free
     Given a pad where the finger draws
@@ -1411,7 +1452,7 @@ Feature: Wet paper
     Then the pad has 1 stroke
     And the paper holds the color of the "blue" well at (35,60)
     And the paper has 1 tiles
-    And the pad says "The phone holds no more wet paper. 1 line stays ink."
+    And the pad says "The device holds no more wet paper. 1 line stays ink."
 
   Scenario: Within the budget, the pad says nothing
     Given a pad where the finger draws

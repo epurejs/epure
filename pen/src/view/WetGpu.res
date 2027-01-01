@@ -239,6 +239,8 @@ float share = 0.0;
 // much the brush is the smudge.
 vec4 lays(vec4 old, vec4 before, vec2 mid, vec4 dab, vec2 from, vec4 b, float load, float s, float stride, bool mixes, inout bool touched) {
   share = 0.0;
+  // As Wet.dab: the grain of the cell limits the whole stroke, as the opacity does.
+  float limit = u_opacity * mixShare(u_mode, floor(mid.x), floor(mid.y));
   if (b.x < 0.0) return old;
   float holds = b.w;
   float rim = tuneRim(u_rim, dab.z);
@@ -259,8 +261,7 @@ vec4 lays(vec4 old, vec4 before, vec2 mid, vec4 dab, vec2 from, vec4 b, float lo
   bool touches = rimmed ? (disc > 0.0 && (had >= TRACE || (s > 0.0 && holds >= TRACE))) || band > 0.0 : d <= 1.0 && (had >= TRACE || d < dry);
   if (!touches || isBare(mid)) return old;
   d = min(d, 1.0);
-  float k = disc * (had >= TRACE || mixes ? tuneLays(u_tune.x, u_tune.y, load, d, u_opacity) : 1.0) * u_opacity * mix(1.0, stride, s)
-    * mixShare(u_mode, floor(mid.x), floor(mid.y));
+  float k = disc * (had >= TRACE || mixes ? tuneLays(u_tune.x, u_tune.y, load, d, limit) : 1.0) * limit * mix(1.0, stride, s);
   // With the rim, as Wet.dab: the fresh paint of the band on what the cell
   // lacks, and the mix of the disc over what it had.
   // As Tune.grainAt, for the smudge of the pencil.
@@ -270,7 +271,7 @@ vec4 lays(vec4 old, vec4 before, vec2 mid, vec4 dab, vec2 from, vec4 b, float lo
   float left = rimmed ? had + (toward - had) * k : had;
   float tint = left > 0.0 ? toward * k / left : 0.0;
   float goal = before.w + max(0.0, holds - before.w) * (band > 0.0 ? tuneProfile(rim, load, bandPx, bandRadius) : 0.0);
-  float fresh = rimmed ? max(0.0, goal - left) * band * u_opacity : 0.0;
+  float fresh = rimmed ? max(0.0, goal - left) * band * limit : 0.0;
   float amount = rimmed ? left + fresh : had + (1.0 - had) * k;
   if (rimmed) k = amount > 0.0 ? min(1.0, (fresh + left * tint) / amount) * amount : 0.0;
   if (rimmed && k <= 0.0 && amount == had) return old;
@@ -283,10 +284,10 @@ vec4 lays(vec4 old, vec4 before, vec2 mid, vec4 dab, vec2 from, vec4 b, float lo
   vec3 own = b.xyz;
   vec3 paint = u_mode == 0 || before.w < TRACE ? own : mixTarget(u_mode, before.xyz, own);
   vec3 mixed = had < TRACE ? paint : amount < TRACE ? old.xyz : blend(old.xyz, paint, k / amount);
-  if (u_opacity < 1.0) {
-    amount = min(amount, max(had, mixAmount(u_mode, before.w, u_opacity)));
-    amount = max(amount, min(had, before.w * (1.0 - u_opacity)));
-    vec3 allowed = blend(before.xyz, paint, u_opacity);
+  if (limit < 1.0) {
+    amount = min(amount, max(had, mixAmount(u_mode, before.w, limit)));
+    amount = max(amount, min(had, before.w * (1.0 - limit)));
+    vec3 allowed = blend(before.xyz, paint, limit);
     // As Wet.capped: a brush that took the paint of the ground has a lower
     // cap, and the cap never takes back what the line laid (Anna, 2026-12-24:
     // the way back over a purple line on yellow erased it).
@@ -494,7 +495,8 @@ void main() {
   if (u_covers == 1) {
     if (!touched || left >= 1.0) discard;
     vec4 had = texelFetch(u_dry, at, 0);
-    vec4 kept = max(had * left, texelFetch(u_dryBefore, at, 0) * (1.0 - u_opacity));
+    float grain = mixShare(u_mode, floor(mid.x), floor(mid.y));
+    vec4 kept = max(had * left, texelFetch(u_dryBefore, at, 0) * (1.0 - u_opacity * grain));
     o = min(had, floor(kept * 255.0 + 0.001) / 255.0);
     return;
   }
