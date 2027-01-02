@@ -116,10 +116,10 @@ Feature: Phone
     When a finger drags the line button by (-40,0) past the safe zone
     Then the pen has the width 4 at 30%
 
-  Scenario: The opacity stops at 5%
+  Scenario: The opacity stops at 1%
     Given the pen is set to the width 4 at 50%
     When a finger drags the line button by (-400,0)
-    Then the pen has the width 4 at 5%
+    Then the pen has the width 4 at 1%
 
   Scenario: The preview has the width of a line drawn now, with the gravity
     Given the setting "gravity" is on

@@ -137,9 +137,15 @@ given("a pad on a wide screen", ({step}) => {
   step("one finger loops around ({number},{number})", loops)
   step("one finger looped around ({number},{number})", loops)
   step("the line is selected", () => expect(pad.selection).toEqual([line().id]))
-  step("the delete cross is under the line and to its right", () => {
-    let cross = pad.crossAt->Option.getOrThrow(~message="no cross")
-    expect((cross.x > 550., cross.y > 400.)).toEqual((true, true))
+  step("the person draws with the left hand", () => pad.sets({...pad.settings, hand: "left"}))
+  step("the delete cross stands {number} px out of the bottom {string} corner of the turned frame", (gap, side) => {
+    let at = pad.crossAt->Option.getOrThrow(~message="no cross")
+    let box = pad.selectionBox->Option.getOrThrow(~message="no selection")
+    // Read on the paper, where the frame is straight.
+    let cross = Gesture.toPad(pad.view, at.x, at.y)
+    let gap = gap /. pad.view.zoom
+    let x = side == "left" ? box.left -. gap : box.right +. gap
+    expect(Math.hypot(cross.x -. x, cross.y -. (box.bottom +. gap)) < 1e-6).toBe(true)
   })
   let drags = (x0, y0, x1, y1) => {
     before := pad.view

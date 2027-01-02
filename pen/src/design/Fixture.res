@@ -226,7 +226,8 @@ module Tips = {
   external patchOf: ((option<Tip.kind>, array<tipLine>)) => Tip.patch = "%identity"
   external ofPatch: Tip.patch => (option<Tip.kind>, array<tipLine>) = "%identity"
 
-  type t = {engine: Tip.engine, lines: unit => array<tipLine>}
+  /** `wiped` is the opacity of the last move of the eraser. */
+  type t = {engine: Tip.engine, lines: unit => array<tipLine>, wiped: ref<float>}
 
   /** A point more, and the line to it, in steps of 1 unit. */
   let joins = (points, (x, y, r)) =>
@@ -252,6 +253,8 @@ module Tips = {
     let live = ref(false)
     let laid = ref(0)
     let steps = ref(0)
+    let wiped = ref(0.)
+    let taking = ref(None)
     let keys = () => {
       let found = Set.make()
       lines.contents->Array.forEach(line =>
@@ -266,11 +269,15 @@ module Tips = {
     let now = () => patchOf((kind.contents, lines.contents))
     {
       lines: () => lines.contents,
+      wiped,
       engine: {
         held: () => lines.contents == [] ? None : kind.contents,
         keys,
         begins: start => {
           before := Some(lines.contents)
+          taking := start.takes
+          start.takes->Option.forEach(({share}) => wiped := share)
+          if start.takes == None {
           kind := Some(start.kind)
           let one = k => {
             let lin = Math.exp(0. -. start.density->Array.getUnsafe(k))
@@ -279,9 +286,23 @@ module Tips = {
           color := (one(0), one(1), one(2))
           live := true
           laid := 0
-          lines := [...lines.contents, {start, color: color.contents, points: []}]
+            lines := [...lines.contents, {start, color: color.contents, points: []}]
+          }
+          laid := 0
         },
-        goes: (points, count) => {
+        goes: (points, count) => if taking.contents != None {
+          // The clean brush at 100% takes each point under it.
+          if taking.contents->Option.mapOr(false, ({share}: Tip.takes) => share == 1.) {
+            let under = Array.fromInitializer(~length=count, index => {
+              let at = k => points->TypedArray.get(6 * index + k)->Option.getOr(0.)
+              (at(0), at(1), at(2))
+            })->Array.reduce([], joins)
+            lines := lines.contents->Array.map(line => {
+              ...line,
+              points: line.points->Array.filter(((x, y, _)) => !(under->Array.some(((a, b, r)) => Math.hypot(a -. x, b -. y) <= r))),
+            })
+          }
+        } else {
           let more = Array.fromInitializer(~length=Math.Int.max(0, count - laid.contents), index => {
             let at = k => points->TypedArray.get(6 * (laid.contents + index) + k)->Option.getOr(0.)
             (at(0), at(1), at(2))
@@ -315,16 +336,20 @@ module Tips = {
           live := false
           was->Option.map(was => patchOf((kind.contents, was)))
         },
-        wipes: (a, b, reach) => {
+        wipes: (a, b, reach, opacity, _) => {
+          wiped := opacity
           if before.contents == None {
             before := Some(lines.contents)
           }
           lines :=
             lines.contents->Array.map(line => {
               ...line,
-              points: line.points->Array.filter(((x, y, _)) => Board.toSegment({x, y}, a, b) > reach),
+              points: opacity < 1. ? line.points : line.points->Array.filter(((x, y, _)) => Board.toSegment({x, y}, a, b) > reach),
             })
         },
+        lifts: (_, _) => (),
+        rests: () => (),
+        packs: (_, _) => None,
         swaps: patch => {
           let back = now()
           let (was, list) = ofPatch(patch)

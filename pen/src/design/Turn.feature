@@ -91,7 +91,18 @@ Feature: Turn
     And the pen drew "(450,400) (550,400)"
     When one finger loops around (500,400)
     Then the line is selected
-    And the delete cross is under the line and to its right
+    And the delete cross stands 24 px out of the bottom "right" corner of the turned frame
+
+  # The cross stood at the corner of the upright box around the turned frame, so it was far
+  # from it, and very low (Anna, 2027-01-02). The sign itself stays upright: turned, an x
+  # looks like a plus.
+  Scenario: For a left hand, the delete cross turns with the paper too
+    Given "rotate" is on
+    And the pad was turned by 120°
+    And the person draws with the left hand
+    And the pen drew "(450,400) (550,400)"
+    When one finger loops around (500,400)
+    Then the delete cross stands 24 px out of the bottom "left" corner of the turned frame
 
   Scenario: A drag moves the selection with the finger
     Given "rotate" is on

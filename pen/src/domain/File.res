@@ -204,6 +204,8 @@ type prepared = {
   ink: Ink.ink,
   width: int,
   box: Ink.bounds,
+  /** The factors of the width, and how many for each curve: none for a line of one width. */
+  widths: option<(int, array<float>)>,
 }
 
 let inkKey = (ink: Ink.ink) =>
@@ -276,6 +278,48 @@ let writesCurves = (out: writer, prepared: prepared) => {
   })
 }
 
+/** The places on each curve that keep the width of the pressure: a curve is long, and the
+ * pressure changes inside it. */
+let places = 8
+
+/** The factors of the width of a line as it shows: at its start, then along each curve or at
+ * each straight point. The eraser and the tilt know the width only at the ends of a curve. */
+let widthsOf = (stroke: Pad.stroke, line: Ink.line, settings: Ink.settings) => {
+  let half = Pad.widthOf(stroke, settings) /. 2.
+  half > 0. && stroke.area == None
+    ? Pad.pressedOf(stroke, ~half, ~normal=settings.normal)->Option.map(halfAt => {
+        let along = ref(0.)
+        let (count, rest) = switch line {
+        | Single(_) => (1, [])
+        | Straight(points) => (
+            1,
+            points
+            ->Array.slice(~start=1)
+            ->Array.mapWithIndex((point, index) => {
+              along := along.contents +. Ink.distance(points->Array.getUnsafe(index), point)
+              along.contents
+            }),
+          )
+        | Bezier(curves) => {
+            let count = stroke.gravity == Some(true) ? 1 : places
+            let rest = curves->Array.flatMap(c => {
+              let from = along.contents
+              along := from +. Curve.length(c)
+              Array.fromInitializer(
+                ~length=count,
+                k => from +. Curve.alongAt(c, Int.toFloat(k + 1) /. Int.toFloat(count)),
+              )
+            })
+            (count, rest)
+          }
+        }
+        (count, [0., ...rest]->Array.map(along => halfAt(along) /. half))
+      })
+    : None
+}
+
+let thousandths = value => Math.round(value *. 1000.)->Float.toInt
+
 let hundredths = value => Math.round(value *. 100.)->Float.toInt
 
 /** The channels of a stroke: one value at its start and one at each curve end,
@@ -293,7 +337,23 @@ let writesChannels = (out: writer, prepared: prepared, ~pressured, ~timed) => {
       channel(3, tilted, (one: Ink.point) => one.altitude->Option.mapOr(0, hundredths)),
       channel(4, tilted, (one: Ink.point) => one.azimuth->Option.mapOr(0, hundredths)),
     ]->Array.filterMap(one => one)
-  varint(out, channels->Array.length)
+  // An older pen skips the widths, and draws with the pressure at the ends of the curves.
+  let widths = pressured ? prepared.widths : None
+  varint(out, channels->Array.length + (widths == None ? 0 : 1))
+  widths->Option.forEach(((count, widths)) => {
+    let values: writer = []
+    varint(values, count)
+    widths
+    ->Array.reduce(0, (previous, width) => {
+      let next = thousandths(width)
+      zigzag(values, next - previous)
+      next
+    })
+    ->ignore
+    varint(out, 5)
+    varint(out, values->Array.length)
+    appends(out, values)
+  })
   channels->Array.forEach(((id, value)) => {
     let values: writer = []
     let previous = ref(0)
@@ -377,6 +437,7 @@ let prepares = (strokes: array<Pad.stroke>, settings: Ink.settings) => {
       ink: stroke.ink->Option.getOr(Ink.textInk),
       width: Math.round(Pad.widthOf(stroke, settings) *. 100.)->Float.toInt,
       box: Ink.lineBox(line),
+      widths: widthsOf(stroke, line, settings),
     }
   })
   let highest = ref(-1)
@@ -1113,6 +1174,30 @@ let readsBand = (file: table, band: band): array<Pad.stroke> => {
         write(point, Int.toFloat(value.contents))
       })
     }
+    // One factor for each point of `raw`, which has `places` points on each curve.
+    let widths = ref(None)
+    let readsWidths = (~finish) => {
+      let count = readsVarint(r)
+      let value = ref(0)
+      let values = []
+      while r.at < finish {
+        value := value.contents + readsZigzag(r)
+        values->Array.push(Int.toFloat(value.contents) /. 1000.)
+      }
+      let each = switch line {
+      | Bezier(_) => places / Math.Int.max(1, count)
+      | _ => 1
+      }
+      let last = values->Array.length - 1
+      widths :=
+        Some(
+          Array.fromInitializer(~length=last * each + 1, index => {
+            let a = values->Array.getUnsafe(index / each)
+            let b = values[index / each + 1]->Option.getOr(a)
+            a +. (b -. a) *. Int.toFloat(mod(index, each)) /. Int.toFloat(each)
+          }),
+        )
+    }
     let channels = readsVarint(r)
     for _ in 1 to channels {
       let id = readsVarint(r)
@@ -1123,15 +1208,23 @@ let readsBand = (file: table, band: band): array<Pad.stroke> => {
       | 2 => readsEach((point, value) => point->setTime(value))
       | 3 => readsEach((point, value) => point->setAltitude(value /. 100.))
       | 4 => readsEach((point, value) => point->setAzimuth(value /. 100.))
+      | 5 => readsWidths(~finish=channelEnd)
       | _ => ()
       }
       r.at = channelEnd
     }
     r.at = finish
+    let raw = Ink.along(line)
     let stroke: Pad.stroke = {
       id: order->Int.toString,
       order,
-      raw: Ink.along(line),
+      raw,
+      // A count that does not fit the points comes from a pen that this one does not know.
+      widths: ?(
+        widths.contents->Option.flatMap(all =>
+          all->Array.length == raw->Array.length ? Some(all) : None
+        )
+      ),
       ink,
       brush,
       ?mix,

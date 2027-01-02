@@ -136,6 +136,9 @@ type wipe = {parts: array<part>, a: spot, b: spot, reach: float, opacity: float}
 type rec engine = {
   makes: (~scale: int, ~dry: bool) => handle,
   copies: handle => handle,
+  /** The textures of a copy go at once: the browser frees a handle late, and an iPad has
+   * little room. Nothing may use the handle after it. */
+  frees: handle => unit,
   reads: (handle, Float32Array.t, option<lines>) => unit,
   writes: (handle, Float32Array.t, option<lines>) => unit,
   texel: (handle, int, int) => array<float>,

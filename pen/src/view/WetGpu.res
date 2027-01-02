@@ -650,14 +650,14 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
       const made = gl.createShader(kind)
       gl.shaderSource(made, sized(source))
       gl.compileShader(made)
-      if (!gl.getShaderParameter(made, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(made))
+      if (!gl.getShaderParameter(made, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(made))
       return made
     }
     const program = gl.createProgram()
     gl.attachShader(program, shader(gl.VERTEX_SHADER, quad))
     gl.attachShader(program, shader(gl.FRAGMENT_SHADER, fragment))
     gl.linkProgram(program)
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program))
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(program))
     const places = {}
     return { program, at: (name) => (name in places ? places[name] : (places[name] = gl.getUniformLocation(program, name))) }
   }
@@ -768,7 +768,7 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
 
   // A tile's textures go with its tile.
   const spares = new Set()
-  const gone = new FinalizationRegistry((held) => {
+  const goes = (held) => {
     spares.delete(held)
     if (gl.isContextLost()) return
     gl.deleteTexture(held.paint)
@@ -778,7 +778,9 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
       gl.deleteTexture(held.dry)
       gl.deleteFramebuffer(held.dryTarget)
     }
-  })
+  }
+  const gone = new FinalizationRegistry(goes)
+  const frees = (handle) => { gone.unregister(handle); goes(handle.held) }
   const blit = (read, draw, side) => {
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read)
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, draw)
@@ -814,7 +816,7 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
       const held = { scale, side, paint, target: targetOf(paint), spare: null, spareTarget: null, stale: null, dry: null, dryTarget: null }
       dryOf(held, dry)
       const handle = { held }
-      gone.register(handle, held)
+      gone.register(handle, held, handle)
       return handle
     })
   const copies = (handle) =>
@@ -1138,7 +1140,7 @@ let make: (Gl.t, ~lanes: int) => option<Wet.engine> = %raw(`(gl, lanes) => {
       })
       gl.disable(gl.BLEND)
     })
-  return { makes, copies, reads, writes, texel, bytes, sends, brush, peeks, dabs, wipes, moistens, soaks, held: undefined }
+  return { makes, copies, frees, reads, writes, texel, bytes, sends, brush, peeks, dabs, wipes, moistens, soaks, held: undefined }
 }`)
 
 /** The texture of a tile's cells, and of its dry lines, if it has some. */

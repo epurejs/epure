@@ -178,3 +178,17 @@
   - Say "device", not "phone", when no more wet paper fits.
   - A hold on the mix button opens the mixing modes, as a tap does. With vector lines, a small picture above the modes turns the selected lines, or all of them, into pixels. It no longer stands above the mix button.
   - Add eight mixing modes: litmus, fluorescent, oil film, opponent, permute, solar, contrast and exclusive or. An older pen shows their lines as "over". In a low window, the modes open in more columns.
+  - Keep the edge of a line with pressure in the file. An older pen reads the new file, with the edge of before.
+  - Keep the delete cross of a selection at the corner of its frame on a turned paper.
+  - Ink and its smudge lift a part of the older paint at each pass, and move it as fresh ink. Before, they saw only the ink drawn since the last change of brush. The pencil and the vector lines stay.
+  - The smudge of ink no longer loses ink: many passes on one place turned it to white.
+  - Ink keeps its amount in each mixing mode: the ink that a line lifted or that the flat mode refused went nowhere. The mode turns the hue of the ink that comes from the paper, and gives its full color to the new ink only.
+  - Undo after many smudges of ink no longer paints them all again, and a step of ink keeps only the blocks that it touched. It took 3 s on a Mac, and an iPad took the GPU away.
+  - The line button sets an opacity down to 1%, in half percents under 10%. It stopped at 5%.
+  - A device that takes the GPU away no longer makes the page blank: the pen says it, and draws again when the GPU is back.
+  - The smudge of ink is as strong as the opacity of the pen. It had no effect on the smudge.
+  - Dry the ink from the mix menu: a sun over a drop puts the fresh ink into the paper. It shows only with fresh ink.
+  - Ink over older paint shows as one paint with it: the two colors darken each other.
+  - The eraser respects its opacity on the fresh ink and on the fresh pencil lines. It took all of them off at each opacity.
+  - With ink, the eraser is a smudge that removes, to lift light: at each pass, it lifts old paint and takes fresh ink as the smudge does, and the ink never comes back. Its opacity says how strong it is. The vector lines stay. With gouache, it takes all.
+  - A change of brush no longer dries the ink. It dries with the dry icon, or at the first line of another brush that paints.

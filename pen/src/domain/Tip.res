@@ -226,11 +226,45 @@ type moves = {
 
 type rule = {moves?: moves, tips?: tips}
 
+/** The share of the paint of the wet paper that one pass of ink lifts into the fresh ink
+ * (Anna, 2027-01-02: ink "takes some of the pigments into the fresh layer at each passing of
+ * the brush"). The tip then moves it as fresh ink. Refused: old paint that ink does not see,
+ * with a rule that nobody could guess, a lift of all the paint at the first touch, and 50%
+ * (Anna, 2027-01-02: "15% is good"). */
+let lifted = ref(0.15)
+
+/** The paper that a line lifts from. Only on the GPU: with none, the line lifts nothing. */
+type lifts = {
+  share: float,
+  /** The paint of a tile, if the paper has one there. */
+  at: string => option<Wet.handle>,
+  /** The same tile, for a change: the step of undo keeps it as it was. */
+  opens: string => option<Wet.handle>,
+  /** The same tile as it was before the line, if the line changed it. */
+  was: string => option<Wet.handle>,
+}
+
+/** What stays of the paint after this part of a pass: the same after one long step and after
+ * many short ones, so a slow pen lifts as much as a fast one. */
+let stays = (~share, ~part) => Math.pow(1. -. Math.min(share, 0.98), ~exp=part)
+
 let ruleOf = kind =>
   switch kind {
   | Ink => {moves: {mixes: 2.5, full: 0.8, lays: 0.91, fills: 0.25, reach: 2600., takes: 0.45}}
   | Pencil => {tips: {hardness: 0.1, grain: 1., loose: 0.3, own: 0.85, thin: 0.7, fade: 0.9, bump: 0.1, wave: 6.}}
   }
+
+/** The eraser of ink: a smudge with the force `share`, whose ink never comes back. `fresh` is the
+ * share of the fresh ink that it takes, over the smudge. */
+type takes = {share: float, fresh: float}
+
+/** At one width and one opacity, the brush, the smudge and the eraser of ink do about as much: the
+ * force of the smudge and of the eraser on fresh ink, and the width of the eraser over the brush.
+ * Anna tuned them on the iPad, 2027-01-02. Refused: 1 for each, where the eraser "feels too edgy"
+ * and took a smaller opacity and width than the brush to work. */
+let smudgeForce = ref(0.3)
+let eraserForce = ref(0.5)
+let eraserWide = ref(0.8)
 
 /** How a line starts. */
 type start = {
@@ -247,6 +281,12 @@ type start = {
   keeps: bool,
   /** The line may make this tile, by its key: false once the paper has no room. */
   allows?: string => bool,
+  lifts?: lifts,
+  /** How much of the exchange with the paper an empty brush makes, from 0 to 1: its opacity. A full
+   * brush makes all of it, as its opacity is in its color, and between the two the level says it. */
+  force?: float,
+  /** The line is the eraser of ink: a smudge whose ink never comes back. */
+  takes?: takes,
 }
 
 /** What an act changed, as it was: the GPU holds it. */
@@ -265,10 +305,20 @@ type engine = {
   goes: (Float32Array.t, int) => unit,
   /** The reserve of the brush, from 1 to 0. */
   level: unit => float,
+  /** The pen is up: the line lays and gives back its last ink. Before `packs` and `ends`. */
+  rests: unit => unit,
+  /** What the line in hand took from the wet paper, as a change that holds only the blocks it
+   * touched, not whole tiles. None when the GPU cannot give it. */
+  packs: (array<string>, lifts) => option<EpureSurface.Paint.change>,
   /** The lift, or the end of the eraser: none when nothing changed. */
   ends: unit => option<patch>,
-  /** The eraser from a to b, as `Wet.wipe`. */
-  wipes: (Gesture.spot, Gesture.spot, float) => unit,
+  /** The eraser from a to b, of this radius and opacity, as `Wet.wipe`: a stroke takes at most
+   * its opacity off. The last one gives a tile of the wet paper as it was before the stroke, so
+   * the ink and the paper under it lose that share together. */
+  wipes: (Gesture.spot, Gesture.spot, float, float, string => option<Wet.handle>) => unit,
+  /** The lift of a finished line alone, on a paper that is laid again: see `Pad.laysAgain`.
+   * The fresh ink stays as it is. */
+  lifts: (start, Float32Array.t) => unit,
   swaps: patch => patch,
   /** All the tiles go: the patch holds them. */
   clears: unit => option<patch>,

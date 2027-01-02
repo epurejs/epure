@@ -1,12 +1,7 @@
 ---
-title: Bugs and fixes of the drawing
+title: The ink smudge feels stuck
 tags: pen
-wip: smooth-paint-at-each-zoom.md
+wip: the-ink-smudge-feels-stuck.md
 ---
 
-A person draws, zooms in and pans with no visual fault. Asked by Anna on 2026-12-29.
-
-- Gouache shows torn blocks at a large zoom, a regression of 25 December.
-- The pan is jittery.
-- *FEATURE* On a Mac, a pinch on the trackpad zooms the surface, not the page.
-- A very wide line with pressure has bumpy edges.
+A person who paints with ink smudges any paint on the page, old or new, and sees it move. Today the smudge of ink sometimes does nothing on older lines, and nothing shows which lines it can move. Asked by Anna on 2027-01-02.

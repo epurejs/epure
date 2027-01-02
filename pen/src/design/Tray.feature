@@ -295,7 +295,7 @@ Feature: Tray
   once. A lift gives the value.
   With the switch zoom, the width is the dial of the line button: it sets
   the width and the opacity at once. 28 px double the width, with no steps,
-  and right and left set the opacity, 10% for each 20 px, from 5% to 100%.
+  and right and left set the opacity, 10% for each 20 px down to 10%, then slowly to 1%.
   The preview of the line shows at the top left of the pen, at its top
   right for a left hand. Page units keep the steps: a text keeps a few
   widths, so a selection falls back on widths that its lines share.
@@ -4797,7 +4797,7 @@ Feature: Tray
   # px double it, in four steps, so lines fall back on a few widths. With the
   # switch zoom, 28 px double it, with no steps. On wet paper, the width
   # keeps no limit. Right raises the opacity and left lowers it:
-  # 10% for each 20 px, from 5% to 100%. A left hand keeps right for more.
+  # 10% for each 20 px down to 10%, then slowly to 1%. A left hand keeps right for more.
   # The preview of the line moves with the pointer, at its top left, as wide
   # as a line drawn now. The lift gives the pen the width and the opacity, or
   # gives them to the selected lines. A tap opens the brush options. The
@@ -4875,10 +4875,15 @@ Feature: Tray
     When the pen drags the line button by (20,0) past the safe zone
     Then the pen has the width 4 at 60%
 
-  Scenario: The opacity of the line button stops at 5%
+  Scenario: The opacity of the line button stops at 1%
     Given the pen is set to the width 4 at 50%
     When the pen drags the line button by (-400,0)
-    Then the pen has the width 4 at 5%
+    Then the pen has the width 4 at 1%
+
+  Scenario: Under 10%, the opacity of the line button moves slowly
+    Given the pen is set to the width 4 at 50%
+    When the pen drags the line button by (-108,0) past the safe zone
+    Then the pen has the width 4 at 2.5%
 
   Scenario: A drag up and right sets the width and the opacity at once
     Given the pen is set to the width 4 at 50%

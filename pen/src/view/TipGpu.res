@@ -16,18 +16,24 @@
 // of lines.
 
 let keeperOf = GlKeeps.of_
+let eraserRim = Tune.eraserRim
 let wholeVertex = TipShaders.wholeVertex
 let discVertex = TipShaders.discVertex
 let sweepVertex = TipShaders.sweepVertex
 let tipFragment = TipShaders.tipFragment
 let paperFragment = TipShaders.paperFragment
+let liftFragment = TipShaders.liftFragment
+let oldFragment = TipShaders.oldFragment
+let leftFragment = TipShaders.leftFragment
+let landFragment = TipShaders.landFragment
 let sweepFragment = TipShaders.sweepFragment
 let coverFragment = TipShaders.coverFragment
 let common = TipShaders.common
 
 /** A tile of paint on the screen, from its corner in pad units. The
- * pencil covers by its amount. Ink darkens what is under it: a canvas cannot
- * multiply, so this is exact on white only. */
+ * pencil covers by its amount. Ink darkens what is under it. A canvas cannot multiply, so
+ * the shader reads the wet paper under the ink (`u_wet`): the two then show as one paint,
+ * and a lift from one to the other changes no color. Exact on a white page only. */
 let showVertex = `#version 300 es
 ${EpureSurface.Placed.glsl}
 uniform vec4 u_tile;   // the corner of the tile, its side, and its cells for a unit
@@ -42,10 +48,33 @@ let showFragment = `#version 300 es
 precision highp float;
 uniform highp sampler2D u_paper;
 uniform bool u_covers; // the pencil covers, and ink darkens
+uniform highp sampler2D u_wet;
+uniform highp sampler2D u_dry;
+uniform int u_over; // 0: no wet paper there; 1: its paint; 2: its paint and its dry lines
 in vec2 v_uv;
 out vec4 o;
-vec3 screenOf(vec3 lin) {
-  return mix(12.92 * lin, 1.055 * pow(lin, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, lin));
+${WetGpu.common}
+${TipShaders.screens}
+// The wet paper in a cell, as it shows on white.
+vec3 wetAt(ivec2 at) {
+  at = clamp(at, ivec2(0), textureSize(u_wet, 0) - 1);
+  vec4 cell = texelFetch(u_wet, at, 0);
+  vec3 rgb = vec3(1.0);
+  if (cell.w > 0.0) rgb = mix(rgb, screenOf(clamp(toLinear(cell.x, fitChroma(cell.x, cell.y, cell.z), cell.z), 0.0, 1.0)), cell.w);
+  if (u_over == 2) {
+    vec4 line = texelFetch(u_dry, at, 0);
+    rgb = line.rgb + rgb * (1.0 - line.a);
+  }
+  return rgb;
+}
+vec3 wetUnder(vec2 place, float across) {
+  if (u_over == 0) return vec3(1.0);
+  // The tiles of ink have one cell more on each side.
+  place -= 1.0;
+  if (across <= 1.2) return wetAt(ivec2(floor(place)));
+  vec3 sum = vec3(0.0);
+  for (int v = 0; v < 3; v++) for (int u = 0; u < 3; u++) sum += wetAt(ivec2(floor(place + (vec2(u, v) - 1.0) / 3.0 * across)));
+  return sum / 9.0;
 }
 void main() {
   // A cell is one flat square, as on wet paper. Only at a small zoom do cells blend.
@@ -56,30 +85,64 @@ void main() {
   if (!u_covers) {
     vec3 through = screenOf(clamp(exp(-paint.rgb), 0.0, 1.0));
     float alpha = 1.0 - min(through.r, min(through.g, through.b));
-    o = vec4(through - 1.0 + alpha, alpha);
+    o = vec4((through - 1.0 + alpha) * (alpha > 0.0 ? wetUnder(place, across) : vec3(1.0)), alpha);
     return;
   }
   o = vec4(screenOf(exp(-paint.rgb / max(paint.a, 1e-4))) * amount, amount);
 }`
 
-/** The eraser: the cells whose center is in its band go bare. */
+/** The eraser. At 100%, the cells whose center is in its band go bare. Under it, the least of
+ * what a cell holds and a share of what it held before the stroke: the blend keeps the least.
+ * Ink holds densities, so the share counts on the color that shows, with the wet paper under
+ * it: two layers that each lose 50% would show 75% of a black (Anna, 2027-01-02). */
 let wipeFragment = `${common}
+#define LANE_COUNT 1 // the rules of Tune have lanes, and the eraser none
+${Tune.glsl}
+${WetGpu.common}
+${TipShaders.screens}
 uniform vec2 u_a;
 uniform vec2 u_b;
 uniform float u_reach;
 uniform float u_cells;
+uniform float u_opacity;
+uniform bool u_covers;
+uniform bool u_over;
+uniform highp sampler2D u_before;
+uniform highp sampler2D u_wet; // the paper before the stroke
 out vec4 o;
 void main() {
   vec2 at = u_box.xy + gl_FragCoord.xy / u_cells;
   vec2 along = u_b - u_a;
   float k = clamp(dot(at - u_a, along) / max(dot(along, along), 1e-9), 0.0, 1.0);
-  if (distance(at, u_a + k * along) > u_reach) discard;
-  o = vec4(0.0);
+  float far = distance(at, u_a + k * along);
+  if (u_opacity >= 1.0) {
+    if (far > u_reach) discard;
+    o = vec4(0.0);
+    return;
+  }
+  float left = 1.0 - tuneErases(u_opacity, max(0.0, far * u_cells - 0.5), u_reach * u_cells);
+  if (left >= 1.0) discard;
+  ivec2 place = ivec2(gl_FragCoord.xy);
+  vec4 before = texelFetch(u_before, place, 0);
+  o = before * left;
+  if (u_covers) return;
+  vec3 wet = vec3(1.0);
+  if (u_over) {
+    vec4 cell = texelFetch(u_wet, clamp(place - 1, ivec2(0), textureSize(u_wet, 0) - 1), 0);
+    vec3 rgb = screenOf(clamp(toLinear(cell.x, fitChroma(cell.x, cell.y, cell.z), cell.z), 0.0, 1.0));
+    wet = mix(wet, rgb, clamp(cell.w, 0.0, 1.0));
+  }
+  vec3 shown = 1.0 - (1.0 - screenOf(exp(-before.rgb)) * wet) * left;
+  vec3 paper = 1.0 - (1.0 - wet) * left;
+  o.rgb = -log(clamp(linOf(min(shown / max(paper, 1e-4), vec3(1.0))), 1e-6, 1.0));
 }`
+
+/** A tile of the wet paper under the ink: its paint and its dry lines. */
+type wet = {paint: Gl.texture, dry: option<Gl.texture>}
 
 /** The frame that the tiles show in, as `Placed.sets` gives it to a program, the
  * box of the pad around it, and its size in pixels. */
-type shown = {frame: EpureSurface.Placed.frame, turn: (float, float), box: Ink.bounds, w: int, h: int}
+type shown = {frame: EpureSurface.Placed.frame, turn: (float, float), box: Ink.bounds, w: int, h: int, wet: string => option<wet>}
 
 type t = {
   engine: Tip.engine,
@@ -106,6 +169,10 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
   const sources = {
     tips: [wholeVertex, tipFragment],
     papers: [discVertex, paperFragment],
+    lifts: [discVertex, liftFragment],
+    olds: [wholeVertex, oldFragment],
+    lands: [wholeVertex, landFragment],
+    lefts: [wholeVertex, leftFragment],
     sweep: [sweepVertex, sweepFragment],
     covers: [wholeVertex, coverFragment],
     wipe: [wholeVertex, wipeFragment],
@@ -120,11 +187,11 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
       const shader = gl.createShader(kind)
       gl.shaderSource(shader, source)
       gl.compileShader(shader)
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader))
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(shader))
       gl.attachShader(program, shader)
     }
     gl.linkProgram(program)
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program))
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(program))
     const places = {}
     return (programs[name] = { program, at: (name) => (name in places ? places[name] : (places[name] = gl.getUniformLocation(program, name))) })
   }
@@ -264,12 +331,93 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
         if (right > left && bottom > top) act(column, row, left, top, right - left, bottom - top, left - column * inner + 1, top - row * inner + 1)
       }
   }
+  // The old paint in the window, while the line lifts it: the density of the wet paper as the
+  // window took it, and what is left of it, twice. 'pairs' draws into a paper and what is left
+  // at once.
+  let olds
+  const freesOlds = () => {
+    if (!olds) return
+    ;[olds.paint, ...olds.lefts].forEach(frees)
+    ;[olds.start, ...olds.pairs].forEach((one) => gl.deleteFramebuffer(one))
+    olds = undefined
+  }
+  const pairOf = (one, two) => {
+    const frame = gl.createFramebuffer()
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, one.texture, 0)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, two.texture, 0)
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1])
+    return frame
+  }
+  const paper = (handle) => handle && handle.held.side === SIDE * cells ? handle.held : undefined
+  /** Takes the old paint under the window. With none, the line is as on bare paper. */
+  const takesOld = () => {
+    view.aged = false
+    if (!stroke?.lifts || !(stroke.lifts.share > 0)) return
+    const wide = view.side * cells
+    const left = view.x * cells, top = view.y * cells
+    inTiles(left, top, left + wide, top + wide, (column, row, x, y, w, h, inX, inY) => {
+      const held = paper(stroke.lifts.at(keyOf(column, row)))
+      if (!held) return
+      if (!view.aged) {
+        view.aged = true
+        if (olds?.paint.wide !== wide) {
+          freesOlds()
+          const [paint, one, two] = [0, 1, 2].map(() => target(gl.RGBA16F, wide))
+          olds = { paint, lefts: [one, two], start: pairOf(paint, one), pairs: undefined }
+        }
+        // The papers of the window may be new ones.
+        olds.pairs?.forEach((pair) => gl.deleteFramebuffer(pair))
+        olds.pairs = [0, 1].map((i) => pairOf(view.papers[i], olds.lefts[i]))
+        clears(olds.paint)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, olds.lefts[0].frame)
+        gl.clearBufferfv(gl.COLOR, 0, [1, 1, 0, 1])
+      }
+      const one = uses("olds")
+      reads(one, "u_wet", 0, { texture: held.paint })
+      reads(one, "u_dry", 1, held.dry ? { texture: held.dry } : undefined)
+      gl.uniform1i(one.at("u_dried"), held.dry ? 1 : 0)
+      gl.uniform2i(one.at("u_from"), inX - 1 - (x - left), inY - 1 - (y - top))
+      gl.bindFramebuffer(gl.FRAMEBUFFER, olds.start)
+      gl.viewport(0, 0, wide, wide)
+      gl.enable(gl.SCISSOR_TEST)
+      gl.scissor(x - left, y - top, w, h)
+      quad()
+      gl.disable(gl.SCISSOR_TEST)
+      reads(one, "u_wet", 0, undefined)
+    })
+    if (view.aged) blits(olds.lefts[0], olds.lefts[1], 0, 0, wide, wide)
+  }
+  /** The wet paper gets what the line left of its paint. */
+  const leaves = (x0, y0, x1, y1) => {
+    const left = view.x * cells, top = view.y * cells
+    inTiles(left + x0, top + y0, left + x1, top + y1, (column, row, x, y, w, h, inX, inY) => {
+      const key = keyOf(column, row)
+      if (!paper(stroke.lifts.at(key))) return
+      const held = paper(stroke.lifts.opens(key))
+      if (!held) return
+      const one = uses("lefts")
+      reads(one, "u_old", 0, olds.paint)
+      reads(one, "u_left", 1, olds.lefts[0])
+      gl.uniform2i(one.at("u_from"), x - left - (inX - 1), y - top - (inY - 1))
+      gl.bindFramebuffer(gl.FRAMEBUFFER, held.target)
+      gl.viewport(0, 0, held.side, held.side)
+      gl.enable(gl.SCISSOR_TEST)
+      gl.scissor(inX - 1, inY - 1, w, h)
+      quad()
+      gl.disable(gl.SCISSOR_TEST)
+      // The spare of the tile is old.
+      held.stale = null
+    })
+  }
   const flushes = () => {
     if (!view.dirty) return
     const [x0, y0, x1, y1] = view.dirty
     view.dirty = undefined
     const inner = SIDE * cells
     const left = view.x * cells, top = view.y * cells
+    if (view.aged && stroke?.lifts) leaves(x0, y0, x1, y1)
+    if (stroke?.only) return
     inTiles(left + x0, top + y0, left + x1, top + y1, (column, row, x, y, wide, high, inX, inY) => {
       if (!allowed(keyOf(column, row))) return
       blits(view.papers[0], touches(column, row), x - left, y - top, wide, high, inX, inY)
@@ -287,6 +435,7 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
   const loads = (mode) => {
     fills(view.papers[0], (key) => tiles.get(key))
     if (mode) fills(view.base, (key) => (open.before.has(key) ? open.before.get(key) : tiles.get(key)))
+    takesOld()
     view.valid = true
   }
   /** The window holds this box of the pad: it moves, or gets larger, when it
@@ -352,13 +501,13 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
   let stroke // the line in hand
   let rule
   let tip // the tip while it is down
+  let smudged = false // the tip holds the ink of a smudge
   let next = 0
   let level = 1
   const pointAt = (i) => {
     const k = POINT * i
     return { x: stroke.points[k], y: stroke.points[k + 1], r: stroke.points[k + 2], turn: stroke.points[k + 5] }
   }
-  const under = () => (stroke.mode ? view.base : view.papers[0])
   const modeSets = (one) => {
     gl.uniform1i(one.at("u_mode"), stroke.mode)
     reads(one, "u_base", 2, stroke.mode ? view.base : undefined)
@@ -390,8 +539,10 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
     holds(x - far - 2, y - far - 2, x + far + 2, y + far + 2, stroke.mode)
     const [x0, y0, x1, y1] = dirties(x - far, y - far, x + far, y + far, 1)
     const reserve = stroke.load * Math.exp(-tip.walked / moves.reach)
-    level = reserve
+    if (!stroke.takes) level = reserve
     const full = moves.full * Math.min(1, reserve)
+    const own = Math.min(1, reserve)
+    const force = stroke.takes ? stroke.takes.share : own + (1 - own) * (stroke.force ?? 1)
     const sets = (name) => {
       const one = uses(name)
       boxed(one)
@@ -399,33 +550,63 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
       nibs(one, turn)
       gl.uniform2f(one.at("u_dir"), dx, dy)
       gl.uniform1f(one.at("u_step"), step / (2 * r))
-      gl.uniform1f(one.at("u_mixes"), moves.mixes)
+      gl.uniform1f(one.at("u_mixes"), moves.mixes * force)
       gl.uniform1i(one.at("u_press"), press)
-      gl.uniform1f(one.at("u_takes"), moves.takes)
+      gl.uniform1f(one.at("u_takes"), moves.takes * (stroke.takes?.fresh ?? 1))
       reads(one, "u_held", 0, disc[0])
       return one
     }
+    if (landing) {
+      landing = false
+      const one = sets("lands")
+      reads(one, "u_paper", 1, view.papers[0])
+      gl.bindFramebuffer(gl.FRAMEBUFFER, disc[1].frame)
+      gl.viewport(0, 0, PLACES, PLACES)
+      quad()
+      disc.reverse()
+    }
     const tips = sets("tips")
-    reads(tips, "u_paper", 1, under())
+    // The paper as it is now, with the ink that the line lifted. Refused: the paper before the
+    // line in a mixing mode, where the lifted ink went nowhere (Anna, 2027-01-02).
+    reads(tips, "u_paper", 1, view.papers[0])
+    gl.uniform1i(tips.at("u_mode"), stroke.mode)
+    reads(tips, "u_base", 2, stroke.mode ? view.base : undefined)
+    gl.uniform1i(tips.at("u_aged"), view.aged ? 1 : 0)
+    reads(tips, "u_old", 3, view.aged ? olds.paint : undefined)
+    reads(tips, "u_left", 4, view.aged ? olds.lefts[0] : undefined)
+    const most = moves.lays * (stroke.load > 0 ? Math.min(1, reserve) : 1)
+    gl.uniform1f(tips.at("u_most"), most)
     gl.uniform4f(tips.at("u_own"), ...stroke.density.map((one) => one * stroke.opacity * full), full)
     gl.uniform1f(tips.at("u_fill"), press === 1 ? 1 : 1 - Math.exp(-step * shorter(r, dx, dy, turn) / (moves.fills * r)))
     gl.bindFramebuffer(gl.FRAMEBUFFER, disc[1].frame)
     gl.viewport(0, 0, PLACES, PLACES)
     quad()
-    const papers = sets("papers")
+    const papers = sets(view.aged ? "lifts" : "papers")
     reads(papers, "u_paper", 1, view.papers[0])
     modeSets(papers)
-    gl.uniform1f(papers.at("u_most"), moves.lays * Math.min(1, reserve))
-    gl.bindFramebuffer(gl.FRAMEBUFFER, view.papers[1].frame)
+    gl.uniform1f(papers.at("u_most"), most)
+    gl.uniform1f(papers.at("u_level"), Math.min(1, reserve))
+    gl.uniform1f(papers.at("u_lays"), stroke.takes ? 0 : 1)
+    if (view.aged) {
+      reads(papers, "u_old", 3, olds.paint)
+      reads(papers, "u_left", 4, olds.lefts[0])
+      // One whole pass is 'mixes' in the exponent of the exchange: see Tip.stays.
+      gl.uniform1f(papers.at("u_lift"), -Math.log(1 - Math.min(0.98, stroke.lifts.share)) / moves.mixes)
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, view.aged ? olds.pairs[1] : view.papers[1].frame)
     gl.viewport(0, 0, view.side * cells, view.side * cells)
     gl.enable(gl.SCISSOR_TEST)
     gl.scissor(x0, y0, x1 - x0, y1 - y0)
     quad()
     gl.disable(gl.SCISSOR_TEST)
     blits(view.papers[1], view.papers[0], x0, y0, x1 - x0, y1 - y0)
+    if (view.aged) blits(olds.lefts[1], olds.lefts[0], x0, y0, x1 - x0, y1 - y0)
     disc.reverse()
   }
 
+  // A smudge after a smudge lands with what the last one holds: see landFragment.
+  let landing = false
+  const smudges = () => smudged && !(stroke.load > 0) && !stroke.takes && !stroke.only
   const lands = () => {
     const first = pointAt(0)
     // The direction of the start, from the first point far enough.
@@ -439,7 +620,8 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
     // A mixing mode reads the paper as it is now.
     if (stroke.mode) view.valid = false
     const full = rule.moves.full * Math.min(1, stroke.load)
-    if (!stroke.keeps) {
+    if (smudges()) landing = true
+    else if (!stroke.keeps) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, disc[0].frame)
       gl.clearBufferfv(gl.COLOR, 0, [...stroke.density.map((one) => one * full * stroke.opacity), full])
     }
@@ -593,8 +775,17 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
       else walks(point)
       next++
     }
-    if (!live && tip) { exchanges(0, 2); tip = undefined }
+    if (!live && tip) exchanges(0, 2)
     flushes()
+    if (!live && tip) {
+      // The ink that the eraser took is gone, and the brush has its own again. A smudge keeps its
+      // ink for the next one: the lift changes nothing on the paper. Refused: to clean the tip, so
+      // short smudges lost their ink, and to give the ink back to the paper, as a dot under the tip
+      // or where it came from (Anna, 2027-01-02: "Release changes the ink!").
+      if (stroke.takes) open.tip && blits(open.tip, disc[0], 0, 0, PLACES, PLACES)
+      else if (!stroke.only) smudged = !(stroke.load > 0)
+      tip = undefined
+    }
     view.reach.forEach(edges)
     view.reach.clear()
   }
@@ -610,11 +801,7 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
     const block = BLOCK * cells
     blocks.forEach((one, i) => blits(pack, tile, (i % 16) * block, Math.floor(i / 16) * block, block, block, (one % 8) * block + 1, Math.floor(one / 8) * block + 1))
   }
-  const closes = () => {
-    const { before, marks, tip, masks: used } = open
-    open = undefined
-    used.forEach((mask) => (masks.length < 6 ? masks.push(mask) : frees(mask)))
-    if (before.size === 0) { if (tip) frees(tip); return undefined }
+  const blocksBy = (marks) => {
     const blocksOf = new Map()
     marks.forEach((mark) => {
       const x = Math.floor(mark / 65536) - 32768, y = (mark % 65536) - 32768
@@ -622,6 +809,14 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
       if (!blocksOf.has(key)) blocksOf.set(key, [])
       blocksOf.get(key).push((y - 8 * Math.floor(y / 8)) * 8 + x - 8 * Math.floor(x / 8))
     })
+    return blocksOf
+  }
+  const closes = () => {
+    const { before, marks, tip, masks: used } = open
+    open = undefined
+    used.forEach((mask) => (masks.length < 6 ? masks.push(mask) : frees(mask)))
+    if (before.size === 0) { if (tip) frees(tip); return undefined }
+    const blocksOf = blocksBy(marks)
     const kept = new Map()
     before.forEach((copy, key) => {
       if (!copy) return kept.set(key, null)
@@ -631,6 +826,33 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
     })
     return { kept, tip, kind, cells }
   }
+  // The blocks of the wet paper: its tiles have no edge.
+  const wetPacked = (held, blocks) => {
+    const block = BLOCK * cells
+    const pack = target(gl.RGBA16F, block * Math.min(16, blocks.length), block * Math.ceil(blocks.length / 16))
+    blocks.forEach((one, i) => blits({ frame: held.target }, pack, (one % 8) * block, Math.floor(one / 8) * block, block, block, (i % 16) * block, Math.floor(i / 16) * block))
+    return pack
+  }
+  const wetChange = (list, opens, was) => ({
+    bytes: () => list.reduce((sum, { pack }) => sum + pack.wide * pack.high * 8, 0),
+    swaps: () =>
+      keeps(() => {
+        if (was !== cells) setsCells(was)
+        const block = BLOCK * cells
+        view.valid = false
+        const back = list.map(({ key, blocks, pack }) => {
+          const held = paper(opens(key))
+          if (!held) return { key, blocks, pack }
+          const now = wetPacked(held, blocks)
+          blocks.forEach((one, i) => blits(pack, { frame: held.target }, (i % 16) * block, Math.floor(i / 16) * block, block, block, (one % 8) * block, Math.floor(one / 8) * block))
+          // The spare of the tile is old.
+          held.stale = null
+          frees(pack)
+          return { key, blocks, pack: now }
+        })
+        return wetChange(back, opens, was)
+      }),
+  })
   /** Puts a patch back, and answers the patch that undoes it. */
   const swaps = (patch) =>
     keeps(() => {
@@ -670,7 +892,9 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
         stroke = { ...start, points: undefined, count: 0, walks: [0] }
         tip = undefined
         next = 0
-        level = start.load
+        if (!start.takes) level = start.load
+        // The wet paper may have changed since the last line.
+        if (start.lifts || view.aged) view.valid = false
         tipsMade()
         opens()
         if (rule.moves) open.tip = copyOfTip()
@@ -683,18 +907,30 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
         runs(true)
       }),
     level: () => level,
+    rests: () => keeps(() => { if (open && stroke) { runs(false); stroke = undefined } }),
+    packs: (keys, lifts) =>
+      keeps(() => {
+        if (!open) return undefined
+        const blocksOf = blocksBy(open.marks)
+        const all = keys.map((key) => ({ key, blocks: blocksOf.get(key) ?? [], held: paper(lifts.was(key)) }))
+        if (all.some(({ held }) => !held)) return undefined
+        const list = all.filter(({ blocks }) => blocks.length > 0).map(({ key, blocks, held }) => ({ key, blocks, pack: wetPacked(held, blocks) }))
+        return wetChange(list, lifts.opens, cells)
+      }),
     ends: () =>
       keeps(() => {
         if (!open) return undefined
         if (stroke) { runs(false); stroke = undefined }
         return closes()
       }),
-    wipes: (a, b, reach) =>
+    wipes: (a, b, reach, opacity, under) =>
       keeps(() => {
         if (tiles.size === 0) return
         if (!open) opens()
         view.valid = false
-        const [x0, y0, x1, y1] = [Math.min(a.x, b.x) - reach, Math.min(a.y, b.y) - reach, Math.max(a.x, b.x) + reach, Math.max(a.y, b.y) + reach].map((one) => one * cells)
+        // Under 100%, the edge is softer and goes a little farther.
+        const wide = reach + (opacity < 1 ? eraserRim / cells : 0)
+        const [x0, y0, x1, y1] = [Math.min(a.x, b.x) - wide, Math.min(a.y, b.y) - wide, Math.max(a.x, b.x) + wide, Math.max(a.y, b.y) + wide].map((one) => one * cells)
         inTiles(Math.floor(x0), Math.floor(y0), Math.ceil(x1), Math.ceil(y1), (column, row, x, y, wide, high, inX, inY) => {
           const key = keyOf(column, row)
           if (!tiles.has(key)) return
@@ -706,14 +942,42 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
           gl.uniform2f(one.at("u_b"), b.x, b.y)
           gl.uniform1f(one.at("u_reach"), reach)
           gl.uniform1f(one.at("u_cells"), cells)
+          gl.uniform1f(one.at("u_opacity"), opacity)
+          gl.uniform1i(one.at("u_covers"), kind === "Pencil" ? 1 : 0)
+          const held = opacity < 1 ? paper(under(key)) : undefined
+          gl.uniform1i(one.at("u_over"), held ? 1 : 0)
+          reads(one, "u_wet", 1, held && { texture: held.paint })
+          reads(one, "u_before", 0, opacity < 1 ? open.before.get(key) : undefined)
           gl.bindFramebuffer(gl.FRAMEBUFFER, tile.frame)
           gl.viewport(0, 0, sideOf(), sideOf())
           gl.enable(gl.SCISSOR_TEST)
           gl.scissor(inX, inY, wide, high)
+          if (opacity < 1) { gl.enable(gl.BLEND); gl.blendEquation(gl.MIN) }
           quad()
+          gl.blendEquation(gl.FUNC_ADD)
+          gl.disable(gl.BLEND)
           gl.disable(gl.SCISSOR_TEST)
           edges(key)
         })
+      }),
+    lifts: (start, points) =>
+      keeps(() => {
+        if (open || !start.lifts) return
+        if (tiles.size === 0) { kind = start.kind; setsCells(scale()) }
+        const [was, held, ends] = [{ rule, allows, next, level }, disc && copyOfTip(), { ...start, keeps: false }]
+        rule = ruleOf(start.kind)
+        stroke = { ...ends, points, count: points.length / POINT, walks: [0], only: true }
+        tip = undefined
+        next = 0
+        view.valid = false
+        tipsMade()
+        opens()
+        runs(false)
+        open = undefined
+        stroke = undefined
+        view.valid = false
+        ;({ rule, allows, next, level } = was)
+        if (held) { blits(held, disc[0], 0, 0, PLACES, PLACES); frees(held) }
       }),
     swaps,
     floods: (next, rects) =>
@@ -763,7 +1027,7 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
     },
     steps: () => steps,
   }
-  const draws = ({ frame, turn, box, w, h }) => {
+  const draws = ({ frame, turn, box, w, h, wet }) => {
     if (tiles.size === 0) return
     const one = uses("show")
     gl.uniform2f(one.at("u_origin"), frame.x, frame.y)
@@ -776,11 +1040,17 @@ let make: (Gl.t, unit => int) => option<t> = %raw(`(gl, scale) => {
       const left = column * SIDE, top = row * SIDE
       if (left > box.right || top > box.bottom || left + SIDE < box.left || top + SIDE < box.top) return
       gl.uniform4f(one.at("u_tile"), left, top, SIDE, cells)
+      const under = kind === "Ink" ? wet(key) : undefined
+      gl.uniform1i(one.at("u_over"), !under ? 0 : under.dry ? 2 : 1)
+      reads(one, "u_wet", 1, under && { texture: under.paint })
+      reads(one, "u_dry", 2, under?.dry && { texture: under.dry })
       reads(one, "u_paper", 0, tile)
       quad()
     })
+    // The tiles and the paper may delete their textures: none stays in a unit.
+    for (const [unit, name] of [[2, "u_dry"], [1, "u_wet"], [0, "u_paper"]]) reads(one, name, unit, undefined)
   }
-  const NEEDS = { Pencil: ["sweep", "covers"], Ink: ["tips", "papers"] }
+  const NEEDS = { Pencil: ["sweep", "covers"], Ink: ["tips", "papers", "lifts", "olds", "lefts", "lands"] }
   const warms = (kind) => keeps(() => ["show", "wipe", ...(NEEDS[kind] ?? [])].forEach(programOf))
   return { engine, draws, warms }
 }`)

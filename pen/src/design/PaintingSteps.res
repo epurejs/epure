@@ -343,6 +343,39 @@ given("a blank pad", ({step}) => {
       follows()
     })
   })
+  let lastStroke = () =>
+    pad.strokes->Array.at(-1)->Option.getOrThrow(~message="the pad has no stroke")
+  let halfOf = (stroke: Pad.stroke) =>
+    Pad.pressedOf(
+      stroke,
+      ~half=Pad.widthOf(stroke, pad.settings) /. 2.,
+      ~normal=pad.settings.normal,
+    )->Option.getOrThrow(~message="the line has one width")
+  let halvesOf = (stroke, ~to) => {
+    let halfAt = halfOf(stroke)
+    Array.fromInitializer(~length=to, along => halfAt(Int.toFloat(along)))
+  }
+  let again = async strokes =>
+    File.decode(await File.encode(strokes, pad.settings, ~withPressure=true))
+  step(
+    "the line has the same width everywhere after a save and a load, within {number}",
+    async most => {
+      let stroke = lastStroke()
+      let back = (await again([stroke]))->Array.getUnsafe(0)
+      let (before, after) = (halvesOf(stroke, ~to=700), halvesOf(back, ~to=700))
+      let off =
+        before->Array.reduceWithIndex(
+          0.,
+          (off, half, index) => Math.max(off, Math.abs(half -. after->Array.getUnsafe(index))),
+        )
+      expect(off).toBeLessThanOrEqual(most)
+    },
+  )
+  step("a second save changes no width", async () => {
+    let once = await again([lastStroke()])
+    let twice = await again(once)
+    expect((twice->Array.getUnsafe(0)).widths).toEqual((once->Array.getUnsafe(0)).widths)
+  })
   // The places near the edge that a ribbon gets wrong: inside all the circles that the pen
   // swept by more than `most` and not covered, or outside them by more and covered. The
   // circles lie close together on `curves`, with the width of the pressure at each.

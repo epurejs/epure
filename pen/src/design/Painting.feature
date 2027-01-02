@@ -116,6 +116,11 @@ Feature: Painting
     When the pen holds a wave 60 wide whose pressure goes up and down
     Then the edge of the live ribbon at zoom 2 lies within 0.3 of the circles of the pen
 
+  Scenario: A wide line with pressure has the same edge after a save and a load
+    When the pen draws a wave 60 wide whose pressure goes up and down
+    Then the line has the same width everywhere after a save and a load, within 0.5
+    And a second save changes no width
+
   Scenario: A line with no pressure keeps its curves
     When the pen draws a wave 60 wide with one pressure
     Then the ribbon has the curves of the fitted line

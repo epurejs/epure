@@ -50,6 +50,13 @@ let make: Gl.t => keeper = %raw(`(gl) => {
   notes("bindTexture", (target, texture) => {
     if (target === gl.TEXTURE_2D) shadow.textures[shadow.unit] = texture
   })
+  // A texture that goes leaves its units: it must not come back there.
+  const gone = new WeakSet()
+  notes("deleteTexture", (texture) => {
+    if (!texture) return
+    gone.add(texture)
+    for (const unit in shadow.textures) if (shadow.textures[unit] === texture) shadow.textures[unit] = null
+  })
   notes("enable", (cap) => shadow.caps.set(cap, true))
   notes("disable", (cap) => shadow.caps.set(cap, false))
   notes("pixelStorei", (name, value) => shadow.stores.set(name, value))
@@ -84,7 +91,8 @@ let make: Gl.t => keeper = %raw(`(gl) => {
       gl.bindVertexArray(kept.vao)
       UNITS.forEach((unit) => {
         gl.activeTexture(gl.TEXTURE0 + unit)
-        gl.bindTexture(gl.TEXTURE_2D, kept.textures[gl.TEXTURE0 + unit] ?? null)
+        const texture = kept.textures[gl.TEXTURE0 + unit]
+        gl.bindTexture(gl.TEXTURE_2D, texture && !gone.has(texture) ? texture : null)
       })
       gl.activeTexture(kept.unit)
       gl.clearColor(...kept.clear)

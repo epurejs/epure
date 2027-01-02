@@ -1108,6 +1108,14 @@ from the prototype below in a few rules:
   paint and takes none (the board: a half), and under it the brush takes more
   and more of the paint under it. A full brush is empty after 1000 × (width / 100)^0.3 pad units. The
   refill is a toggle (Anna, 2026-12-23): a tap on the paint button. With the smudge, each lift cleans the brush, and the tip of ink too (Anna, 2026-12-26). Refused: a brush that stays dirty.
+  Ink and its smudge lift 15% of the older paint at each pass, and move it as fresh ink (Anna, 2027-01-02).
+  No mixing mode changes the amount of ink. The mode gives the new ink its color, and it turns only the hue of the
+  ink that comes from the paper, so black stays black under many passes. The smudge is the empty brush, with the same rule,
+  and the opacity of the pen says how strong it is.
+  The lift of the pen changes nothing on the paper. The brush keeps the ink of the smudge for the next smudge: on ink it
+  goes on with it, and on bare paper it starts clean. The dry icon of the mix menu, a sun over
+  a drop, puts the fresh ink into the paper, where it moves less.
+  The lines of the pencil and the vector lines stay. Refused: old paint that ink does not see, which felt like a bug.
   With the refill, each lift fills the brush with the last color set, which the tip of the
   paint button shows. A tap goes from one to the other. A color chosen in the tray, a tap on the
   board and a long press that fills the brush put the refill on. Refused: a lift that empties the
@@ -1287,6 +1295,14 @@ has an opacity, on wet paper:
 - **Its edge is hard at 100%,** and softer as the opacity goes down. At 30% and under, it
   fades from its center to its edge, so a few strokes along the edge of a drawing blur it.
 - **The dry pencil lines** fade by the same share.
+- **With ink, the eraser is a smudge that removes,** to lift light. At each pass, in one stroke too, it lifts 15%
+  of the older paint and takes fresh ink as the smudge does, with the shape and the pressure of the brush. This ink
+  never comes back. Its opacity says how strong it is: at 100%, a pass takes about 40% of the fresh ink. At the
+  width and the opacity of the brush, it does about as much: it is 80% as wide as its setting says. The vector lines
+  stay. With gouache, it takes all (Anna, 2027-01-02). Refused: a stroke that takes its opacity once, which felt
+  like an eraser.
+- **A change of brush keeps the ink fresh.** It dries with the dry icon, or at the first line of another
+  brush that paints.
 - **The vector lines, the paint of the brushes on dry paper and the board** know no opacity:
   the eraser takes all.
 
@@ -1831,7 +1847,7 @@ brush options.
 thinner: four steps double or halve the width, 7 px each, with no widest
 line. With the switch "zoom", 28 px double the width too, with no steps, and
 right and left set the opacity, 10% for each 20 px past a safe zone of a sixth
-of the tray's width on each side, or half of it under 100%, from 5% to 100%. The
+of the tray's width on each side, or half of it under 100%, down to 10%, then slowly in half percents to 1%. The
 preview of the line shows at the top left of the pen, at its top right for a
 left hand. Refused: the steps with the switch, where a width on the
 screen at any zoom has no common widths to fall back on.
@@ -1961,8 +1977,8 @@ no well:
   it, in four steps, so lines fall back on a few widths. With the switch
   "zoom", 28 px double it too, with no steps (Anna, 2026-12-26: 80 px was slow). Refused: continuous widths for
   writing.
-- **Right raises the opacity and left lowers it:** 10% for each 20 px, from 5%
-  to 100%, past a safe zone of a sixth of the tray's width on each side (a third in all), where a
+- **Right raises the opacity and left lowers it:** 10% for each 20 px down to 10%,
+  then slowly in half percents to 1% (Anna, 2027-01-02), past a safe zone of a sixth of the tray's width on each side (a third in all), where a
   drag for the width keeps the opacity (Anna, 2026-12-22: half see-through ink came too
   easily; 30 px was too narrow). The zone is half as wide for a drag that starts under 100%
   (Anna, 2026-12-29). A left hand keeps right
@@ -2212,6 +2228,7 @@ channel that it does not know, so it still draws the stroke.
 | 2 | Time | Milliseconds | The app turns it on, for example when a teacher records their voice while annotating a work |
 | 3 | Altitude | Hundredths of a radian | A brush asks for tilt |
 | 4 | Azimuth | Hundredths of a radian | A brush asks for tilt |
+| 5 | Widths, as factors of the width of the line | Thousandths | The stroke has channel 1 and is not a paint area. The first number is how many values each curve has: 8 with the pressure, 1 with the gravity flag, and 1 for each straight point. Then come the value at the start and those along the line. The line feels no pressure again, so it keeps its edge. An older pen skips it and reads channel 1. |
 
 Each channel costs about two bytes on each stroke, before compression, for its id and its
 byte length.

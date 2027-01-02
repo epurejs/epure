@@ -949,6 +949,49 @@ Feature: Wet paper
     Then the dry line at (60,40) shows by 0.5
     And the dry line at (20,40) shows by 1
 
+  # The eraser took all the fresh ink at each opacity (Anna, 2027-01-02). `check/lift.mjs` checks
+  # in Chrome that fresh ink, dry ink and the two together lose the same.
+  Scenario: A soft eraser fades fresh ink, and lifts nothing into it
+    Given a pad where the finger draws
+    And the pen took the brush "ink"
+    And the pen drew through "(10,40) (110,40)"
+    And the pen tapped the tool "eraser"
+    And the setting "eraserOpacity" is 0.3
+    When the pen draws through "(60,10) (60,70)"
+    Then the eraser takes 0.3 of the fresh ink
+    And the ink is fresh again
+
+  # Anna, 2027-01-02: "Eraser in ink mode should only erase from the already Fresh ink. 100%
+  # eraser should reveal what was dry. Gouache eraser erases everything."
+  # Ink also lifts a share of the dry ink with the eraser, as with the brush: only on the GPU, so
+  # `check/lift.mjs` checks it.
+  Scenario: The eraser of ink reveals what was dry, and takes no vector line
+    Given a pad where the finger draws
+    And the paper is dry
+    And the pen drew through "(10,40) (110,40)"
+    And the pen took the brush "ink"
+    And the pen drew through "(10,30) (110,30)"
+    And the pen holds the mix button, slides to the dry icon and lifts
+    And the pen tapped the tool "eraser"
+    When the pen draws through "(35,10) (35,70)"
+    Then the pad has 1 stroke
+    And the paper holds paint at (35,30)
+
+  Scenario: The eraser of gouache takes fresh ink, dry ink and the vector lines
+    Given a pad where the finger draws
+    And the paper is dry
+    And the pen drew through "(10,40) (110,40)"
+    And the pen took the brush "ink"
+    And the pen drew through "(10,30) (110,30)"
+    And the pen holds the mix button, slides to the dry icon and lifts
+    And the pen drew through "(10,60) (110,60)"
+    And the pen took the brush "gouache"
+    And the pen tapped the tool "eraser"
+    When the pen draws through "(35,10) (35,80)"
+    Then the pad has 2 strokes
+    And the paper is bare at (35,30)
+    And the paint of the brush is bare at (35,60)
+
   Scenario: The eraser takes away a tile it leaves bare
     Given the pen tapped the "red" well
     And the pen drew through "(10,10) (60,10)"
@@ -1178,10 +1221,23 @@ Feature: Wet paper
     And the pen drew through "(10,30) (60,30)"
     And the pen took the brush "ink"
     And the pen drew through "(10,60) (60,60)"
-    When the pen takes the brush "gouache"
+    And the pen took the brush "gouache"
+    When the pen draws through "(10,120) (60,120)"
     Then the pad has 1 stroke
     And the paper is bare at (35,30)
     And the paper holds paint at (35,60)
+
+  # The dry icon says when the ink dries, so a change of brush does not (Anna, 2027-01-02).
+  Scenario: A change of brush keeps the ink fresh
+    Given a pad where the finger draws
+    And the pen took the brush "ink"
+    And the pen drew through "(10,30) (60,30)"
+    When the pen takes the brush "gouache"
+    Then the ink is fresh again
+    When the pen takes the brush "pencil"
+    Then the ink is fresh again
+    When the pen takes the brush "ink"
+    Then the ink is fresh again
 
   Scenario: The line of a brush is paint, not a stroke
     Given a pad where the finger draws
@@ -1221,6 +1277,8 @@ Feature: Wet paper
     And the pen took the brush "ink"
     And the pen drew through "(10,40) (110,40)"
     And the pen took the brush "pencil"
+    And the pen drew through "(10,60) (60,60)"
+    And the pen tapped the tool "undo"
     When the pen taps the tool "undo"
     Then the brush holds 1 line of "ink"
     And the paper is bare at (60,40)
@@ -1306,6 +1364,41 @@ Feature: Wet paper
     When the pen draws through "(10,60) (60,60)"
     Then the tip of the last line started clean
     And the brush holds no paint
+
+  # Ink saw only the lines drawn since the pen last took ink. Older paint did not move, and
+  # nothing showed which was which (Anna, 2027-01-02). Now each pass of ink lifts a share of
+  # the older paint into the fresh ink, and the tip moves it there. The pencil, which is dry,
+  # and the vector lines stay. Refused: a lift of all the paint at the first touch. The
+  # colors need the GPU: `check/lift.mjs` checks them in Chrome.
+
+  Scenario: One pass of ink lifts a part of the old paint, and a second one takes more
+    Given ink that lifts 50% of old paint
+    Then 50% of it stays after one pass
+    And 25% of it stays after 2 passes
+
+  Scenario: A slow pass of ink lifts as much as a fast one
+    Given ink that lifts 50% of old paint
+    Then one long step leaves as much as 200 short ones
+
+  # Fresh ink moves more than dry ink, so the person says when it dries (Anna, 2027-01-02): a
+  # sun over a drop, at the right of the change into pixels above the modes. It shows only with
+  # fresh ink. The pen keeps its brush, and undo makes the ink fresh again.
+
+  Scenario: The ink dries from the mix button
+    Given a pad where the finger draws
+    And the pen took the brush "ink"
+    And the pen drew through "(10,30) (60,30)"
+    When the pen holds the mix button, slides to the dry icon and lifts
+    Then no ink is fresh, and the paper holds the line
+    And the pen holds the brush "ink"
+    And the modes show no dry icon
+    When the pen taps the tool "undo"
+    Then the ink is fresh again
+
+  Scenario: With no fresh ink, the modes show no dry icon
+    Given a pad where the finger draws
+    And the pen took the brush "ink"
+    Then the modes show no dry icon
 
   Scenario: Ink has the shape of the brush
     Given a pad where the finger draws

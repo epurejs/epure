@@ -678,6 +678,7 @@ let testIdOf = (cell: Tray.cell) =>
   | Unit => "unit"
   | Gap => "gap"
   | AllPixels => "all-pixels"
+  | DryInk => "dry-ink"
   }
 
 /** Undo, or the eraser: a round button of the bar. */
@@ -1290,6 +1291,8 @@ let cellOf = (name: string): option<Tray.cell> =>
     Some(Grip)
   } else if name == "all-pixels" {
     Some(AllPixels)
+  } else if name == "dry-ink" {
+    Some(DryInk)
   } else if name == "bar" || name == "panel" || name == "menu" {
     Some(Bar)
   } else if name == "pen" {
@@ -1398,6 +1401,14 @@ module Grid = {
   }
 }
 
+/** The ink dries: the sun over a drop (Anna, 2027-01-02). */
+let dryIcon =
+  <svg className="tray__icon tray__dry" viewBox="0 0 24 24" ariaHidden=true>
+    <circle cx="9" cy="9" r="3.6" />
+    <path d="M9 1.6V3.4M3.8 3.8L5 5M1.6 9H3.4M3.8 14.2L5 13M14.2 3.8L13 5" />
+    <path className="tray__drop" d="M16.6 10.2C18.9 13.3 21 15.4 21 17.8A4.4 4.4 0 0 1 12.2 17.8C12.2 15.4 14.3 13.3 16.6 10.2Z" />
+  </svg>
+
 /** The mixing modes, while the mix button has them open. Above them, the change of lines into
  * pixels: a small picture, and never a ring, since it is no mode (Anna, 2027-01-01). */
 module MixGrid = {
@@ -1421,15 +1432,20 @@ module MixGrid = {
             cellOf={index => Tray.Mixer(index)}
             faceOf={index => React.string((Mix.modes->Array.getUnsafe(index)).sign)}
           />
-          {grid.beyond->Option.mapOr(React.null, ({x, y}) =>
-            <div
-              className={`tray__choice${on == Some(AllPixels) ? " at" : ""}`}
-              dataTestId={testIdOf(AllPixels)}
-              style={around({x: x -. corner.x, y: y -. corner.y}, grid.pitch)}
-            >
-              {pixelsIcon}
-            </div>
-          )}
+          {[(grid.beyond, Tray.AllPixels, pixelsIcon), (grid.drying, Tray.DryInk, dryIcon)]
+          ->Array.map(((place, cell, icon)) =>
+            place->Option.mapOr(React.null, ({x, y}) =>
+              <div
+                key={testIdOf(cell)}
+                className={`tray__choice${on == Some(cell) ? " at" : ""}`}
+                dataTestId={testIdOf(cell)}
+                style={around({x: x -. corner.x, y: y -. corner.y}, grid.pitch)}
+              >
+                {icon}
+              </div>
+            )
+          )
+          ->React.array}
         </>
       }
     }
@@ -1738,7 +1754,7 @@ let lining = (pad: Pad.t, {width, opacity} as line: Tray.line, ~stroke) => {
         // On the screen, the number of a width says nothing. 100% does not show.
         [
           pad.settings.screenWidth ? None : Some(`width ${Tray.short(width)}`),
-          opacity < 1. ? Some(`${Math.round(opacity *. 100.)->Float.toString}%`) : None,
+          opacity < 1. ? Some(`${Tray.percentOf(opacity)->Float.toString}%`) : None,
         ]
         ->Array.filterMap(text => text)
         ->Array.join(" · "),

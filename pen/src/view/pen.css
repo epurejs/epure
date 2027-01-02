@@ -323,6 +323,8 @@
 }
 .scribble .tray__choice .tray__icon { width: 60%; height: 60%; }
 /* Each pixel of the icon is 4 px wide. */
+.scribble .tray__choice .tray__dry { width: 28.8px; height: 28.8px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.scribble .tray__choice .tray__drop { fill: currentColor; stroke: none; }
 .scribble .tray__choice .tray__pixels { width: 28.8px; height: 28.8px; fill: currentColor; stroke: none; }
 .scribble .tray .tray__choice.on::after { inset: 3px; }
 .scribble .tray__choice.at { background: var(--pen-tray-contrast); color: var(--pen-tray-panel); }

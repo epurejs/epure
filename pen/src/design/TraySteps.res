@@ -98,6 +98,7 @@ let cellName = (cell: Tray.cell) =>
   | Palette(_) | Page => "other"
   | Gap => "gap"
   | AllPixels => "all pixels"
+  | DryInk => "dry ink"
   }
 
 let choiceName = (choice: Tray.choice) =>

@@ -135,7 +135,7 @@ module Eraser = {
           className="eraser"
           cx={number(x)}
           cy={number(y)}
-          r={number(Math.max(pad.settings.eraser /. 2. *. Pad.shownZoom(pad), 3.))}
+          r={number(Math.max(Pad.eraserSize(pad) /. 2. *. Pad.shownZoom(pad), 3.))}
         />
       </svg>
     | None => React.null

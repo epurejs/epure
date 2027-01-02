@@ -858,8 +858,9 @@ let drawsTilesOfPaint = (painter: t, context: context, ~dry=true, ~frame: frame,
   }
 }
 
-/** The paint of the brush in hand, over the wet paper. */
-let drawsFreshPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) =>
+/** The paint of the brush in hand, over the wet paper. Ink reads the paper under it, unless
+ * it is drawn `alone`; `dry` says if the dry lines show there. */
+let drawsFreshPaint = (painter: t, context: context, ~alone=false, ~dry=true, ~frame: frame, ~w, ~h) =>
   if Pad.freshly(painter.pad) {
     context.tips->Option.forEach(tips => {
       let gl = painter.gl
@@ -868,7 +869,19 @@ let drawsFreshPaint = (painter: t, context: context, ~frame: frame, ~w, ~h) =>
       Gl.enable(gl, Gl.blend)
       Gl.blendFunc(gl, Gl.one, Gl.oneMinusSrcAlpha)
       Gl.bindVertexArray(gl, context.fx.empty)
-      tips.draws({frame, turn: Placed.turnOf(frame.angle), box: viewOf(frame, ~w, ~h), w, h})
+      let wet = key =>
+        switch context.engine {
+        | Some(engine) if !alone =>
+          painter.pad.paper.tiles
+          ->Dict.get(key)
+          ->Option.filter(tile => tile.scale == painter.pad.paper.scale.contents)
+          ->Option.map((tile): TipGpu.wet => {
+            let handle = Wet.gpuOf(engine, tile).handle
+            {paint: WetGpu.paintOf(handle), dry: dry ? WetGpu.dryOf(handle) : None}
+          })
+        | _ => None
+        }
+      tips.draws({frame, turn: Placed.turnOf(frame.angle), box: viewOf(frame, ~w, ~h), w, h, wet})
     })
   }
 
@@ -948,7 +961,7 @@ let mixingOf = (gl: Gl.t): mixing => {
   rests: None,
 }
 
-let setsUp = (painter: t) => {
+let setsUp = (painter: t) => if !Gl.isContextLost(painter.gl) {
   let gl = painter.gl
   let program = Gl.program(gl, ~vertex, ~fragment, ~attributes)
   let lineProgram = Gl.program(gl, ~vertex=lineVertex, ~fragment, ~attributes=[])
@@ -2521,7 +2534,7 @@ let rasters = (painter: t, ~x, ~y, ~columns, ~rows, ~only: option<array<string>>
           drawsTilesOfPaint(painter, context, ~dry=false, ~frame, ~w, ~h)
         }
         if fresh {
-          drawsFreshPaint(painter, context, ~frame, ~w, ~h)
+          drawsFreshPaint(painter, context, ~alone, ~dry=false, ~frame, ~w, ~h)
         }
         inks(painter, context, ~only?, ~frame, ~w, ~h)
         fillsAround(painter, context, ~color="", ~margin=Pad.safeMargin, ~frame, ~w, ~h)
@@ -2673,6 +2686,16 @@ let listens: (Dom.element, string, unit => unit) => (unit => unit) = %raw(`(elem
 }`)
 
 /** The painter, or none where the browser has no WebGL2. */
+/** The device took the GPU away. Most times it gives it back at once. Else the person reads it,
+ * as the paper shows nothing. */
+let rec saysLost = (painter: t) =>
+  setTimeout(() =>
+    if painter.pad.shoots != None && Gl.isContextLost(painter.gl) {
+      painter.pad.notice = Some("The device gives the pen no graphics. Close the app or the tab, and open it again.")
+      saysLost(painter)
+    }
+  , 3000)->ignore
+
 let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
   Gl.context(
     canvas,
@@ -2754,12 +2777,17 @@ let make = (pad: Pad.t, ~host, ~canvas, ~meter=meterOf()): option<t> =>
       Canvas.resizes(host, () => resizes(painter)),
       // The app may set the page's theme after the pad heard of it.
       Canvas.themeChanges(() => readsTheme(painter)),
-      listens(canvas, "webglcontextlost", () => ()),
+      listens(canvas, "webglcontextlost", () => saysLost(painter)),
       listens(canvas, "webglcontextrestored", () => {
         setsUp(painter)
         draws(painter)
       }),
     ]
+    // Safari gives a context that is lost from its start, after its GPU process fell. The pen
+    // waits for the GPU then. Before, it threw, and the whole page went (Anna, 2027-01-02).
+    if Gl.isContextLost(gl) {
+      saysLost(painter)
+    }
     painter
   })
 

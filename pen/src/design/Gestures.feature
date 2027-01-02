@@ -68,7 +68,7 @@ Feature: Gestures
 
   The delete cross sits on a frame 24 px outside the selection's box. It
   takes the bottom right corner of that frame for a right hand, and the
-  bottom left corner for a left hand. Its middle stays at least 24 px
+  bottom left corner for a left hand, and turns with the paper. Its middle stays at least 24 px
   inside the pane. The pane is 1000 by 800 px unless a
   scenario says otherwise.
 

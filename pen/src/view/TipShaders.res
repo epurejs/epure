@@ -26,9 +26,9 @@ ${WetGpu.common}
 ${Mix.glsl}
 uniform highp sampler2D u_base; // the paper before the line
 uniform int u_mode;
-vec3 modeOf(vec3 paint) {
+vec3 modeOf(vec3 paint, vec4 more) {
   if (mixCovers(u_mode)) return paint;
-  vec4 base = texelFetch(u_base, ivec2(gl_FragCoord.xy), 0);
+  vec4 base = texelFetch(u_base, ivec2(gl_FragCoord.xy), 0) + more;
   if (base.a < 0.004) return paint;
   vec3 under = exp(-base.rgb / base.a);
   vec3 mine = exp(-paint);
@@ -75,12 +75,35 @@ float shareAt(vec2 q) {
     : clamp(0.5 + (u_press == 1 ? -0.5 : 0.5) * along / max(half_, 0.05 / stretch), 0.0, 1.0);
   return edge * (1.0 - exp(-u_mixes * part));
 }
+// Flat, the paints mix, and their amount stays at what a line lays or at what was there. The
+// tip keeps the rest: no mode changes the amount of ink (Anna, 2027-01-02).
+float flatOf(float amount, float now, float before, float lays) {
+  float most = max(lays, max(now, before));
+  return amount > most ? most / amount : 1.0;
+}
+// The textures keep 11 bits of a number, and a GPU may cut the rest. A wide tip writes a cell
+// some 40 times in a pass, so the ink went, down to white (Anna, 2027-01-02). This rounds
+// up or down by chance, as often as the rest says: in the mean, no ink goes.
+vec4 kept(vec4 v, vec2 at) {
+  vec4 unit = exp2(floor(log2(max(v, vec4(6.2e-5)))) - 10.0);
+  float chance = hash(at + floor(u_tip.xy * 64.0) * vec2(7.0, 13.0));
+  return floor(v / unit + fract(chance + vec4(0.0, 0.25, 0.5, 0.75))) * unit;
+}
 `
 
-/** The tip after an exchange. Its reserve then fills the room left in it. */
+/** The tip after an exchange. Its reserve then fills the room left in it. What the mode keeps
+ * off the paper stays in the tip. */
 let tipFragment = `${exchange}
+${WetGpu.common}
+${Mix.glsl}
 uniform highp sampler2D u_held;
 uniform highp sampler2D u_paper;
+uniform highp sampler2D u_base;
+uniform highp sampler2D u_old;
+uniform highp sampler2D u_left;
+uniform int u_mode;
+uniform bool u_aged;
+uniform float u_most;
 uniform vec4 u_own; // the density of the pen's paint times its amount, and the amount
 uniform float u_fill;
 out vec4 o;
@@ -91,9 +114,30 @@ void main() {
   vec2 uv = (u_tip.xy + q * u_tip.z - u_box.xy) / u_box.zw;
   bool inside = all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)));
   vec4 paper = inside ? texture(u_paper, uv) : vec4(0.0);
+  if (u_mode == 9) k *= mixShare(9, u_tip.x + q.x * u_tip.z, u_tip.y + q.y * u_tip.z);
+  vec4 laid = max(paper + k * (held - paper * u_takes), 0.0);
   held += k * (paper * u_takes - held);
+  if (u_mode == 10 && inside) {
+    float before = texture(u_base, uv).a;
+    if (u_aged) before += texture(u_old, uv).a * (1.0 - texture(u_left, uv).x);
+    held += laid * (1.0 - flatOf(laid.a, paper.a, before, u_most));
+  }
   float room = u_own.a > 0.0 ? max(0.0, 1.0 - held.a / u_own.a) : 0.0;
-  o = max(held + u_own * room * u_fill, 0.0);
+  o = kept(max(held + u_own * room * u_fill, 0.0), gl_FragCoord.xy);
+}`
+
+/** The tip of a smudge as it lands, with the ink of the last smudge in it: at each place, no more
+ * than the paper under it gives. So on bare paper the tip is clean, and on ink it lays and takes
+ * nothing new, so short smudges on one place keep their ink. */
+let landFragment = `${exchange}
+uniform highp sampler2D u_held;
+uniform highp sampler2D u_paper;
+out vec4 o;
+void main() {
+  vec2 q = gl_FragCoord.xy / vec2(textureSize(u_held, 0)) * 2.0 - 1.0;
+  vec2 uv = (u_tip.xy + q * u_tip.z - u_box.xy) / u_box.zw;
+  bool inside = all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)));
+  o = min(texelFetch(u_held, ivec2(gl_FragCoord.xy), 0), inside ? texture(u_paper, uv) * u_takes : vec4(0.0));
 }`
 
 let discVertex = `${exchange}
@@ -106,24 +150,118 @@ void main() {
 
 /** The paper after the same exchange, with the cells around the disc as they
  * are. */
-let paperFragment = `${exchange}
+let paperOf = (~lifts) => `${exchange}
 ${modes}
 in vec2 v_q;
+${lifts ? "uniform highp sampler2D u_old;\nuniform highp sampler2D u_left;\nuniform float u_lift;\nlayout(location = 1) out vec4 left;" : ""}
 uniform highp sampler2D u_held;
 uniform highp sampler2D u_paper;
 uniform float u_most; // the amount that a line lays on bare paper
+uniform float u_level; // how full the brush is
+uniform float u_lays; // 1, or 0 for the eraser of ink: its tip lays nothing
+layout(location = 0) out vec4 o;
+void main() {
+  float share = shareAt(v_q);
+  float k = share * modeShare();
+  vec4 paper = texelFetch(u_paper, ivec2(gl_FragCoord.xy), 0);
+  vec4 lifted = vec4(0.0); // what the line lifted here: it is fresh ink from then on
+${lifts
+    ? `  // The old paint first gives a share of its density to the fresh ink.
+  vec4 old = texelFetch(u_old, ivec2(gl_FragCoord.xy), 0);
+  left = texelFetch(u_left, ivec2(gl_FragCoord.xy), 0);
+  float stays = left.x * pow(max(1.0 - share, 1e-6), u_lift * left.y);
+  // The paper keeps what the texture holds of it, so the fresh ink gets exactly the rest.
+  stays = min(kept(vec4(stays), gl_FragCoord.yx).x, left.x);
+  paper += old * (left.x - stays);
+  left.x = stays;
+  lifted = old * (1.0 - stays);`
+    : ""}
+  vec4 tip = texture(u_held, v_q * 0.5 + 0.5);
+  if (u_mode > 0 && tip.a > 1e-4) {
+    vec3 mine = tip.rgb / tip.a;
+    vec3 made = modeOf(mine, lifted);
+    // The mode gives the new ink its color. The ink that comes from the paper passes here at
+    // each touch, and black went pale after some passes: the mode turns its hue, and it keeps
+    // its density (Anna, 2027-01-02). The smudge is the empty brush: all its ink is from the paper.
+    float dense = dot(mine, vec3(1.0)), now = dot(made, vec3(1.0));
+    vec3 held = now > 1e-3 ? made * (dense / now) : mine;
+    tip.rgb = mix(held, made, u_level) * tip.a;
+  }
+  o = max(paper + k * (tip * u_lays - paper * u_takes), 0.0);
+  if (u_mode == 10) o *= flatOf(o.a, paper.a, texelFetch(u_base, ivec2(gl_FragCoord.xy), 0).a + lifted.a, u_most);
+  o = kept(o, gl_FragCoord.xy);
+}`
+
+let paperFragment = paperOf(~lifts=false)
+let liftFragment = paperOf(~lifts=true)
+
+let screens = `
+vec3 screenOf(vec3 lin) {
+  return mix(12.92 * lin, 1.055 * pow(lin, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, lin));
+}
+vec3 linOf(vec3 rgb) {
+  return mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, rgb));
+}
+`
+
+/** A cell of the wet paper as it shows on white: its density and its amount. */
+let densities = `
+vec4 densityOf(vec4 cell) {
+  float amount = cell.w < TRACE ? 0.0 : min(cell.w, 1.0);
+  vec3 rgb = screenOf(clamp(toLinear(cell.x, fitChroma(cell.x, cell.y, cell.z), cell.z), 0.0, 1.0));
+  return vec4(-log(max(linOf(mix(vec3(1.0), rgb, amount)), vec3(2e-4))), amount);
+}
+`
+
+/** The wet paper that a line can lift. The dry lines of the pencil hold what lies under them. */
+let oldFragment = `#version 300 es
+precision highp float;
+precision highp int;
+${WetGpu.common}
+${screens}
+${densities}
+uniform highp sampler2D u_wet;
+uniform highp sampler2D u_dry;
+uniform int u_dried;
+uniform ivec2 u_from;
+layout(location = 0) out vec4 o;
+layout(location = 1) out vec4 left;
+void main() {
+  ivec2 at = ivec2(gl_FragCoord.xy) + u_from;
+  o = densityOf(texelFetch(u_wet, at, 0));
+  left = vec4(1.0, u_dried == 1 ? 1.0 - texelFetch(u_dry, at, 0).a : 1.0, 0.0, 1.0);
+}`
+
+let leftOf = `
+vec4 leftOf(vec4 old, float left) {
+  vec3 whole = screenOf(exp(-old.rgb));
+  vec3 shown = min(whole / screenOf(exp(-old.rgb * (1.0 - left))), vec3(1.0));
+  // The paint keeps its amount and loses only its color, so the lift shows on no page, dark or
+  // light. Refused: an amount that goes too, where the lifted paint turned dark on a dark page.
+  float amount = max(old.a, 1.0 - min(shown.r, min(shown.g, shown.b)));
+  return cellOf(vec4(max(shown - 1.0 + amount, vec3(0.0)), amount));
+}
+`
+
+/** The cells of the wet paper after a lift: with what they lost over them, they show the
+ * same color on white as before. A cell with no lift stays as it is, to the bit. */
+let leftFragment = `#version 300 es
+precision highp float;
+precision highp int;
+${WetGpu.common}
+${WetGpu.cellOf}
+${screens}
+${leftOf}
+uniform highp sampler2D u_old;
+uniform highp sampler2D u_left;
+uniform ivec2 u_from;
 out vec4 o;
 void main() {
-  float k = shareAt(v_q) * modeShare();
-  vec4 paper = texelFetch(u_paper, ivec2(gl_FragCoord.xy), 0);
-  vec4 tip = texture(u_held, v_q * 0.5 + 0.5);
-  if (u_mode > 0 && tip.a > 1e-4) tip.rgb = modeOf(tip.rgb / tip.a) * tip.a;
-  o = max(paper + k * (tip - paper * u_takes), 0.0);
-  // Flat, the paints mix, and their amount stays at what a line lays or at what was there.
-  if (u_mode == 10) {
-    float most = max(u_most, texelFetch(u_base, ivec2(gl_FragCoord.xy), 0).a);
-    if (o.a > most) o *= most / o.a;
-  }
+  ivec2 at = ivec2(gl_FragCoord.xy) + u_from;
+  vec4 old = texelFetch(u_old, at, 0);
+  float left = texelFetch(u_left, at, 0).x;
+  if (old.a <= 0.0 || left > 0.9999) discard;
+  o = leftOf(old, left);
 }`
 
 /** A piece of the line of a tip, from one point to the next. */
@@ -273,7 +411,7 @@ void main() {
   vec4 mask = texelFetch(u_mask, cell, 0);
   float cover = max(mask.r, 1.0 - exp(-mask.a)) * u_opacity * modeShare();
   if (cover <= 0.0) { o = base; return; }
-  vec3 paint = modeOf(u_density);
+  vec3 paint = modeOf(u_density, vec4(0.0));
   float rest = min(base.a, 1.0) * (1.0 - cover);
   float covered = cover + rest;
   float amount = mixAmount(u_mode, min(base.a, 1.0), cover);

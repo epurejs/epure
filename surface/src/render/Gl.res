@@ -150,7 +150,7 @@ let program = (gl: t, ~vertex, ~fragment, ~attributes: array<string>) => {
     let shader = createShader(gl, kind)
     shaderSource(gl, shader, source)
     compileShader(gl, shader)
-    if !shaderOk(gl, shader) {
+    if !shaderOk(gl, shader) && !isContextLost(gl) {
       JsError.throwWithMessage(shaderLog(gl, shader))
     }
     shader
@@ -160,7 +160,7 @@ let program = (gl: t, ~vertex, ~fragment, ~attributes: array<string>) => {
   attachShader(gl, made, compiled(fragmentShader, fragment))
   attributes->Array.forEachWithIndex((name, index) => bindAttribLocation(gl, made, index, name))
   linkProgram(gl, made)
-  if !programOk(gl, made) {
+  if !programOk(gl, made) && !isContextLost(gl) {
     JsError.throwWithMessage(programLog(gl, made))
   }
   made

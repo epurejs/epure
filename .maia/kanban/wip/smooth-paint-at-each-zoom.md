@@ -86,6 +86,26 @@ Measured in Chrome with one line, 60 wide, on each brush: only the vector line s
 
 Refused: a lower tolerance of the fit, which adds points to the path and to the file, and keeps the circles.
 
+## A wide line with pressure still shows circles
+
+Anna, 2027-01-02: "Did we fix the varying pressure that makes blob blob blob shapes ?" (`.maia/sent/pasted-2027-01-02-10-49-26.png`). The fix of 2027-01-01 is in the dev page. It removed the corners of the drawing, not the circles of the pressure. A smoothing along the distance was built, tried and removed (see Refused). The circles stay.
+
+![Now on the left, the trial on the right: a slow pen on top, a faster one under it](.maia/drawings/pressure-along-distance.png)
+
+**Cause**, reproduced with a made pressure, not with Anna's own line. `Ink.felt` smooths the pressure over 120 ms, not over a distance. When the pen is slow and the line is wide, the width changes faster than the pen moves, so whole circles show.
+
+**Refused**, after a trial (Anna, 2027-01-02): "remove this smooth width, it feels like pressure has lag". It smoothed the felt pressure along the distance, in four turns of half the half width of the pen. It read only the points before, so the width followed the hand later, by about the width of the line.
+
+### A saved line loses its smooth pressure
+
+![The line just drawn on the left, the same line after a save and a load on the right](.maia/drawings/pressure-after-save.png)
+
+**Cause**, reproduced with `File.encode` and `File.decode`. The file keeps the raw pressure at the ends of the curves only. With no times, `Ink.felt` does not smooth it again. So a line changes its shape after a save.
+
+**Scenario.** A line with pressure has the same edge after a save and a load.
+
+**Built.** The file has a channel 5: the factors of the width, 8 for each curve, in thousandths (see Storage on the Pen page). A loaded line, and the parts of a cut line, keep them in `stroke.widths` and feel no pressure again. So a new normal pressure no longer changes a loaded line. Channel 1 stays, for an older pen. A line of an old file has no channel 5, and keeps its corners.
+
 ## The grain mode with gouache
 
 Anna, 2027-01-01: "why isn't the :: mode working with gouache ?" Agreed: "You can build". Built, with the same pixels as the trial.
@@ -177,3 +197,8 @@ Other way: in the menu of the paint button, beside the vector lines. It fits the
 - [x] Anna chooses 1 column for the icon, above the modes
 - [x] Build "Lines to pixels" in the menu, with its scenarios
 - [x] Anna tries "Lines to pixels" above the modes
+- [x] Anna agrees on a pressure that is smooth along the distance
+- [x] Anna agrees on a saved line that keeps its edge
+- [-] Smooth the pressure of a vector line along the distance: it feels like a lag
+- [x] Keep the widths of a line in the file, with its scenarios
+- [ ] Anna tries a save of a wide line with pressure

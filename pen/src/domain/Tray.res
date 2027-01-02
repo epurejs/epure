@@ -131,6 +131,8 @@ type cell =
   | Gap
   /** The option above the mixing modes that turns the lines into pixels. */
   | AllPixels
+  /** The option beside it that dries the ink: the fresh ink goes into the paper. */
+  | DryInk
   /** A mixing mode of the grid that the mix button opens: its
    * index in `Mix.modes`. */
   | Mixer(int)
@@ -665,8 +667,9 @@ let redoPlace = (layout: layout): spot => {
  * 2026-12-29). Under the button with no room above. `box` is the rectangle.
  * Refused: arcs around the button, whose first symbols were too far from it, and a
  * grid of 4 columns with the button in its corner. `beyond` is the place of an action, in a row
- * of its own on the far side: it is not one of the options. */
-type grid = {places: array<spot>, pitch: float, box: box, beyond: option<spot>}
+ * of its own on the far side: it is not one of the options. `drying` is the action at its right.
+ * Each keeps its place when the other does not show. */
+type grid = {places: array<spot>, pitch: float, box: box, beyond: option<spot>, drying: option<spot>}
 
 let gridOf = (layout: layout, cell: cell, ~count: int, ~columns=2, ~beyond=false, ~window: size): grid => {
   let center = barMiddle(layout, cell)
@@ -683,6 +686,7 @@ let gridOf = (layout: layout, cell: cell, ~count: int, ~columns=2, ~beyond=false
   {
     pitch,
     beyond: beyond ? Some({x, y: rowAt(rows)}) : None,
+    drying: None,
     box: {x: x -. w /. 2., y: up ? center.y -. far -. h : center.y +. far, w, h},
     places: Array.fromInitializer(~length=count, index => {
       let place: spot = {
@@ -703,25 +707,28 @@ let gridAt = (grid: grid, p: spot) => {
   index < 0 ? None : Some(index)
 }
 
-/** The mode under a point of the window, or the change of lines into pixels. */
+/** The mode under a point of the window, or an action above the modes. */
 let mixAt = (grid: grid, p: spot): option<cell> =>
-  switch grid.beyond {
-  | Some(place) if isOn(grid, place, p) => Some(AllPixels)
+  switch (grid.beyond, grid.drying) {
+  | (Some(place), _) if isOn(grid, place, p) => Some(AllPixels)
+  | (_, Some(place)) if isOn(grid, place, p) => Some(DryInk)
   | _ => gridAt(grid, p)->Option.map(mode => Mixer(mode))
   }
 
 /** The place of each mode of `Mix.modes`, in the order that `Mix.shown` gives. With vector
- * `lines` on the pad, the change into pixels stands above them. In a window too low for the
- * rectangle, it takes more columns. */
-let mixGridOf = (layout: layout, ~lines: bool, ~window: size) => {
+ * `lines` on the pad, the change into pixels stands above them, and with `fresh` ink, the
+ * action that dries it. In a window too low for the rectangle, it takes more columns. */
+let mixGridOf = (layout: layout, ~lines: bool, ~fresh=false, ~window: size) => {
   let rec fitting = columns => {
-    let grid = gridOf(layout, Extra(Blend), ~count=Array.length(Mix.modes), ~columns, ~beyond=lines, ~window)
+    let grid = gridOf(layout, Extra(Blend), ~count=Array.length(Mix.modes), ~columns, ~beyond=lines || fresh, ~window)
     let fits = grid.box.y >= 0. && grid.box.y +. grid.box.h <= window.height
     fits || columns >= 7 ? grid : fitting(columns + 1)
   }
   let grid = fitting(Mix.columns)
   {
     ...grid,
+    beyond: lines ? grid.beyond : None,
+    drying: fresh ? grid.beyond->Option.map(({x, y}): spot => {x: x +. grid.pitch, y}) : None,
     places: Mix.modes->Array.map(({name}) => grid.places->Array.getUnsafe(Mix.shown->Array.indexOf(name))),
   }
 }
@@ -1129,6 +1136,7 @@ let helpOf = (cell: cell) =>
     | _ => ("Gouache", "Tap to paint with gouache. It mixes with the wet paint under it.")
     }
   | AllPixels => ("Lines to pixels", "Tap to turn the selected lines, or all your lines, into paint.")
+  | DryInk => ("Dry the ink", "Tap to dry the ink on the paper. Dry ink moves less under the brush than fresh ink.")
   | Palette(_) | Page | Gap => ("", "")
   }
 
@@ -1385,7 +1393,7 @@ let fingerOctave = 4. *. widthStep
  * to the right. */
 let fingerStep = 20.
 
-let leastFingerOpacity = 0.05
+let leastFingerOpacity = 0.01
 
 /** The safe zone of the line button, on each side: a move of the dial less
  * than this share of the tray's width to the side keeps the opacity, so a
@@ -1413,12 +1421,21 @@ let fingerDial = (width, dy) =>
 let sixDigits = (width: float) =>
   width->Float.toPrecision(~digits=6)->Float.fromString->Option.getOr(width)
 
-/** The opacity after a move of the line button by `dx`: right raises it and
- * left lowers it, in whole percents, from 5% to 100%. */
-let fingerOpacity = (opacity, dx) =>
-  Math.round(
-    Rings.clamp(opacity +. dx /. fingerStep *. opacityBy, leastFingerOpacity, 1.) *. 100.,
-  ) /. 100.
+/** An opacity as its number shows: under 10%, with the half percents. */
+let percentOf = opacity =>
+  opacity < 0.1 ? Math.round(opacity *. 1000.) /. 10. : Math.round(opacity *. 100.)
+
+/** The opacity after a move of the line button by `dx`: right raises it and left lowers it, in
+ * whole percents from 10% to 100%. Under 10% the same move counts less and less, in half
+ * percents down to 1%, for a soft glaze (Anna, 2027-01-02: "2.5% or even 1%"). */
+let fingerOpacity = (opacity, dx) => {
+  let knee = opacityBy
+  let placeOf = opacity => opacity >= knee ? opacity -. knee : knee *. Math.log(opacity /. knee)
+  let place = placeOf(Math.max(opacity, leastFingerOpacity)) +. dx /. fingerStep *. opacityBy
+  let raw = place >= 0. ? place +. knee : knee *. Math.exp(place /. knee)
+  let grain = raw < knee ? 200. : 100.
+  Rings.clamp(Math.round(raw *. grain) /. grain, leastFingerOpacity, 1.)
+}
 
 /** The dial of the line button and of the width of a ring: each axis from
  * the start, the width and the opacity at once. On wet paper the width
@@ -1959,7 +1976,7 @@ let previewBox = (line: line, ~shown, ~hand="right", ~window: size={width: infin
  * show (Anna, 2026-12-26). */
 let valuesOf = (line: line, ~relative, ~opacity=true) => {
   let {width, opacity: share} = given(line)
-  let percent = Math.round(share *. 100.)
+  let percent = percentOf(share)
   let shade = opacity && percent < 100. ? Some(`${percent->Float.toString}%`) : None
   switch (relative, shade) {
   | (true, shade) => shade
@@ -2214,6 +2231,8 @@ type action =
   /** The selected vector lines become pixels, or all of them with none
    * selected. */
   | Pixels
+  /** The fresh ink goes into the paper. */
+  | Dries
   /** The pen takes this style, by its index in `styles`. */
   | Brushes(int)
   /** This palette opens, or takes the copy that waits. */
@@ -2459,9 +2478,10 @@ let rec step = (state: state, event: event, context: context): (state, array<act
     switch on {
     | Some(Mixer(mode)) => (Idle, [Mixes(mode)])
     | Some(AllPixels) => (Idle, [Pixels])
+    | Some(DryInk) => (Idle, [Dries])
     | _ => (Mixing({id: None, on: None}), [])
     }
-  | (Mixing({id: None}), Down(pointer, (Mixer(_) | AllPixels) as cell)) => (
+  | (Mixing({id: None}), Down(pointer, (Mixer(_) | AllPixels | DryInk) as cell)) => (
       Mixing({id: Some(pointer.id), on: Some(cell)}),
       [],
     )
@@ -2848,7 +2868,7 @@ let rec step = (state: state, event: event, context: context): (state, array<act
         | Some(value) => [Tunes(knob, value), Tuned]
         | None => []
         }
-      | Bar | Palette(_) | PenCell | Page | LineButton | Gap | Unit | AllPixels | Brusher(_) => []
+      | Bar | Palette(_) | PenCell | Page | LineButton | Gap | Unit | AllPixels | DryInk | Brusher(_) => []
       },
     )
   | (Tuning({id, knob}), Move(pointer)) if pointer.id == id => (

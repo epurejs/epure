@@ -395,6 +395,25 @@ given("a blank pad with wet paper", ({step}) => {
   }
   step("the pen holds the mix button, slides to the pixels above the modes and lifts", () => holdsAndSlides(0.))
   step("the pen holds the mix button, slides beside the pixels and lifts", () => holdsAndSlides(-120.))
+  step("the pen holds the mix button, slides to the dry icon and lifts", () => {
+    let at: Tray.pointer = {id: Fixture.pen, kind: Pen, x: place().x, y: place().y}
+    let {x, y} = Pad.mixGrid(pad.contents).drying->Option.getOrThrow(~message="the modes show no dry icon")
+    pad.contents.trays(Down(at, Extra(Blend)))
+    pad.contents.trays(Held(Fixture.pen))
+    pad.contents.trays(Move({...at, x, y}))
+    pad.contents.trays(Up({...at, x, y}))
+  })
+  step("the modes show no dry icon", () => expect(Pad.mixGrid(pad.contents).drying).toEqual(None))
+  step("no ink is fresh, and the paper holds the line", () => {
+    expect(Pad.freshInk(pad.contents)).toBe(false)
+    expect(Wet.at(pad.contents.paper, {x: 35., y: 30.}) != None).toBe(true)
+  })
+  step("the eraser takes {number} of the fresh ink", (opacity: float) => expect(tips.contents.wiped.contents).toBe(opacity))
+  step("the ink is fresh again", () => {
+    expect(Pad.freshInk(pad.contents)).toBe(true)
+    expect(Wet.at(pad.contents.paper, {x: 35., y: 30.})).toEqual(None)
+  })
+  step("the pen holds the brush {string}", brush => expect(Pad.heldBrush(pad.contents)).toBe(brush))
   step("the modes show with the pixels above them", () => {
     expect(Tray.mixingOf(pad.contents.tray) != None).toBe(true)
     expect(Pad.mixGrid(pad.contents).beyond != None).toBe(true)
@@ -755,4 +774,19 @@ given("a blank pad with wet paper", ({step}) => {
     }
   )
   step("the brush is empty", () => expect(Pad.wetBrush(pad.contents).load).toBe(0.))
+
+  // The lift of ink: see `Tip.lifted`.
+  let share = ref(0.)
+  step("ink that lifts {number}% of old paint", percent => share := percent /. 100.)
+  step("{number}% of it stays after {number} passes", (percent, passes) =>
+    expect(Tip.stays(~share=share.contents, ~part=passes)).toBeCloseTo(percent /. 100., ~digits=6)
+  )
+  step("{number}% of it stays after one pass", percent =>
+    expect(Tip.stays(~share=share.contents, ~part=1.)).toBeCloseTo(percent /. 100., ~digits=6)
+  )
+  step("one long step leaves as much as {number} short ones", count => {
+    let some = Tip.stays(~share=share.contents, ~part=1. /. count)
+    let all = Array.fromInitializer(~length=Float.toInt(count), _ => some)->Array.reduce(1., (left, one) => left *. one)
+    expect(all).toBeCloseTo(Tip.stays(~share=share.contents, ~part=1.), ~digits=6)
+  })
 })

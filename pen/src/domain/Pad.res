@@ -26,6 +26,9 @@ type stroke = {
   /** The width of each point is its `p` times the width: the tilt of the
    * phone gave it. */
   gravity?: bool,
+  /** The factor of the width at each point of `raw`, when a file or a cut keeps it: the line
+   * then feels no pressure again. */
+  widths?: array<float>,
   line?: Ink.line,
   area?: array<Ink.cut>,
   /** The bands of the eraser over a line: they hide its ink, and change no other pixel. */
@@ -57,6 +60,8 @@ type laid =
   | Filled({outline: array<Ink.point>, brush: Wet.brush, settings: Ink.settings})
   /** With `finger`, lines became this picture. */
   | Soaked(array<Wet.raster>)
+  /** A line of ink lifted paint from the paper: it lifts again, the fresh ink stays. */
+  | Dissolved((Wet.t, Wet.patch) => unit)
 
 /** A step of paint on the board: the cells that it changed, the brush on the
  * other side of the step, and the brush on this side. `palette` is the one whose
@@ -1044,15 +1049,18 @@ let onHandle = (pad: t, at: Gesture.spot) =>
   }
 
 /** At a bottom corner of a frame around the selection's box: the right one
- * for a right hand, the left one for a left hand. Its middle stays inside
- * the pane. */
+ * for a right hand, the left one for a left hand. The corner turns with the
+ * paper, as the frame does. Its middle stays inside the pane. */
 let crossOf = (pad: t) =>
   switch pad.selectionBox {
   | Some(box) => {
       let {view, pane} = pad
-      let box = View.boxOn(view, Ink.shiftedBox(box, shiftOf(pad)))
-      let x = pad.settings.hand == "left" ? box.left -. crossGap : box.right +. crossGap
-      let y = box.bottom +. crossGap
+      let box = Ink.shiftedBox(box, shiftOf(pad))
+      let gap = crossGap /. view.zoom
+      let {x, y} = View.toScreen(
+        view,
+        {x: pad.settings.hand == "left" ? box.left -. gap : box.right +. gap, y: box.bottom +. gap},
+      )
       let within = (value, low, high) => Math.max(low, Math.min(value, high))
       Some({
         Gesture.x: within(x, crossInset, pane.width -. crossInset),
@@ -1197,7 +1205,10 @@ let alongOf = (raw: array<Ink.point>, values: array<float>, ~none: float) => {
 /** The half width at a distance along the stroke, when the pen drew it with
  * the pressure, or a finger with the gravity: each point keeps its factor. */
 let pressedOf = (stroke: stroke, ~half, ~normal) =>
-  if stroke.gravity == Some(true) {
+  if stroke.widths != None {
+    let factor = alongOf(stroke.raw, stroke.widths->Option.getOr([]), ~none=1.)
+    Some(along => half *. factor(along))
+  } else if stroke.gravity == Some(true) {
     let factor = switch stroke.line {
     // The ends of the curves keep the factors: they are exact there.
     | Some(Bezier(curves)) if curves != [] =>
@@ -1213,6 +1224,14 @@ let pressedOf = (stroke: stroke, ~half, ~normal) =>
     Some(along => Ink.pressed(half, pressure(along), ~normal))
   } else {
     None
+  }
+
+/** The factor of the width at each raw point of a line that the pressure drew. */
+let widthsOf = (stroke: stroke, settings: Ink.settings) =>
+  if stroke.widths != None || stroke.pressure != Some(true) {
+    stroke.widths
+  } else {
+    Some(Ink.felt(stroke.raw)->Array.map(p => Ink.pressed(1., p, ~normal=settings.normal)))
   }
 
 /** The curves of a line as the GPU draws them: cut where the width of the pressure or of the
@@ -1284,7 +1303,7 @@ let withPath = (stroke: stroke, path: Carve.path, settings: Ink.settings) => {
       ),
     )
   }
-  {...stroke, raw: Ink.along(line), line, pressure: ?None, gravity: true}
+  {...stroke, raw: Ink.along(line), line, pressure: ?None, gravity: true, widths: ?None}
 }
 
 let carveSpot = (point: Ink.point): Carve.spot => {x: point.x, y: point.y, r: 0.}
@@ -1552,6 +1571,11 @@ let tipsOf = (pad: t) => pad.box.kept.tips
 /** The brush in hand left paint that is not in the wet paper yet. */
 let freshly = (pad: t) => tipsOf(pad)->Option.mapOr(false, tips => tips.keys() != [])
 
+/** There is ink that is not in the paper yet: it can dry. The count of the changes of the paint
+ * makes a view follow it. */
+let freshInk = (pad: t) =>
+  pad.wetted >= 0 && tipsOf(pad)->Option.mapOr(false, tips => tips.held() == Some(Ink) && tips.keys() != [])
+
 /** Ink has the level and the drop of the brush of wet paper: the bar shows them,
  * a still finger loads the brush, and the lift refills it. */
 let inkLevels = (pad: t) => pad.paintsWith == Some(Ink)
@@ -1639,7 +1663,10 @@ let eraserAt = (pad: t): option<Gesture.spot> =>
 let cutEvery = 12.
 
 /** The width of the eraser in pad units: it follows the line. */
-let eraserWidth = (pad: t) => pad.settings.eraser /. widthZoom(pad.settings, pad.view.zoom)
+/** The width of the eraser: a little less than its setting with ink, see `Tip.eraserWide`. */
+let eraserSize = (pad: t) => pad.settings.eraser *. (inkLevels(pad) ? Tip.eraserWide.contents : 1.)
+
+let eraserWidth = (pad: t) => eraserSize(pad) /. widthZoom(pad.settings, pad.view.zoom)
 
 /** The radius of the brush on wet paper at a point's `value`: half the
  * width of the ink, with no limit. The value is the pressure; with the
@@ -1750,6 +1777,7 @@ let laysAgain = (paper, patch, laid: laid, ~within=?, ~alone=true) =>
     let before = alone ? None : Some(Dict.make())
     ignore(brushed(paper, patch, brush, raw, settings, ~zoom, ~laid=0, ~moist, ~within?, ~before?))
   | Soaked(rasters) => rasters->Array.forEach(raster => Wet.soaks(paper, patch, raster))
+  | Dissolved(lifts) => lifts(paper, patch)
   | Filled({outline, brush, settings}) =>
     let before = alone ? None : Some(Dict.make())
     ignore(filled(paper, patch, outline, brush, settings, ~within?, ~before?))
@@ -1769,7 +1797,7 @@ let laysAgain = (paper, patch, laid: laid, ~within=?, ~alone=true) =>
 let lineDot = (pad: t) => Math.min(pad.settings.width *. shownZoom(pad), Tray.widestShown)
 
 /** The dot of the line button with the eraser on. */
-let eraserDot = (pad: t) => Math.min(pad.settings.eraser *. shownZoom(pad), Tray.widestShown)
+let eraserDot = (pad: t) => Math.min(eraserSize(pad) *. shownZoom(pad), Tray.widestShown)
 
 /** The width that the preview of the line button shows, in pixels: a line
  * drawn now, at the zoom of the page or on the screen, and with the
@@ -2331,7 +2359,8 @@ let trayLayout = (pad: t): Tray.layout => {
 }
 
 /** The rectangle of the mix button. */
-let mixGrid = (pad: t) => Tray.mixGridOf(trayLayout(pad), ~lines=pad.strokes != [], ~window=pad.window)
+let mixGrid = (pad: t) =>
+  Tray.mixGridOf(trayLayout(pad), ~lines=pad.strokes != [], ~fresh=freshInk(pad), ~window=pad.window)
 
 /** The box of the canvas on the paper. */
 let canvasBox = (pad: t): option<Ink.bounds> =>
@@ -2524,7 +2553,7 @@ let shoot = (pad: t, ~x, ~y, ~width, ~height, ~scale, ~clear=false, ~angle=?) =>
 
 /** A stroke cut at places in its points. The parts share the point of each
  * cut, and the curve keeps its shape. With the pressure, each point keeps the
- * pressure that it drew with, and loses its time: a part would else feel its
+ * width that it drew with, and loses its time: a part would else feel its
  * first points again. */
 let partsOf = (stroke: stroke, parts: array<Surface.part>, settings: Ink.settings) =>
   switch parts {
@@ -2560,6 +2589,22 @@ let partsOf = (stroke: stroke, parts: array<Surface.part>, settings: Ink.setting
         | _ => point
         }
       }
+      let widths = widthsOf(stroke, settings)
+      // The width at each of the points of a part: see `pointsOf`.
+      let widthsIn = (widths: array<float>, part: Surface.part) => {
+        let at = place => {
+          let index = Math.Int.min(Math.floor(place)->Float.toInt, last)
+          let here = widths->Array.getUnsafe(index)
+          here +. (widths[index + 1]->Option.getOr(here) -. here) *. (place -. Int.toFloat(index))
+        }
+        [
+          at(part.from),
+          ...widths->Array.filterWithIndex((_, index) =>
+            Int.toFloat(index) > part.from && Int.toFloat(index) < part.to
+          ),
+          at(part.to),
+        ]
+      }
       let pointsOf = (part: Surface.part) =>
         [
           at(part.from),
@@ -2580,7 +2625,7 @@ let partsOf = (stroke: stroke, parts: array<Surface.part>, settings: Ink.setting
       let whole = lengths->Array.reduce(0., (sum, one) => sum +. one)
       let total = curves->Array.reduce(0., (sum, c) => sum +. Curve.length(c))
       let left = ref(curves)
-      parts->Array.mapWithIndex(({id}, index) => {
+      parts->Array.mapWithIndex(({id} as part, index) => {
         let mine = if index == parts->Array.length - 1 {
           left.contents
         } else {
@@ -2616,7 +2661,7 @@ let partsOf = (stroke: stroke, parts: array<Surface.part>, settings: Ink.setting
         }
         let raw = written->Array.getUnsafe(index)
         let line: Ink.line = mine == [] ? Straight(raw) : Bezier(mine)
-        {...stroke, id, raw, line}
+        {...stroke, id, raw, line, widths: ?(widths->Option.map(widths => widthsIn(widths, part)))}
       })
     }
   }
@@ -2640,6 +2685,10 @@ let rejoined = (parts: array<stroke>, ~id, settings: Ink.settings) =>
         Some({
           ...whole,
           raw: [...whole.raw, ...part.raw->Array.slice(~start=1)],
+          widths: ?switch (whole.widths, part.widths) {
+          | (Some(a), Some(b)) => Some([...a, ...b->Array.slice(~start=1)])
+          | _ => None
+          },
           line: Bezier([...curvesOf(whole), ...curvesOf(part)]),
           cuts: ?switch (whole.cuts, part.cuts) {
           | (Some(a), Some(b)) => Some([...a, ...b->Array.filter(cut => !(a->Array.includes(cut)))])
@@ -2978,24 +3027,43 @@ let make = (
   // Undo keeps the wet paint of the newest steps, up to the budget: the older
   // steps keep only what they laid.
   let trims = () => {
+    let dissolves = (laid: laid) =>
+      switch laid {
+      | Dissolved(_) => true
+      | _ => false
+      }
+    let lifts = (moment: moment) => moment.laid->Option.mapOr(false, dissolves)
+    let firstLift = kept.before->Array.some(dissolves) ? 0 : kept.past->Array.findIndex(lifts)
     let total = ref(0.)
     let keeps = (moment: moment) =>
-      if moment.laid != None && Surface.changed(moment.patch, wetLayer) {
+      if moment.laid != None && !lifts(moment) && Surface.changed(moment.patch, wetLayer) {
         total := total.contents +. Surface.bytes(moment.patch, wetLayer)
-        total.contents > paintBudget
+        total.contents > paintBudget && !(firstLift >= 0 && kept.past->Array.at(-1)->Option.mapOr(false, last => last === moment))
           ? {...moment, patch: Surface.sheds(moment.patch, wetLayer)}
           : moment
       } else {
         moment
       }
     let newestFirst = moments => moments->Array.toReversed->Array.map(keeps)->Array.toReversed
+    // A step with no paint lays all the paint again at its undo. With lifts of ink in it, that took 3 s on a Mac, and
+    // an iPad took the GPU away (Anna, 2027-01-02). So no step after a lift loses its
+    // paint: the oldest steps go in its place.
+    let wet = ref(0.)
+    let full = firstLift < 0 ? -1 : kept.past->Array.findLastIndexWithIndex((moment, index) => {
+      wet := wet.contents +. (lifts(moment) ? 0. : Surface.bytes(moment.patch, wetLayer))
+      index >= firstLift && wet.contents > paintBudget
+    })
+    drops(Math.Int.min(full + 1, kept.past->Array.length - 1))
     kept.past = newestFirst(kept.past)
     kept.future = newestFirst(kept.future)
     // No step paints the lines of a brush again: past the budget of its paint,
     // the oldest steps go.
     let total = ref(0.)
     let first = kept.past->Array.findLastIndex(moment => {
-      total := total.contents +. Surface.bytes(moment.patch, tipLayer)
+      total :=
+        total.contents +.
+        Surface.bytes(moment.patch, tipLayer) +.
+        (lifts(moment) ? Surface.bytes(moment.patch, wetLayer) : 0.)
       total.contents > tipsBudget
     })
     drops(Math.Int.min(first + 1, kept.past->Array.length - 1))
@@ -3084,6 +3152,8 @@ let make = (
     )
     wets(pad)
   }
+  // A tile of the wet paper as it was before the line or the eraser in hand, if that changed it.
+  let wasWet = key => soaked.contents->Option.flatMap(patch => patch->Dict.get(key))
   // What changed in the wet paper, for the surface.
   let rec wetChange = (pad: t, patch: Wet.patch): EpureSurface.Paint.change => {
     swaps: () => wetChange(pad, Wet.swaps(pad.paper, patch)),
@@ -3093,6 +3163,42 @@ let make = (
     swaps: () => tipChange(tips, tips.swaps(patch)),
     bytes: () => tips.bytes(patch),
   }
+  // The wet paper that a line of ink lifts from, with the patch of its step.
+  let liftsOf = (paper: Wet.t, patch: unit => Wet.patch, ~before, ~share): option<Tip.lifts> =>
+    paper.engine.contents->Option.map((engine): Tip.lifts => {
+      share,
+      at: key =>
+        paper.tiles
+        ->Dict.get(key)
+        ->Option.filter(tile => tile.scale == paper.scale.contents)
+        ->Option.map(tile => Wet.gpuOf(engine, tile).handle),
+      was: key =>
+        switch before(key) {
+        | Some(Some(tile)) => Some(Wet.gpuOf(engine, tile).handle)
+        | _ => None
+        },
+      opens: key => {
+        let (column, row) = Wet.placeOfKey(key)
+        let wide = Wet.wideOf(paper.scale.contents)
+        let (x, y) = (column * wide, row * wide)
+        Wet.gpuParts(paper, engine, patch(), x, y, x + wide - 1, y + wide - 1, ~existing=true)
+        ->Array.get(0)
+        ->Option.map(part => part.handle)
+      },
+    })
+  // The lift of the line in hand, to do it again: see `Dissolved`.
+  let lifting: ref<option<laid>> = ref(None)
+  // What a line of ink took from the wet paper: the blocks that it touched. The copies of the
+  // whole tiles go at once. With them, some smudges filled the GPU of an iPad (Anna, 2027-01-02).
+  let packsLift = (pad: t, tips: Tip.engine, patch: Wet.patch) =>
+    liftsOf(pad.paper, () => patch->Dict.mapValues(_ => None), ~before=key => patch->Dict.get(key), ~share=0.)
+    ->Option.flatMap(lifts => tips.packs(patch->Dict.keysToArray, lifts))
+    ->Option.map(change => {
+      patch->Dict.valuesToArray->Array.forEach(tile =>
+        tile->Option.forEach(tile => tile.gpu->Option.forEach(gpu => gpu.engine.frees(gpu.handle)))
+      )
+      change
+    })
   // The layers of paint. The wet paper opens a patch at its first change.
   let opened = (pad: t) =>
     switch soaked.contents {
@@ -3123,14 +3229,20 @@ let make = (
           }
       },
       ends: () => {
+        let lifter = lifting.contents == None ? None : kept.tips
+        lifter->Option.forEach(tips => tips.rests())
         let patch = soaked.contents->Option.filter(patch => Dict.keysToArray(patch) != [])
+        let packed = switch (lifter, patch) {
+        | (Some(tips), Some(patch)) => packsLift(pad, tips, patch)
+        | _ => None
+        }
         soaked := None
         tellsFull(pad)
         // A tile that the eraser left bare goes.
         if wiping.contents != None {
           patch->Option.forEach(patch => Wet.dropsBare(pad.paper, patch))
         }
-        patch->Option.map(patch => wetChange(pad, patch))
+        packed == None ? patch->Option.map(patch => wetChange(pad, patch)) : packed
       },
       clears: () => {
         Wet.clears(pad.paper)
@@ -3141,7 +3253,18 @@ let make = (
       name: tipLayer,
       wipes: (a, b, ~width) =>
         kept.tips->Option.forEach(tips =>
-          tips.wipes({x: a.x, y: a.y}, {x: b.x, y: b.y}, Math.max(width /. 2., 1.))
+          tips.wipes(
+            {x: a.x, y: a.y},
+            {x: b.x, y: b.y},
+            Math.max(width /. 2., 1.),
+            pad.settings.eraserOpacity,
+            // The wet paper was wiped first: its patch has the tiles as they were.
+            key =>
+              switch (pad.paper.engine.contents, wasWet(key)) {
+              | (Some(engine), Some(Some(tile))) => Some(Wet.gpuOf(engine, tile).handle)
+              | _ => None
+              },
+          )
         ),
       ends: () => {
         let change = kept.tips->Option.flatMap(tips => tips.ends()->Option.map(patch => tipChange(tips, patch)))
@@ -3503,8 +3626,7 @@ let make = (
     )
     joinsErased(pad, changes, split == [] ? None : Some(ink->Surface.split(split)))
   }
-  let erases = (pad: t, a: Ink.point, b: Ink.point) => {
-    let width = eraserWidth(pad)
+  let erasesLines = (pad: t, a: Ink.point, b: Ink.point, ~width) => {
     let reach = width /. 2.
     let {pile, ink} = owned(pad)
     let near = strokesIn(
@@ -3530,7 +3652,11 @@ let make = (
       [after]
     })
     joinsErased(pad, changes, None)
-    // The eraser of a brush that paints wipes all the paint.
+  }
+  // The eraser of gouache, of the pencil and of the vector pen takes all.
+  let erases = (pad: t, a: Ink.point, b: Ink.point) => {
+    let width = eraserWidth(pad)
+    erasesLines(pad, a, b, ~width)
     if painting(pad) {
       surfaceOf(pad)->Surface.wipes({x: a.x, y: a.y}, {x: b.x, y: b.y}, ~width)
       wets(pad)
@@ -3655,16 +3781,36 @@ let make = (
       fits
     }
   }
+  // The lift of a finished line, to do it again.
+  let dissolves = (start: Tip.start, packed) => Dissolved(
+    (paper, patch) =>
+      kept.tips->Option.forEach(tips =>
+        tips.lifts(
+          {
+            ...start,
+            lifts: ?liftsOf(
+              paper,
+              () => patch,
+              ~before=key => patch->Dict.get(key),
+              ~share=start.lifts->Option.mapOr(0., one => one.share),
+            ),
+          },
+          packed,
+        )
+      ),
+  )
   let tipped = (pad: t, tips: Tip.engine, kind: Tip.kind): Surface.brush<lineStart, Ink.point> => {
     let levels = kind == Ink
     let start = ref(None)
+    let began: ref<option<Tip.start>> = ref(None)
     {
       atOnce: false,
       begins: ({held, hex, settings, nib} as given) => {
         start := Some(given)
         let held = levels ? held : None
         let load = held->Option.mapOr(pad.fullLoad, brush => brush.load)
-        tips.begins({
+        let share = Tip.lifted.contents
+        let tipStart: Tip.start = {
           kind,
           nib,
           mode: Mix.indexOf(settings.mix),
@@ -3673,12 +3819,17 @@ let make = (
           ),
           load,
           opacity: Tip.opacityOf(hex),
+          force: settings.opacity *. Tip.smudgeForce.contents,
           keeps: switch (left.contents, held) {
           | (Some(left), Some(_)) => Math.abs(load -. left) < 1e-6
           | _ => false
           },
           allows: ?(pad.paper.most->Option.map(most => key => roomsFor(pad, tips, key, ~most))),
-        })
+          lifts: ?(levels ? liftsOf(pad.paper, () => opened(pad), ~before=wasWet, ~share) : None),
+        }
+        lifting := None
+        began := Some(tipStart)
+        tips.begins(tipStart)
       },
       goes: (raw, ~lifted) =>
         start.contents->Option.forEach(({settings, width}) =>
@@ -3687,7 +3838,11 @@ let make = (
             let (points, steady) = Tip.pieces(
               Tip.pointsOf(raw, {...settings, width}, ~scale=pad.paper.scale.contents, ~tips=?Tip.ruleOf(kind).tips),
             )
-            tips.goes(Tip.packed(points), lifted ? points->Array.length : steady)
+            let packed = Tip.packed(points)
+            tips.goes(packed, lifted ? points->Array.length : steady)
+            if lifted && levels {
+              lifting := began.contents->Option.map(start => dissolves(start, packed))
+            }
             if levels && !lifted {
               // The buttons show the level along the line.
               pad.glimpse = Some({...wetBrush(pad), load: tips.level()})
@@ -3704,6 +3859,52 @@ let make = (
       brush.goes(live.raw, ~lifted)
     | _ => ()
     }
+  // The eraser of ink is a smudge that removes, to lift light (Anna, 2027-01-02: "smudge + ink
+  // remover"). It lifts old paint and takes fresh ink as the smudge does, at each pass, and the
+  // ink in its tip never comes back. Its opacity says how strong it is. It takes no vector line.
+  // Refused: a band that took its share once for a line, which felt like an eraser.
+  let damp: ref<option<(array<Ink.point>, Ink.settings, Tip.start)>> = ref(None)
+  let damps = (pad: t, ~lifted=false) =>
+    switch (damp.contents, kept.tips) {
+    | (Some((raw, settings, start)), Some(tips)) if lifted || !settings.pressure || Ink.settled(raw) => {
+        let (points, steady) = Tip.pieces(Tip.pointsOf(raw, settings, ~scale=pad.paper.scale.contents))
+        let packed = Tip.packed(points)
+        tips.goes(packed, lifted ? points->Array.length : steady)
+        if lifted {
+          lifting := Some(dissolves(start, packed))
+        }
+        wets(pad)
+      }
+    | _ => ()
+    }
+  let startsDamp = (pad: t, point: Ink.point) =>
+    kept.tips->Option.forEach(tips => {
+      settles(pad)
+      let settings = {
+        ...pad.settings,
+        width: eraserWidth(pad),
+        gravity: false,
+        pressure: pad.settings.pressure && !graved(pad),
+        brushAngle: pad.settings.brushAngle -. View.degrees(pad.view),
+      }
+      // The surface gives its layers to the first line.
+      ignore(surfaceOf(pad))
+      let start: Tip.start = {
+        kind: Ink,
+        nib: nibOf(settings, point),
+        mode: 0,
+        density: [0., 0., 0.],
+        load: 0.,
+        opacity: 1.,
+        keeps: false,
+        allows: ?(pad.paper.most->Option.map(most => key => roomsFor(pad, tips, key, ~most))),
+        lifts: ?liftsOf(pad.paper, () => opened(pad), ~before=wasWet, ~share=Tip.lifted.contents),
+        takes: {share: pad.settings.eraserOpacity, fresh: Tip.eraserForce.contents},
+      }
+      lifting := None
+      tips.begins(start)
+      damp := Some(([point], settings, start))
+    })
   let rec applies = (pad: t, action: Gesture.action) => {
     let byFinger = fingerDraws.contents && fingerDoes(pad) == Smudges
     // The smudge of the pencil moves its dry lines as a finger does, with the width and
@@ -3725,7 +3926,7 @@ let make = (
         rubbed := Some(point)
         erased := Some(([], None))
         wiping := None
-        erases(pad, point, point)
+        inkLevels(pad) ? startsDamp(pad, point) : erases(pad, point, point)
       }
     | Starts(point) => {
         if smudges {
@@ -3800,6 +4001,17 @@ let make = (
     | Extends(point) =>
       switch pad.erasing {
       // The pencil gives four events for a frame: the small moves of one frame are one cut.
+      | Some(_) if inkLevels(pad) => {
+          pad.erasing = Some(point)
+          rubbed := Some(point)
+          damp.contents->Option.forEach(((raw, _, _)) => {
+            switch raw->Array.at(-1) {
+            | Some(last) if last.x == point.x && last.y == point.y => ()
+            | _ => raw->Array.push(point)
+            }
+            damps(pad)
+          })
+        }
       | Some(_) => {
           pad.erasing = Some(point)
           let last = rubbed.contents->Option.getOr(point)
@@ -3835,9 +4047,11 @@ let make = (
       }
     | Ends if pad.erasing != None => {
         switch (pad.erasing, rubbed.contents) {
-        | (Some(point), Some(last)) if point !== last => erases(pad, last, point)
+        | _ if damp.contents != None => damps(pad, ~lifted=true)
+        | (Some(point), Some(last)) if point !== last && !inkLevels(pad) => erases(pad, last, point)
         | _ => ()
         }
+        damp := None
         rubbed := None
         splits(pad)
         pad.outcome = "no ink: eraser"
@@ -3846,8 +4060,9 @@ let make = (
         if paint != None {
           wets(pad)
         }
-        let laid = Surface.changed(paint, wetLayer) ? wiping.contents : None
+        let laid = Surface.changed(paint, wetLayer) ? lifting.contents->Option.orElse(wiping.contents) : None
         wiping := None
+        lifting := None
         erased.contents->Option.forEach(((changes, tiles)) => {
           let patch = Surface.join(tiles, paint)
           if changes != [] || patch != None {
@@ -3892,8 +4107,10 @@ let make = (
               moist: smudging.contents != None,
             }),
           )
-        | _ => None
+        // Only a line that changed the wet paper has a lift to do again.
+        | _ => Surface.changed(patch, wetLayer) ? lifting.contents : None
         }
+        lifting := None
         hand := None
         pad.live = None
         pad.tail = 0
@@ -4392,9 +4609,10 @@ let make = (
     }
   // The pen takes a brush. With `paints` false it draws vector lines, and the
   // brush waits for the next time that it paints: a tap on a well never changes
-  // the paper. The paint of the brush before goes into the wet paper as its
-  // picture, so the drawing stays flat under the next lines. The vector lines
-  // stay as they are, above the paint (Anna, 2026-12-24).
+  // the paper. Nor does it dry the ink (Anna, 2027-01-02): the paint of the brush
+  // before goes into the wet paper at the first line of another brush that paints, or
+  // with the dry icon. The vector lines stay as they are, above the paint (Anna,
+  // 2026-12-24).
   let chooses = (pad: t, brush: string, ~paints) =>
     if (
       pad.soaking == None &&
@@ -4416,7 +4634,8 @@ let make = (
           },
         )
       }
-      if freshly(pad) {
+      // The lines of the pencil are dry.
+      if freshly(pad) && !freshInk(pad) {
         soaks(pad, [], ~then=ends)
       } else {
         ends()
@@ -4665,9 +4884,14 @@ let make = (
     | Acts(Undo) if palettesShow(pad) => undoesPalettes(pad)
     | Acts(Redo) if palettesShow(pad) => redoesPalettes(pad)
     | Acts(Undo | Redo) if pad.soaking != None => ()
-    | (Flips(Blend) | Brushes(_) | Pixels) if pad.soaking != None => ()
+    | (Flips(Blend) | Brushes(_) | Pixels | Dries) if pad.soaking != None => ()
     // The person makes pixels to paint on them: the pen then paints, with its
     // last brush (Anna, 2026-12-24).
+    // The ink dries, as at a change of brush, and the pen stays the same (Anna, 2027-01-02).
+    | Dries =>
+      if freshInk(pad) {
+        soaks(pad, [], ~then=() => tells(pad))
+      }
     | Pixels =>
       pixels(pad, ~then=() =>
         if !painting(pad) {
